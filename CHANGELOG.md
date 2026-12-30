@@ -10,6 +10,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   away the back calculation in units: every sale with the units sold and the value of a unit, and under it every purchase the units
   are taken from, oldest first (bought on, units, cost and value of a unit, cost, value, gain, term, tax class). Where there is no
   figure, one line says what to load. The tax is worked once for a plan and an entry, not at each draw of the screen.
+- **A surcharge rate entered below the one the plan's own gains reach is said so (D519):** under the box, in the block of section 6
+  and in section 7: "Below the 10% that the gains of this plan reach on their own: the tax may be higher." Only where it is so; the
+  rate is used as entered; the client's slide does not carry the line.
 - **A sheet "Tax of the plan" in the With Rebalancing workbook** whose plan sells something: each investor's figures in rupees with
   the slide's own figure beside each, the gains by tax class before and after the set-off, every sale with its parts by term and its
   purchase lots, what is not included with the reason, and how the estimate is made. The rows add up to the slide's figures. With no

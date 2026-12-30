@@ -13,8 +13,11 @@ import { displayRounded } from '../../../app/src/views/format.ts';
 import { C39_NIL, c39Lines } from '../../../app/src/exports/pptx/components/C-39-plan-tax.ts';
 import { DECK_EMPTY } from '../../../app/src/exports/pptx/deck-format.ts';
 import { clientKeyOf, NO_TAX, type TaxChoice } from '../../../app/src/views/tax-vm.ts';
+import { planTaxOfState } from '../../../app/src/ui/store.ts';
+import { FUND_HEADER, toWorkbook } from '../../fixtures/make-irr-files.ts';
+import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import { flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
-import { AMBER, FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, TWO } from '../../helpers/plan-tax-book.ts';
+import { AMBER, CEDAR, FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, TWO, VALUE, VALUE_BOOK, familyOf, sell } from '../../helpers/plan-tax-book.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 const day = (y: number, m: number, d: number): number => ymdToDay(y, m, d)!;
@@ -89,6 +92,32 @@ describe('the tax is worked once for a plan, not at every draw of the screen', (
     assert.equal(sold(back), null);
     assert.notDeepEqual(cells(back), cells(a));
     assert.deepEqual(cells(ask(withUnits(80_000))), cells(a));
+  });
+  test('another transactions file loaded under the same plan: the tax is that of the new purchases, never the one kept', () => {
+    const store = tabStore(PLAN_TAX_BOOK);
+    sell()(store);
+    const gains = (vm: On): unknown[] => vm.rows.map((r) => [r.label, r.ltGains, r.stGains]);
+    const before = planTaxOfState(store.get()) as On;
+    assert.deepEqual(gains(before), [[ONE, KNOWN.one.ltGains, KNOWN.one.stGains], [TWO, KNOWN.two.ltGains, KNOWN.two.stGains]]);
+    // the same purchases, but the 80,000 units of the flexi cap fund at Rs 40 are bought on 20 Nov 2025, not 2024: held under twelve
+    // months on 30 Sep 2026. The plan takes 40,000 of them: their gain of 4,00,000 is now short term
+    const flows = PLAN_TAX_BOOK.flows.map((r, i) => (i === 1 ? flow(ONE, FUND.flexi, [2025, 11, 20], 'Purchase', 40, -3200000) : r));
+    store.dispatch({ type: 'irr-picked', fileName: 'other-dates.xlsx', bytes: toWorkbook(loadSheetJS(), [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...flows] }]) });
+    store.dispatch({ type: 'irr-accept' });
+    const after = planTaxOfState(store.get()) as On;
+    assert.notEqual(after, before);
+    assert.deepEqual(gains(after), [[ONE, KNOWN.one.ltGains - 400_000, KNOWN.one.stGains + 400_000], [TWO, KNOWN.two.ltGains, KNOWN.two.stGains]]);
+  });
+  test('two investors hold the same fund: the sale of the one is not read for the other, though the fund and the amount are the same', () => {
+    const s = tabStore(familyOf(VALUE_BOOK, CEDAR, 2)).get(), review = s.review!, irr = s.irr.loaded!.irr;
+    const whole = (investor: string): PlanChange[] => {
+      const h = review.holdings.find((x) => x.instrumentName === VALUE.units && x.clientLabel === investor)!;
+      return [{ holdingId: h.id, before: Math.round((h.cmv.kind === 'value' ? h.cmv.v : 0) * 1e9), after: 0 }];
+    };
+    const of = (investor: string): unknown[] => (planTaxOfReview(review, irr, null as never, NO_TAX, whole(investor)) as On).rows.map((r) => [r.label, Math.round((r.taxTotal ?? 0) * 100) / 100]);
+    // by hand, either of them: 1,000 units bought at Rs 500, worth Rs 900: long-term gain 4,00,000, less 1,25,000, at 12.5% = 34,375; with cess 35,750
+    assert.deepEqual([of('Sample Investor P01'), of('Sample Investor P02'), of('Sample Investor P01')],
+      [[['Sample Investor P01', 35_750]], [['Sample Investor P02', 35_750]], [['Sample Investor P01', 35_750]]]);
   });
 });
 

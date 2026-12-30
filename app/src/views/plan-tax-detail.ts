@@ -226,6 +226,8 @@ export type PlanTaxPoolLine = { cls: string; term: 'Long term' | 'Short term'; g
 export type PlanTaxInvestor = { key: string; clientKey: string | null; label: string; total: boolean;
   /** D469: the surcharge rate entered and the rate applied, both fractions; null: none entered, no surcharge step. */
   entered: number | null; applied: number | null;
+  /** D519: the surcharge rate the plan's own gains would bear with nothing entered (the band they reach, at most the cap), a fraction; null: no surcharge step. */
+  own: number | null;
   lines: PlanTaxLadderLine[]; pools: PlanTaxPoolLine[] };
 
 export type PlanTaxDetail = { sales: PlanTaxSaleLine[]; investors: PlanTaxInvestor[] };
@@ -301,10 +303,10 @@ function detailOf(vm: TaxOn): PlanTaxDetail {
       cls: q.cls, term: q.term === 'LT' ? 'Long term' : 'Short term', gains: q.gross, left: q.left, rate: q.rate,
       rateText: q.rate !== null ? planRate(q.rate) : q.rateMissing !== null ? 'no rate on record' : 'slab rate',
     }));
-    return { key: who.key, clientKey: who.clientKey, label: who.label, total: false, entered: c.step === null ? null : c.step.entered, applied: c.step === null ? null : c.step.rate,
+    return { key: who.key, clientKey: who.clientKey, label: who.label, total: false, entered: c.step === null ? null : c.step.entered, applied: c.step === null ? null : c.step.rate, own: ownRate(c.step),
       lines: ladder(c, c.step, printed.find((x) => x.row.key === who.key)?.at ?? null), pools };
   });
-  if (vm.all.total) investors.push({ key: vm.all.key, clientKey: null, label: vm.all.label, total: true, entered: null, applied: null, lines: ladder(t.family, null, printed.find((x) => x.row.total)?.at ?? null), pools: [] });
+  if (vm.all.total) investors.push({ key: vm.all.key, clientKey: null, label: vm.all.label, total: true, entered: null, applied: null, own: null, lines: ladder(t.family, null, printed.find((x) => x.row.total)?.at ?? null), pools: [] });
   // the sales in the investors' order, each investor's in the plan's
   const order = new Map(vm.investors.map((x, i) => [x.clientId, i] as const));
   const sales = t.sales.map((s, i) => ({ s, i })).sort((a, b) => (order.get(a.s.clientId) ?? 1e9) - (order.get(b.s.clientId) ?? 1e9) || a.i - b.i).map(({ s, i }) => saleLine(s, i, labelOf(s.clientId)));
@@ -328,4 +330,32 @@ export function withSurcharge(choice: TaxChoice, key: string, value: number | nu
   const next = value === null ? rest : { ...rest, [key]: value };
   const { surcharge: _was, ...bare } = choice;
   return Object.keys(next).length === 0 ? bare : { ...bare, surcharge: next };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// D519: a rate entered below the one the gains of the plan reach on their own
+
+/** The surcharge rate the plan's own gains would bear with nothing entered: the band they reach, at most the cap on capital gains. */
+function ownRate(step: PlanTaxClient['step']): number | null {
+  return step === null ? null : Math.min(step.bandRate, step.cap);
+}
+
+/** D519: what the screen says beside an investor's surcharge box where the rate entered is below the one the gains of the plan reach
+ * on their own (other income as a rule adds to them, so the tax is then likely to be understated). '' where nothing is entered, where
+ * the entry is equal or above (a rate above the cap is held to it), and where the band is not known. On the screen only (the block
+ * of section 6 and section 7), never on the client's slide. */
+export function surchargeBelow(who: Pick<PlanTaxInvestor, 'entered' | 'applied' | 'own'>): string {
+  if (who.entered === null || who.applied === null || who.own === null || who.applied >= who.own - 1e-9) return '';
+  return `Below the ${planRate(who.own)} that the gains of this plan reach on their own: the tax may be higher.`;
+}
+
+/** The same by the key the analyst's entries go by, for section 7's boxes: only the investors it is true of. */
+export function surchargeBelowOf(vm: PlanTaxVM | null): Readonly<Record<string, string>> {
+  const out: Record<string, string> = {};
+  if (!vm || vm.kind !== 'tax') return out;
+  for (const who of planTaxDetail(vm).investors) {
+    const said = surchargeBelow(who);
+    if (said !== '' && who.clientKey !== null) out[who.clientKey] = said;
+  }
+  return out;
 }

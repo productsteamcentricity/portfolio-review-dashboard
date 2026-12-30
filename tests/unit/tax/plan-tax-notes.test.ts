@@ -14,6 +14,7 @@ import { PLAN_GAP_WHY, PLAN_LEFT_OUT_WHY, PLAN_TAX, planLeftOutWhy, planTaxLeftO
 import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxDetail, planTaxLines } from '../../../app/src/views/plan-tax-detail.ts';
 import { NO_TAX } from '../../../app/src/views/tax-vm.ts';
 import { planTaxOfState } from '../../../app/src/ui/store.ts';
+import { IN_RUPEES } from '../../../app/src/engine/scenario.ts';
 import { flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
 import { AMBER, DUNE, FUND, KIND, KINDS_VALUE_BOOK, KINDS_VALUE_SALES, ONE, PLAN_TAX_BOOK, SALES, STEP, STEP_BOOK, STEP_KNOWN, STEP_SALES, TWO, VALUE, VALUE_BOOK, VALUE_SALES, familyOf, sell } from '../../helpers/plan-tax-book.ts';
 
@@ -162,6 +163,8 @@ describe('D487: what trades on an exchange is sold in whole units; a holding the
   const paisa = (x: number | null): number | null => (x === null ? null : Math.round(x * 100) / 100);
   test('the words of the reason and of the whole unit', () => {
     assert.equal(PLAN_TAX.valueWhy['large-unit'], LARGE);
+    // the plan says of such a holding why it is worked in rupees (engine/scenario.ts): the same reason, word for word
+    assert.equal(IN_RUPEES['large-unit'], `${LARGE}: worked in rupees`);
     assert.equal(PLAN_TAX.wholeUnit, ', or whole unit for what trades on an exchange');
   });
   test('the fourth book through the store: the plan\'s own units, the purchases taken and the tax, by hand', () => {
@@ -172,6 +175,9 @@ describe('D487: what trades on an exchange is sold in whole units; a holding the
     assert.deepEqual(plan.map((c) => (c.units ? c.units.before - c.units.after : null)), [10, 50, null, 1000]);
     const vm = planTaxOfState(store.get()) as On;
     assert.equal(vm.kind, 'tax');
+    // the tax takes the plan's units as they are: nothing is worked out a second time
+    assert.deepEqual(vm.engine.sales.map((x) => x.units), plan.map((c) => (c.units ? c.units.before - c.units.after : null)));
+    assert.deepEqual(vm.engine.sales.map((x) => Math.round(x.value * 100)), plan.map((c) => c.before - c.after), 'and its money, to the paisa');
     assert.deepEqual(vm.engine.sales.map((x) => [x.name, x.inUnits, x.units, x.unitStep, x.valueWhy, x.leftOut]), [
       [STEP.share, true, 10, 1, null, null], [STEP.etf, true, 50, 1, null, null], [STEP.big, false, null, null, 'large-unit', null], [STEP.fund, true, 1000, 0.001, null, null]]);
     // each purchase taken: value, cost, gain, term (tests/helpers/plan-tax-book.ts works them by hand)

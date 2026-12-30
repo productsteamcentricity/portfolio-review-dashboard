@@ -4,14 +4,14 @@
 // (edited in place) and the notes. Every figure is the view-model's (views/tax-vm.ts); nothing is computed here.
 
 import { useState } from 'preact/hooks';
-import { aifUploadedOf, type AppState, type Store } from '../store.ts';
+import { aifUploadedOf, planTaxOfState, type AppState, type Store } from '../store.ts';
 import { buildTaxVM, TAX_ADVISER, TAX_NO_CLIENT, type TaxCell, type TaxChoice, type TaxHarvestVM, type TaxHoldingRow, type TaxIssueRow, type TaxRollRow, type TaxVM } from '../../views/tax-vm.ts';
 import type { Figure } from '../../views/overview-vm.ts';
 import { Group } from '../components/group.tsx';
 import { FigureCell, FigureText } from '../components/figure-text.tsx';
 import { NotesFold } from '../components/notes-fold.tsx';
 import { SurchargeField } from '../components/plan-tax-block.tsx'; // D469 (CR-0066)
-import { PLAN_TAX_DETAIL } from '../../views/plan-tax-detail.ts';
+import { PLAN_TAX_DETAIL, surchargeBelowOf } from '../../views/plan-tax-detail.ts';
 
 /** The live input rule (T5): commas and spaces dropped, a rupee sign, Rs or INR before and "/-", INR or Rs after dropped, a
  * trailing % in the slab field; a blank or non-numeric entry clears the entry (null). */
@@ -33,7 +33,7 @@ export function S7Taxation({ store, state }: { store: Store; state: AppState }) 
   const vm = buildTaxVM(state.review, irr, state.upload.loaded?.base.latestValuationDate?.day ?? null, state.tax, state.scopeKey, undefined, aifUploadedOf(state.monitors)); // W-190
   const [open, setOpen] = useState<Record<string, boolean>>({});
   return <TaxView vm={vm} choice={state.tax} onChoice={(choice) => store.dispatch({ type: 'tax-choice', choice })} onScope={(key) => store.dispatch({ type: 'scope-picked', key })}
-    open={open} toggle={(k) => setOpen({ ...open, [k]: !open[k] })} />;
+    open={open} toggle={(k) => setOpen({ ...open, [k]: !open[k] })} below={surchargeBelowOf(planTaxOfState(state))} />;
 }
 
 const Cell = ({ c }: { c: TaxCell }) => ('figure' in c ? <FigureCell figure={c.figure} /> : <td class="num">{c.text}</td>);
@@ -45,7 +45,8 @@ const Tile = ({ label, figure, id, unit }: { label: string; figure: Figure; id: 
 );
 
 /** Hook-free (the open rows are the caller's), so a test renders it with any view-model and presses its controls. */
-export function TaxView({ vm, choice, onChoice, onScope, open, toggle }: { vm: TaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; onScope: (key: string) => void; open: Readonly<Record<string, boolean>>; toggle: (k: string) => void }) {
+export function TaxView({ vm, choice, onChoice, onScope, open, toggle, below = {} }: { vm: TaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; onScope: (key: string) => void; open: Readonly<Record<string, boolean>>; toggle: (k: string) => void;
+  /** D519 (CR-0066): by investor, the line under the surcharge box where the rate entered is below the one the plan's gains reach. */ below?: Readonly<Record<string, string>> }) {
   if (vm.kind === 'none') {
     return (
       <Group id="group-tax" title="Taxation">
@@ -117,7 +118,7 @@ export function TaxView({ vm, choice, onChoice, onScope, open, toggle }: { vm: T
       </Group>
 
       {vm.harvest && 'why' in vm.harvest ? <Group id="group-tax-harvest" title="Tax Harvesting"><p class="muted">No harvest: {vm.harvest.why}.</p></Group> : null}
-      {H ? <Harvest H={H} choice={choice} onChoice={onChoice} u={u} /> : null}
+      {H ? <Harvest H={H} choice={choice} onChoice={onChoice} u={u} below={below} /> : null}
     </>
   );
 }
@@ -193,7 +194,7 @@ function Roll({ title, rows, fund, total }: { title: string; rows: readonly TaxR
   );
 }
 
-function Harvest({ H, choice, onChoice, u }: { H: TaxHarvestVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; u: string }) {
+function Harvest({ H, choice, onChoice, u, below }: { H: TaxHarvestVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; u: string; below: Readonly<Record<string, string>> }) {
   const set = (field: 'slab' | 'used', key: string) => (e: Event) => onChoice(withAssumption(choice, field, key, readAssumption((e.currentTarget as HTMLInputElement).value, field === 'slab')));
   return (
     <Group id="group-tax-harvest" title="Tax Harvesting" note="Indicative">
@@ -207,7 +208,8 @@ function Harvest({ H, choice, onChoice, u }: { H: TaxHarvestVM; choice: TaxChoic
               <td class="num"><input type="text" inputMode="decimal" autocomplete="off" size={5} aria-label={`Slab rate of ${a.client}`} value={a.slab === null ? '' : String(a.slab)} onChange={set('slab', a.key)} /> %{a.slabDefault ? <span class="muted"> (default)</span> : null}{a.slabNote ? <span class="muted"> ({a.slabNote})</span> : null}</td>
               <td class="num">&#8377; <input type="text" inputMode="decimal" autocomplete="off" size={10} aria-label={`Exemption already used by ${a.client}`} value={a.used === null ? '' : String(a.used)} onChange={set('used', a.key)} />{a.usedDefault ? <span class="muted"> (default)</span> : null}{a.used === null ? <span class="muted"> ({a.usedNote || 'not known'})</span> : null}</td>
               <FigureCell figure={a.left} />
-              <td class="num"><SurchargeField id={`tax-surcharge-${a.key}`} client={a.client} clientKey={a.key} choice={choice} onChoice={onChoice} /> %</td></tr>
+              <td class="num"><SurchargeField id={`tax-surcharge-${a.key}`} client={a.client} clientKey={a.key} choice={choice} onChoice={onChoice} noteId={below[a.key] ? `tax-surcharge-below-${a.key}` : undefined} /> %
+                {below[a.key] ? <p class="field-error" id={`tax-surcharge-below-${a.key}`}>{below[a.key]}</p> : null}</td></tr>
           ))}</tbody>
         </table>
       </div>

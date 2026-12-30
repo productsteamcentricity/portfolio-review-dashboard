@@ -46,7 +46,8 @@ Engine: `app/src/engine/tax/plan-tax.ts` (`planTax`). It adds one step, the part
 1. **What is sold: a number of units.** The owner's rule of 30 Dec 2026: "Tax calculation and rebalancing should always be done on
    number of units"; the analyst plans in amounts and the working shows the units. For each holding the plan reduces, the plan's
    outcome holds the amount taken out. The units sold are that amount at the value of one unit (the holding's market value over its
-   units in the portfolio file, unrounded), to the nearest 0.001 unit and never more than held; a holding sold whole is every unit on
+   units in the portfolio file, unrounded), to the nearest 0.001 unit (since CR-0070 the plan's own units, whole ones for what trades
+   on an exchange: [CR-0066](CR-0066-plan-tax-screen-workbook.md), rule 17) and never more than held; a holding sold whole is every unit on
    file, with every decimal the file gives (`engine/plan-units.ts`: the value of a unit, the units of an amount, the amount of a
    number of units; the pieces that put the units into the plan itself and into its stages read the same three steps). The lots are
    the open lots of section 7 (`lots.ts`), at the values of the review's tax date (the valuation date of the portfolio file, else the
@@ -60,7 +61,9 @@ Engine: `app/src/engine/tax/plan-tax.ts` (`planTax`). It adds one step, the part
    ("worked on value: a purchase without a price in the transactions file (a switch-in, as a rule)"). The slide names the holdings
    under their reason, both where both occur, and says that for a holding worked on value the split of the gain between long and
    short term is approximate (each purchase is taken at the holding's average gain). With the slide left out, the short basis under
-   Portfolio Actions counts them ("3 holdings worked on value"); where every sale is on value the sentence itself says so. The
+   Portfolio Actions counts them ("3 holdings worked on value"); where every sale is on value the sentence itself says so. (A
+   third reason since CR-0070, D487: a holding the plan keeps in rupees because 0.001 of its unit is worth more than ₹100. Its
+   purchases are known in units, and its split is not called approximate: CR-0066, rule 17.) The
    sentence under Portfolio Actions says "on units, oldest first": its footnote has little room, and the figure is printed only
    with its basis (rule 13). **How far the units
    can move a figure:** the value sold of a sale stands within the value of half a thousandth of a unit of the plan's amount, and its
@@ -143,7 +146,8 @@ table does not hold.
 - A fund acquired by a switch-in has its units in the portfolio file and no price in the transactions, so the units of each purchase
   are not known and it is worked on value, named, with that reason. Whether that is accepted under "always on number of units", or
   the purchase units are to come from another source (a registrar's statement, which the app does not hold).
-- Units are taken to 0.001 for every holding. Whether a listed share, an ETF or a bond is to be worked in whole units.
+- Units are taken to 0.001 for every holding. Whether a listed share, an ETF or a bond is to be worked in whole units. (Decided
+  since, D487 with CR-0070: what trades on an exchange is sold in whole units, and the tax takes the plan's units: CR-0066, rule 17.)
 
 The worker's choices, for the Moderator and the financial review to confirm:
 

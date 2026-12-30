@@ -20,6 +20,7 @@
 | Workbook, the plan sells and there is no figure | nothing | no sheet, and a line in Read Me and Controls: "Sheet left out: Tax of the plan: the transactions file is not loaded." (or the other cause) |
 | The surcharge of the plan's tax | always the band the plan's own gains reach, other income taken as nil | the same, unless the analyst has entered the investor's surcharge rate: then that rate, never above the cap on capital gains; the slide, the block and the sheet say which was used |
 | Section 7, the harvest's assumptions | slab rate, exemption already used | one more field beside them: the surcharge rate for the tax of the rebalancing plan (empty by default; no figure of section 7 reads it) |
+| A surcharge rate entered below the one the plan's own gains reach (D519) | used without a word | used, and the screen says under the box, in the block and in section 7: "Below the 10% that the gains of this plan reach on their own: the tax may be higher." Not on the client's slide |
 | The table as printed (slide, block, sheet) | the hundredths the investors' rounded figures miss their total by stood on ONE row: in a family of eight alike investors one read 0.79 beside seven at 0.83 | spread, one hundredth a row: no investor's figure stands more than 0.01 from its own rounded figure, and the total keeps its own |
 | The notes (slide, block, sheet) | a fund sold by eight investors was named eight times, once an investor; the holdings worked on value took a sentence a reason | a fund is named once, with the number of its investors ("... (8 investors, ₹5.60 L)"); one sentence names the holdings worked on value, each reason with its own |
 | A holding left out for a folio with no units in the portfolio file | "as the transactions on file do not account for the units held" | "as the portfolio file leaves the units of a folio blank" |
@@ -60,6 +61,13 @@
    cess" of the slide, the short basis under Portfolio Actions, the block and the sheet's line say which of the two was used, per
    investor where they differ; a rate entered above the cap is said to be held to it. The entry moves the slide, the block and the
    sheet together; it changes no figure of section 7.
+   **Below the plan's own band (D519).** Other income as a rule adds to the gains of the plan, so a rate entered below the one those
+   gains reach on their own is likely to understate the tax. The rate is used as entered, and the screen says so under the box, in
+   the block of section 6 and in section 7 (`surchargeBelow`): "Below the 10% that the gains of this plan reach on their own: the
+   tax may be higher." The rate named is the one the estimate would use with nothing entered: the band the gains reach, at most the
+   cap. Nothing is said where the entry is equal or above (a rate above the cap is held to it, which is what the gains alone bear),
+   where nothing is entered, and where the band is not known (no surcharge step). The client's slide and the sheet do not carry the
+   line: they name the rate used, as before.
 7. **Worked once a plan.** The screen asks for the plan's tax at every draw. The result is kept and read again until the plan's
    amounts or units (rule 18), an entry of section 7, the surcharge rate, the review or the transactions file changes: a field is taken when it is left
    or Enter is pressed (the page's rule for every field), never at each key. The rows of the sales are drawn when their fold is
@@ -138,7 +146,8 @@
 18. **A plan is known by its units too.** The result kept for a plan (rule 7) knew the plan by its amounts. Since the plan carries
     the units of each change, the same amounts in other units are another plan, and the kept result is found by the units as well;
     before this, such a plan read the result of the plan before it. The same units at another amount, and a sale taken back, were
-    and are worked anew.
+    and are worked anew. The result is kept for the review, the purchase lots of the transactions file, the entries and the plan
+    together: another file loaded under the same plan is another result, and so is the same fund sold by another investor.
 
 ## The example, with a surcharge rate entered
 
@@ -151,6 +160,9 @@ those of 15%. With nothing entered the figures are those of CR-0063 (8,97,325.00
 
 - **D469 (the Moderator, 30 Dec 2026, on the approved design `docs/new-build/capital-gains-upload.md`):** the analyst may enter the
   surcharge rate of a person and year; the plan's tax then uses it, capped; else the band the plan's own gains reach.
+- **D519 (the Moderator, 30 Dec 2026, a follow-up of the review of the plan in stages):** a rate entered below the band the plan's
+  own gains reach understates the tax, and the screen says so beside the box, in the block and in section 7, not on the client's
+  slide; only where it is so.
 - **Mine, for the Moderator to confirm or overturn:**
   - the block shows the table in ₹ Lakh as the slide does (one table, three readers) and the detail in rupees; the basis is open
     under the table and the sales are folded;
@@ -158,6 +170,8 @@ those of 15%. With nothing entered the figures are those of CR-0063 (8,97,325.00
     the slide's footnote: its two lines are full;
   - a rate entered above the cap is kept as entered and held at the cap in the figures;
   - the surcharge field of section 7 is the same component as the block's;
+  - the line of D519 stands under the box in the page's small red type (the class of a refused entry: no new style but one line that
+    lets it wrap), and the field is read with it (`aria-describedby`); nil entered is an entry, so it is said of nil too;
   - with no figure the workbook has no sheet and one line in Read Me and Controls, as for every other sheet it leaves out;
   - the slide gets no column of units: its table is by investor, and the units of different funds do not add up.
 - **The worksheet's own rows are unchanged:** the ruling of 11 Dec 2026 (a manual worksheet, facts only, no tax figure in its rows)
@@ -178,14 +192,16 @@ those of 15%. With nothing entered the figures are those of CR-0063 (8,97,325.00
 - `tests/unit/tax/plan-tax-detail.test.ts`: one table for the three readers; every sale with its units, parts and lots against the
   answers worked by hand; the adding up; each investor line by line with the slide's figure beside it; what is in no figure; the
   surcharge rate entered (the figures by hand, the cap, the words, the typed text); the tax worked once a plan, and a plan known by
-  its units too (the same amounts in other units, the same units at another amount, a sale taken back); the Snapshot's line.
+  its units too (the same amounts in other units, the same units at another amount, a sale taken back, another transactions file
+  loaded under the same plan, the same fund sold by one investor and then by another); the Snapshot's line.
   The printed table: families of eight and sixteen alike and the two investors of the example by hand, a column of its own, an
   investor with nothing, a miss that is not rounding, an investor with no rate; and 3,000 families drawn at random, on each of which
   every column adds up, every figure is within a hundredth of its own, every row adds across and nothing crosses nothing.
 - `tests/unit/tax/plan-tax-notes.test.ts`: a fund named once (by hand, and a family of three through the store); the cause of a
   holding left out, kind by kind; each sale on value with its own reason on the screen and in the sheet; a sale that comes to no
-  unit, alone and beside another investor's real sale. D487: the fourth book through the store by hand (the plan's own units, the
-  purchases taken, the tax, the words); a plan without a holding that trades on an exchange keeps the words of before; the large
+  unit, alone and beside another investor's real sale. D487: the fourth book through the store by hand (the plan's own units and
+  money taken as they are, the purchases, the tax, the words; the reason of a large unit is the plan's own, word for word); a plan
+  without a holding that trades on an exchange keeps the words of before; the large
   unit alone, and beside a holding with no units on file; the nearest whole unit, no unit, and the plan's units before the amount.
 - `tests/exports/xlsx/plan-tax-sheet.test.ts`: the sheet's tables, cell by cell on the hand-worked book; the adding up; a second
   sale by hand to the thousandth of a unit (the oldest purchase whole, then 1.820 units of the next, in two terms), its purchases
@@ -194,7 +210,10 @@ those of 15%. With nothing entered the figures are those of CR-0063 (8,97,325.00
 - `tests/exports/pptx/c39-text-room.test.ts` and `c39-plan-tax.test.ts` (CR-0063's): the family of eight on the built slide, row by
   row; the room of the notes re-measured (twelve investors now on one slide); the picker's line where a deck would print no figure.
 - `tests/unit/ui/s6-plan-tax-block.test.ts`: the block drawn in Node: the table cell for cell, the paragraphs, the sales and their
-  lots, the fold, the surcharge field and what stands beside it, the one line, its place in section 6.
+  lots, the fold, the surcharge field and what stands beside it, the one line, its place in section 6. D519: the line under the box
+  where the rate entered is below the plan's own (5% and nil against 10%), in the block and in section 7 through the store; nothing
+  at 10%, 12%, 15% and 37%, with nothing entered, for an investor whose gains reach no band, without a surcharge step, and not in
+  the words of the slide.
 - `tests/integration/plan-tax-three-readers.test.ts`: one plan through the real store: the slide of the built deck, the sheet of the
   built workbook and the block agree, before and after a surcharge rate is entered; without the transactions file none has a figure
   and each says why; the fourth book (whole units, a large unit) agrees in all three, in figures and in words.

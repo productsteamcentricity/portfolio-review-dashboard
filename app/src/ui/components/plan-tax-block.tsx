@@ -8,7 +8,7 @@
 import type { PlanTaxVM } from '../../views/plan-tax-vm.ts';
 import { PLAN_TAX, planRate } from '../../views/plan-tax-vm.ts';
 import type { TaxChoice } from '../../views/tax-vm.ts';
-import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxDetail, planTaxLines, readSurcharge, withSurcharge, type PlanTaxInvestor, type PlanTaxSaleLine } from '../../views/plan-tax-detail.ts';
+import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxDetail, planTaxLines, readSurcharge, surchargeBelow, withSurcharge, type PlanTaxInvestor, type PlanTaxSaleLine } from '../../views/plan-tax-detail.ts';
 import { formatIndian } from '../../views/format.ts';
 import { Group } from './group.tsx';
 
@@ -24,11 +24,12 @@ export function surchargeUsed(who: PlanTaxInvestor): string {
   return who.entered === null ? `by the plan's gains: ${said}` : who.entered > who.applied ? `held to the cap: ${said}` : `used: ${said}`;
 }
 
-/** The field of one investor's surcharge rate (D469), in section 6's block and beside the slab rate in section 7. */
-export function SurchargeField({ id, client, clientKey, choice, onChoice }: { id: string; client: string; clientKey: string; choice: TaxChoice; onChoice: (c: TaxChoice) => void }) {
+/** The field of one investor's surcharge rate (D469), in section 6's block and beside the slab rate in section 7. `noteId` (D519):
+ * the line under it where the rate entered is below the one the plan's gains reach, so that the field is read with it. */
+export function SurchargeField({ id, client, clientKey, choice, onChoice, noteId }: { id: string; client: string; clientKey: string; choice: TaxChoice; onChoice: (c: TaxChoice) => void; noteId?: string }) {
   const typed = choice.surcharge?.[clientKey];
   return (
-    <input type="text" inputMode="decimal" autocomplete="off" size={5} id={id} aria-label={`Surcharge rate of ${client}`} value={typed === undefined ? '' : String(typed)}
+    <input type="text" inputMode="decimal" autocomplete="off" size={5} id={id} aria-label={`Surcharge rate of ${client}`} aria-describedby={noteId} value={typed === undefined ? '' : String(typed)}
       onChange={(e) => onChoice(withSurcharge(choice, clientKey, readSurcharge((e.currentTarget as HTMLInputElement).value)))} />
   );
 }
@@ -93,12 +94,14 @@ export function PlanTaxBlock({ vm, choice, onChoice, open = false, onOpen = () =
           <tbody>
             {lines.map((l) => {
               const x = who(l.key);
+              const below = x ? surchargeBelow(x) : ''; // D519
               return (
                 <tr key={l.key} id={`plan-tax-row-${l.key}`} class={l.total ? 'lvl-grand' : undefined}>
                   <th scope="row">{l.cells[0]}</th>
                   {l.cells.slice(1).map((c, i) => <td key={i} class="num">{c}</td>)}
                   <td class="num">{x && x.clientKey !== null
-                    ? [<SurchargeField key="f" id={`plan-tax-surcharge-${l.key}`} client={x.label} clientKey={x.clientKey} choice={choice} onChoice={onChoice} />, ' %', surchargeUsed(x) ? <span key="u" class="muted">{` (${surchargeUsed(x)})`}</span> : null]
+                    ? [<SurchargeField key="f" id={`plan-tax-surcharge-${l.key}`} client={x.label} clientKey={x.clientKey} choice={choice} onChoice={onChoice} noteId={below ? `plan-tax-below-${l.key}` : undefined} />, ' %', surchargeUsed(x) ? <span key="u" class="muted">{` (${surchargeUsed(x)})`}</span> : null,
+                      below ? <p key="b" class="field-error" id={`plan-tax-below-${l.key}`}>{below}</p> : null]
                     : null}</td>
                 </tr>
               );

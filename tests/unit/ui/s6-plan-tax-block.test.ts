@@ -12,8 +12,8 @@ import { REPO } from '../../helpers/sheetjs.ts';
 import type { PlanChange } from '../../../app/src/engine/tax/plan-tax.ts';
 import { PLAN_TAX, noPlanTax, planTaxOfReview, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
 import { planTaxOfState } from '../../../app/src/ui/store.ts';
-import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxDetail, planTaxLines } from '../../../app/src/views/plan-tax-detail.ts';
-import { clientKeyOf, NO_TAX, type TaxChoice } from '../../../app/src/views/tax-vm.ts';
+import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxDetail, planTaxLines, surchargeBelow, surchargeBelowOf } from '../../../app/src/views/plan-tax-detail.ts';
+import { buildTaxVM, clientKeyOf, NO_TAX, type TaxChoice } from '../../../app/src/views/tax-vm.ts';
 import { worksheetVM } from '../../../app/src/views/worksheet-vm.ts';
 import { loadTsx, render } from '../../helpers/render-tsx.ts';
 import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
@@ -23,6 +23,7 @@ type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 type VNode = { type: unknown; props: Record<string, unknown> };
 const BLOCK = path.join(REPO, 'app', 'src', 'ui', 'components', 'plan-tax-block.tsx');
 const SECTION = path.join(REPO, 'app', 'src', 'ui', 'sections', 's6-rebalancing.tsx');
+const SECTION7 = path.join(REPO, 'app', 'src', 'ui', 'sections', 's7-taxation.tsx');
 
 function setup(book: TabBook = PLAN_TAX_BOOK, sales: ReadonlyArray<readonly [string, number]> = SALES) {
   const s = tabStore(book).get();
@@ -123,6 +124,49 @@ describe('the block "Tax of this plan"', () => {
     assert.match(after.byId.get('plan-tax-row-c0')!, / % \(used: 15%\)$/);
     assert.match(held.byId.get('plan-tax-row-c0')!, / % \(held to the cap: 15%\)$/);
     assert.equal(before.byId.get('plan-tax-surcharge-help'), PLAN_TAX_DETAIL.surchargeHelp);
+  });
+  test('D519: a rate entered below the one the plan\'s gains reach on their own: the screen says so under the box, in the block and in section 7; nothing where it is equal, above or held to the cap, where nothing is entered or where the band is not known', async () => {
+    const said = 'Below the 10% that the gains of this plan reach on their own: the tax may be higher.';
+    const at = (pct: number | null, who = ONE): On => vm(pct === null ? NO_TAX : { ...NO_TAX, surcharge: { [keyOf(who)]: pct } }) as On;
+    // the block: the first investor's gains reach the 10% band, the second's reach none
+    const low = await draw(at(5));
+    assert.equal(low.byId.get('plan-tax-below-c0'), said);
+    assert.equal(low.byId.has('plan-tax-below-c1'), false, 'the other investor has no entry');
+    assert.ok(low.byId.get('plan-tax-row-c0')!.endsWith(` % (used: 5%) ${said}`), low.byId.get('plan-tax-row-c0'));
+    for (const pct of [null, 10, 12, 15, 37]) assert.equal((await draw(at(pct))).byId.has('plan-tax-below-c0'), false, `entered: ${pct}`);
+    assert.equal((await draw(at(0))).byId.get('plan-tax-below-c0'), said, 'nil entered is an entry');
+    assert.equal((await draw(at(0, TWO))).byId.has('plan-tax-below-c1'), false, 'nil where the gains reach no band: equal');
+    // the field is read with its line
+    const mod = await loadTsx(BLOCK) as { SurchargeField: (p: Record<string, unknown>) => VNode };
+    assert.equal(mod.SurchargeField({ id: 'f', client: ONE, clientKey: keyOf(ONE), choice: NO_TAX, onChoice: () => undefined, noteId: 'n' }).props['aria-describedby'], 'n');
+    // the words by the rates alone: above the cap and held to it is what the gains alone bear; no surcharge step, nothing
+    assert.equal(surchargeBelow({ entered: 0.1, applied: 0.1, own: 0.15 }), 'Below the 15% that the gains of this plan reach on their own: the tax may be higher.');
+    assert.equal(surchargeBelow({ entered: 0.2, applied: 0.15, own: 0.15 }), '');
+    assert.equal(surchargeBelow({ entered: 0.15, applied: 0.15, own: 0.15 }), '');
+    assert.equal(surchargeBelow({ entered: 0.05, applied: null, own: null }), '');
+    assert.equal(surchargeBelow({ entered: null, applied: 0.1, own: 0.1 }), '');
+    // by the key the entries go by, as section 7 takes it; without a figure, nothing
+    assert.deepEqual(surchargeBelowOf(at(5)), { [keyOf(ONE)]: said });
+    assert.deepEqual(surchargeBelowOf(at(10)), {});
+    assert.deepEqual(surchargeBelowOf(vm(NO_TAX, false)), {});
+    assert.deepEqual(surchargeBelowOf(null), {});
+    // section 7, through the store as the section asks (ui/sections/s7-taxation.tsx): under the box of the investor it is true of
+    const store = tabStore(PLAN_TAX_BOOK);
+    sell()(store);
+    store.dispatch({ type: 'tax-choice', choice: { ...NO_TAX, surcharge: { [keyOf(ONE)]: 5, [keyOf(TWO)]: 5 } } });
+    const s = store.get();
+    const below = surchargeBelowOf(planTaxOfState(s));
+    assert.deepEqual(below, { [keyOf(ONE)]: said }, '5% is above the nil the second investor\'s gains reach');
+    const { TaxView } = await loadTsx(SECTION7) as { TaxView: (p: Record<string, unknown>) => unknown };
+    const tab = buildTaxVM(s.review, s.irr.loaded!.irr, null, s.tax, s.scopeKey);
+    const props = { vm: tab, choice: s.tax, onChoice: () => undefined, onScope: () => undefined, open: {}, toggle: () => undefined };
+    const r7 = render(TaxView({ ...props, below }));
+    assert.ok(r7.byId.has(`tax-surcharge-${keyOf(TWO)}`), 'the boxes of section 7 are drawn');
+    assert.equal(r7.byId.get(`tax-surcharge-below-${keyOf(ONE)}`), said);
+    assert.equal(r7.byId.has(`tax-surcharge-below-${keyOf(TWO)}`), false);
+    assert.equal([...render(TaxView(props)).byId.keys()].some((k) => k.startsWith('tax-surcharge-below-')), false, 'nothing where it is not so');
+    // and not on the client's slide: its words are the view-model's paragraphs and foot
+    assert.equal(JSON.stringify([at(5).paragraphs, at(5).foot, at(5).actionsNote, at(5).actionsAlone]).includes('may be higher'), false);
   });
 });
 
