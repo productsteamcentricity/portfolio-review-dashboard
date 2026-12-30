@@ -166,7 +166,33 @@ other divisions by a total after a plan in `commentary`, `views` and the writers
 `weightedAnalytics`, the shares of `snapshotOf`), and the analytics slides after the plan are left out with their reason (CR-0052). `tests/acceptance/deck-plan-all-sold.test.ts`
 has two books sold whole and one with a single fund left.
 
-## 6. Not done here
+## 6. One category, one row (D477)
+
+A held fund's category is the text of the portfolio file, a bought fund's the text of the fund list. "Large and Mid Cap Fund" and "Large & Mid Cap" gave two rows, and a sentence said
+that the category goes "from 3 funds to none" where it goes to 1. `views/fund-category.ts` gives a category one name: the risk category of `engine/mf-analysis.ts` (`resolveRRCat`), as
+the risk table spells it; for a category that table does not hold (debt, hybrid) the spelling of the returns lists, where only case, "and" or "&", hyphens, spaces or the word "Fund"
+differ. `weightedAnalytics` reads it, and through it the tables and tiles of C-53 to C-55, the reasons of C-27, the sentences and the workbook's sheet. The holdings keep their own text:
+tax, liquidity and the investment policy read that.
+
+| Name printed | Texts that fall together |
+|---|---|
+| Large & Mid Cap | Large & Mid Cap; Large and Mid Cap, with "Fund" or "Funds"; any case |
+| Thematic/Sectoral | Sector; Thematic Fund; Sectoral / Thematic; Sector / Thematic. The lists have two sheets, the risk table one category |
+| ELSS | ELSS; Equity Linked Savings Scheme; ELSS Tax Saver Fund |
+| Index | Index; Index Fund; Index Fund / ETF |
+| Banking and PSU | Banking and PSU Fund; Banking & PSU Fund |
+| Debt Oriented | Debt Oriented; "Debt Oriented34", the list's name with a footnote mark |
+
+The test reads 86 texts (the lists, the risk table, the books of the tests and other spellings of holdings reports) as 45 categories.
+
+Two texts stay apart on purpose: "Balanced Advantage" and "Dynamic Asset Allocation" are two sheets of the lists, and "Value / Contra Fund" names two categories. A sector named in the
+file ("Sectoral - Banking & Financial Services") keeps its own row. Changed words with no plan: a book that writes "Sectoral / Thematic" prints "Thematic/Sectoral", and "Equity Linked
+Savings Scheme" prints "ELSS".
+
+Other readers that group by the text of a category, all of held funds alone, are as they were: MF Analysis (C-18, C-19) and Portfolio Quants, the category index of the look-through, the
+overlap filter, and the category findings of the Observations and the investment pages (`commentary/combined.ts`, `commentary/observations.ts`, `insights`).
+
+## 7. Not done here
 
 - With everything sold, no sentence of the Observations says "nothing stays invested; the money is held as cash": the summary of the plan (`commentary/combined.ts`, OBS-PLAN)
   counts the findings whose effect is not measured.

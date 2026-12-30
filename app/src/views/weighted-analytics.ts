@@ -26,10 +26,9 @@ import { inMfBook } from '../engine/aggregate/amc.ts';
 import { isIndexHolding } from '../engine/returns/index-holding.ts';
 import { CAT_ORDER, isN, mfAnalysis, mfaFundOf, type MfaInput } from '../engine/mf-analysis.ts';
 import { indexOverlap, type IndexProxy } from '../engine/lookthrough/index-proxy.ts';
-import { categoryName } from '../insights/language/format.ts';
 import { schemeKeyOfName, schemeName } from '../engine/match/scheme-key.ts';
 import { plainText } from './format.ts';
-import { deckSpelling } from '../exports/pptx/client-table.ts';
+import { fundCategory } from './fund-category.ts';
 import { moneyTotal } from '../engine/aggregate/sum.ts';
 import { NOT_CLASSIFIED } from '../engine/scenario.ts';
 import { fundBookKnownOf } from '../commentary/net-equity.ts';
@@ -89,7 +88,7 @@ export type WeightedInput = {
 
 type Item = { h: Holding; key: string; fund: boolean; passive: boolean; asset: AssetKey; category: string; cr: number; f: Partial<Record<WeightedMetric, number>> };
 
-const NAMES = [...new Set(CAT_ORDER.map((c) => categoryName(c)))];
+const NAMES = [...new Set(CAT_ORDER.map((c) => fundCategory(c)))];
 /** A category's place: MF Analysis' order, then any other fund category, then what is not a fund. */
 const placeOf = (category: string, fund: boolean): number => { const i = NAMES.indexOf(category); return !fund ? NAMES.length + 1 : i < 0 ? NAMES.length : i; };
 /** The category of a holding whose file gives none. */
@@ -148,7 +147,7 @@ export function weightedAnalytics(inp: WeightedInput): WeightedAnalytics {
         const q = read.get(id);
         const own = mfa ? mfaFundOf(mfa, h.instrumentName) : null;
         const label = own?.fund.dispCat ?? h.categoryLabel ?? '';
-        category = categoryName(deckSpelling(plainText(label))) || NOT_GIVEN; // "Small cap Fund" of the data is Small Cap, as on every slide
+        category = fundCategory(label) || NOT_GIVEN; // one name whatever the file's or the list's spelling (D477)
         passive = own?.fund.passive === true || isIndexHolding(h);
         for (const [k, t] of [['r1y', '1Y'], ['r3y', '3Y'], ['r5y', '5Y']] as const) {
           const v = q?.r[t];

@@ -25,7 +25,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   Observations say that the plan moves it to the Direct plan. It stays a sale in Portfolio Actions and for tax.
 - **The fund house of a mutual fund a plan buys** is taken from a row of the loaded file of the same scheme, else read from the scheme's name, else not known. The shares of
   the fund houses after most plans are given again, and the workbook says where a name is their source. The shares before a plan do not move.
-- **A plan that sells every holding and keeps the money as cash** no longer makes the deck fail: no share after it is stated. Record:
+- **A plan that sells every holding and keeps the money as cash** no longer makes the deck fail: no share after it is stated.
+- **One category of mutual fund is one row** before and after a plan, however the portfolio file and the fund list spell it. Record:
   [CR-0064](docs/change-requests/CR-0064-scheme-and-house.md).
 
 ### Changed (W-286, CR-0059, new dashboard's deck, workbook and Rebalancing screen; in review)

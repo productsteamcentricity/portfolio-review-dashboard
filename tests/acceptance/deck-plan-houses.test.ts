@@ -213,3 +213,18 @@ test('a plan that sells a fund whose house is not known is not said to add to a 
     assert.equal(moveOf(plan, { label: axis.name, ids: axis.holdingIds, houses: [axis.key, axis.name] })?.more ?? false, adds, from);
   }
 });
+
+test('a held and a bought fund of one category under two spellings: one row and one sentence (CR-0064, D477)', async () => {
+  const into = 'Kotak Large & Mid Cap Fund(G)', names = ['Axis Large & Mid Cap Fund-Reg(G)', 'HDFC Large & Mid Cap Fund-Reg(G)', 'SBI Large & Midcap Fund-Reg(G)'];
+  const b = equityBook(), eq = b.book.filter((r) => r.asset === 'Equity'), book = [...eq.map((r, i) => ({ ...r, name: names[i]!, cat: 'Large and Mid Cap Fund' })), ...b.book.filter((r) => r.asset !== 'Equity')];
+  const d = await deckOfBook({ ...b, book }, { channel: 'release', rebalance: (store) => { for (const n of names) move(n, 10000, [[into, 10000]])(store); } }), { inp, after } = inputs(d);
+  assert.deepEqual(new Set([...inp.review.holdings, ...after.outcome.after].filter((h) => h.assetClass === 'Equity').map((h) => h.categoryLabel)), new Set(['Large and Mid Cap Fund', 'Large & Mid Cap']), 'two spellings');
+  const x = weightedBeforeAfter(inp, after), of = (a: typeof x.before) => a!.a.rows.filter((r) => r.level === 'category' && r.asset === 'Equity').map((r) => [r.label, r.funds]);
+  assert.deepEqual([of(x.before), of(x.after)], [[['Large & Mid Cap', 3]], [['Large & Mid Cap', 1]]]);
+  assert.match(text(d, 'C-55'), /Large & Mid Cap goes from 3 funds to 1\b/);
+  assert.match(text(d, 'C-55'), /This is a consolidation, not a change of allocation\./);
+  assert.doesNotMatch(text(d, 'C-27', 'C-54:pre', 'C-54:post', 'C-55'), /to none|Move to large|Large and Mid Cap(?! Fund)/);
+  const sheet = JSON.stringify(rebalancingAnalyticsRows({ x: rebalancingAnalytics(inp, after, 'crore')!, unit: 'crore', asOnText: null }));
+  assert.ok(sheet.includes('Large & Mid Cap'));
+  assert.doesNotMatch(sheet, /Large and Mid Cap(?! Fund)/);
+});
