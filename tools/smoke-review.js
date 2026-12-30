@@ -23,6 +23,7 @@
    No client data is involved. Exit code 1 on any failure.
    ========================================================================== */
 'use strict';
+const { averages } = require('../tests/fixtures/weighted-totals.cjs');   /* CR-0085 */
 const { load } = require('./engine-host.js');
 const { build } = require('./make-sample-base.js');
 
@@ -139,9 +140,9 @@ ok(gotTop && near(gotTop.pct, topSt[1] / hyEq.weight * 100, 0.01),
   'KI-055: hybrid stock exposure is not scaled twice (' + hyKey + ': top stock ' + (gotTop ? gotTop.pct.toFixed(2) : '?') +
   '% of equity vs ' + (topSt[1] / hyEq.weight * 100).toFixed(2) + '% expected)');
 
-/* KI-006, CR-0028 and CR-0036 (item 8): a blank XIRR is never 0%. With no IRR file a row of several holdings, the Grand
-   Total included, is blank and the client's note gives the reason; a row of one holding is that holding's figure. No
-   average of XIRRs is printed as one */
+/* KI-006 and CR-0085: a blank XIRR is never 0%. With no IRR file a row of several holdings, the Grand Total included, is the base
+   file's figures averaged by market value over the holdings that have one, marked, and the client's note says so with the share; a row
+   of one holding is that holding's figure */
 const rowsBlank = parseBase();
 const blanked = rowsBlank.find(h => /mutual/i.test(h.product) && h.asset === 'Equity');
 blanked.xirrFrac = null;
@@ -150,14 +151,14 @@ const cB = mB.clients.find(c => c.name === blanked.client);
 const prodRow = cB.rows.find(r => r.level === 'product' && r.label === blanked.product &&
   cB.rows.indexOf(r) > cB.rows.findIndex(x => x.level === 'asset' && x.label === blanked.asset));
 const grandRow = cB.rows.find(r => r.level === 'grand');
-ok(prodRow && prodRow.xirr == null, 'CR-0028: without an IRR file a product row of several holdings is blank, never 0% or an average (' + (prodRow ? prodRow.xirr : '?') + ')');
-ok(grandRow.xirr == null && grandRow.bmxirr == null, 'CR-0036: without an IRR file the Grand Total of several holdings is blank, never an average (' + grandRow.xirr + ')');
-ok(cB.covNote && /Grand Total/.test(cB.covNote) && !/without XIRR/.test(cB.covNote), 'CR-0036: the note names the Grand Total among the rows with no figure, and counts no average');
+const avB = averages(cB.rows), isAvg = r => { const w = avB[cB.rows.indexOf(r)]; return r.xavg && r.bavg && near(r.xirr, w.x, 1e-9) && near(r.bmxirr, w.b, 1e-9) && near(r.xcov, w.xc * 100, 1e-6); };
+ok(prodRow && isAvg(prodRow), 'CR-0085: without an IRR file a product row of several holdings is their average by market value, the blank left out, never 0% (' + (prodRow ? prodRow.xirr : '?') + ')');
+ok(isAvg(grandRow), 'CR-0085: without an IRR file the Grand Total of several holdings is the same average (' + grandRow.xirr + ')');
 const one = cB.rows.filter((r, i) => r.level === 'product' && cB.rows[i + 1] && cB.rows[i + 1].level === 'item' && (!cB.rows[i + 2] || cB.rows[i + 2].level !== 'item'));
 ok(one.length > 0 && one.every((r, i) => { const it = cB.rows[cB.rows.indexOf(r) + 1]; return (r.xirr == null && it.xirr == null) || near(r.xirr, it.xirr, 1e-12); }),
   'CR-0028: a row of one holding is that holding\'s figure (' + one.length + ' rows)');
-ok(cB.covNote && /no IRR file is loaded, so there are no transactions to pool/.test(cB.covNote),
-  'CR-0028: the client note gives the reason (' + cB.covNote + ')');
+ok(cB.covNote && /^w: weighted by market value, from the base file's XIRR; BMXIRR the same way\. † w averages only what has a figure: .*Grand Total on \d+%/.test(cB.covNote),
+  'CR-0085: the client note says what the figure is, and on what share of the value (' + cB.covNote + ')');
 ok(m.clients.every(c => !c.covNote), 'CR-0028: no note when every row of several holdings has its figure on 100% of its value (IRR loaded)');
 
 /* KI-065: debt mutual funds are taxed under Sec. 76 (old 50AA; KI-180, CR-0008); directly held bonds and G-Secs keep their rows */
