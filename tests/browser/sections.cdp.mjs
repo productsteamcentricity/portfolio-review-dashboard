@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// covers: U-01 BR-3.1 BR-3.2 BR-3.3 BR-3.4 BR-3.5 BR-3.6 BR-3.10
+// covers: U-01 BR-3.1 BR-3.2 BR-3.3 BR-3.4 BR-3.5 BR-3.6 BR-3.7 BR-3.8 BR-3.9 BR-3.10
 // sections.cdp.mjs (W-113): the nine sections of the built page (app/dist/index.html, run `node scripts/build.mjs` first) in
 // headless Edge or Chrome with a fresh profile, deleted at the end. File mode, no server. A synthetic family (syn-standard,
 // tests/fixtures/make-books.ts) written to a temporary folder and deleted at the end. Local only, not part of CI (CI's
@@ -13,11 +13,10 @@
 // accepted with its as-on date):
 //   - the panel shown is the section's own: its <section id>, its heading "<n> <title>" with id "<id>-title", exactly one
 //     tab marked aria-current and it is the section's, the document title names the section;
-//   - sections 1 to 6 hold their built content: once a review exists the groups listed in GROUPS (BR-3.1 to BR-3.6; section 6,
-//     the manual worksheet, since W-138);
-//     before a file the empty sentence of the section or its absence sentence;
-//   - sections 7 and 9 are empty-state panels today: the "still being built" sentence and no group. This is asserted as the
-//     state of today. BUILT LATER, NOT TESTED: BR-3.7 Taxation, BR-3.9 Annexure. W-171: section 8 (BR-3.8) holds the month's
+//   - every section holds its built content: once a review exists the groups listed in GROUPS (BR-3.1 to BR-3.9; section 6,
+//     the manual worksheet, since W-138); before a file the empty sentence of the section or its absence sentence;
+//   - section 7 (BR-3.7) in the two states this book reaches, no review and a review with no transactions file: the sentence
+//     that says what to load. NOT TESTED HERE: its tables, which need that file. W-171: section 8 (BR-3.8) holds the month's
 //     Market Update slides before and after a file.
 //   - an address that names no section changes nothing on screen;
 //   - no console error, exception or log error, and no request but the page itself (blob and data URLs aside).
@@ -49,8 +48,7 @@ const NINE = [
   ['analytics', 4, 'Analytics and overlap'], ['holdings', 5, 'Holdings and performance'], ['rebalancing', 6, 'Rebalancing'],
   ['taxation', 7, 'Taxation'], ['market-updates', 8, 'Market updates'], ['annexure', 9, 'Annexure'],
 ];
-const BUILT = new Set(['uploads', 'overview', 'observations', 'analytics', 'holdings', 'rebalancing', 'market-updates']); // W-171: section 8
-// The group headings (ids of the <h3>) each built section holds once a base file is accepted: BR-3.1 to BR-3.6.
+// The group headings (ids of the <h3>) each section holds once a base file is accepted: BR-3.1 to BR-3.9.
 const GROUPS = {
   uploads: ['group-base-file', 'group-irr-file', 'group-monitors', 'group-screener-pack', 'group-templates', 'group-inputs', 'group-validation', 'group-sources'],
   overview: ['group-allocation', 'group-charts', 'group-clients', 'group-distributors', 'group-notes'],
@@ -58,18 +56,22 @@ const GROUPS = {
   analytics: ['group-scope', 'group-lt-equity', 'group-lt-debt', 'group-overlap'],
   holdings: ['group-holdings', 'group-performance', 'group-weighted-returns', 'group-portfolio-quants'],
   rebalancing: ['group-rebalancing'],
+  taxation: ['group-tax'],
   'market-updates': ['group-market-update'], // W-171: the month's slides, with or without a review
+  annexure: ['group-cost'],
 };
-// Before a file: what a built section shows instead (element id, or the sentence the section's empty state carries).
+// Before a file: what a section shows instead (element id, the sentence of its empty state, or the one its group says).
 const EMPTY = {
   overview: { lead: /^Nothing to show yet: upload and accept a base file in section 1\.$/ },
   observations: { id: 'observations-empty' },
   analytics: { id: 'analytics-empty' },
   holdings: { id: 's5-screener-absence' },
   rebalancing: { id: 'ws-empty' },
+  taxation: { tax: /^Upload a base file to view Taxation\.$/ },
   'market-updates': { id: 'market-slide-1' }, // W-171: the slides need no base file
+  annexure: { lead: /^Upload a base file to view Portfolio Cost\.$/ },
 };
-const BEING_BUILT = /^Nothing to show yet: this section is still being built\.$/;
+const TAX_NEEDS_FILE = /^Load the IRR transaction file in section 1 /; // section 7 of a review with no transactions file
 
 const TAB_CENTRE = (id) => `(() => {
   const r = document.querySelector('nav a[data-section="${id}"]').getBoundingClientRect();
@@ -84,6 +86,7 @@ const SHOWN = `(() => ({
   title: document.title,
   groups: [...document.querySelectorAll('#app .panel h3')].map((h) => h.id.replace(/-heading$/, '')),
   lead: document.querySelector('#app .empty-lead')?.textContent.trim() ?? null,
+  tax: document.querySelector('#group-tax p.muted')?.textContent.trim() ?? null,
   ids: [...document.querySelectorAll('#app .panel [id]')].map((e) => e.id),
   hash: location.hash,
 }))()`;
@@ -145,17 +148,15 @@ try {
         const label = `[${state}, ${how}] ${row[1]} ${id}`;
         const s = await visit(id, how);
         panelIsOwn(s, row, label);
-        if (!BUILT.has(id)) {
-          // sections 7 and 9: empty-state panels today; BUILT LATER, NOT TESTED (BR-3.7, BR-3.9)
-          check(BEING_BUILT.test(s.lead ?? '') && s.groups.length === 0, `${label}: an empty-state panel today ("still being built", no group); built later, not tested`, { lead: s.lead, groups: s.groups });
-        } else if (state === 'with review') {
+        if (state === 'with review') {
           const missing = GROUPS[id].filter((g) => !s.groups.includes(g));
           check(missing.length === 0, `${label}: the built content is on screen (${GROUPS[id].length} groups)`, { missing, groups: s.groups });
+          if (id === 'taxation') check(TAX_NEEDS_FILE.test(s.tax ?? ''), `${label}: with no transactions file it says which file to load`, s.tax);
         } else {
           const e = EMPTY[id];
           const ok = id === 'uploads' ? GROUPS.uploads.filter((g) => g !== 'group-validation').every((g) => s.groups.includes(g))
-            : e.id ? s.ids.includes(e.id) : e.lead.test(s.lead ?? '');
-          check(ok, `${label}: before a file, ${id === 'uploads' ? 'the upload groups are there' : 'the empty or absence state of the section'}`, { lead: s.lead, groups: s.groups, ids: s.ids.slice(0, 6) });
+            : e.id ? s.ids.includes(e.id) : e.tax ? e.tax.test(s.tax ?? '') : e.lead.test(s.lead ?? '');
+          check(ok, `${label}: before a file, ${id === 'uploads' ? 'the upload groups are there' : 'the empty or absence state of the section'}`, { lead: s.lead, groups: s.groups, ids: s.ids.slice(0, 6), tax: s.tax });
         }
       }
     }
