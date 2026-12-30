@@ -13,8 +13,8 @@ import { SURCHARGE_BANDS, TAX_RULES_V1, surchargeBandFor, surchargeCapFor } from
 import { PLAN_TAX, noPlanTax, planMoney, planRate, planTaxActionsNote, planTaxOfReview, planTaxPlace, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
 import { buildTaxVM, clientKeyOf, NO_TAX, TAX_GRANDFATHER_NOTE, type TaxChoice } from '../../../app/src/views/tax-vm.ts';
 import type { LotDetail } from '../../../app/src/engine/tax/lots.ts';
-import { flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
-import { FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, sell, TWO } from '../../helpers/plan-tax-book.ts';
+import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
+import { FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, sell, TWO, VALUE, VALUE_BOOK, VALUE_SALES } from '../../helpers/plan-tax-book.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 const day = (y: number, m: number, d: number): number => ymdToDay(y, m, d)!;
@@ -165,9 +165,10 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
   test('the view-model: a row an investor and the total, the sentence under Portfolio Actions, the figure for the Review Snapshot', () => {
     assert.deepEqual(vm.rows.map((r) => [r.label, r.total, r.taxTotal, r.tax, r.extra]), [[ONE, false, 897325, 784375, 112950], [TWO, false, 124150, 119375, 4775]]);
     assert.deepEqual([vm.all.label, vm.all.total, vm.all.taxTotal, vm.all.redeemed], [PLAN_TAX.totalLabel, true, 1021475, 21250000]);
-    assert.equal(vm.actionsNote, 'Estimated tax on the sales, worked on the number of units sold, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate. Exit load: not assessed.');
-    assert.deepEqual(vm.headline, { taxTotal: 1021475, tax: 903750, text: 'Estimated tax on the sales, worked on the number of units sold, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate.', partial: true });
-    assert.deepEqual(vm.paragraphs.map((p) => p.id), ['how', 'surcharge', 'slab', 'left-out', 'outside']);
+    assert.equal(vm.actionsNote, 'Estimated tax on the sales, on units, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate. Exit load: not assessed.');
+    assert.deepEqual(vm.headline, { taxTotal: 1021475, tax: 903750, text: 'Estimated tax on the sales, on units, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate.', partial: true });
+    // what the estimate leaves out is said first
+    assert.deepEqual(vm.paragraphs.map((p) => p.id), ['left-out', 'how', 'surcharge', 'slab', 'outside']);
     const said = vm.paragraphs.map((p) => p.text).join('\n');
     assert.equal(vm.way, PLAN_TAX.onUnits);
     assert.equal(vm.foot[0], 'Estimates at the values of 30 Sep 2026, worked on the number of units sold, oldest first, on purchase lots rebuilt from the transactions on file.');
@@ -185,7 +186,7 @@ describe('the entries and the inputs decide the figure, and nothing is assumed i
     const vm = run({ slab: {}, used: { [clientKeyOf(one.id)]: 100_000 } }) as On;
     const c = client(vm.engine, ONE);
     near(c.exemptionUsed, 25_000, 'what is left of the exemption'); near(valueOf(c.tax), (6_400_000 - 25_000) * 0.125, 'tax');
-    assert.match(vm.paragraphs[0]!.text, /used already this year, as entered: Sample Investor One ₹1,00,000, Sample Investor Two ₹0\./);
+    assert.match(vm.paragraphs.find((p) => p.id === 'how')!.text, /used already this year, as entered: Sample Investor One ₹1,00,000, Sample Investor Two ₹0\./);
   });
   test('the slab rate entered in section 7 orders the set-off: under the long-term rate, the short-term loss meets the long-term gain first', () => {
     const { run, client, review } = setup();
@@ -226,7 +227,7 @@ describe('the entries and the inputs decide the figure, and nothing is assumed i
     assert.deepEqual([vm.rows.length, vm.all === vm.rows[0], vm.all.total, vm.all.label], [1, true, false, TWO]);
     near(vm.all.taxTotal, KNOWN.two.total, 'the same tax without the holding left out');
     assert.equal(vm.headline.partial, false);
-    assert.equal(vm.actionsNote, 'Estimated tax on the sales, worked on the number of units sold, oldest first: ₹1.24 L with surcharge and cess. Exit load: not assessed.');
+    assert.equal(vm.actionsNote, 'Estimated tax on the sales, on units, oldest first: ₹1.24 L with surcharge and cess. Exit load: not assessed.');
   });
   test('a loss no gain of the plan takes is carried, said in words, and gives no tax', () => {
     const vm = setup(PLAN_TAX_BOOK, [[FUND.value, 10000]]).run() as On;
@@ -236,7 +237,7 @@ describe('the entries and the inputs decide the figure, and nothing is assumed i
     const how = vm.paragraphs.find((p) => p.id === 'how')!.text;
     assert.ok(!/Rates:/.test(how) && how.includes('The sales realise no gain, so no tax arises on them.'), how);
     assert.ok(vm.paragraphs.every((p) => !/: \.|\(\)|:\s*$/.test(p.text)), 'no empty list in any sentence');
-    assert.equal(vm.actionsNote, 'Estimated tax on the sales, worked on the number of units sold, oldest first: nil. Exit load: not assessed.');
+    assert.equal(vm.actionsNote, 'Estimated tax on the sales, on units, oldest first: nil. Exit load: not assessed.');
   });
 });
 
@@ -249,7 +250,7 @@ describe('what the estimate leaves out is one list, read by the slide and by the
     assert.deepEqual(vm.leftOut.map((x) => [x.id, x.short]), [['holdings', '1 holding not assessed'], ['no-cost', '1 holding with no cost on file'], ['locked', 'units in lock-in'], ['slab', 'gains at the slab rate']]);
   });
   test('each thing left out is in the sentence under Portfolio Actions by its short name, and on the slide in its own sentence', () => {
-    assert.equal(vm.actionsNote, 'Estimated tax on the sales, worked on the number of units sold, oldest first: ₹0.36 L with surcharge and cess, excluding 1 holding not assessed, 1 holding with no cost on file, units in lock-in and gains at the slab rate. Exit load: not assessed.');
+    assert.equal(vm.actionsNote, 'Estimated tax on the sales, on units, oldest first: ₹0.36 L with surcharge and cess, excluding 1 holding not assessed, 1 holding with no cost on file, units in lock-in and gains at the slab rate. Exit load: not assessed.');
     const slide = vm.paragraphs.map((p) => p.text).join('\n');
     for (const x of vm.leftOut) { assert.ok(vm.actionsNote.includes(x.short), x.short); assert.ok(vm.headline.text.includes(x.short), x.short); assert.ok(slide.includes(x.long), x.long); }
     assert.equal(vm.headline.partial, true);
@@ -274,36 +275,100 @@ describe('what the estimate leaves out is one list, read by the slide and by the
   });
 });
 
-describe('a holding with no units on file is worked on value, and the slide says so', () => {
-  // invented: a fund with no units in the portfolio file and no price in its purchases (Rs 1,00,000 on 1 Jul 2020, Rs 3,00,000 on 1 Jun 2026;
-  // worth Rs 6,00,000, so each rupee of cost is worth Rs 1.50), and a fund of 1,000 units bought at Rs 500 and worth Rs 900 a unit
-  const CEDAR = 'Sample Investor Cedar', NU = 'Sample Sigma Large Cap Fund - Regular Plan - Growth', EQ = 'Sample Upsilon Flexi Cap Fund - Regular Plan - Growth';
-  const book: TabBook = {
-    book: [hold(CEDAR, NU, 'Large Cap Fund', 'Equity', 'Mutual Funds', null, 400000, 600000), hold(CEDAR, EQ, 'Flexi Cap Fund', 'Equity', 'Mutual Funds', 1000, 500000, 900000)],
-    flows: [flow(CEDAR, NU, [2020, 7, 1], 'Purchase', null, -100000), flow(CEDAR, NU, [2026, 6, 1], 'Purchase', null, -300000), flow(CEDAR, EQ, [2022, 2, 1], 'Purchase', 500, -500000)],
-  };
-  test('beside a holding worked on units: half of it by value, the oldest purchase first; the slide names it', () => {
-    const vm = setup(book, [[NU, 5000], [EQ, 10000]]).run() as On, t = vm.engine;
-    const nu = t.sales.find((s) => s.name === NU)!, eq = t.sales.find((s) => s.name === EQ)!;
+describe('a holding kept in rupees is worked on value, and the readers say which of the two reasons holds (V-256, the delta)', () => {
+  // the third synthetic book (tests/helpers/plan-tax-book.ts VALUE_BOOK, worked by hand there): one fund with no units in the portfolio
+  // file, one with its units on file and a switch-in without a price, one on units
+  const NU = VALUE.noUnits, SW = VALUE.switched, EQ = VALUE.units, S = VALUE_SALES, D = '30 Sep 2026';
+  const UNITS = `Each sale is worked on the number of units sold: the amount of the plan at the value of one unit on ${D}, to the nearest 0.001 unit, taken from the oldest units first, as if the whole plan were carried out on that day.`;
+  const BY_VALUE = `The amount of the plan is taken from the oldest purchases first, at the values of ${D}, as if the whole plan were carried out on that day.`;
+  const A = `1 holding sold is worked on value: no units on file (${NU} (₹3.00 L)).`;
+  const B = `1 holding sold is worked on value: a purchase without a price in the transactions file (a switch-in, as a rule) (${SW} (₹7.50 L)).`;
+  const SPLIT = 'For a holding worked on value the split of the gain between long and short term is approximate.';
+  const BASIS = 'other income taken as nil for the surcharge; the yearly exemption taken as unused; not tax advice.';
+  const how = (vm: On): string => vm.paragraphs.find((p) => p.id === 'how')!.text;
+  const said = (vm: On): string[] => [vm.foot.join(' '), vm.actionsNote, ...vm.actionsAlone, ...vm.paragraphs.map((p) => p.text)];
+  const of = (...sales: ReadonlyArray<readonly [string, number]>): On => setup(VALUE_BOOK, sales).run() as On;
+
+  test('the words: two reasons, the short clause of the footnote, the caveat on the split', () => {
+    assert.deepEqual([PLAN_TAX.onValue, PLAN_TAX.onValueNoPrice, PLAN_TAX.onUnitsShort, PLAN_TAX.onValueSplit],
+      ['worked on value: no units on file', 'worked on value: a purchase without a price in the transactions file (a switch-in, as a rule)', 'on units, oldest first', SPLIT]);
+  });
+  test('the engine tells the two apart: no units on file gives a sale with no units; a switch-in keeps its units and is still worked on value', () => {
+    const t = of(S.noUnits, S.switched, S.units).engine;
+    const nu = t.sales.find((s) => s.name === NU)!, sw = t.sales.find((s) => s.name === SW)!, eq = t.sales.find((s) => s.name === EQ)!;
     assert.deepEqual([nu.inUnits, nu.units, nu.perUnit, nu.leftOut], [false, null, null, null]);
+    assert.deepEqual([sw.inUnits, sw.units, sw.perUnit, sw.leftOut], [false, 2500, 300, null]);
     assert.deepEqual([eq.inUnits, eq.units, eq.perUnit], [true, 1000, 900]);
-    // Rs 3,00,000 of it: the first purchase whole (Rs 1,50,000, long term), then a third of the second (Rs 1,50,000, short term)
-    assert.deepEqual(nu.lots.map((l) => [l.term, Math.round(l.value), Math.round(l.cost as number), Math.round(l.gain as number)]), [['long', 150000, 100000, 50000], ['short', 150000, 100000, 50000]]);
+    const lots = (x: typeof nu) => x.lots.map((l) => [l.term, Math.round(l.value), Math.round(l.cost as number), Math.round(l.gain as number)]);
+    // Rs 3,00,000 of the first: its first purchase whole (long term), then a third of the second (short term)
+    assert.deepEqual(lots(nu), [['long', 150000, 100000, 50000], ['short', 150000, 100000, 50000]]);
     near(nu.lots[1]!.share, 1 / 3, 'a third of the second purchase');
+    // half of the switch-in: Rs 7,50,000 on Rs 5,00,000 of cost, long term
+    assert.deepEqual(lots(sw), [['long', 750000, 500000, 250000]]);
+  });
+  test('both reasons beside a holding on units: each is said of its own holding, on the slide and, in short, without it', () => {
+    const vm = of(S.noUnits, S.switched, S.units);
+    // long term 50,000 + 2,50,000 + 4,00,000 less 1,25,000 at 12.5% = 71,875; short term 50,000 at 20% = 10,000; cess 4% of 81,875
+    near(vm.all.tax, 81_875, 'tax'); near(vm.all.taxTotal, 85_150, 'with cess');
+    assert.ok(how(vm).startsWith(`${UNITS} ${A} ${B} ${SPLIT} Rates: `), how(vm));
+    // the slide ticked: its foot, and the sentence under Portfolio Actions with the shorter clause
+    assert.equal(vm.way, PLAN_TAX.onUnits);
+    assert.equal(vm.foot[0], `Estimates at the values of ${D}, worked on the number of units sold, oldest first, on purchase lots rebuilt from the transactions on file.`);
+    assert.equal(vm.actionsNote, 'Estimated tax on the sales, on units, oldest first: ₹0.85 L with surcharge and cess. Exit load: not assessed.');
+    // the slide left out: the short basis counts the holdings worked on value
+    assert.deepEqual(vm.actionsAlone, ['Estimated tax on the sales, on units, oldest first: ₹0.85 L with surcharge and cess.', `Basis: 2 holdings worked on value; ${BASIS}`, 'Exit load: not assessed.']);
+  });
+  test('one reason beside a holding on units: no units on file', () => {
+    const vm = of(S.noUnits, S.units);
     // long term 50,000 + 4,00,000 less 1,25,000 at 12.5% = 40,625; short term 50,000 at 20% = 10,000; cess 4% of 50,625
     near(vm.all.tax, 50_625, 'tax'); near(vm.all.taxTotal, 52_650, 'with cess');
-    assert.equal(vm.way, PLAN_TAX.onUnits);
-    const how = vm.paragraphs.find((p) => p.id === 'how')!.text;
-    assert.ok(how.includes(`taken from the oldest units first, as if the whole plan were carried out on that day. 1 holding sold is worked on value: no units on file (${NU} (₹3.00 L)).`), how);
+    assert.ok(how(vm).startsWith(`${UNITS} ${A} ${SPLIT} Rates: `), how(vm));
+    assert.equal(vm.actionsAlone[1], `Basis: 1 holding worked on value; ${BASIS}`);
+    assert.ok(!said(vm).some((x) => /without a price|switch-in/.test(x)), 'the other reason is not given');
   });
-  test('alone: the foot, the first sentence and the sentence under Portfolio Actions say "on value", never "on units"', () => {
-    const vm = setup(book, [[NU, 5000]]).run() as On;
+  test('one reason beside a holding on units: a purchase without a price; "no units on file" is said nowhere', () => {
+    const vm = of(S.switched, S.units);
+    // long term 2,50,000 + 4,00,000 less 1,25,000 at 12.5% = 65,625; cess 2,625
+    near(vm.all.tax, 65_625, 'tax'); near(vm.all.taxTotal, 68_250, 'with cess');
+    assert.ok(how(vm).startsWith(`${UNITS} ${B} ${SPLIT} Rates: `), how(vm));
+    assert.equal(vm.actionsAlone[1], `Basis: 1 holding worked on value; ${BASIS}`);
+    assert.ok(!said(vm).some((x) => /no units on file/.test(x)), 'its units are on file');
+  });
+  test('alone, no units on file: the foot, the first sentence and the sentence under Portfolio Actions say "on value" with that reason, never "on units"', () => {
+    const vm = of(S.noUnits);
     near(vm.all.tax, 10_000, 'the long-term gain is under the exemption; short term 50,000 at 20%'); near(vm.all.taxTotal, 10_400, 'with cess');
     assert.equal(vm.way, 'worked on value, oldest purchase first (no units on file)');
-    assert.equal(vm.foot[0], 'Estimates at the values of 30 Sep 2026, worked on value, oldest purchase first (no units on file), on purchase lots rebuilt from the transactions on file.');
-    assert.ok(vm.paragraphs.find((p) => p.id === 'how')!.text.startsWith('Each sale is worked on value: no units on file. The amount of the plan is taken from the oldest purchases first, at the values of 30 Sep 2026, as if the whole plan were carried out on that day. '));
+    assert.equal(vm.foot[0], `Estimates at the values of ${D}, worked on value, oldest purchase first (no units on file), on purchase lots rebuilt from the transactions on file.`);
+    assert.ok(how(vm).startsWith(`Each sale is worked on value: no units on file. ${BY_VALUE} ${SPLIT} Rates: `), how(vm));
     assert.equal(vm.actionsNote, 'Estimated tax on the sales, worked on value, oldest purchase first (no units on file): ₹0.10 L with surcharge and cess. Exit load: not assessed.');
-    assert.ok(![vm.foot.join(' '), vm.actionsNote, ...vm.paragraphs.map((p) => p.text)].some((s) => /number of units/.test(s)), 'no word of units where none is on file');
+    // the slide left out: the sentence itself says "on value", so the basis counts nothing
+    assert.deepEqual(vm.actionsAlone, ['Estimated tax on the sales, worked on value, oldest purchase first (no units on file): ₹0.10 L with surcharge and cess.', `Basis: ${BASIS}`, 'Exit load: not assessed.']);
+    assert.ok(!said(vm).some((x) => /number of units|on units|without a price/.test(x)), 'no word of units where none is on file, and not the other reason');
+  });
+  test('alone, a purchase without a price: the true reason on the slide, and "no units on file" nowhere', () => {
+    const vm = of(S.switched);
+    // long term 2,50,000 less 1,25,000 at 12.5% = 15,625; cess 625
+    near(vm.all.tax, 15_625, 'tax'); near(vm.all.taxTotal, 16_250, 'with cess');
+    assert.equal(vm.way, 'worked on value, oldest purchase first');
+    assert.equal(vm.foot[0], `Estimates at the values of ${D}, worked on value, oldest purchase first, on purchase lots rebuilt from the transactions on file.`);
+    assert.ok(how(vm).startsWith(`Each sale is worked on value: a purchase without a price in the transactions file (a switch-in, as a rule). ${BY_VALUE} ${SPLIT} Rates: `), how(vm));
+    assert.equal(vm.actionsNote, 'Estimated tax on the sales, worked on value, oldest purchase first: ₹0.16 L with surcharge and cess. Exit load: not assessed.');
+    assert.deepEqual(vm.actionsAlone, ['Estimated tax on the sales, worked on value, oldest purchase first: ₹0.16 L with surcharge and cess.', `Basis: ${BASIS}`, 'Exit load: not assessed.']);
+    assert.ok(!said(vm).some((x) => /no units on file|number of units|on units/.test(x)), 'the fund has its units on file');
+  });
+  test('both reasons and no holding on units: each named with its own, then how a sale on value is taken', () => {
+    const vm = of(S.noUnits, S.switched);
+    // long term 50,000 + 2,50,000 less 1,25,000 at 12.5% = 21,875; short term 10,000; cess 4% of 31,875
+    near(vm.all.tax, 31_875, 'tax'); near(vm.all.taxTotal, 33_150, 'with cess');
+    assert.ok(how(vm).startsWith(`${A} ${B} ${BY_VALUE} ${SPLIT} Rates: `), how(vm));
+    assert.equal(vm.way, 'worked on value, oldest purchase first');
+    assert.equal(vm.actionsNote, 'Estimated tax on the sales, worked on value, oldest purchase first: ₹0.33 L with surcharge and cess. Exit load: not assessed.');
+    assert.equal(vm.actionsAlone[1], `Basis: ${BASIS}`);
+  });
+  test('a plan on units alone says nothing of value', () => {
+    const vm = of(S.units);
+    assert.ok(!said(vm).some((x) => /on value|approximate/.test(x)));
+    assert.ok(how(vm).startsWith(`${UNITS} Rates: `), how(vm));
   });
 });
 

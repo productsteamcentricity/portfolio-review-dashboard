@@ -5,14 +5,15 @@
 // "Portfolio Holdings & Analytics"): the picks and the audit name it. Plain values only, nothing computed at import: the
 // current dashboard's insights bundle reaches this file through the picker's view-model and must not carry it.
 //
-// The cover is the one title page (CR-0042): C-02, the second one, is in the catalogue and in no deck.
+// The cover is the one title page (CR-0042): C-02, the second one, is in the catalogue and in no deck. The logo page (C-56, CR-0062)
+// stands before it: the logo alone.
 // The CIO pages C-46 to C-53 follow their own lines' ticks on screen (a page with a ticked line is in the deck), with no second
 // tick. C-13 and C-14 keep the switch they have in section 3 (CR-0020), which is off by default: one tick, not two.
 
 export type ClientSection = { id: string; title: string; slides: readonly string[] };
 
 export const CLIENT_PLAN: readonly ClientSection[] = [
-  { id: 'opening', title: 'Opening', slides: ['C-01'] },
+  { id: 'opening', title: 'Opening', slides: ['C-56', 'C-01'] },
   { id: 'market-update', title: 'Market Update', slides: ['C-04'] },
   { id: 'portfolio-overview', title: 'Portfolio Update', slides: [
     'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-45', 'C-24', 'C-19', 'C-20:current', 'C-44', 'C-52', 'C-13', 'C-14',
@@ -48,7 +49,9 @@ export const WITH_REBALANCING_ONLY: readonly string[] = ['C-23'];
 
 /** CR-0047: slides of the new dashboard's deck and picker that the catalogue (deck-manifest.ts SECTIONS) does not list: the current
  * dashboard's insights bundle carries that catalogue and must stay as it is. An entry moves into SECTIONS after the switch-over. */
-export const DECK_ONLY: ReadonlyArray<{ id: string; title: string; rule: 'data'; role: 'content'; /** Drawn by the screen's deck though manifest.ts RENDERED_COMPONENTS, which the bundle carries too, does not list it. */ drawn?: true }> = [
+export const DECK_ONLY: ReadonlyArray<{ id: string; title: string; rule: 'data' | 'always'; role: 'content' | 'logo'; /** Drawn by the screen's deck though manifest.ts RENDERED_COMPONENTS, which the bundle carries too, does not list it. */ drawn?: true }> = [
+  // CR-0062: the first page, the logo alone; a frame slide (frame-build.ts draws it), in every deck that has a logo
+  { id: 'C-56', title: 'Logo page', rule: 'always', role: 'logo', drawn: true },
   // CR-0052: the weighted analytics now (without a plan), before and after the plan, and the change
   { id: 'C-54', title: 'Portfolio analytics', rule: 'data', role: 'content', drawn: true },
   { id: 'C-54:pre', title: 'Pre-rebalancing portfolio analytics', rule: 'data', role: 'content', drawn: true },
