@@ -29,7 +29,7 @@ import { xmlSafe } from '../postprocess.ts';
 import type { TableRowKind } from '../table-style.ts';
 import { formatIndian } from '../../../views/format.ts';
 import { drawBullets, fitBullets, type RichBullet } from './C-44-portfolio-observations.ts';
-import type { Paragraph } from '../../../commentary/rebalancing-analytics.ts';
+import { SAME_FUND, type Paragraph } from '../../../commentary/rebalancing-analytics.ts';
 import { BROAD_INDEX, RETURN_LABEL, SHARPE_LABEL, type AnalyticsFund, type AnalyticsRow, type AnalyticsSide, type FundMove, type WeightedFigure, type WeightedMetric } from '../../../views/weighted-analytics.ts';
 
 export const C54_ID = 'C-54';
@@ -134,7 +134,7 @@ export const c54Empty = (side: AnalyticsSide): boolean => C54_METRICS.every(([k]
 
 /** How the figures are read: printed over the footnote, never left out. */
 /** Two lines under every slide of the piece: first what the figures are, then their dates and what is missing. The sheet has the definitions in full. */
-export function c54Footnote(side: AnalyticsSide, before: AnalyticsSide | null, asOnText: string | null, extra: readonly FootSentence[] = []): FootSentence[] {
+export function c54Footnote(side: AnalyticsSide, before: AnalyticsSide | null, asOnText: string | null, extra: readonly FootSentence[] = [], /** CR-0077: the slide's paragraph says that a scheme moved to its own Direct plan is the same fund. */ said = false): FootSentence[] {
   const a = side.a, m = [a.total.m, ...(before ? [before.a.total.m] : [])];
   const has = (k: WeightedMetric): boolean => m.some((x) => x[k] !== null);
   const dates = a.returnDates.map(deckDate).join(' and ');
@@ -146,7 +146,7 @@ export function c54Footnote(side: AnalyticsSide, before: AnalyticsSide | null, a
     ...extra, // the money a plan leaves unplaced is said before anything that may be dropped
     a.total.funds === null ? FUNDS_NOT_KNOWN : null,
     before ? ['Past record of the funds held after the plan, not a forecast.', 'Past record, not a forecast.'] : null,
-    a.planSwitched ? 'A switch between two plans of one scheme is no change of fund.' : null,
+    a.planSwitched && !said ? 'A switch between two plans of one scheme is no change of fund.' : null,
     a.directUnscored ? 'A Direct plan has no score: the score is given to the Regular plan.' : null,
     '"-": not available.',
     a.directRatios ? 'The ratios of a Direct plan are the scheme\'s.' : null,
@@ -346,7 +346,7 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
   const L = C54_LAYOUT, width = CONTENT_AREA.w;
   const own = sizing(inp, measure), pair = inp.pair ? sizing(inp.pair, measure) : null;
   const { catHeads, fundHeads } = own;
-  const foot = deckFootnote(c54Footnote(inp.side, inp.before, inp.asOnText, inp.extra), measure);
+  const foot = deckFootnote(c54Footnote(inp.side, inp.before, inp.asOnText, inp.extra, inp.paragraphs.some((p) => p.text.includes(SAME_FUND))), measure);
   const heading = own.when === 'post' ? C54_HEADS.after : C54_HEADS.now;
   const fundsTitle = c54FundHeading(own.funds, own.when);
   const draw = (slide: PptxSlide, t: Fit, page: Page, header: string[], x: number, y: number, name: string): void => addFittedTable(slide, t, { x, y, name }, [

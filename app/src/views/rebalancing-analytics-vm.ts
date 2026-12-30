@@ -16,6 +16,7 @@ import { ipsActuals, type IpsInput } from '../engine/ips.ts';
 import { comparedFunds } from '../engine/overlap.ts';
 import { compositionRows, whyParagraphs, type CompositionRow, type EquityLooked, type Paragraph, type WhyTax } from '../commentary/rebalancing-analytics.ts';
 import { shortReasons } from '../commentary/short-reasons.ts';
+import { switchMarks } from '../commentary/scheme-switch.ts';
 import { buildAmcVM } from './amc.ts';
 import type { Figure } from './overview-vm.ts';
 import { noShareReason } from './no-share.ts';
@@ -46,7 +47,7 @@ export function equityLooked(inp: { review: Pick<AnalyticsSources['review'], 'ho
   const now = side(inp.review.holdings, inp.review.assets, inp.lookthrough.holdings), then = side(after.outcome.after, after.assets, after.postHoldings);
   return now === null || then === null ? null : { now, then };
 }
-export type RebalancingAnalytics = { before: AnalyticsSide; after: AnalyticsSide; /** CR-0058, the workbook's. */ houses: { before: HousesSide | null; after: HousesSide | null; /** Why there are no shares after the plan (D442), or that a house in them is read from a scheme's name (D463); else null. */ why: string | null }; composition: CompositionRow[]; why: Paragraph[]; reasons: ReadonlyMap<string, string> };
+export type RebalancingAnalytics = { before: AnalyticsSide; after: AnalyticsSide; /** CR-0058, the workbook's. */ houses: { before: HousesSide | null; after: HousesSide | null; /** Why there are no shares after the plan (D442), or that a house in them is read from a scheme's name (D463); else null. */ why: string | null }; composition: CompositionRow[]; why: Paragraph[]; reasons: ReadonlyMap<string, string>; /** CR-0077: the plan moves a scheme, in whole or in part, to its own Direct plan (commentary/scheme-switch.ts); left out: it does not. */ sameFund?: boolean };
 
 /** The average overlap of the pairs of equity funds compared (engine/overlap.ts comparedFunds), percent; null under two funds. */
 export function averagePair(o: ScopeLookthrough['overlap'] | null): number | null {
@@ -76,5 +77,6 @@ export function rebalancingAnalytics(inp: AnalyticsSources, after: AfterPlan | n
     before: x.before, after: x.after, houses: { before: housesSide(family?.amc, inp.review.holdings, unit), after: known ? housesSide(after.postScope?.amc, after.outcome.after, unit) : null, why: housesNotKnown(after.outcome.after) ?? housesByName(inp.review.holdings, after.outcome.after) }, composition: compositionRows(x.before, x.after),
     why: whyParagraphs({ equityKnown: equityKnownOf(inp.review.holdings, inp.lookthrough?.holdings) && equityKnownOf(after.outcome.after, after.postHoldings), now: x.before, then: x.after, totals: after.outcome.totals, averageOverlap: now === null || then === null ? null : { now, then }, unit, tax }),
     reasons: shortReasons(after.plan, inp.review.holdings, after.outcome, x.before, x.after),
+    ...(switchMarks(inp.review.holdings, after.outcome).toDirect ? { sameFund: true } : {}),
   };
 }

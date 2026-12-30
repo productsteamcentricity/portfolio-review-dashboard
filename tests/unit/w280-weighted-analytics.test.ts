@@ -9,7 +9,7 @@ import type { AssetAllocation } from '../../app/src/model/review.ts';
 import type { ScenarioRow, ScenarioTotals } from '../../app/src/model/scenario.ts';
 import type { AppliedOutcome } from '../../app/src/views/rebalancing-after.ts';
 import { COVERAGE_GAP, isDirectPlan, planMoves, RETURN_LABEL, schemeKey, weightedAnalytics, WEIGHTED_METRICS, type AnalyticsRow, type AnalyticsSide, type WeightedFigures } from '../../app/src/views/weighted-analytics.ts';
-import { ALPHA_LEAST, changeParagraphs, compositionRows, currentParagraphs, JUDGED_LEAST, MATERIAL_CUT, MATERIAL_SHIFT, SHARPE_GAP, WHY_TAX_WHERE, whyParagraphs, type WhyTax } from '../../app/src/commentary/rebalancing-analytics.ts';
+import { ALPHA_LEAST, changeParagraphs, compositionRows, currentParagraphs, JUDGED_LEAST, MATERIAL_CUT, MATERIAL_SHIFT, SAME_FUND, SHARPE_GAP, WHY_TAX_WHERE, whyParagraphs, type WhyTax } from '../../app/src/commentary/rebalancing-analytics.ts';
 import { PLAN_TAX } from '../../app/src/views/plan-tax-vm.ts'; // CR-0063
 import { C27_TITLE } from '../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { noShareReason } from '../../app/src/views/no-share.ts';
@@ -316,6 +316,32 @@ describe('the financial review of the sentences', () => {
     assert.equal(text(p, 'risk'), 'The risk measures before and after the plan cannot be compared. The weighted standard deviation is not compared: it covers 70.00% of the value now and 50.00% after the plan.');
     const lost = side([], tot(2, { r3y: [10.5, 1] }), []);
     assert.match(text(changeParagraphs(s(10.5, 0.7, 0.6), lost, 'crore', null), 'record'), /^The weighted three-year return does not change\..*they cover 70\.00% of the value now and 0\.00% after the plan\./);
+  });
+  test('2c. CR-0077: a scheme moved to its own Direct plan is the same fund, said after the weighted return it explains; a plan of switches only moves no mix', () => {
+    const s = (r: number, c: number, sharpe: number): AnalyticsSide => side([], tot(2, { r3y: [r, 1], alpha: [0.5, c], sharpe: [sharpe, c], sd: [14, c] }), []);
+    const p = (marks: { toDirect: boolean; only: boolean } | null): string => text(changeParagraphs(s(23.11, 0.8, 0.6), s(23.47, 0.4, 0.7), 'crore', null, marks), 'record');
+    const from = 'The weighted three-year return is higher after the plan. The weighted three-year return goes from 23.11% to 23.47%.', not = ' The weighted Sharpe ratio and alpha are not compared: they cover 80.00% of the value now and 40.00% after the plan.';
+    const mix = ' This average of past records moves with the mix as well as with the funds, and is not a forecast.', still = ' This average of past records is not a forecast.';
+    assert.equal(SAME_FUND, 'A scheme moved to its own Direct plan is the same fund: its return differs only by the plan\'s cost.');
+    assert.equal(p({ toDirect: true, only: true }), from + ' ' + SAME_FUND + not + still);
+    assert.equal(p({ toDirect: true, only: false }), from + ' ' + SAME_FUND + not + mix);
+    assert.equal(p({ toDirect: false, only: true }), from + not + still, 'a switch to the Regular plan and nothing else');
+    assert.equal(p({ toDirect: false, only: false }), from + not + mix);
+    assert.equal(p(null), from + not + mix, 'without the marks: as before');
+    // several figures compared: "These averages ... are"
+    const all = (r: number): AnalyticsSide => side([], tot(2, { r3y: [r, 1], alpha: [0.5, 1], sharpe: [0.6, 1] }), []);
+    assert.match(text(changeParagraphs(all(23.11), all(23.47), 'crore', null, { toDirect: true, only: true }), 'record'), /goes from 23\.11% to 23\.47%, .*\. A scheme moved to its own Direct plan is the same fund: its return differs only by the plan's cost\. These averages of past records are not a forecast\.$/);
+    // the return itself is not compared: nothing to explain, so nothing is said, and the foot keeps its own sentence on a switch
+    const uneven = text(changeParagraphs(side([], tot(2, { r3y: [23.11, 1], alpha: [0.5, 1], sharpe: [0.6, 1] }), []), side([], tot(2, { r3y: [23.47, 0.4], alpha: [0.5, 1], sharpe: [0.7, 1] }), []), 'crore', null, { toDirect: true, only: true }), 'record');
+    assert.ok(uneven !== '' && !uneven.includes(SAME_FUND) && /three-year return is not compared/.test(uneven), uneven);
+    const foot = (said: boolean): string => { const x = side([], total(4, { r3y: 2 }), []); return c54Footnote({ ...x, a: { ...x.a, planSwitched: true } }, NOW, null, [], said).join(' '); };
+    assert.ok(foot(false).includes('A switch between two plans of one scheme is no change of fund.'));
+    assert.ok(!foot(true).includes('A switch between two plans'), 'the paragraph says it: the foot does not say it a second time');
+    // the workbook's sheet: one note more, and none without the mark
+    const x = side([], total(2, { r3y: 2 }), []), notes = (sameFund?: boolean): string[] => rebalancingAnalyticsRows({ x: { before: x, after: x, composition: [], houses: { before: null, after: null, why: null }, ...(sameFund ? { sameFund } : {}) }, unit: 'crore', asOnText: null })
+      .filter((r) => (r[0] as { v?: unknown } | null)?.v === 'Note').map((r) => String((r[1] as { v: unknown }).v));
+    assert.deepEqual(notes(true).filter((n) => !notes().includes(n)), [SAME_FUND]);
+    assert.equal(notes(true).indexOf(SAME_FUND), notes(true).findIndex((n) => /^A weighted average of ratios is an approximation/.test(n)) + 1, 'after the note on the weighted averages');
   });
   test('8. a weak category is reduced or left, never "addressed"; its figure is quoted only when it is known and better', () => {
     const s = (pct: number, m2: WeightedFigures): AnalyticsSide => side([asset('Equity', 2, 8, 80), { ...cat('Focused', 2, pct / 10, pct), m: m2 }], total(3, {}), [fund('Focus One', 'Focused', pct, { alpha: -1.5 })]);

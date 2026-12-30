@@ -14,7 +14,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the bands the analyst changed names these bands alone: the title already says "adjusted by the analyst".
 - **Debt Analytics** says why the issuer shares and the shares by rating of one issuer can differ. Record: [CR-0068](docs/change-requests/CR-0068-small-truths.md).
 
-### Fixed (W-305, the join of the deck's pieces, CR-0065 and CR-0064; new dashboard's deck; in review)
+### Fixed (W-305, the join of the deck's pieces, CR-0065, CR-0064 and CR-0077; new dashboard's deck and workbook; in review)
+- **A scheme moved to its own Direct plan is the same fund.** Portfolio Analytics after the plan says so beside the weighted
+  three-year return, and the workbook's Rebalancing Analytics among its notes: "A scheme moved to its own Direct plan is the same
+  fund: its return differs only by the plan's cost." Before, the higher return of such a plan read as if better funds had been
+  bought. Where the plan is nothing but switches of plan, the averages are no longer said to move "with the mix as well as with
+  the funds". No figure changes. Record: [CR-0077](docs/change-requests/CR-0077-returns-of-a-bought-direct-plan.md), section 7.
 - **A fund of funds keeps its name.** A fund written "X Gold ETF Fund of Fund - Growth" was printed "X Gold ETF Fund of" on Portfolio
   Analytics and in the sentences: the word "Fund" at the end of a name is taken off, and here it is the scheme's own. It stays now
   where "of" stands before it. No name of the fund lists is printed otherwise than before, and no scheme key changes (0 of 15,688

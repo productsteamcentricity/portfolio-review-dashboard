@@ -31,3 +31,21 @@ export function switchesOf(before: readonly Holding[], outcome: Pick<AfterPlan['
   }
   return out;
 }
+
+/** CR-0077 at the join of the deck's pieces (review V-270): what the plan's switches of plan mean for the weighted figures of Portfolio
+ * Analytics. `toDirect`: a scheme is sold in its Regular plan and bought in its own Direct plan, in whole or in part, whatever else the
+ * plan does with it: what moved is the same fund at the Direct plan's cost. `only`: every holding the plan changes is part of a scheme
+ * whose value does not change (a switch of plan and nothing else, in either direction), so the mix of schemes does not move. */
+export type SwitchMarks = { toDirect: boolean; only: boolean };
+export function switchMarks(before: readonly Holding[], outcome: Pick<AfterPlan['outcome'], 'after' | 'changes'>): SwitchMarks {
+  const of = switchesOf(before, outcome), held = new Map([...before, ...outcome.after].map((h) => [h.id as string, h]));
+  const changed = outcome.changes.filter((c) => Math.abs(c.after - c.before) >= 1); // under one paisa is no change (weighted-analytics.ts planSwitched)
+  const sides = new Map<string, { sold: boolean; bought: boolean }>();
+  for (const c of changed) {
+    const s = of.get(c.holdingId), h = held.get(c.holdingId);
+    if (!s || !h) continue;
+    const x = sides.get(s.key) ?? { sold: false, bought: false }, direct = isDirectPlan(h.instrumentName);
+    sides.set(s.key, { sold: x.sold || (!direct && c.after < c.before), bought: x.bought || (direct && c.after > c.before) });
+  }
+  return { toDirect: [...sides.values()].some((x) => x.sold && x.bought), only: changed.length > 0 && changed.every((c) => of.get(c.holdingId)?.move.to !== undefined) };
+}

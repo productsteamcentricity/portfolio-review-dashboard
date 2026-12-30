@@ -109,7 +109,7 @@ import { c55Renderer } from './components/C-55-rebalance-why.ts';
 import { C56_ID } from './components/C-56-logo-page.ts'; // CR-0062
 import { changeParagraphs, currentParagraphs } from '../../commentary/rebalancing-analytics.ts';
 import { equityKnownOf, fundBookKnown, fundBookKnownOf } from '../../commentary/net-equity.ts';
-import { switchesOf, type SchemeSwitch } from '../../commentary/scheme-switch.ts';
+import { switchesOf, switchMarks, type SchemeSwitch } from '../../commentary/scheme-switch.ts';
 import { equityLooked, rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
 import { weightedBeforeAfter, type AnalyticsSide } from '../../views/weighted-analytics.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
@@ -408,7 +408,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (!side) throw new Error(`${slide.id}: there is no plan`);
       const of = (id: string, own: AnalyticsSide, post: boolean): C54Input => ({
         id, side: own, before: post ? x.before : null, unit: inp.review.displayUnit, asOnText, extra: [post ? outsideCash() : null, uploadSentence(cioUpload(), ['holding', 'holdings'])],
-        paragraphs: post ? changeParagraphs(x.before, own, inp.review.displayUnit, equityNet(inp.cio?.run, inp.cio?.refs, inp.scenario?.after)) : currentParagraphs(own, inp.review.displayUnit),
+        paragraphs: post ? changeParagraphs(x.before, own, inp.review.displayUnit, equityNet(inp.cio?.run, inp.cio?.refs, inp.scenario?.after), inp.scenario?.after ? switchMarks(inp.review.holdings, inp.scenario.after.outcome) : null) : currentParagraphs(own, inp.review.displayUnit),
       });
       // the two slides of a plan have one arrangement: each is drawn knowing the other
       const pair = after ? of(C54_PRE_ID, x.before, false) : slide.id === C54_PRE_ID && x.after ? of(C54_POST_ID, x.after, true) : null;

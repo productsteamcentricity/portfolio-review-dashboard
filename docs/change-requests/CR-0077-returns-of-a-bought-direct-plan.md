@@ -64,5 +64,36 @@ footnote is full.
 - The 96 Direct plans with returns on file and no table (section 3).
 - The date in the note is the Direct list's. Where only one of the two lists is replaced by an upload, it is also said of a scheme the Regular list itself carries as a Direct plan, whose
   figures are of the Regular list's date. Today both lists are of one date.
-- A move of a scheme to its own Direct plan raises its return by the plan's lower cost alone; no slide says so yet.
+- A move of a scheme to its own Direct plan raises its return by the plan's lower cost alone; no slide said so. Done at the join of the deck's pieces: section 7.
 - A Screener pack scores Regular plans, so a Direct plan bought has no score, and the slide says so.
+
+## 7. The sentence beside the weighted return (the join of the deck's pieces, W-305; review V-270)
+
+Since section 2 the weighted returns after the plan cover a Direct plan that is bought. A plan that moves a scheme to its own Direct plan therefore shows a higher
+weighted return, and the slide read as if better funds had been bought. The rise of such a move is the Direct plan's lower cost and nothing else.
+
+**Rules**
+
+1. Where the plan sells a scheme in its Regular plan and buys the same scheme's Direct plan, in whole or in part, Portfolio Analytics after the plan says, in the
+   paragraph on the weighted figures and directly after the weighted three-year return: "A scheme moved to its own Direct plan is the same fund: its return differs only
+   by the plan's cost." It is said where that return is compared before and after; where it is not, the paragraph gives no return to explain.
+2. Where the plan is nothing but switches of plan (every holding it changes belongs to a scheme whose value does not change), the paragraph ends "This average of past
+   records is not a forecast." or "These averages of past records are not a forecast.": the averages are not said to move "with the mix as well as with the funds",
+   because the mix does not move.
+3. The foot's sentence "A switch between two plans of one scheme is no change of fund." is left out on a slide whose paragraph has the sentence of rule 1. It stays for a
+   switch to the Regular plan, and where the return is not compared.
+4. The workbook's Rebalancing Analytics sheet has the sentence of rule 1 among its notes, after the note on the weighted averages.
+
+What a plan does with a scheme is read in one place, `commentary/scheme-switch.ts` (`switchMarks`, on `switchesOf` of [CR-0064](CR-0064-scheme-and-house.md)).
+
+| Plan, on an invented book in the spelling of a holdings report | The paragraph | The foot |
+| --- | --- | --- |
+| the whole of a scheme, or half of it, to its own Direct plan, and nothing else | the sentence; "... is not a forecast." without the mix | without its sentence on a switch |
+| the same, and half of another scheme into a third | the sentence; "move with the mix as well as with the funds" | without it |
+| a scheme sold whole, part into its own Direct plan and part into another scheme | the sentence; with the mix | without it |
+| a Direct plan back to the Regular plan | no sentence; without the mix | "A switch between two plans of one scheme is no change of fund." |
+| no switch of plan | as before | as before |
+
+No figure changes. Performance: Proposed Funds (C-23) is not changed.
+
+Test: `tests/acceptance/deck-switch-return.test.ts`.

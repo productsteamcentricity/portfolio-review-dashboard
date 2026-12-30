@@ -9,11 +9,12 @@ import { numCell, strCell } from '../spec.ts';
 import type { DisplayUnit } from '../../../model/review.ts';
 import { displayRounded, unitHeader } from '../../../views/format.ts';
 import type { RebalancingAnalytics } from '../../../views/rebalancing-analytics-vm.ts';
+import { SAME_FUND } from '../../../commentary/rebalancing-analytics.ts';
 import { BROAD_INDEX, className, WEIGHTED_METRICS, type AnalyticsSide, type FundMove, type WeightedFigures, type WeightedMetric } from '../../../views/weighted-analytics.ts';
 
 /** Its own constant, as REBALANCING_SHEET: the current dashboard's insights bundle carries sheet-names.ts and must stay as it is. */
 export const REBALANCING_ANALYTICS_SHEET = 'Rebalancing Analytics';
-export type RebalancingAnalyticsInput = { x: Pick<RebalancingAnalytics, 'before' | 'after' | 'composition' | 'houses'>; unit: DisplayUnit; asOnText: string | null };
+export type RebalancingAnalyticsInput = { x: Pick<RebalancingAnalytics, 'before' | 'after' | 'composition' | 'houses' | 'sameFund'>; unit: DisplayUnit; asOnText: string | null };
 
 const HEAD: Readonly<Record<WeightedMetric, string>> = { score: 'Score %', r1y: '1Y %', r3y: '3Y return (weighted) %', r5y: '5Y %', beta: 'Beta', sd: 'SD %', alpha: 'Alpha %', sortino: 'Sortino', sharpe: 'Sharpe', dc: 'Down Cap. %', roll3y: '3Y rolling return (weighted) %' };
 const PCT: StyleSpec = { fmt: 'pct', align: 'right' };
@@ -69,6 +70,7 @@ export function rebalancingAnalyticsRows({ x, unit, asOnText }: RebalancingAnaly
     ...(x.houses.before || x.houses.after ? ['The rows "Fund houses" give the share of the mutual fund book, not of the whole portfolio.'] : []),
     'Beta, alpha and down capture are measured against the index of the fund\'s category (Nifty 100, Midcap 150 or Smallcap 250; Nifty 500 for the others), so an average mixes benchmarks. 3Y rolling return: the average of the three-year returns a year over the daily windows ending in the two years to the date of the ratios.',
     'A weighted average of ratios is an approximation of the portfolio\'s own ratio. Returns and ratios are the past record of the funds, not a forecast.',
+    ...(x.sameFund ? [SAME_FUND] : []), // CR-0077: beside the note on the weighted averages it explains
     ...(a.riskDate ? [`Risk ratios: three years to ${a.riskDate}, equity funds only.`] : []),
   ]) rows.push([strCell('Note'), strCell(t)]);
   return rows;
