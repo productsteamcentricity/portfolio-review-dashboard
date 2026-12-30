@@ -3180,7 +3180,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if(x){ s.f=x.v; s.cov=x.c; s.xavg=true; s.awhy=s.why; s.why=null; s.one=false; }
       if(b){ s.b=b.v; s.bc=b.c; s.bavg=true; if(!x) s.awhy=s.bwhy; s.bwhy=null; s.one=false; }
       if(was&&s.one) return s;
-      var none=function(w,what){ var t="no holding on it has "+what; return IRRO&&w?w+", and "+t:t+(IRRO?"":" in the base file"); };
+      var none=function(w,what){ var t="no holding on it with a market value above zero has "+what; return IRRO&&w?w+", and "+t:t+(IRRO?"":" in the base file"); };
       if(s.f==null&&s.b==null) s.why=s.bwhy=none(s.why,"an XIRR or a BMXIRR"); else if(s.f==null) s.why=none(s.why,"an XIRR"); else if(s.b==null) s.bwhy=none(s.bwhy,"a BMXIRR");
       return s;
     }
@@ -3398,7 +3398,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if(_sv.length) _cn.push("† XIRR/BMXIRR of the holdings with transactions only: "+_sv.join("; ")+".");
       /* CR-0085: what (w) means, the part of the value an average stands on and, for a client with transactions, why it is one */
       if(_aN){ var _on=!!irrCli(cn);
-        _cn.push("w: weighted by market value, from "+(_on?"the XIRR of each holding: its transactions' where they give one, else the base file's XIRR":"the base file's XIRR")+"; BMXIRR the same way."+(_on&&_aWO.length?" Not calculated from transactions for "+_aWO.map(function(w){ return _aW[w].join(", ")+": "+w; }).join("; ")+".":""));
+        _cn.push("w: weighted by market value, from "+(_on?"the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out":"the base file's XIRR")+"; BMXIRR the same way."+(_on&&_aWO.length?" Not calculated from transactions for "+_aWO.map(function(w){ return _aW[w].join(", ")+": "+w; }).join("; ")+".":""));
         if(_aS.length) _cn.push("† w averages only what has a figure: "+_aS.join("; ")+" of its value."); }
       _snO.forEach(function(w){ _cn.push("XIRR/BMXIRR not available for "+_sn[w].join(", ")+": "+w+"."); });
       _sxO.forEach(function(w){ _cn.push("XIRR not available for "+_sx[w].join(", ")+": "+w+"."); });

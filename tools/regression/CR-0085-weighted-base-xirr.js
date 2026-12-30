@@ -69,9 +69,12 @@ eq([client(M, Q).covNote, client(M, Q).irrNote], ["w: weighted by market value, 
   const m = review(read(book(p => { p.a.base[0].x = null; p.c.base[0].x = null; p.d.base[0].x = null; ['a', 'c', 'd', 'e'].forEach(k => { p[k].base[0].b = null; }); })).rows);
   eq(totals(m, P), [['Equity', 20, null, 'x', 12.5, null], ['Mutual Funds', 20, null, 'x', 25, null], ['PMS', null, null, '', null, null], ['Debt', null, null, '', null, null], ['Mutual Funds', null, null, '', null, null], ['Grand Total', 20, null, 'x', 10, null]], 'one holding of P with an XIRR, 10% of the whole: shown; no BMXIRR, and Debt, are NA');
   const note = client(m, P).covNote;
-  ok(note.indexOf('XIRR/BMXIRR not available for Debt, Debt / Mutual Funds: no holding on it has an XIRR or a BMXIRR in the base file.') >= 0 && note.indexOf('BMXIRR not available for Equity, Equity / Mutual Funds, Grand Total: no holding on it has a BMXIRR in the base file.') >= 0, 'each with its reason: ' + note);
+  ok(note.indexOf('XIRR/BMXIRR not available for Debt, Debt / Mutual Funds: no holding on it with a market value above zero has an XIRR or a BMXIRR in the base file.') >= 0 && note.indexOf('BMXIRR not available for Equity, Equity / Mutual Funds, Grand Total: no holding on it with a market value above zero has a BMXIRR in the base file.') >= 0, 'each with its reason: ' + note);
   const z = review(read(book(p => { p.a.base[0].mv = 0; })).rows);
   eq(totals(z, P).slice(0, 3).map(r => r.slice(0, 4)), [['Equity', 10.4, 11, 'xb'], ['PMS', 8, 11, ''], ['Mutual Funds', 20, null, 'x']], 'a holding worth nothing has no weight: (1x20 + 4x8) / 5');
+  const w = review(read(book(p => { p.f.base[0].mv = 0; p.g.base[0].mv = 0; })).rows);
+  eq([items(w, Q).map(r => r[1]).sort(), totals(w, Q).map(r => r.slice(1, 3))], [[5, 9], [[null, null], [null, null], [null, null]]], 'Q worth nothing: its holdings keep their XIRR, its totals have none');
+  ok((client(w, Q).covNote || '').indexOf('no holding on it with a market value above zero has an XIRR or a BMXIRR in the base file.') >= 0, 'and the note does not say that no holding has one: ' + client(w, Q).covNote);
 }
 
 /* ---- 3. a fund in two rows of different XIRRs: the file's own rows count, however the holding is shown ---- */
@@ -101,9 +104,18 @@ eq([client(M, Q).covNote, client(M, Q).irrNote], ["w: weighted by market value, 
   eq(t[3], ['Debt', 7, 5.75, 'xb', 75, null], 'P Debt, 75% covered');
   eq(t[5], ['Grand Total', 20.05, 13.5, 'xb', 95, 90], 'P Grand Total, 85% covered: (180 + 10.5) / 9.5; (110 + 9 + 2.5) / 9');
   const note = client(m, P).covNote;
-  ok(note.indexOf("w: weighted by market value, from the XIRR of each holding: its transactions' where they give one, else the base file's XIRR; BMXIRR the same way. Not calculated from transactions for Equity: its holdings with transactions hold 87% of its value, under 90%;") === 0, 'the note says why it is an average: ' + note);
+  ok(note.indexOf("w: weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way. Not calculated from transactions for Equity: its holdings with transactions hold 87% of its value, under 90%;") === 0, 'the note says why it is an average: ' + note);
   const again = review(r.rows);
   eq([totals(again, P), totals(again, Q)], [totals(M, P), totals(M, Q)], 'the report removed: the averages of the base file');
+}
+
+/* ---- 5b. a holding the report has, without its Closing row: its transactions give no rate, and the base file's 20% does not stand in ---- */
+{
+  const r = read(book(p => { none('e')(p); p.b.fund = p.b.fund.filter(l => !/closing/i.test(JSON.stringify(l))); })), m = review(r.rows, r.irr);
+  eq(items(m, P).filter(x => x[0] === FUND.mid).map(x => x[1]), [null], 'the holding itself has none');
+  const q = totals(m, P)[0];
+  eq([q[0], q[1], q[3].includes('x'), q[4]], ['Equity', 22.86, true, 87.5], 'P Equity: (3x20 + 4x25) / 7 = 160 / 7, on 7 of 8; with the base file\'s 20% it would be 22.50');
+  ok(client(m, P).covNote.indexOf('a holding whose transactions give none is left out') >= 0, 'and the note says so');
 }
 
 /* ---- 6. what ranks asset classes still needs the transactions ---- */

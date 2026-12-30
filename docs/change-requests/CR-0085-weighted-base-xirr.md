@@ -15,11 +15,13 @@
    shows one figure calculated for it (c, a), so the total can be checked against the file alone. A row of one holding
    shows that holding's own figure.
 2. **With a report.** The XIRR of the pooled transactions, unchanged, at 90% cover or more. Where a row has none (cover under 90%, no rate), it shows
-   the average of rule 1: a holding the transactions reach counts with the XIRR they give it, any other with the base file's (D550). Each side is
+   the average of rule 1: a holding the transactions reach counts with the XIRR they give it, any other with the base file's (D550); a holding whose
+   transactions give no rate is left out, as its own row shows none, and the note says so. Each side is
    judged on its own: a pooled XIRR can stand beside an averaged BMXIRR.
 3. **An average is marked (w)**, and the note under the table reads "w: weighted by market value, from the base file's XIRR; BMXIRR the same way."
    For a client with transactions it adds why the row is not calculated. Where some holdings have no figure, a dagger and the share of the value
-   it stands on. It is shown at any share above zero, and NA only where no holding on the row has a figure (D551).
+   it stands on. It is shown at any share above zero, and NA only where no holding on the row with a market value above
+   zero has a figure (D551).
 
 **Worked example.** Three equity holdings of 3.00, 1.00 and 4.00 Cr at 12%, 20% and 8%, with BMXIRR 10%, none and 11%. XIRR: (36 + 20 + 32) / 8 =
 11.00% (w). BMXIRR: (30 + 44) / 7 = 10.57% (w)†, on 87% of the value.
@@ -50,4 +52,5 @@ CIO pages): they still need the transactions.
   regressions compare every total row that was NA with it. Every total row that had a figure keeps it.
 - **Expected differences between the dashboards** until the new one follows, each named in its test: `sleeve-xirr`, `grand-total`, `holdings-sheet` and
   `figure-rules` (parity): the current one shows the average where the new one shows NA.
-- Patch: `tools/patches/2026-12-31-w316-weighted-base-xirr.js`.
+- Patches: `tools/patches/2026-12-31-w316-weighted-base-xirr.js`; `tools/patches/2026-12-31-w316-w2-two-notes.js` (two notes corrected after the
+  financial review; no figure moves).

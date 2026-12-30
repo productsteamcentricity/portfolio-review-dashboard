@@ -142,7 +142,7 @@ describe('CR-0028: the sleeve XIRR on both dashboards', () => {
     assert.equal(bb.n, null, 'the XIRR is shown');
     assert.equal(bb.nb, null, 'the BMXIRR is shown on 92% of the value');
     const nr = reason('Sample Case No Rate', 'product');
-    assert.ok(nr.n && nr.n.reason === 'the transactions of its holdings give no rate of return, each on its own' && nr.l === `${nr.n.reason}, and no holding on it has an XIRR or a BMXIRR`, JSON.stringify(nr));
+    assert.ok(nr.n && nr.n.reason === 'the transactions of its holdings give no rate of return, each on its own' && nr.l === `${nr.n.reason}, and no holding on it with a market value above zero has an XIRR or a BMXIRR`, JSON.stringify(nr));
     assert.match(liveIrr.find((x) => x.name === 'Sample Case Eighty').covNote, /hold 85% of its value, under 90%/);
   });
 
