@@ -335,6 +335,16 @@ export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
   };
 }
 
+/**
+ * CR-0062: the least height a dense table takes on one page: at the least type (9 pt), with the tight rows (`pad` absent) or with `pad`
+ * points above and below a line (one of FIT.onePagePads, the last of them the deck's floor for a table: a row of one line is then
+ * 12.8 pt). Null when its columns do not fit at that type. A table given this height or more, with `onePage`, is on one page.
+ */
+export function leastTableHeight<T>(spec: FitTableSpec<T>, pad?: number): number | null {
+  const s = sizedAt(spec, spec.rows.map(spec.cells), FIT.table.denseMin, true, false, pad);
+  return s === null ? null : s.headerH + sum(s.heights);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Text and charts
 

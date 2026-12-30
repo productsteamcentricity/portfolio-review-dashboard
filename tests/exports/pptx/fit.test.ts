@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitBlocks, CONTENT_AREA, fillHeight, FIT, fitChart, fitTable, fitText, FOOTNOTE_AREA, stackArea, type FitTable, type FitTableSpec } from '../../../app/src/exports/pptx/fit.ts';
+import { fitBlocks, CONTENT_AREA, fillHeight, FIT, fitChart, fitTable, fitText, FOOTNOTE_AREA, leastTableHeight, stackArea, type FitTable, type FitTableSpec } from '../../../app/src/exports/pptx/fit.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 
 type Row = { name: string; v: string; kind?: 'group' | 'total' };
@@ -182,4 +182,26 @@ test('fitBlocks: the largest type at which the blocks fit, the free room between
   // one block has no gap; blocks too tall at the least size are placed as the caller paged them
   assert.deepEqual(fitBlocks(box, at([3]), { max: 12, min: 9 }, { min: 10, max: 30 }).boxes, [{ x: 1, y: 10, w: 5, h: 36 }]);
   assert.deepEqual(fitBlocks(box, at([10, 10]), { max: 12, min: 9 }, { min: 10, max: 30 }).boxes.map((b) => [b.y, b.h]), [[10, 90], [110, 90]]);
+});
+
+test('CR-0062: the least height of a table on one page: 9 pt, the tight rows, then the margins down to the floor of a point above and below a line', () => {
+  const floor = FIT.onePagePads[FIT.onePagePads.length - 1]!;
+  assert.deepEqual([FIT.table.denseMin, FIT.leading, floor], [9, 1.2, 1], 'the floor for a table: 9 pt type, a point above and below a line');
+  const line = FIT.table.denseMin * FIT.leading + 2 * floor;
+  assert.ok(Math.abs(line - 12.8) < 1e-9, 'a row of one line is 12.8 pt at the floor');
+  const s = spec(rows(20), { dense: true });
+  // twenty rows of one line under a header of one line: 21 lines
+  assert.ok(Math.abs(leastTableHeight(s)! - 21 * FIT.table.rowTight) < 1e-9, 'without a margin given: the tight rows (16.8 pt)');
+  assert.deepEqual(FIT.onePagePads.map((pad) => Math.round(leastTableHeight(s, pad)! * 100) / 100), FIT.onePagePads.map((pad) => Math.round(21 * (FIT.table.denseMin * FIT.leading + 2 * pad) * 100) / 100));
+  assert.ok(Math.abs(leastTableHeight(s, floor)! - 21 * line) < 1e-9);
+  // a name of two lines at 9 pt adds a line to its row
+  const long = [...rows(20), { name: Array.from({ length: 60 }, () => 'Sample').join(' '), v: '47.36' }];
+  const two = leastTableHeight(spec(long, { dense: true }), floor)!;
+  assert.ok(two > 22 * line + 1 && Math.abs((two - 21 * line - 2 * floor) % (FIT.table.denseMin * FIT.leading)) < 1e-6, 'the wrapped row is as many lines high as its name takes');
+  // the height is exactly what one page needs: a box of it holds the table on one page, a box a point lower does not
+  const at = (h: number): FitTable<Row> => fitTable(spec(rows(20), { dense: true, onePage: true, box: { ...CONTENT_AREA, h } }));
+  const least = leastTableHeight(s, floor)!;
+  assert.deepEqual([at(least).pages.length, at(least).fits, at(least).size], [1, true, 9]);
+  assert.ok(at(least - 1).pages.length > 1, 'a point less: a second page');
+  assert.equal(leastTableHeight(spec(rows(3), { dense: true, box: { ...CONTENT_AREA, w: 20 } })), null, 'columns that do not fit at 9 pt: no height');
 });

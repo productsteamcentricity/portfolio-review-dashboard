@@ -21,7 +21,7 @@ import { NOT_BUILT_SLIDES, RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManife
 export type DeckMode = 'RO' | 'RB';
 export const DECK_MODES: readonly DeckMode[] = ['RO', 'RB'];
 
-export type SlideRole = 'cover' | 'title' | 'divider' | 'content' | 'disclaimer' | 'closing';
+export type SlideRole = 'logo' | 'cover' | 'title' | 'divider' | 'content' | 'disclaimer' | 'closing';
 
 /** 'always': the slide needs no data of the review. 'data': it is present only when the review states so. */
 export type DataRule = 'always' | 'data';
@@ -106,7 +106,8 @@ export const FRAME_COMPONENTS: readonly string[] = ['C-01', 'C-03', 'C-05', 'C-0
  */
 export function isBuilt(id: string, rendered: readonly string[] = RENDERED_COMPONENTS): boolean {
   const component = id.split(':')[0] as string;
-  return FRAME_COMPONENTS.includes(component) || (rendered === RENDERED_COMPONENTS && DECK_ONLY.some((x) => x.id === id && x.drawn)) || (rendered.includes(component) && !NOT_BUILT_SLIDES.includes(id));
+  // CR-0062: the logo page is a frame slide too (client-plan.ts DECK_ONLY, role 'logo')
+  return FRAME_COMPONENTS.includes(component) || DECK_ONLY.some((x) => x.id === id && x.role !== 'content') || (rendered === RENDERED_COMPONENTS && DECK_ONLY.some((x) => x.id === id && x.drawn)) || (rendered.includes(component) && !NOT_BUILT_SLIDES.includes(id));
 }
 
 /**

@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPO } from '../../helpers/sheetjs.ts';
 import { createStore, deckInputsOf, exportGateOf, type AppState } from '../../../app/src/ui/store.ts';
-import { deckPickerScreen, deckPlanOf, R_C17_SELECTION, type DeckPlan } from '../../../app/src/views/deck-picker-vm.ts';
+import { deckPickerScreen, deckPlanOf, R_C17_SELECTION, R_C56_NO_LOGO, type DeckPlan } from '../../../app/src/views/deck-picker-vm.ts';
 import { fixtureById, nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
@@ -72,6 +72,11 @@ test('a memo run as preact runs it: an overlap tick changes the C-17 state and t
   const full = async () => { const out = await store.exportFrameDeck({ kind: 'full' }); assert.ok(out.kind === 'deck'); return out.slideIds; };
 
   assert.equal(c17().stateText, 'Can be picked');
+  // CR-0062: this build has no logo (logos: []), so the picker says the deck has no logo page, and the deck has none
+  const page = screen().sections.flatMap((x) => x.rows).find((r) => r.id === 'C-56')!;
+  assert.deepEqual([page.title, page.stateText], ['Logo page', `Unavailable: ${R_C56_NO_LOGO}`]);
+  assert.equal(R_C56_NO_LOGO, 'No logo is chosen, so there is no logo page');
+  assert.ok(!(await full()).includes('C-56'));
   const before = screen().selectedText;
   assert.deepEqual(await full(), screen().downloads.find((d) => d.id === 'full')!.selection.ids);
   store.dispatch({ type: 'overlap-funds', selected: [0] });
