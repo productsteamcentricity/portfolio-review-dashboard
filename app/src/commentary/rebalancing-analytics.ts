@@ -237,7 +237,23 @@ function categoryMoves(now: AnalyticsSide, then: AnalyticsSide, rows: readonly C
   return { list: [...list, ...other.values()], all };
 }
 
-export type WhyInput = { /** Whether the equity content of every line is known, now and after the plan (net-equity.ts, D436). */ equityKnown: boolean; now: AnalyticsSide; then: AnalyticsSide; totals: ScenarioTotals; /** The average overlap of the pairs of funds the overlap matrices compare, percent. */ averageOverlap: { now: number; then: number } | null; unit: DisplayUnit };
+/**
+ * CR-0063 (D459): where the same deck gives an estimate of the tax on the plan's sales, so that Rebalance and Why never says "not
+ * assessed" beside it: on the slide Cost and Tax Impact, or (that slide left out) under Portfolio Actions. `part`: the estimate
+ * leaves some sales out (holdings with no lots on file, gains at the slab rate). Null or left out: the deck has no estimate.
+ */
+export type WhyTax = { where: 'slide' | 'actions'; part: boolean };
+const EXIT_LOAD_OPEN = 'the exit load is not assessed and is to be confirmed before an order is placed.';
+/** The slides' names, as their titles read (a test holds them to the slides' own constants). */
+export const WHY_TAX_WHERE = { slide: 'on the slide Cost and Tax Impact', actions: 'under Portfolio Actions' } as const;
+/** What Rebalance and Why says of tax and exit load. */
+export function whyTaxSentence(tax: WhyTax | null | undefined): string {
+  if (!tax) return 'The tax and the exit load of each sale are not assessed here and are to be confirmed before an order is placed.';
+  const where = WHY_TAX_WHERE[tax.where];
+  return tax.part ? `The tax is estimated for the sales that could be assessed, ${where}; ${EXIT_LOAD_OPEN}` : `The tax on the sales is estimated ${where}; ${EXIT_LOAD_OPEN}`;
+}
+
+export type WhyInput = { /** Whether the equity content of every line is known, now and after the plan (net-equity.ts, D436). */ equityKnown: boolean; now: AnalyticsSide; then: AnalyticsSide; totals: ScenarioTotals; /** The average overlap of the pairs of funds the overlap matrices compare, percent. */ averageOverlap: { now: number; then: number } | null; unit: DisplayUnit; /** CR-0063: the deck's own estimate of the plan's tax, where it has one. */ tax?: WhyTax | null };
 /** "Rebalance and why": the kind of change, the duplication removed, the weak category addressed, what stays. */
 export function whyParagraphs(inp: WhyInput): Paragraph[] {
   const { now, then, totals } = inp;
@@ -295,7 +311,7 @@ export function whyParagraphs(inp: WhyInput): Paragraph[] {
     const stays = (1 - totals.released / totals.portfolio) * 100;
     return {
       lead: stays >= 50 ? 'Most of the portfolio stays where it is.' : 'The plan reaches more than half of the portfolio.',
-      text: `${s.pct(stays, 'stays')} of the value is not sold. The tax and the exit load of each sale are not assessed here and are to be confirmed before an order is placed.`,
+      text: `${s.pct(stays, 'stays')} of the value is not sold. ${whyTaxSentence(inp.tax)}`,
     };
   });
   return out;

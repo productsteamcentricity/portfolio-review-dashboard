@@ -21,7 +21,7 @@ import { xmlSafe } from './postprocess.ts';
 import { buildSelectedDeck, type ContentRenderer, type SelectedDeck, type SlideNumbering } from './frame-build.ts';
 import { resolveSelection, type Selection, type SelectionRequest } from './deck-picker.ts';
 import { RENDERED_COMPONENTS } from './manifest.ts';
-import { DECK_ONLY, IN_NO_DECK } from './client-plan.ts';
+import { DECK_ONLY, DRAWN_HERE, IN_NO_DECK } from './client-plan.ts';
 import { renderC08 } from './components/C-08-allocation-slide.ts';
 import { renderC09, renderC10 } from './components/C-09-client-allocation.ts';
 import { c21Renderer } from './components/C-21-holdings-sheet.ts';
@@ -77,7 +77,9 @@ import { frameDeckFileName } from '../../views/labels.ts';
 import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload, type UploadItem } from '../upload-marks.ts';
 // W-177: the With Rebalancing slides (the plan applied) and the post variants of C-15, C-16 and C-17
 import { c23Renderer, type C23VM } from './components/C-22-performance-sheet.ts';
-import { C27_TITLE, C28_TITLE, C29_TITLE, c27Renderer, c28Renderer, c29Renderer, soldWhole } from './components/C-27-rebalancing.ts';
+import { C27_TITLE, C28_TITLE, C29_TITLE, c27KeepsTax, c27Renderer, c28Renderer, c29Renderer, soldWhole } from './components/C-27-rebalancing.ts';
+import { c39Renderer } from './components/C-39-plan-tax.ts'; // CR-0063
+import { noPlanTax, PLAN_TAX, planTaxActionsNote, planTaxPlace, planTaxSaid, type PlanTaxPlace } from '../../views/plan-tax-vm.ts';
 import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
@@ -356,7 +358,17 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   const analytics = () => weightedBeforeAfter(inp, inp.scenario?.after ?? null);
   /** Money the plan releases and puts in no fund is no holding: the figures after the plan leave it out, and say so. */
   const outsideCash = (): string | null => { const t = inp.scenario?.after?.outcome.totals; return t && t.unallocated > 0 ? `${deckMoney(t.unallocated / 1e9, inp.review.displayUnit)} not placed in a fund is outside the figures after the plan.` : null; };
-  const planAnalytics = () => rebalancingAnalytics(inp, inp.scenario?.after ?? null, inp.review.displayUnit);
+  // CR-0063 (D460): where this deck prints the estimated tax of the plan, never without its basis (views/plan-tax-vm.ts planTaxPlace);
+  // under Portfolio Actions only while its footnote has room for the figure with its basis
+  let taxPlaced: PlanTaxPlace | undefined;
+  const taxPlace = (): PlanTaxPlace => {
+    if (taxPlaced !== undefined) return taxPlaced;
+    const a = inp.scenario?.after;
+    return (taxPlaced = planTaxPlace(inp.scenario?.planTax, { slide: ids.includes('C-39'), actions: !!a && ids.includes('C-27') }, (sentences) => !!a && c27KeepsTax(a.worksheet, asOnText, soldWhole(a.outcome), sentences, cambria)));
+  };
+  // D459: where the deck prints the figure, Rebalance and Why says where, never "not assessed"
+  const whyTax = () => { const p = taxPlace(), said = planTaxSaid(inp.scenario?.planTax); return said && (p === 'slide' || p === 'actions') ? { where: p, part: said.part } : null; };
+  const planAnalytics = () => rebalancingAnalytics(inp, inp.scenario?.after ?? null, inp.review.displayUnit, whyTax());
   // CR-0043: this deck shows the adviser's plan, so the slides beside it speak of it
   const showsPlan = !!inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id));
   // CR-0047: no sentence of the deck advises against a plan it shows
@@ -390,7 +402,14 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (!x) throw new Error('C-55: there is no plan that moves money');
       return c55Renderer({ rows: x.composition, paragraphs: x.why, unit: inp.review.displayUnit, asOnText, extra: [outsideCash(), uploadSentence(cioUpload(), ['holding', 'holdings'])] }, cambria)(pptx, slide, ctx);
     },
-    'C-27': (pptx, slide, ctx) => c27Renderer(rb('C-27').a.worksheet, asOnText, cambria, soldWhole(rb('C-27').a.outcome), planAnalytics()?.reasons)(pptx, slide, ctx),
+    'C-27': (pptx, slide, ctx) => {
+      const place = taxPlace();
+      if (place === 'hidden') tell?.(PLAN_TAX.hiddenNotice);
+      const note = planTaxActionsNote(inp.scenario?.planTax, place);
+      return c27Renderer(rb('C-27').a.worksheet, asOnText, cambria, soldWhole(rb('C-27').a.outcome), planAnalytics()?.reasons, note)(pptx, slide, ctx);
+    },
+    // CR-0063: the tax of the plan's sales (store.ts scenarioOfFile)
+    'C-39': (pptx, slide, ctx) => c39Renderer(inp.scenario?.planTax ?? noPlanTax('file'), cambria)(pptx, slide, ctx),
     'C-28': (pptx, slide, ctx) => c28Renderer(rb('C-28').v.sheet, cambria)(pptx, slide, ctx),
     'C-29': (pptx, slide, ctx) => c29Renderer(rb('C-29').v.impact, cambria)(pptx, slide, ctx),
     'C-23': (pptx, slide, ctx) => c23Renderer(c23VM(rb('C-23').v.proposed), cambria)(pptx, slide, ctx),
@@ -607,7 +626,7 @@ export async function buildScreenDeck(
   const notices = new Set<string>();
   const content = { ...screenRenderers(inp, plan, resolveSelection(plan.manifest, req).ids, (n) => notices.add(n)), ...(opts.renderers ?? {}) };
   // CR-0052: and one for each slide of client-plan.ts that is drawn beside that list; none for a slide in no deck
-  for (const c of [...RENDERED_COMPONENTS.filter((x) => !IN_NO_DECK.includes(x)), ...DECK_ONLY.flatMap((x) => (x.drawn && x.role === 'content' ? [x.id.split(':')[0]!] : []))]) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
+  for (const c of [...RENDERED_COMPONENTS.filter((x) => !IN_NO_DECK.includes(x)), ...DECK_ONLY.flatMap((x) => (x.drawn && x.role === 'content' ? [x.id.split(':')[0]!] : [])), ...Object.keys(DRAWN_HERE)]) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
   const out: SelectedDeck = await buildSelectedDeck(plan.manifest, req, {
     // W-118a (D54, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): at a client or
     // adviser scope the file's title property adds the POSITION the file name carries (", Client 1" / ", Adviser 2"), never
