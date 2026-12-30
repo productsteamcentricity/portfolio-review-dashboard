@@ -243,6 +243,45 @@ Numbers in tests that moved, each with its cause:
 | `deck-client-ready.test.ts`: the most objects on a slide of Portfolio Analytics | 13 | 14 | the line is one object more on a slide whose fund table goes on; every other slide of the type has 13 at the most |
 | `C54_LAYOUT.textBoxBudget` (read by the editability test) | 7 | 8 | the same line |
 
+## 9. At the join: the header cells of every table keep room at the end of their lines
+
+Section 7 gave the Rebalancing Holding Sheet room at the end of every line. At the join of the deck's pieces the HEADER cells of
+every table that `fit.ts` fits get the same room, where it is free. A header line that fills its cell may be drawn one line lower by
+the program that opens the deck, and a header that breaks once more moves the whole table down, towards its footnote.
+
+| | Before | Now |
+| --- | --- | --- |
+| A header cell with a line that fills its cell (less than 0.75 pt, or less than 0.6% of the line, to spare) | planned as it stood | the table is fitted a second time with that room in its header cells; the second fit stands where it costs nothing, and otherwise the table stays exactly as it was |
+
+Rules:
+
+- `fit.ts`, `fitTable`: a table that says nothing (`headSlack` absent) is fitted as before. If a header cell of the result has a
+  line without the room at its end, the table is fitted again with the room (`headSlack: true`: a column is widened for its head,
+  or the head takes a line more). The second fit stands only if it takes no smaller type, no page more and no row more on two
+  lines, and fits wherever the first did. Otherwise the first fit stands, unchanged.
+- `headSlack: false`: never, the table as before; `headSlack: true`: always. No component sets either. A table that asks for
+  `lineSlack` (the Rebalancing Holding Sheet) keeps the room on every line already and is unchanged.
+- A table whose header has the room already is the same to the last figure (tested over a run of widths: the result with the
+  rule equals the result without it wherever no header line fills its cell).
+- Header cells only. A long line of a body cell in the other tables keeps 0.75 pt whatever its length:
+  [KI-593](../KNOWN_ISSUES.md).
+
+Measured on decks of the test books (the three books with and without a plan, with every section ticked, a book without debt,
+and the large book with 21, 28 and 35 mutual funds), before and after, table by table:
+
+- 17 decks, 447 tables. No deck has a slide more, no table a smaller type, and no table ends lower on its slide.
+- A header line that fills its cell: 78 tables before, 18 after.
+- The 60 that are mended: the Consolidated Holding Sheet (37 tables: "Current Market Value (₹ Cr)" and "Invested Value (₹ Cr)"),
+  the performance sheet (9: "Mod Dur (yrs)" and "Avg Mat (yrs)") and the categories table of Portfolio Analytics (14: at its small
+  type the second line of "Down Cap. %" had next to nothing to spare).
+- The 18 that stay as they were: the mutual fund analysis by category (8 tables: "3Y Roll." on one line) and the Consolidated
+  Holding Sheet at its least type (9: "BMXIRR %"), where the room would cost one of the three; and one table the fit does not
+  make (the projections of Current vs Sample, the sample's name over its column). Each of these lines has some room at its
+  end, less than the rule asks for.
+
+Not done: the tables that are not fitted by `fit.ts` (the projections table of Current vs Sample is laid out by hand); the body
+cells (KI-593). PowerPoint was not run: the room is the one section 7 measured on LibreOffice's pictures.
+
 ## Tests
 
 `tests/exports/pptx/c54-fund-paging.test.ts` (the three arrangements by the number of funds, the split of 30 and 40 funds, one
@@ -259,3 +298,6 @@ Section 8: `tests/workflows/w-07b-divider-ticks.test.ts` (the picker drawn: the 
 `tests/exports/pptx/native-objects.test.ts` (`level`), `tests/exports/pptx/c54-fund-paging.test.ts` (the line under a fund table that
 goes on, in each arrangement; the tiles level), `tests/exports/pptx/c04-recent-market.test.ts` (test 8: one size, where it holds and
 where each keeps its own), `tests/exports/pptx/c04-market-pictures.test.ts` (three pictures, three slides fewer).
+Section 9: `tests/exports/pptx/fit.test.ts` (over a run of widths: a table with a header line that fills its cell takes the fit with
+the room where that is free and stays as it was where it would cost; a table without such a line is the same with and without
+the rule).

@@ -14,6 +14,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the bands the analyst changed names these bands alone: the title already says "adjusted by the analyst".
 - **Debt Analytics** says why the issuer shares and the shares by rating of one issuer can differ. Record: [CR-0068](docs/change-requests/CR-0068-small-truths.md).
 
+### Fixed (W-305, the join of the deck's pieces, CR-0065; new dashboard's deck; in review)
+- **A table's header keeps room at the end of its lines.** A header line that filled its cell could be drawn one line lower by the
+  program that opens the deck, and the whole table then stood lower than planned. Every table the deck fits is now fitted a second
+  time with 0.75 pt, or 0.6% of the line where that is more, free at the end of every header line, and that fit stands where it
+  takes no smaller type, no page more and no row more on two lines; elsewhere the table is as before. On the decks
+  of the test books 60 of 78 such tables are mended (the Consolidated Holding Sheet, the performance sheet, the categories of
+  Portfolio Analytics) and no deck has a slide more. No figure changes. The body cells of the other tables: KI-593. Record:
+  [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md), section 9.
+
 ### Fixed (W-292, CR-0065, new dashboard's deck; in review)
 - **A plan into a fund typed in by name no longer stops the deck.** Where nothing of Post-Rebalancing Portfolio Analytics is known
   after such a plan (the number of mutual funds is not on record and no fund held has a weighted figure), the slide is left out and

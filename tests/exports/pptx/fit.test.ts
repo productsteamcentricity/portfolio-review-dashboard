@@ -228,7 +228,7 @@ test('CR-0065: a row\'s indent is counted in the column the table names; none na
   assert.ok(edge > 0, 'names indented in the second column and counted in the first are planned a line short at some width');
 });
 
-test('CR-0065: with `lineSlack` no line of a head or of a name fills its cell; not asked for: the table is as before', () => {
+test('CR-0065: with `lineSlack` no line of a head or of a name fills its cell; not asked for, and no room kept in the header: the table is as before', () => {
   const head = '% Allocation after the plan';
   const of = (w: number, o: Partial<FitTableSpec<Row>> = {}): FitTableSpec<Row> => spec(rows(4), { box: { x: 0, y: 0, w, h: 400 }, header: ['Name', head], shares: [1000, 1], ...o });
   /** Lines the head takes where a line must leave `free` points at its end, less the lines its row was planned with. */
@@ -243,8 +243,8 @@ test('CR-0065: with `lineSlack` no line of a head or of a name fills its cell; n
   assert.ok(Math.abs(free(named({ lineSlack: true })) - wide * FIT.slackShare) < 1e-6, `asked for: ${free(named({ lineSlack: true })).toFixed(3)} pt free`);
   let edge = 0, full = 0;
   for (let w = 150; w <= 300; w++) {
-    const plain = fitTable(of(w)), kept = fitTable(of(w, { lineSlack: true }));
-    assert.deepEqual(fitTable(of(w, { lineSlack: false })), plain, `${w} pt: not asked for is as before`);
+    const plain = fitTable(of(w, { headSlack: false })), kept = fitTable(of(w, { lineSlack: true }));
+    assert.deepEqual(fitTable(of(w, { lineSlack: false, headSlack: false })), plain, `${w} pt: not asked for is as before`);
     assert.ok(short(kept, FIT.slack - 1e-6) <= 0, `${w} pt: every line of the head leaves the slack free`);
     assert.ok(Math.abs(kept.widths[0]! + kept.widths[1]! - w) < 0.01, `${w} pt: the columns fill the table`);
     if (short(plain, FIT.slack - 1e-6) > 0) edge++;
@@ -256,4 +256,26 @@ test('CR-0065: with `lineSlack` no line of a head or of a name fills its cell; n
   }
   assert.ok(edge > 0, 'a head line planned with less than the slack free at some width');
   assert.ok(full > 0, 'at 14 pt "% Allocation" fills its cell at some width');
+});
+
+test('CR-0065 (D522): the header of every table keeps room at the end of its lines where that is free; a table that would pay for it stays as it was', () => {
+  const head = '% Allocation after the plan';
+  const of = (w: number, o: Partial<FitTableSpec<Row>> = {}, r: Row[] = rows(4)): FitTableSpec<Row> => spec(r, { box: { x: 0, y: 0, w, h: 400 }, header: ['Name', head], shares: [1000, 1], ...o });
+  const room = (box: number): number => Math.min(box - FIT.slack, box / (1 + FIT.slackShare));
+  /** A line of the head fills its cell: counted with the room at its end, the head takes a line more. */
+  const fills = (t: FitTable<Row>): boolean => { const box = t.widths[1]! - t.margin[1] - t.margin[3]; return cambria.lines(head, t.size, true, room(box)) > cambria.lines(head, t.size, true, box); };
+  const count = { mended: 0, stayed: 0, untouched: 0 };
+  const tried = (s: (o: Partial<FitTableSpec<Row>>) => FitTableSpec<Row>, what: string): void => {
+    const never = fitTable(s({ headSlack: false })), always = fitTable(s({ headSlack: true })), auto = fitTable(s({}));
+    const free = always.size >= never.size && always.pages.length <= never.pages.length && always.wrapped <= never.wrapped && (always.fits || !never.fits);
+    assert.ok(!fills(always), `${what}: asked for, no line of the head fills its cell`);
+    assert.deepEqual(auto, fills(never) && free ? always : never, `${what}: the room where it is free, else the table as it was`);
+    assert.ok(auto.size >= never.size && auto.pages.length <= never.pages.length && auto.wrapped <= never.wrapped, `${what}: no smaller type, no page more, no row more on two lines`);
+    count[!fills(never) ? 'untouched' : free ? 'mended' : 'stayed']++;
+  };
+  for (let w = 150; w <= 300; w++) tried((o) => of(w, o), `${w} pt`);
+  // a name that fills what the head leaves it: room for the head would put the name on two lines, so the table stays
+  const long = 'Sample Banking and Financial Services Opportunities Fund';
+  for (let w = 300; w <= 520; w++) tried((o) => of(w, o, [{ name: long, v: '47.36' }, ...rows(3)]), `a long name, ${w} pt`);
+  assert.ok(count.mended > 0 && count.stayed > 0 && count.untouched > 0, JSON.stringify(count));
 });
