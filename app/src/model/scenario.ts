@@ -95,15 +95,23 @@ export type ScenarioRefusal = {
   reason: string;
   /** For "the redemption is larger than the holding": the amount asked and the holdings' value, in paise. */
   amounts?: { requested: Paise; available: Paise };
+  /** For a sale or a purchase that comes to no unit (D507): what one unit, or the 0.001 unit a fund goes in, is worth; absent of a holding
+   * worked in rupees. */
+  unit?: UnitWorth;
 };
+
+/** The step a holding is sold and bought in, one unit or 0.001 of one, and its worth; `fund`: the proposed fund it is of, by name and by its
+ * place in the row (absent: the row's own holdings). */
+export type UnitWorth = { step: number; paise: Paise; fund?: { name: string; at: number } };
 
 /**
  * One holding the plan changes: its value before and after in paise (after 0 = it left the list; before 0 = added). `units`
  * (CR-0070; the owner, 30 Dec 2026: "Tax calculation and rebalancing should always be done on number of units"): the units of
  * the portfolio file before the plan and what is left or held after it, sold and bought to 0.001, or in whole units where the
- * holding trades on an exchange (D487); the value sold is the units sold at the holding's own value per unit. Null: the holding is
- * worked in rupees, for the file gives it no units or too large ones (engine/plan-units.ts rupeesWhy); or a fund not held before
- * the plan, whose units are those of the NAV of the day of purchase.
+ * holding trades on an exchange (D487); the value sold is the units sold at the holding's own value per unit, and so is the value
+ * bought in whole units (D510; a fund bought keeps its amount to the paisa). Null: the holding is worked in rupees, for the file
+ * gives it no units or too large ones (engine/plan-units.ts rupeesWhy); or a holding new to its client, whose units are those of the
+ * NAV of the day of purchase, but for one that goes in whole units whose value another member's holding gives.
  */
 export type HoldingChange = {
   holdingId: HoldingId; before: Paise; after: Paise; rowIds: readonly ScenarioRowId[];
@@ -114,8 +122,8 @@ export type HoldingChange = {
 export type Moved = { paise: Paise; units: number | null };
 /**
  * CR-0070: what a row of an applied plan comes to: a sale or an addition worked in units, and what each proposed fund takes. The
- * row keeps what was typed; this can differ from it by less than the value of 0.001 unit, or of one unit where the holding is sold in
- * whole units (D487). A Retain moves nothing.
+ * row keeps what was typed; this can differ from it by less than the value of 0.001 unit, or of one unit where the holding is sold or
+ * bought in whole units (D487, D510). A Retain moves nothing.
  */
 export type RowOutcome = Moved & { rowId: ScenarioRowId; destinations: readonly Moved[] };
 
@@ -124,8 +132,8 @@ export type ClientNet = { clientId: ClientId | null; before: Paise; after: Paise
 
 /**
  * The plan's totals, in paise. released = Exit + Partial Rebalance redemptions ("Amount Being Rebalanced", M2);
- * deployed = destinations + Top-Ups + New Additions ("Proposed for Redeployment", D74); unallocated = released -
- * deployed, SIGNED (below zero: more is put in than released, the fresh money needed). keptAsCash is the unallocated
+ * deployed = destinations + Top-Ups + New Additions ("Proposed for Redeployment", D74), what goes into holdings; unallocated = released
+ * - deployed, SIGNED (below zero: more is put in than released, the fresh money needed). keptAsCash is the unallocated
  * amount when the tick is on and it is above zero, else 0; freshMoney is minus unallocated when below zero, else 0.
  * portfolio and portfolioAfter are the included holdings' value before and after the plan: portfolioAfter =
  * portfolio - released + deployed (money kept as cash or not yet allocated sits in no holding, D70).
@@ -148,6 +156,9 @@ export type ScenarioOutcome =
       /** D487: how much of totals.unallocated comes from selling listed holdings in whole units, against the amounts typed: above zero, the
        * sales leave that much more; below zero, less. 0 where the plan nets to zero. */
       wholeUnits: Paise;
+      /** D510: the money of the purchases that buys no whole unit: it goes into no holding and is in totals.unallocated. No more of it is cash
+       * than that is above zero (D516): a plan that puts in more than it sells for leaves none. */
+      unspent: Paise;
       byClient: readonly ClientNet[];
       /** One for each row of the plan, in plan order. */
       rows: readonly RowOutcome[];

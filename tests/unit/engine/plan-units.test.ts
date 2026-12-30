@@ -73,6 +73,7 @@ describe('D487: what trades on an exchange goes in whole units (which holdings: 
   test('a purchase buys the whole units it pays for, never one more', () => {
     for (const [rupees, units] of [[20_600, 16], [21_249.99, 16], [21_250, 17], [1249.99, 0], [1250, 1]] as const) assert.equal(unitsBought(S, Math.round(rupees * RUPEE)), units, `Rs ${rupees}`);
     assert.deepEqual([unitsBought(H, 100000 * RUPEE), unitsBought(H, 100000 * RUPEE + 30), unitsBought(H, 0), unitsBought(H, Number.NaN)], [200, 200.001, 0, null], 'a mutual fund: to the nearest 0.001 unit');
+    assert.deepEqual([unitsBought(H, 100000 * RUPEE - 100, 1), unitsBought(S, 20_500 * RUPEE, 0.001)], [199, 16.4], 'in the step a reader of several holdings of one fund gives');
   });
   test('one unit may be worth lakhs: a share or a bond is still sold whole, never worked in rupees', () => {
     const bond = share(10, 13_00_000); // Rs 1,30,000 each

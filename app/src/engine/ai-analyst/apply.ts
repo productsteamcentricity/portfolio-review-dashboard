@@ -4,13 +4,16 @@
 // client "All clients (combined)", so every plan and client is cut by the same percent (OD-31, pro rata). The rationale is
 // the draft's own clauses without the destination clauses (the live page's). Amounts are written as amounts in whole paise
 // (OD-19: kept in full), so the plan sells what the draft sells, to the nearest 0.001 unit of a holding with units on file
-// (CR-0070), the nearest whole unit of what trades on an exchange (D487) and to the paisa of any other.
+// (CR-0070), the nearest whole unit of what trades on an exchange (D487) and to the paisa of any other. A cut that comes to no unit
+// is no action (D507): the draft asks for it before it makes one (aiaNoUnitOf), and leaves the holding as it is (D514).
 
 import { appProse } from '../../model/prose.ts';
-import type { Destination, FundChoice, ScenarioPlan, ScenarioRow } from '../../model/scenario.ts';
-import type { AiaRec, AiaResult } from './types.ts';
+import type { Destination, FundChoice, ScenarioPlan, ScenarioRow, ScenarioRowId } from '../../model/scenario.ts';
+import type { Holding } from '../../model/holding.ts';
+import type { ClientId } from '../../model/ids.ts';
+import type { AiaCut, AiaInput, AiaRec, AiaResult } from './types.ts';
 import type { FundListEntry } from '../../views/worksheet-fund-list.ts';
-import { PAISE_PER_CRORE } from '../scenario.ts';
+import { applyScenario, PAISE_PER_CRORE } from '../scenario.ts';
 
 /** A plan row without its id (the store gives it). */
 export type AiaRowInput = ScenarioRow extends infer R ? (R extends ScenarioRow ? Omit<R, 'id'> : never) : never;
@@ -24,7 +27,7 @@ function fundOf(d: AiaRec['destinations'][number], list: readonly FundListEntry[
 }
 
 /** The destinations of a release, each an amount; parts that round past the release give back the excess from the largest. */
-function destinationsOf(r: AiaRec, releasePaise: number, list: readonly FundListEntry[] | null): Destination[] {
+function destinationsOf(r: AiaCut, releasePaise: number, list: readonly FundListEntry[] | null): Destination[] {
   const parts = r.destinations.map((d) => paise(d.amount));
   let over = parts.reduce((a, b) => a + b, 0) - releasePaise;
   while (over > 0) {
@@ -36,22 +39,27 @@ function destinationsOf(r: AiaRec, releasePaise: number, list: readonly FundList
   return r.destinations.map((d, i) => ({ fund: fundOf(d, list), share: { basis: 'amount' as const, paise: parts[i]! } }));
 }
 
+/** A cut as a plan row: the whole of the holding, or the amount of a Partial Rebalance. */
+function cutRow(r: AiaCut, list: readonly FundListEntry[] | null, rationale: string): AiaRowInput {
+  const holdingIds = r.members.map((m) => m.id), client = 'combined' as const;
+  if (r.action === 'Exit') return { action: 'Exit', holdingIds, client, destinations: destinationsOf(r, r.members.reduce((a, m) => a + paise(m.cmv), 0), list), rationale };
+  const rel = paise(r.release);
+  return { action: 'Partial Rebalance', holdingIds, client, redeem: { basis: 'amount', paise: rel }, destinations: destinationsOf(r, rel, list), rationale };
+}
+
 export function aiaPlanRows(P: AiaResult, list: readonly FundListEntry[] | null): AiaRowInput[] {
   if (!P.ok) return [];
   return P.recs.map((r): AiaRowInput => {
-    const holdingIds = r.members.map((m) => m.id);
     const rationale = appProse(r.rationale.filter((x) => x.kind !== 'destination').map((x) => x.text).join(' '));
-    if (r.action === 'Exit') {
-      const value = r.members.reduce((a, m) => a + paise(m.cmv), 0);
-      return { action: 'Exit', holdingIds, client: 'combined', destinations: destinationsOf(r, value, list), rationale };
-    }
-    if (r.action === 'Partial Rebalance') {
-      const rel = paise(r.release);
-      return { action: 'Partial Rebalance', holdingIds, client: 'combined', redeem: { basis: 'amount', paise: rel }, destinations: destinationsOf(r, rel, list), rationale };
-    }
-    return { action: 'Retain', holdingIds, client: 'combined', rationale };
+    return r.action === 'Retain' ? { action: 'Retain', holdingIds: r.members.map((m) => m.id), client: 'combined', rationale } : cutRow(r, list, rationale);
   });
 }
+
+/** D514: what of a cut comes to no unit, as the plan's own engine reads the row it becomes (D507): it refuses the row and says what one unit is worth. */
+export const aiaNoUnitOf = (review: { holdings: readonly Holding[]; clients: readonly { id: ClientId }[] }): NonNullable<AiaInput['noUnit']> => (cut) => {
+  const o = applyScenario({ rows: [{ ...cutRow(cut, null, ''), id: 'draft' as ScenarioRowId }], keepUnallocatedAsCash: false }, review.holdings, review.clients);
+  return (o.kind === 'refused' && o.refusals[0]!.unit) || null;
+};
 
 /** The live page's confirmation, in the worksheet's words, when the plan already holds rows (null: nothing to overwrite). */
 export function aiaOverwriteQuestion(plan: ScenarioPlan): string | null {

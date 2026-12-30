@@ -15,10 +15,10 @@
 import { aboveFundHouseCap, FUND_HOUSE_CAP_PCT } from '../../config/fund-house-cap.ts';
 import type {
   AiaAction, AiaDesc, AiaDestination, AiaHolding, FolioRate, AiaInput, AiaMember, AiaNotAssessed, AiaRec, AiaRefs, AiaResult, RationaleClause,
-  AiaTax, Signal, SignalId, Verdict,
+  AiaNoUnit, AiaTax, Signal, SignalId, Verdict,
 } from './types.ts';
 import { AMC_DISPLAY, amcDisplay, amcKey } from '../match/amc.ts';
-import { formatAmount } from './text.ts';
+import { formatAmount, noUnitClause } from './text.ts';
 import { ageStatus, type AgeStatus, type InceptionTable, type MfRiskTable, type RiskRecord } from '../mf-analysis.ts';
 import { activePeers } from '../risk-on-file.ts';
 import { HOLDS_TRACKERS, isIndexFund, isTrackerFundOfFunds } from '../returns/own-index.ts';
@@ -520,6 +520,8 @@ type Item = {
   scoreTarget?: number;
   action?: AiaAction; release: number; targetWt?: number; destinations?: Pick_[]; unfunded?: number; degraded?: string; amcCapped?: boolean;
   rationale?: RationaleClause[];
+  /** D514: its own cut, or a purchase beside it, that comes to no unit. */
+  noUnits?: AiaNoUnit[];
 };
 type Cand = {
   kind: 'Top-Up' | 'New Addition'; name: string; amc: string; amcKey: string; mfBook: boolean; amcFrom?: string; product: string; asset: string; pcls: string;
@@ -614,6 +616,9 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
     assessable.push(it);
   }
 
+  /** D514: what of an item's cut comes to no unit, as the plan the draft becomes works it. */
+  const noUnitOf = (it: Item) => input.noUnit?.({ action: it.action!, members: it.h.members, release: it.release, destinations: it.destinations ?? [] }) ?? null;
+
   // HARD RULE: no single metric triggers a full redemption.
   for (const it of assessable) {
     const comp = it.composite!, wt = it.wt;
@@ -628,6 +633,8 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
       if (rel > eps) { it.action = 'Partial Rebalance'; it.release = rel; it.targetWt = Math.min(wt, target); if (target < AIA_WT_MAX) it.scoreTarget = target; }
       else { it.action = 'Retain'; it.release = 0; }
     } else { it.action = 'Retain'; it.release = 0; }
+    const none = it.action === 'Partial Rebalance' ? noUnitOf(it) : null;
+    if (none) { it.noUnits = [{ side: 'sale', name: it.h.name, cr: it.release, unit: none }]; it.action = 'Retain'; it.release = 0; it.targetWt = undefined; } // D514
     it.release = Math.max(0, clean(it.release || 0));
   }
 
@@ -757,6 +764,13 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
       }
       // M3 (V-185): every cut is stated as unplaced, however small; a destination left with nothing is dropped
       if (cut > 0) { s.destinations = kept.filter((d) => d.amount > 0); s.unfunded = (s.unfunded || 0) + cut; s.amcCapped = true; }
+      // D514: money that buys no unit of a fund does not go into it: it is unplaced
+      for (let none = noUnitOf(s); none?.fund; none = noUnitOf(s)) {
+        const d = s.destinations!.splice(none.fund.at, 1)[0]!;
+        if (d.amcKey) amcLive.set(d.amcKey, amcLive.get(d.amcKey)! - d.amount);
+        s.unfunded = (s.unfunded || 0) + d.amount;
+        s.noUnits = [...(s.noUnits ?? []), { side: 'purchase', name: d.name, cr: d.amount, unit: none }];
+      }
     }
     // M2 (V-185, OD-14, KI-102): an Exit the cut left with no destination falls back to Retain too; its house gets it back
     for (const s of sources) {
@@ -821,7 +835,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
     assessed: it.assessed, of: it.ofSignals, conviction: it.conviction, action: it.action!, release: it.release || 0, unfunded: it.unfunded || 0,
     releasePct: aiaReleasePct(it.action!, it.release, it.h.cmvCr), targetWt: it.targetWt === undefined ? null : r2(it.targetWt),
     degraded: it.degraded ?? null, signals: it.signals, destinations: (it.destinations ?? []) as AiaDestination[], rationale: it.rationale ?? [],
-    ...(it.amcCapped ? { amcCapped: true } : {}),
+    ...(it.amcCapped ? { amcCapped: true } : {}), ...(it.noUnits ? { noUnits: it.noUnits } : {}),
   }));
 
   out.caveats.push('Exit load is not held in the dashboard’s reference data; confirm against the scheme document before transacting.');
@@ -844,7 +858,8 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
 function rationale(it: Item, unit: AiaInput['unit'], eps: number, total: number, book: number): RationaleClause[] {
   const m = (v: number): string => aiaMoney(v, unit);
   const o: RationaleClause[] = [];
-  const action = it.action!;
+  const action = it.action!, noUnits = it.noUnits ?? [];
+  const unpaid = noUnits.reduce((a, x) => a + (x.side === 'purchase' ? x.cr : 0), 0); // D514
   let head = action === 'Exit' ? 'Redeem 100%' : action === 'Partial Rebalance' ? `Reduce by ${m(it.release)}` : 'Retain';
   if (action !== 'Retain' && it.h.cmvCr > 0) head += ` (${aiaReleasePct(action, it.release, it.h.cmvCr).toFixed(1)}% of the holding`;
   if (action === 'Partial Rebalance' && it.targetWt !== undefined) head += `, taking it from ${r2(it.wt).toFixed(2)}% to ${r2(it.targetWt).toFixed(2)}% of the portfolio)`;
@@ -857,7 +872,7 @@ function rationale(it: Item, unit: AiaInput['unit'], eps: number, total: number,
   }
   if (action === 'Retain' && !o.some((x) => x.kind === 'reason')) o.push({ kind: 'reason', id: '', label: '', verdict: 'green', text: 'No signal argues for action on this holding.' });
   if (aiaUnjudged(it.signals)) o.push({ kind: 'constraint', text: 'It is not scored against active peers: none of Fund Score, Performance and Risk-reward gives it a verdict, so released money does not go to it.' });
-  if (it.capOnly) o.push({ kind: 'constraint', text: inWords(it.h, `Only ${it.assessed} of ${it.ofSignals} signals have data, too few to form a view. The ${AIA_WT_MAX}% weight cap applies to an index fund or ETF all the same, so the holding is trimmed to the cap.`) });
+  if (it.capOnly) o.push({ kind: 'constraint', text: inWords(it.h, `Only ${it.assessed} of ${it.ofSignals} signals have data, too few to form a view. The ${AIA_WT_MAX}% weight cap applies to an index fund or ETF all the same${action === 'Retain' ? '' : ', so the holding is trimmed to the cap'}.`) });
   if (it.degraded) o.push({ kind: 'constraint', text: it.degraded });
   for (const d of it.destinations ?? []) {
     const lead = `${m(d.amount)} ${d.kind === 'Top-Up' ? 'tops up ' : 'opens a position in '}${d.name}${
@@ -865,11 +880,12 @@ function rationale(it: Item, unit: AiaInput['unit'], eps: number, total: number,
     const body = aiaDescribeText(d.desc);
     o.push({ kind: 'destination', text: lead + (body ? `That fund ${body}` : d.why ? `It is ${d.why}.` : '') });
   }
-  if (action !== 'Retain' && (!it.destinations || !it.destinations.length) && !it.degraded) {
+  for (const x of noUnits) o.push({ kind: 'constraint', text: noUnitClause(x, it.scoreTarget === undefined ? `the ${AIA_WT_MAX}% cap` : `its target weight of ${it.scoreTarget}%`) });
+  if (action !== 'Retain' && (!it.destinations || !it.destinations.length) && !it.degraded && unpaid === 0) {
     o.push({ kind: 'destination', text: 'No destination could be funded for this release within the allocation, concentration and product-class constraints.' });
   }
-  if ((it.unfunded ?? 0) > eps && it.destinations && it.destinations.length) {
-    o.push({ kind: 'constraint', text: `${m(it.unfunded!)} of this release could not be placed: every eligible destination is at its ${AIA_WT_MAX}% fund cap${
+  if ((it.unfunded ?? 0) - unpaid > eps && (unpaid > 0 || (it.destinations && it.destinations.length))) {
+    o.push({ kind: 'constraint', text: `${m(it.unfunded! - unpaid)} of this release could not be placed: every eligible destination is at its ${AIA_WT_MAX}% fund cap${
       it.amcCapped ? `, and the ${AIA_AMC_CAP}% AMC cap cut a destination back` : ` or its AMC is at the ${AIA_AMC_CAP}% cap`}. It is left uninvested rather than forced past a limit.` });
   }
   const imp = it.signals.find((s) => s.id === 'impact');

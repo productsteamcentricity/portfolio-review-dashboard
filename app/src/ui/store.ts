@@ -43,7 +43,7 @@ import type { ProposedFundsSheetInput } from '../exports/xlsx/sheets/proposed-fu
 import type { RebalancingAnalyticsInput } from '../exports/xlsx/sheets/rebalancing-analytics.ts'; // CR-0052
 import { rebalancingAnalytics, type RebalancingAnalytics } from '../views/rebalancing-analytics-vm.ts'; // CR-0052
 import { proposedDeckVM } from '../views/rebalancing-after-screen.ts'; // W-191
-import { worksheetVM } from '../views/worksheet-vm.ts';
+import { refusalText, withoutAmount, worksheetVM } from '../views/worksheet-vm.ts';
 import { auditModeSwitch, auditObservationEdit, auditPlanEdit } from '../services/audit-log.ts';
 // W-132: the analyst's rebalancing plan (the worksheet's model and engine, W-130).
 import type { FundChoice, FundListName, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRow, ScenarioRowId } from '../model/scenario.ts';
@@ -709,7 +709,7 @@ export function rbChecksOf(s: AppState): { check: string; reason: string }[] {
   const after = s.afterPlan ?? null;
   // the store's own reading (against the fund list in use) when it applied the plan; else the plan as stored
   const status: ScenarioStatus = after ? { kind: 'outcome', outcome: after.outcome } : scenarioStatusOf(s, null);
-  return rebalancingRefusal(status, after, s.scenario.plan.keepUnallocatedAsCash, s.review?.displayUnit ?? 'crore');
+  return rebalancingRefusal(status, after, s.scenario.plan.keepUnallocatedAsCash, s.review?.displayUnit ?? 'crore', withoutAmount(s.scenario.plan, s.review?.holdings ?? []));
 }
 
 const outcomeMemo = new WeakMap<ScenarioPlan, { review: Review; list: readonly FundListEntry[] | null; out: ScenarioOutcome }>();
@@ -1898,7 +1898,10 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       dispatch({ type: 'plan-replace', rows });
       set({ ...state, aiaApplied: aiaPlanMark(state.scenario.plan) });
       const out = scenarioOutcomeOf(state, fundList());
-      return { rows: rows.length, releasing: rows.filter((r) => r.action !== 'Retain').length, refused: out && out.kind === 'refused' ? out.refusals.map((x) => `row ${x.row}: ${x.reason}`) : [] };
+      return {
+        rows: rows.length, releasing: rows.filter((r) => r.action !== 'Retain').length,
+        refused: out && out.kind === 'refused' ? out.refusals.map((x) => `row ${x.row}: ${refusalText(x)}`) : [],
+      };
     },
     exportFrameDeck: runDeck,
     subscribe(fn) {

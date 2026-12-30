@@ -84,7 +84,7 @@ import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
 import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
-import { smallSum } from '../../views/worksheet-vm.ts'; // CR-0070 (D487)
+import { CARRIED_PAISE } from '../../engine/scenario.ts'; import { smallSum } from '../../views/worksheet-vm.ts'; // CR-0070 (D487, D510)
 import { highestPair, overlapInsight } from '../../views/insights.ts';
 import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../commentary/insight-lines.ts'; // W-187 item 3; CR-0041
 // CR-0020 (W-202): the two CIO pages
@@ -373,8 +373,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   };
   // CR-0052: the weighted analytics before and after the plan, in the unit of the review's money
   const analytics = () => weightedBeforeAfter(inp, inp.scenario?.after ?? null);
-  /** Money the plan releases and puts in no fund is no holding: the figures after the plan leave it out, and say so. */
-  const outsideCash = (): string | null => { const t = inp.scenario?.after?.outcome.totals; return t && t.unallocated > 0 ? `${smallSum(t.unallocated, inp.review.displayUnit) ?? deckMoney(t.unallocated / 1e9, inp.review.displayUnit)} not placed in a fund is outside the figures after the plan.` : null; };
+  /** Money the plan releases and puts in no fund is no holding: the figures after the plan leave it out, and say so past Rs 100. */
+  const outsideCash = (): string | null => { const t = inp.scenario?.after?.outcome.totals; return t && t.unallocated > CARRIED_PAISE ? `${smallSum(t.unallocated, inp.review.displayUnit) ?? deckMoney(t.unallocated / 1e9, inp.review.displayUnit)} not placed in a fund is outside the figures after the plan.` : null; };
   // CR-0063 (D460): where this deck prints the estimated tax of the plan (deckTaxPlace), asked once a deck
   let taxPlaced: PlanTaxPlace | undefined;
   const taxPlace = (): PlanTaxPlace => (taxPlaced !== undefined ? taxPlaced : (taxPlaced = deckTaxPlace(inp, ids)));
