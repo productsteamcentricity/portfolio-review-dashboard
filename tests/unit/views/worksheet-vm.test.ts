@@ -28,7 +28,7 @@ import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import {
   withoutRowErrors, addFormBase, addRowInput, bpText, changeAction, clientChoices, commitField, entryOptionText, fullText, fundEntries, HELD_ACTIONS, moneyText,
-  otherBox, parseAmount, parsePercent, portfolioShare, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
+  otherBox, parseAmount, parsePercent, portfolioShare, rowAmount, rowBase, withDestinationRest, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
 } from '../../../app/src/views/worksheet-vm.ts';
 
 const SRC = 'a'.repeat(64) as SourceFileId;
@@ -178,12 +178,14 @@ describe('W-138: a fund held in two folios by one client (TC-18 hand-worked case
   test('one entry, one client, both folios: no client choice', () => {
     assert.deepEqual([entry.holdingIds, entry.clients.length, clientChoices(entry, 'crore')], [['f1', 'f2'], 1, null]);
   });
-  test('Exit 3,000,000,000 + 1,500,000,000; Partial 1.00 Cr -666,666,667 / -333,333,333 (Rs 66,66,666.67 and Rs 33,33,333.33)', () => {
+  // CR-0070, by hand: 200 units worth 4.50 Crore, 22,500,000 paise each; 1.00 Crore is 44.444 units, 22.222 of each folio's 100, at 30,000,000
+  // and 15,000,000 paise: Rs 66,66,600.00 and Rs 33,33,300.00 (it was split by value alone: 66,66,666.67 and 33,33,333.33)
+  test('Exit 3,000,000,000 + 1,500,000,000; Partial 1.00 Cr is 44.444 units: -666,660,000 / -333,330,000', () => {
     const ex = run('Exit', null);
     assert.deepEqual(ex.d, [-3_000_000_000, -1_500_000_000]);
     assert.deepEqual([ex.vm.rows[0]!.amount, ex.vm.boxes[0]!.amountText], [{ kind: 'exit', text: '4.50', pct: '100.00' }, '4.50']);
     const p = run('Partial Rebalance', { basis: 'amount', paise: CR });
-    assert.deepEqual(p.d, [-666_666_667, -333_333_333]);
+    assert.deepEqual(p.d, [-666_660_000, -333_330_000]);
     assert.deepEqual([p.vm.rows[0]!.amount, p.vm.rows[0]!.ofText], [{ kind: 'qty', basis: 'amount', amount: '1.00', pct: '22.22' }, 'of 4.50']);
   });
   test('Partial 50 %: -1,500,000,000 / -750,000,000; 33.33 %: 1,499,850,000 = -999,900,000 / -499,950,000', () => {
@@ -232,6 +234,41 @@ describe('W-138: a fund held in two folios by one client (TC-18 hand-worked case
     const u = mk('u1', 'Some Unlisted Fund', A, 1, 'Equity', { instrument: null });
     const e = fundEntries([f1, d, u], CLIENTS);
     assert.deepEqual(e.map((x) => x.key), ['k|MF|Alpha Flexi Cap Fund|R', 'k|MF|Alpha Flexi Cap Fund|D', 'n|some unlisted fund']);
+  });
+});
+
+describe('CR-0070: a sale is worked in units behind the amount (D467)', () => {
+  // by hand, in Lakh: 400.00 in 12.345 units is 32.40 a unit; 100.00 typed, or 25 %, is 3.086 units, worth 999,918,996 paise = 99.99
+  const dear = mk('q1', 'Quebec Overnight Fund', A, 4, 'Cash', { units: present(12.345, 'units', P) });
+  const GILT = { kind: 'typed', name: 'Echo Gilt Fund' } as const;
+  const HUNDRED = { basis: 'amount', paise: CR } as const;
+  const sale = (redeem: object, destinations: object[] = []) => ({ action: 'Partial Rebalance', holdingIds: ['q1'], client: 'cl_a', redeem, destinations, rationale: '' });
+  const vmOf = (...rows: object[]): Review => reviewVM(stateOf([dear, h4], rows as never, { unit: 'lakh' }));
+  const figures = (vm: Review) => vm.strip.slice(1).map((x) => x.text);
+  test('the box keeps what was typed; what is released, left and counted is the money of the units', () => {
+    const typed = vmOf(sale(HUNDRED));
+    assert.deepEqual(typed.rows[0]!.amount, { kind: 'qty', basis: 'amount', amount: '100.00', pct: '25.00' });
+    assert.deepEqual([typed.rows[0]!.unallocated, typed.rows[0]!.reinvest?.released], ['Unallocated 99.99 Lakh', '99.99 Lakh released']);
+    assert.deepEqual(figures(typed), ['99.99', '16.67%', '0.00', '99.99']);
+    assert.equal(boxLine(typed)[2], 'Partial Rebalance|1 instrument|99.99|16.67% of portfolio');
+    const byPct = vmOf(sale({ basis: 'pct', bp: 2500 }));
+    assert.deepEqual(byPct.rows[0]!.amount, { kind: 'qty', basis: 'pct', amount: '99.99', pct: '25.00' });
+    assert.deepEqual(figures(byPct), figures(typed), 'the amount and the percent it comes to: the same units');
+  });
+  test('money typed to take the whole of the sale takes the whole: a proposed fund by amount or by percent, a New Addition, "Allocate the remaining"', () => {
+    const byAmount = vmOf(sale(HUNDRED, [{ fund: GILT, share: HUNDRED }]));
+    assert.deepEqual(byAmount.rows[0]!.dests!.map((d) => [d.cell, d.release]), [[{ kind: 'qty', basis: 'amount', amount: '100.00', pct: '100.00' }, CR]]);
+    const byPct = vmOf(sale(HUNDRED, [{ fund: GILT, share: { basis: 'pct', bp: 10000 } }]));
+    assert.deepEqual(byPct.rows[0]!.dests!.map((d) => d.cell), [{ kind: 'qty', basis: 'pct', amount: '99.99', pct: '100.00' }]);
+    const beside = vmOf(sale(HUNDRED), { action: 'New Addition', fund: GILT, client: 'cl_a', add: HUNDRED, rationale: '' });
+    assert.deepEqual([beside.rows[1]!.amount, boxLine(beside)[3]], [{ kind: 'add', basis: 'amount', amount: '100.00', pct: '25.00' }, 'New Addition|1 instrument|99.99|16.67% of portfolio']);
+    const part = { ...sale(HUNDRED, [{ fund: GILT, share: { basis: 'pct', bp: 6000 } }, { fund: { kind: 'typed', name: 'Kilo Bond Fund' }, share: { basis: 'amount', paise: 0 } }]), id: rid(1) } as unknown as ScenarioRow;
+    const rest = withDestinationRest(part, 1, rowAmount(part, rowBase(part, new Map([[dear.id, dear]]))))!;
+    for (const vm of [byAmount, byPct, beside, vmOf(rest)]) {
+      assert.equal(vm.refused, false);
+      assert.deepEqual([figures(vm), vm.line, vm.rows[0]!.reinvest?.rest ?? null], [['99.99', '16.67%', '99.99', '0.00'], WS.reconciled, null]);
+    }
+    assert.deepEqual(vmOf(rest).rows[0]!.unallocated, null);
   });
 });
 

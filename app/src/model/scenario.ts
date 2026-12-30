@@ -56,7 +56,7 @@ export type Destination = { fund: FundChoice; share: Quantity };
  * `redeem` (an amount, or a percent of its holdings' market value). Top-Up adds `add` (an amount, or a percent of the
  * holding's current market value: D75) and has no destinations. New Addition adds one fund for one named client (M3), by
  * amount or by percent of that client's portfolio (CR-0070). `client` 'combined' is the live page's "All clients
- * (combined)": the row covers every member holding named and splits by their values.
+ * (combined)": the row covers every member holding named; a sale is split by the units each holds, an addition by their values.
  */
 export type ScenarioRow =
   | { id: ScenarioRowId; action: 'Retain'; holdingIds: readonly HoldingId[]; client: ClientId | 'combined'; rationale: string }
@@ -91,8 +91,25 @@ export type ScenarioRefusal = {
   amounts?: { requested: Paise; available: Paise };
 };
 
-/** One holding the plan changes: its value before and after in paise (after 0 = it left the list; before 0 = added). */
-export type HoldingChange = { holdingId: HoldingId; before: Paise; after: Paise; rowIds: readonly ScenarioRowId[] };
+/**
+ * One holding the plan changes: its value before and after in paise (after 0 = it left the list; before 0 = added). `units`
+ * (CR-0070; the owner, 30 Dec 2026: "Tax calculation and rebalancing should always be done on number of units"): the units of
+ * the portfolio file before the plan and what is left or held after it, sold and bought to 0.001; the value sold is the units
+ * sold at the holding's own value per unit. Null: the file gives the holding no units, so it is worked in rupees; or a fund
+ * not held before the plan, whose units are those of the NAV of the day of purchase.
+ */
+export type HoldingChange = {
+  holdingId: HoldingId; before: Paise; after: Paise; rowIds: readonly ScenarioRowId[];
+  units: { before: number; after: number } | null;
+};
+
+/** Money a row moves and the units that is; units null: some of it has none (HoldingChange). */
+export type Moved = { paise: Paise; units: number | null };
+/**
+ * CR-0070: what a row of an applied plan comes to: a sale or an addition worked in units, and what each proposed fund takes. The
+ * row keeps what was typed; this can differ from it by less than the value of 0.001 unit. A Retain moves nothing.
+ */
+export type RowOutcome = Moved & { rowId: ScenarioRowId; destinations: readonly Moved[] };
 
 /** One client's money: value before and after, released by its redemptions, received from the plan (paise). */
 export type ClientNet = { clientId: ClientId | null; before: Paise; after: Paise; released: Paise; received: Paise };
@@ -121,4 +138,6 @@ export type ScenarioOutcome =
   | {
       kind: 'applied'; after: Holding[]; changes: readonly HoldingChange[]; totals: ScenarioTotals;
       byClient: readonly ClientNet[];
+      /** One for each row of the plan, in plan order. */
+      rows: readonly RowOutcome[];
     };

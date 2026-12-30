@@ -17,7 +17,7 @@ import { familyAWithPack, liveRanksPack } from '../../helpers/ai-analyst.ts';
 import { familyA } from '../../helpers/rebalancing-plan.ts';
 import { AIA, aiaScreenVM, aiaSheetRows } from '../../../app/src/views/ai-analyst-vm.ts';
 import { aiaOverwriteQuestion, aiaPlanRows } from '../../../app/src/engine/ai-analyst/apply.ts';
-import { croreOfPaise } from '../../../app/src/engine/scenario.ts';
+import { valuePerUnit } from '../../../app/src/engine/plan-units.ts';
 import { deckPlanOf, R_AIA_SCOPE } from '../../../app/src/views/deck-picker-vm.ts';
 import { deckInputsOf } from '../../../app/src/ui/store.ts';
 import {
@@ -75,7 +75,7 @@ describe('W-178: the block in section 6 and its controls', () => {
     assert.deepEqual(aiaScreenVM(null, 'boom', 'crore'), { kind: 'failed', text: `${AIA.failed}boom` });
   });
 
-  test('Apply writes ordinary plan rows that release what the draft releases, to the paisa; asks before overwriting; the badge follows edits', async () => {
+  test('Apply writes ordinary plan rows that release what the draft releases, to 0.001 unit; asks before overwriting; the badge follows edits', async () => {
     const { appliedOf } = await loadTsx('app/src/ui/sections/s6-ai-analyst.tsx') as { appliedOf: (s: unknown, p: number | null) => { text: string; warn: boolean } | null };
     const store = await familyAWithPack();
     const P = store.get().aiAnalyst!;
@@ -84,9 +84,12 @@ describe('W-178: the block in section 6 and its controls', () => {
     assert.deepEqual([r.rows, r.releasing, r.refused], [P.recs.length, P.recs.filter((x) => x.action !== 'Retain').length, []]);
     const out = store.scenarioOutcome()!;
     assert.ok(out.kind === 'applied');
-    assert.equal(out.totals.released, Math.round(P.summary!.released * 1e9));
-    const deployed = P.summary!.deployed;
-    assert.ok(Math.abs(croreOfPaise(out.totals.deployed) - deployed) < 1e-8);
+    // CR-0070: a sale is a number of units, so each holding sold in part can be the value of 0.001 unit away from the draft's amount (a paisa without units)
+    const part = new Set(out.changes.filter((c) => c.after > 0 && c.after < c.before).map((c) => c.holdingId));
+    const room = store.get().review!.holdings.reduce((sum, h) => sum + (part.has(h.id) ? 1 + 0.001 * (valuePerUnit(h) ?? 0) : 0), 0);
+    assert.ok(part.size > 0 && room < 1_000, `${part.size} holdings sold in part, ${room} paise`);
+    assert.ok(Math.abs(out.totals.released - Math.round(P.summary!.released * 1e9)) <= room);
+    assert.ok(Math.abs(out.totals.deployed - Math.round(P.summary!.deployed * 1e9)) <= room + 10);
     assert.deepEqual(appliedOf(store.get(), out.totals.released), { text: AIA.applied, warn: false });
     assert.match(aiaOverwriteQuestion(store.get().scenario.plan)!, /^The rebalancing plan already has 12 rows\./);
     // the rows stay editable: a rationale edited, a row removed; the badge then says what the plan releases now
