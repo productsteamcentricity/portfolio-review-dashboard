@@ -52,8 +52,8 @@ export type FundChoice =
 export type Destination = { fund: FundChoice; share: Quantity };
 
 /**
- * When the adviser wants a sale carried out (CR-0070, for the plan in stages): at once, before 31 March, or in the next financial year.
- * Absent on a row: each unit as soon as it is long term. It moves no figure of the plan.
+ * When the adviser wants a sale carried out (CR-0070, for the plan in stages): at once; in March, what is long term by then (D483); or in
+ * the next financial year. Absent on a row: each unit as soon as it is long term. It moves no figure of the plan.
  */
 export type SaleWhen = 'now' | 'march' | 'later';
 

@@ -23,8 +23,8 @@
 //
 // CR-0070 (the owner, 30 Dec 2026: "I should also be able to enter the percentage, it should be either or, I can either enter
 // percentage or amount"): every quantity of a plan has two boxes, an amount and a percent. Either one is typed; the other
-// shows what it comes to while it is typed (otherBox); the one typed last is the plan's. Each percent box says in plain
-// words what it is of (D467, the Moderator's decision; the owner can overturn it). A box keeps what was typed; the money worked
+// shows what it comes to while it is typed (otherBox); the one typed last is the plan's, and is marked as such (D481). Each percent box
+// says in plain words what it is of (D467, the Moderator's decision; the owner can overturn it). A box keeps what was typed; the money worked
 // from it (the released and unallocated amounts, the boxes, the strip) is that of the units sold (engine/scenario.ts saleOf), and
 // the units stand under it, small and read only ("the back calculation ... should show the units accordingly"): never typed.
 
@@ -121,6 +121,10 @@ export const WS = {
   destShare: '% of the money released',
   /** A New Addition, which has no holding of its own (portfolioShare below says whose). */
   ofPortfolio: '% of the portfolio',
+  /** D481: a box's description, which of the two counts; and the add form with nothing typed. */
+  typed: 'typed',
+  workedOut: 'worked out',
+  typeEither: 'Type an amount or a percentage.',
   // ---- CR-0070: the units behind the amounts; each sentence once, under the table, where it applies ----
   units: 'Units are worked from the amounts at the market value per unit of the portfolio file, to three decimals.',
   unitsNone: 'A holding without units in the file, such as a PMS, an AIF or a deposit, is worked in rupees.',
@@ -277,11 +281,12 @@ export function parseAmount(text: string, unit: DisplayUnit): Parsed<Paise> {
   return { ok: true, value: Number(paise) };
 }
 
-/** A percent with at most two decimals, to whole basis points (D82 (7)); anything else gives X2. No upper bound here: the
- * engine refuses a redemption above 100 % in its own words; a Top-Up may add more than 100 % of a holding. */
+/** A percent with at most two decimals, its sign after it or not ("25", "25%", "25 %"; D481), to whole basis points (D82 (7)); anything
+ * else gives X2. No upper bound here: the engine refuses a redemption above 100 % in its own words; a Top-Up may add more than 100 % of
+ * a holding. */
 export function parsePercent(text: string): Parsed<number> {
   const bad = { ok: false as const, message: WS.x2 };
-  const m = PCT_RE.exec(text.replace(/^\s+|\s+$/g, ''));
+  const m = PCT_RE.exec(text.replace(/^\s+|\s*%?\s*$/g, ''));
   if (!m) return bad;
   const int = m[1] ?? '0';
   const frac = (m[2] ?? m[3] ?? '').padEnd(2, '0');
@@ -290,21 +295,31 @@ export function parsePercent(text: string): Parsed<number> {
   return { ok: true, value: Number(bp) };
 }
 
+/** One of the two boxes of a quantity. */
+export type BoxField = LinkedBoxes['basis'];
 /**
- * A row's typed field committed (the native change event): the text shown typed back changes nothing ('same'; the linked
- * figure is never stored by being retyped); text that is not a number is refused with its message and the stored value is
- * kept ('error'); otherwise the typed field becomes the row's quantity ('change').
+ * A box typed in, and left: the figure typed becomes the row's quantity ('change'), also where it is the very figure the box showed, worked
+ * out from the other one (D481: a box typed in counts; one only passed through is never committed); the counting box's own figure typed back
+ * changes nothing ('same'); text that is not a number is refused with its message and the stored value is kept ('error').
  */
 export type Commit = { kind: 'same' } | { kind: 'error'; message: string } | { kind: 'change'; q: Quantity };
-export function commitField(cell: AmountCell, field: 'amount' | 'pct', text: string, unit: DisplayUnit): Commit {
+export function commitField(cell: AmountCell, field: BoxField, text: string, unit: DisplayUnit): Commit {
   if (cell.kind !== 'qty' && cell.kind !== 'add') return { kind: 'same' };
-  if (text === (field === 'amount' ? cell.amount : cell.pct)) return { kind: 'same' };
+  if (text === cell[field] && (cell.basis === field || text === '')) return { kind: 'same' };
   if (field === 'amount') {
     const p = parseAmount(text, unit);
     return p.ok ? { kind: 'change', q: { basis: 'amount', paise: p.value } } : { kind: 'error', message: p.message };
   }
   const p = parsePercent(text);
   return p.ok ? { kind: 'change', q: { basis: 'pct', bp: p.value } } : { kind: 'error', message: p.message };
+}
+
+/** CR-0070: the quantity of the "+ Add fund" form, that of the box typed in last; else the refused box with its text and why. */
+export function formQuantity(form: { amount: string; pct: string; typed: BoxField }, unit: DisplayUnit): { q: Quantity } | { field: BoxField; text: string; message: string } {
+  if (form.amount.trim() === '' && form.pct.trim() === '') return { field: 'amount', text: '', message: WS.typeEither };
+  const p = form.typed === 'pct' ? parsePercent(form.pct) : parseAmount(form.amount, unit);
+  if (!p.ok) return { field: form.typed, text: form[form.typed], message: p.message };
+  return { q: form.typed === 'pct' ? { basis: 'pct', bp: p.value } : { basis: 'amount', paise: p.value } };
 }
 
 /** The two boxes for a quantity: the typed one with all its digits, the other worked from it. `base`: what the percent is of, in paise;
@@ -323,7 +338,7 @@ const EMPTY_BOXES: LinkedBoxes = { basis: 'amount', amount: '', pct: '' };
  * CR-0070: what the OTHER box of a pair shows while `field` is typed in, before the change is committed: worked from the text as it stands;
  * the figure it showed before while that text is unchanged, empty or no number. The plan itself changes on commit only (commitField).
  */
-export function otherBox(boxes: LinkedBoxes | null, base: Paise | null, field: 'amount' | 'pct', text: string, unit: DisplayUnit): string {
+export function otherBox(boxes: LinkedBoxes | null, base: Paise | null, field: BoxField, text: string, unit: DisplayUnit): string {
   const now = boxes ?? EMPTY_BOXES;
   const c = commitField({ kind: 'qty', ...now }, field, text, unit);
   const next = c.kind === 'change' ? linkedBoxes(c.q, base, unit) : now;
@@ -489,7 +504,7 @@ export function changeAction(row: ScenarioRow, to: HeldAction): ScenarioRowInput
 /** CR-0070: when a sale is carried out, one small choice in the row's own line; it moves no figure of the plan (the plan in stages reads it). */
 export const WHEN_LABEL = 'When to sell';
 export const WHEN_OPTIONS: readonly { value: SaleWhen | ''; label: string }[] = [
-  { value: '', label: 'As soon as long term' }, { value: 'now', label: 'Now' }, { value: 'march', label: 'Before 31 March' }, { value: 'later', label: 'Next financial year' },
+  { value: '', label: 'As soon as long term' }, { value: 'now', label: 'Now' }, { value: 'march', label: 'In March, once long term' }, { value: 'later', label: 'Next financial year' },
 ];
 
 /** A sale with another "When to sell" ('' for the rule: each unit once it is long term), or null for any other row, any other word, or no change. */

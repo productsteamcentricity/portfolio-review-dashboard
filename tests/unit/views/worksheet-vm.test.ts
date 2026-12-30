@@ -29,7 +29,7 @@ import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import {
   withoutRowErrors, addFormBase, addRowInput, bpText, changeAction, clientChoices, commitField, entryOptionText, fullText, fundEntries, HELD_ACTIONS, moneyText,
-  otherBox, parseAmount, parsePercent, portfolioShare, rowAmount, rowBase, unitsLine, withDestinationRest, withWhen, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
+  formQuantity, otherBox, parseAmount, parsePercent, portfolioShare, rowAmount, rowBase, unitsLine, withDestinationRest, withWhen, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
 } from '../../../app/src/views/worksheet-vm.ts';
 
 const SRC = 'a'.repeat(64) as SourceFileId;
@@ -316,6 +316,18 @@ describe('CR-0070: the units behind the amounts, read only (D467; the owner: "sh
       [REBALANCING_NOTE_UNITS],
     ]);
   });
+  test('the workbook\'s plan, by hand: what each "% Allocation" is of, a New Addition\'s too, and the sentence that says so', () => {
+    // 25 % of Bravo's 3.00; a New Addition of 0.24 to client B, who holds 3.00 (Alpha 1.00, Charlie 2.00): 8 %; one of 5 % of A's 7.00: 0.35
+    const vm = reviewVM(stateOf(FAMILY, [
+      row('Partial Rebalance', 'h3', { redeem: pct(2500) }), { action: 'New Addition', fund: GILT, client: 'cl_b', add: { basis: 'amount', paise: 240_000_000 }, rationale: '' },
+      { action: 'New Addition', fund: GILT, client: 'cl_a', add: pct(500), rationale: '' },
+    ] as never));
+    const sheet = rebalancingRows({ kind: 'plan', vm, asOnText: null }).map((r) => r.map((c) => (c === null ? null : (c as { v: unknown }).v)));
+    assert.deepEqual(sheet.slice(0, 3).map((r) => r.slice(0, 5)), [
+      ['Sample Client A', 'Bravo Corporate Bond Fund', 0.75, 25, 'Partial Rebalance'], ['Sample Client B', 'Echo Gilt Fund', 0.24, 8, 'New Addition'], ['Sample Client A', 'Echo Gilt Fund', 0.35, 5, 'New Addition'],
+    ]);
+    assert.equal(sheet.filter((r) => r[0] === '% Allocation is a share of the holding; for a New Addition, of the portfolio of the client it names.').length, 1);
+  });
   test('a sale\'s units stand while another row is refused; its proposed funds and the holdings wait for the plan', () => {
     const vm = reviewVM(stateOf(FAMILY, [
       row('Partial Rebalance', 'h3', { redeem: pct(2500), destinations: [{ fund: { kind: 'held', holdingIds: ['h1'] }, share: pct(4000) }] }), { action: 'New Addition', fund: GILT, client: 'cl_a', add: { basis: 'amount', paise: 0 }, rationale: '' },
@@ -356,6 +368,9 @@ describe('W-138: the parsers (TC-18 parser table, every row; D99 P, B5)', () => 
     assert.deepEqual(parsePercent(' 5 '), { ok: true, value: 500 });
     assert.deepEqual(parsePercent('5.'), { ok: true, value: 500 });
     for (const t of ['33.333', '1,000', '-1', '1e2', '', 'x', '1 0']) assert.deepEqual(parsePercent(t), { ok: false, message: WS.x2 }, t);
+    // D481: the sign after the figure, with a space or not
+    for (const [t, bp] of [['25%', 2500], ['25 %', 2500], [' 33.33 % ', 3333], ['100%', 10000]] as const) assert.deepEqual(parsePercent(t), { ok: true, value: bp }, t);
+    for (const t of ['%', ' % ', '25%%', '%25', '2 5%', '25% x', '33.333%']) assert.deepEqual(parsePercent(t), { ok: false, message: WS.x2 }, t);
   });
   test('100.01 % on Partial Rebalance is refused by the engine beside its row; on Top-Up it is applied', () => {
     const e = fundEntries(FAMILY, CLIENTS);
@@ -373,13 +388,13 @@ describe('W-138: the parsers (TC-18 parser table, every row; D99 P, B5)', () => 
   });
 });
 
-describe('W-138: the linked amount and percent (typing the shown value back changes nothing)', () => {
+describe('W-138: the linked amount and percent (D481: a box typed in counts; the counting box\'s own figure typed back changes nothing)', () => {
   const e = fundEntries(FAMILY, CLIENTS);
   const s = stateOf(FAMILY, [addRowInput(e[1]!, 'combined', 'Top-Up', { basis: 'amount', paise: CR })!] as never);
   const cell = reviewVM(s).rows[0]!.amount;
-  test('Top-Up 1.00 of 3.00 shows 33.33; retyping 33.33 or 1.00 is "same"; a new figure changes the typed field', () => {
+  test('Top-Up 1.00 of 3.00 shows 33.33; 1.00 typed back is "same", 33.33 typed in the other box counts; a new figure changes the typed field', () => {
     assert.deepEqual(cell, { kind: 'qty', basis: 'amount', amount: '1.00', pct: '33.33' });
-    assert.deepEqual(commitField(cell, 'pct', '33.33', 'crore'), { kind: 'same' }, 'no Rs 1,000 change behind an unchanged display');
+    assert.deepEqual(commitField(cell, 'pct', '33.33', 'crore'), { kind: 'change', q: { basis: 'pct', bp: 3333 } }, 'D481: "I can either enter percentage or amount"');
     assert.deepEqual(commitField(cell, 'amount', '1.00', 'crore'), { kind: 'same' });
     assert.deepEqual(commitField(cell, 'pct', '50', 'crore'), { kind: 'change', q: { basis: 'pct', bp: 5000 } });
     assert.deepEqual(commitField(cell, 'amount', '1.5', 'crore'), { kind: 'change', q: { basis: 'amount', paise: 1_500_000_000 } });
@@ -389,8 +404,21 @@ describe('W-138: the linked amount and percent (typing the shown value back chan
   });
   test('the percent typed is stored as typed; the amount is shown from it (2.50 of 5.00 at 50 %)', () => {
     const v = reviewVM(stateOf(FAMILY, HAND())).rows[1]!.amount;
-    assert.deepEqual(commitField(v, 'amount', '2.50', 'crore'), { kind: 'same' });
     assert.deepEqual(commitField(v, 'pct', '50.00', 'crore'), { kind: 'same' });
+    assert.deepEqual(commitField(v, 'amount', '2.50', 'crore'), { kind: 'change', q: { basis: 'amount', paise: 2_500_000_000 } });
+  });
+  test('an empty worked-out box emptied again is left as it is; a filled one emptied is refused', () => {
+    const add = { kind: 'add', basis: 'pct', amount: '', pct: '5.00' } as const; // a New Addition without its client
+    assert.deepEqual(commitField(add, 'amount', '', 'crore'), { kind: 'same' });
+    assert.deepEqual(commitField({ ...add, amount: '0.15' }, 'amount', '', 'crore'), { kind: 'error', message: x1('crore') });
+  });
+  test('the "+ Add fund" form: the box typed in last; a refused text with its message; nothing typed asks for either', () => {
+    const q = (amount: string, pct: string, typed: 'amount' | 'pct') => formQuantity({ amount, pct, typed }, 'crore');
+    assert.deepEqual(q('1.5', '30.00', 'amount'), { q: { basis: 'amount', paise: 1_500_000_000 } });
+    assert.deepEqual(q('1.25', '25 %', 'pct'), { q: { basis: 'pct', bp: 2500 } });
+    assert.deepEqual(q('abc', '', 'amount'), { field: 'amount', text: 'abc', message: 'Type an amount in Crore, for example 1.25.' });
+    assert.deepEqual(q('', '33.333', 'pct'), { field: 'pct', text: '33.333', message: WS.x2 });
+    for (const typed of ['amount', 'pct'] as const) assert.deepEqual(q('', ' ', typed), { field: 'amount', text: '', message: 'Type an amount or a percentage.' }, typed);
   });
 });
 

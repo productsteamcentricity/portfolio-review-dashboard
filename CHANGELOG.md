@@ -4,6 +4,19 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-298, CR-0070, new dashboard; in review: a calculation, merged only with the financial review's GO and the owner's yes)
+- **The rebalancing plan is typed as an amount or a percentage, either one, for every action,** a new addition included. The two boxes stand side
+  by side; the other one fills itself at every key; the one typed last counts and is marked; and each percentage box says what it is of: "% of
+  this holding", "% of the money released", "% of the portfolio". "25%" is read as 25.
+- **Behind it the plan is worked in units:** what is typed for a sale becomes units at once (to 0.001, never more than held; a whole exit is
+  every unit on file) and its money is the value of those units. A purchase keeps its amount and has its units. A plan that nets to zero as
+  typed nets to zero. A holding without units on file is worked in rupees, as before. The tax of a plan takes the plan's own units.
+- **The units are shown,** small and read only, under each amount of the plan, and in the workbook's Portfolio Rebalancing sheet (held, value per
+  unit, sold, bought, left). The deck's Portfolio Actions stays in amounts.
+- **"When to sell"** on an Exit and a Partial Rebalance: as soon as long term, now, in March once long term, or next financial year. It moves no
+  figure; it is kept for the plan in stages.
+- The current dashboard is unchanged. Record: [CR-0070](docs/change-requests/CR-0070-plan-in-units.md).
+
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
   file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption
