@@ -100,6 +100,28 @@ export function imageSize(dataUri: string): { widthPx: number; heightPx: number 
   return m[1] === 'image/png' ? pngSize(bytes) : jpegSize(bytes);
 }
 
+/**
+ * CR-0062: whether a logo picture certainly has a solid ground: a JPEG, or a PNG with neither an alpha channel (colour types 4 and
+ * 6) nor a transparency chunk (tRNS) before its picture data. On the black title band of the content slides such a picture shows as a
+ * box of its own ground colour. A PNG that can be see-through is taken as see-through: its pixels are not read. Not a readable PNG
+ * or JPEG: false.
+ */
+export function solidGround(dataUri: string): boolean {
+  const m = DATA_URI_RE.exec(dataUri);
+  const b = m ? decodeBase64(m[2] as string) : null;
+  if (!m || !b) return false;
+  if (m[1] === 'image/jpeg') return jpegSize(b) !== null;
+  if (pngSize(b) === null) return false;
+  if (b[25] === 4 || b[25] === 6) return false;
+  for (let i = 8; i + 8 <= b.length;) {
+    const type = String.fromCharCode(b[i + 4]!, b[i + 5]!, b[i + 6]!, b[i + 7]!);
+    if (type === 'tRNS') return false;
+    if (type === 'IDAT' || type === 'IEND') break;
+    i += 12 + u32(b, i);
+  }
+  return true;
+}
+
 /** A logo from a file's bytes: refused when too large or not a PNG or JPEG with a readable size. */
 export function logoFromBytes(bytes: Uint8Array, mime: string, id: string, label: string): LogoImage | { error: string } {
   if (bytes.length > MAX_LOGO_BYTES) return { error: `The logo is ${Math.ceil(bytes.length / 1024)} KB; the limit is 512 KB.` };

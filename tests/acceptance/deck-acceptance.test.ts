@@ -80,8 +80,10 @@ describe('the look of a deck', () => {
   test('the cover: one text box; a chosen name stands in it in capitals, without one only the title and the date', async () => {
     const { decks, named } = await ALL();
     for (const d of [...decks, named]) {
-      const s = d.inv.slides[0]!;
-      assert.equal(d.ofSlide[0], 'C-01', d.name);
+      // CR-0062: the cover follows the logo page
+      const first = d.ofSlide.indexOf('C-01');
+      assert.deepEqual(d.ofSlide.slice(0, first + 1), ['C-56', 'C-01'], d.name);
+      const s = d.inv.slides[first]!;
       const texts = s.shapes.filter((x) => x.text.trim() !== '');
       assert.equal(texts.length, 1, `${d.name}: one text box`);
       const lines = texts[0]!.text.split('\n').map((x) => x.trim()).filter((x) => x !== '');
@@ -102,7 +104,9 @@ describe('the look of a deck', () => {
       const logos = s.shapes.filter((x) => x.kind === 'picture' && /logo/.test(x.name));
       assert.equal(logos.length, 1, at(d, i + 1));
       const x = logos[0]!;
-      if (!['C-01', 'C-03', 'C-06'].includes(component(d.ofSlide[i]!))) assert.ok(x.x >= 768 - 1 && x.y >= 12.9 - 1 && x.x + x.w <= 947 + 1 && x.y + x.h <= 51.9 + 1, `${at(d, i + 1)}: ${[x.x, x.y, x.w, x.h].join(', ')}`);
+      // CR-0062: on the logo page the logo is the page: centred, in a room 5.8 in wide and 1.6 in high
+      if (component(d.ofSlide[i]!) === 'C-56') assert.ok(Math.abs(x.x + x.w / 2 - 480) <= 0.05 && Math.abs(x.y + x.h / 2 - 270) <= 0.05 && x.w <= 417.65 && x.h <= 115.25 && s.shapes.length === 1, `${at(d, i + 1)}: ${[x.x, x.y, x.w, x.h].join(', ')}`);
+      if (!['C-56', 'C-01', 'C-03', 'C-06'].includes(component(d.ofSlide[i]!))) assert.ok(x.x >= 768 - 1 && x.y >= 12.9 - 1 && x.x + x.w <= 947 + 1 && x.y + x.h <= 51.9 + 1, `${at(d, i + 1)}: ${[x.x, x.y, x.w, x.h].join(', ')}`);
     });
   });
 

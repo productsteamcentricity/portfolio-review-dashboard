@@ -6,6 +6,10 @@
 // is an XIRR of 12.00%; -> +95,000 is -5.00%. N7: lines of 10 L, 10 L and -50 L: total -30 L, so 10 / -30 = -33.33% was
 // printed before; now no allocation, contribution or role is given. Z2: 30 L (12%), 20 L (-5%), -10 L: total 40 L:
 // 75.00% x 12.00% = 9.00 pp, 50.00% x -5.00% = -2.50 pp, unchanged.
+// CR-0062 (W-288): every deck and workbook digest below is re-taken once from this head, in both zones, the same values in both. A deck moves by
+// its section dividers (the logo on the white ground with no plate, the thin line from under it); where it is built with a logo, by the logo
+// page before the cover; and where tables now share a slide at the floor for a table (Holdings, Performance Sheet), by those slides and the
+// page numbers after them. A workbook moves by its Audit Log line on the deck (its size, digest and slides).
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -405,9 +409,9 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '163a5569c6c4b5d96c604b406cd6fbb26d49b429052cfdf82870db995d3f709f', book: '1a961fee352759aa05a32b5369f6237b0cd559da2b49c553ac7921696dff0966', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: 'bf90b91cbfb92b592e2fbc79b692782e30cd56b5054105d217cd1d12f1ae8205', book: '6eca16d277cc6c2b5fbe872354919715683ced1611d03ea99fae47a235c194c6', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '5528a6fef71763014b3e425d6f9ed643cb22f0081f2346a8576c5301a030f2ff', book: '997f6612485c4763c236cf8da4412a8620da244ee5c44a131059de2affd7858d', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '87c63d4cff703f044f0c88e448d9dfbdf71485ae2d5b0bfce1463a1be75b2efc', book: 'a9330639d7aa69beb7e44edb11ae6f1d8e203580a43e9747e9b8c8b87af2b46d', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

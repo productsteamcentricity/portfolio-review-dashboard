@@ -281,3 +281,26 @@ test('C-29: the footnote says what the shares are of, and what the lines of a ta
   assert.deepEqual(c29Lead('Debt', [full, cut]), ['Shares are of the debt part of the portfolio, now and after the plan.', 'Top Issuers: the lines shown add to 60.30% now and 60.50% after the plan; the smaller ones are left out.', 'A change reflects a shift in mix, not in value.']);
   assert.equal(c29Lead('Equity', [full]).length, 2);
 });
+
+test('CR-0062, C-27: the actions of two pages stand on one slide when they fit at the floor for a table; a row more, and they take two', async () => {
+  const vm = planned().get().afterPlan!.worksheet as ProposalVM;
+  const base = vm.rows[0]!;
+  const draw = async (n: number) => (await deckOf((pptx) => renderC27(pptx, { ...vm, rows: Array.from({ length: n }, (_x, i) => ({ ...base, key: `${base.key}-${i}`, name: `Synthetic Sample Fund ${String(i + 1).padStart(2, '0')}`, dests: (base.dests ?? []).slice(0, 1), rationale: '' })) } as ProposalVM, { asOnText: '30 Sep 2026', ...opts }))).inv.slides;
+  // each action sells into one fund: the most actions that stand on one slide
+  let most = 0;
+  while (most < 30 && (await draw(most + 1)).length === 1) most += 1;
+  assert.ok(most >= 1 && most < 30, `one slide up to a length: ${most}`);
+  const [one] = await draw(most);
+  const t = one!.tables[0]!;
+  const rows = t.rows.slice(1).filter((r) => /^Synthetic Sample Fund/.test(r.cells[1]!.text.split('\n')[0]!));
+  assert.equal(rows.length, most, 'every action once');
+  assert.deepEqual([...new Set(t.rows.flatMap((r) => r.cells.flatMap((c) => c.runs.map((u) => u.size))))], [9], 'at the floor: 9 pt');
+  // the floor: a point above and below a line; a row of an action has two lines at least (the holding, and what it is)
+  assert.ok(rows.every((r) => r.h >= 2 * 9 * 1.2 + 2 - 0.01), 'no row under the floor');
+  const frame = one!.shapes.find((x) => x.name === 'C-27 table')!;
+  assert.ok(frame.y + t.rows.reduce((a, r) => a + r.h, 0) <= 495.36 + 0.05, 'the table ends in the content area');
+  // the same rows took two slides at the tight rows, the least before this rule: 3 pt above and below, so 27.6 pt for two lines, and
+  // 16.8 pt at least for the header and the total
+  assert.ok(most * (2 * 9 * 1.2 + 6) + 2 * 16.8 > 423.36, `${most} actions do not fit one slide at the tight rows`);
+  assert.deepEqual((await draw(most + 1)).map((s) => s.shapes.find((x) => x.name === 'chrome title')!.text), ['PORTFOLIO ACTIONS (1/2)', 'PORTFOLIO ACTIONS (2/2)']);
+});

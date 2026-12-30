@@ -1,10 +1,14 @@
 // covers: U-07 KI-020
 // Logo sizes from synthetic image headers built here (no real image): a PNG's IHDR and a JPEG's SOF0 or SOF2 frame,
 // after an APP0 segment and fill bytes. Anything else gives null. Base64 is decoded without a browser global.
+// CR-0062: whether a picture has a solid ground (a JPEG; a PNG with no alpha channel and no transparency chunk), from the same headers.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_LOGO_BYTES, builtInLogos, decodeBase64, encodeBase64, imageSize, logoFromBytes } from '../../../app/src/views/logo.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { MAX_LOGO_BYTES, builtInLogos, decodeBase64, encodeBase64, imageSize, logoFromBytes, solidGround } from '../../../app/src/views/logo.ts';
+import { REPO } from '../../helpers/sheetjs.ts';
 
 const u32 = (n: number): number[] => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 const u16 = (n: number): number[] => [(n >>> 8) & 255, n & 255];
@@ -75,5 +79,39 @@ describe('base64 and logos from files', () => {
       { id: 'bad', label: 'Bad', dataUri: 'data:image/png;base64,AAAA' },
     ]);
     assert.deepEqual(logos.map((l) => [l.id, l.widthPx, l.heightPx]), [['one', 300, 100]]);
+  });
+});
+
+describe('solidGround (CR-0062)', () => {
+  /** A PNG of one colour type: its IHDR, the chunks given (type and data length; the CRC is not checked), then IEND. */
+  const pngOf = (colourType: number, chunks: ReadonlyArray<[string, number]>): number[] => {
+    const head = png(64, 16);
+    head[25] = colourType;
+    const body = chunks.flatMap(([type, n]) => [...u32(n), ...[...type].map((c) => c.charCodeAt(0)), ...Array.from({ length: n }, () => 0), 0, 0, 0, 0]);
+    return [...head, ...body, ...u32(0), 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0];
+  };
+  test('a JPEG always; a PNG of grey, colour or a palette without a transparency chunk', () => {
+    assert.equal(solidGround(uri('image/jpeg', jpeg(640, 200))), true);
+    assert.equal(solidGround(uri('image/jpeg', jpeg(640, 200, 0xc2))), true);
+    for (const type of [0, 2, 3]) assert.equal(solidGround(uri('image/png', pngOf(type, [['IDAT', 5]]))), true, `colour type ${type}`);
+    assert.equal(solidGround(uri('image/png', pngOf(3, [['PLTE', 6], ['pHYs', 9], ['IDAT', 5]]))), true, 'a palette with no transparency chunk, past other chunks');
+  });
+  test('a PNG that can be see-through is not: an alpha channel (grey or colour), or a transparency chunk before the picture data', () => {
+    for (const type of [4, 6]) assert.equal(solidGround(uri('image/png', pngOf(type, [['IDAT', 5]]))), false, `colour type ${type}`);
+    assert.equal(solidGround(uri('image/png', pngOf(3, [['PLTE', 6], ['tRNS', 2], ['IDAT', 5]]))), false, 'a palette with see-through entries');
+    assert.equal(solidGround(uri('image/png', pngOf(2, [['tRNS', 6], ['IDAT', 5]]))), false, 'one colour made see-through');
+    assert.equal(solidGround(uri('image/png', pngOf(3, [['PLTE', 6], ['IDAT', 5], ['tRNS', 2]]))), true, 'a chunk after the picture data is not read');
+  });
+  test('not a readable PNG or JPEG: false, so nothing is said about it', () => {
+    assert.equal(solidGround('data:image/png;base64,AAAA'), false);
+    assert.equal(solidGround(uri('image/png', jpeg(10, 10))), false, 'mime and bytes disagree');
+    assert.equal(solidGround(uri('image/gif', png(10, 10))), false);
+    assert.equal(solidGround('not a data URI'), false);
+    assert.equal(solidGround(uri('image/jpeg', [0xff, 0xd8, 0xff, 0xda, 0, 2])), false);
+  });
+  test('the built-in logos, both forms of each, are see-through: the deck places them on its grounds with no box', () => {
+    const brand = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'brand-logos.json'), 'utf8')) as { logos: Array<{ id: string; dataUri: string; darkUri?: string }> };
+    assert.equal(brand.logos.length, 3);
+    for (const l of brand.logos) assert.deepEqual([solidGround(l.dataUri), solidGround(l.darkUri!)], [false, false], l.id);
   });
 });

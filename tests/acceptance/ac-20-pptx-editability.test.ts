@@ -108,7 +108,7 @@ import { deckPlanOf, DECK_PREVIEW_MARKER } from '../../app/src/views/deck-picker
 import { buildPicker } from '../../app/src/exports/pptx/deck-picker.ts';
 import { C07_LAYOUT } from '../../app/src/exports/pptx/components/C-07-snapshot.ts';
 import { C08_LAYOUT } from '../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
-import type { SizeDeclaration, TextBoxBudget } from '../../app/src/exports/pptx/chrome.ts';
+import { LAYOUT_NAMES, type SizeDeclaration, type TextBoxBudget } from '../../app/src/exports/pptx/chrome.ts';
 import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
 import { C09_SIZES, C10_SIZES, ENTITY_LAYOUT } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
 import { C13_FIT, C13_LAYOUT, C13_SIZES, renderC13 } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
@@ -222,11 +222,12 @@ const DECKS = async (): Promise<Deck[]> => (await RUNS()).flatMap((r) => r.decks
 /** The component of a shape (C-nn from its name), or of its slide for the chrome. */
 const compOfName = (name: string): string | null => /^(C-\d\d)\b/.exec(name)?.[1] ?? null;
 function compOfSlide(s: Slide): string {
+  if (s.layout.name === LAYOUT_NAMES.logoPage) return 'C-56'; // CR-0062: the logo page holds its layout's logo alone, so no shape names it
   return s.shapes.map((x) => compOfName(x.name)).find((c) => c !== null) ?? 'none';
 }
 /** A shape name without its running number (attention 1, attention 2 ... one role) and with the C-07 facts as Fn. */
 const roleName = (name: string): string => name.replace(/ F\d+ /, ' Fn ').replace(/ \d+$/, ' N');
-const PLACEHOLDER_SLIDES = new Set(['C-01', 'C-03', 'C-05', 'C-06']);
+const PLACEHOLDER_SLIDES = new Set(['C-56', 'C-01', 'C-03', 'C-05', 'C-06']);
 const isChrome = (name: string): boolean => name.startsWith('chrome ') || name === 'placeholder logo';
 /** Sizes of §2.2 and §3 that tokens.json has no key for (reported; the document's size is used). The C-07 and C-13 sizes
  * below are used only for a role its component does not declare (DECLARED_SIZES). */
@@ -447,8 +448,8 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
     // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
     // W-117c: the Distributor Allocation C-10 (the family now has two distributors) after C-09, over two slides likewise.
     // CR-0035: the owner's order, with every analyst toggle ticked (runFamily): C-09, C-12, C-20, C-25 and C-35 are off by default.
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-03', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-45', 'C-24', 'C-19', 'C-20', 'C-44', 'C-13', 'C-13', 'C-14', 'C-03', 'C-21', 'C-21', 'C-15', 'C-16', 'C-17', 'C-54', 'C-35', 'C-03', 'C-22', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 (no holding is placed in a tax class, so C-34 and C-36 to C-38 are absent)
-    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-03', 'C-07', 'C-11', 'C-45', 'C-24', 'C-20', 'C-44', 'C-14', 'C-03', 'C-21', 'C-15', 'C-17', 'C-35', 'C-05', 'C-06']); // C-54 is the family's (CR-0052); W-176: C-35 at the client's scope
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-56', 'C-01', 'C-03', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-45', 'C-24', 'C-19', 'C-20', 'C-44', 'C-13', 'C-13', 'C-14', 'C-03', 'C-21', 'C-21', 'C-15', 'C-16', 'C-17', 'C-54', 'C-35', 'C-03', 'C-22', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 (no holding is placed in a tax class, so C-34 and C-36 to C-38 are absent)
+    assert.deepEqual(comps(cli!.decks[0]!), ['C-56', 'C-01', 'C-03', 'C-07', 'C-11', 'C-45', 'C-24', 'C-20', 'C-44', 'C-14', 'C-03', 'C-21', 'C-15', 'C-17', 'C-35', 'C-05', 'C-06']); // C-54 is the family's (CR-0052); W-176: C-35 at the client's scope
     assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download portfolio-overview', 'section download holdings-performance', 'section download taxation', 'section download annexure']); // CR-0035: the owner's sections
     assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download portfolio-overview', 'section download holdings-performance', 'section download taxation']);
     // NOT TESTABLE YET: the With Rebalancing deck (RB). The plan is Review Only; the RB mode is not built.
@@ -708,7 +709,7 @@ describe('AC-20 tables and pictures', () => {
     }
     // The cover (C-01) draws its artwork as native shapes; its one picture is the logo, in the form for a white ground (CR-0037).
     assert.deepEqual(uniq([...referers]), ['C-01 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 C-06 photograph', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-12 chrome logo', 'C-13 chrome logo', 'C-14 chrome logo',
-      'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-18 chrome logo', 'C-19 chrome logo', 'C-20 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo', 'C-25 chrome logo', 'C-35 chrome logo', 'C-44 chrome logo', 'C-45 chrome logo', 'C-54 chrome logo']); // W-176; CR-0020
+      'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-18 chrome logo', 'C-19 chrome logo', 'C-20 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo', 'C-25 chrome logo', 'C-35 chrome logo', 'C-44 chrome logo', 'C-45 chrome logo', 'C-54 chrome logo', 'C-56 placeholder logo']); // W-176; CR-0020; CR-0062: the logo page
   });
 });
 
@@ -719,7 +720,9 @@ describe('AC-20 fonts and sizes', () => {
       const pkg = readPackage(d.bytes);
       for (const p of pkg.parts.filter((n) => /^ppt\/(slides\/slide|charts\/chart)\d+\.xml$/.test(n))) {
         const faces = [...pkg.text(p).matchAll(/<a:(latin|ea|cs|sym) typeface="([^"]*)"/g)].map((m) => `${m[1]} ${m[2]}`);
-        assert.deepEqual(uniq(faces), /slides/.test(p) ? [`cs ${FACE}`, `ea ${FACE}`, `latin ${FACE}`] : [`latin ${FACE}`], `${d.label} ${p}`);
+        // CR-0062: the logo page's slide part holds no text, so it names no typeface
+        const logoPage = d.inv.slides.some((s) => s.part === p && s.layout.name === LAYOUT_NAMES.logoPage);
+        assert.deepEqual(uniq(faces), logoPage ? [] : /slides/.test(p) ? [`cs ${FACE}`, `ea ${FACE}`, `latin ${FACE}`] : [`latin ${FACE}`], `${d.label} ${p}`);
       }
       for (const s of d.inv.slides) for (const { shape, run } of runsOf(s)) assert.equal((run as { font?: string | null }).font, FACE, `${d.label} slide ${s.index} ${shape.name}: the run names its typeface`);
       for (const s of d.inv.slides) {
@@ -864,6 +867,12 @@ describe('AC-20 no unintended watermark; the preview marker', () => {
           assert.ok(!(sh.w >= 960 - EPS && sh.h >= 540 - EPS), `${d.label} slide ${s.index} ${sh.name}: a full-slide shape`);
         }
         const markers = s.shapes.filter((x) => x.text === DECK_PREVIEW_MARKER);
+        // CR-0062: the logo page, the first slide and that one only, holds the logo alone: no marker and no text of any kind
+        if (s.layout.name === LAYOUT_NAMES.logoPage) {
+          assert.equal(s.index, 1, `${d.label}: the logo page is the first slide`);
+          assert.deepEqual([markers.length, s.shapes.filter((x) => x.hasText).length, /<a:t>/.test(s.xml)], [0, 0, false], `${d.label} slide ${s.index}`);
+          continue;
+        }
         assert.deepEqual(markers.map((x) => x.name), ['chrome preview marker'], `${d.label} slide ${s.index}`);
         assert.equal(s.xml.split(DECK_PREVIEW_MARKER).length - 1, 1, `${d.label} slide ${s.index}: the marker's text once`);
         const m = markers[0]!;

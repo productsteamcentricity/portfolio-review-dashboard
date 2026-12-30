@@ -12,6 +12,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   REIT or an InvIT held by a fund counts with the fund, and that the credit ratings leave out bonds held directly.
 - **Debt Analytics** says why the issuer shares and the shares by rating of one issuer can differ. Record: [CR-0068](docs/change-requests/CR-0068-small-truths.md).
 
+### Changed (W-288, CR-0062, new dashboard's deck and logo chooser; in review)
+- **Every deck opens with a logo page:** the logo chosen in section 1, alone, centred on a white page, before the cover. It can be unticked in the
+  slide picker; a preview build's marker is on every slide but that one; a deck without a logo has no such page.
+- **Section dividers: the logo stands on the white ground,** in its dark form at the cover's place, with no black plate behind it; the thin line starts
+  under it. The content slides are as they were. An uploaded logo with a solid background is placed as it is, and the chooser says what that shows on
+  the black title bars.
+- **Fewer slides:** the tables of Performance: Proposed Funds stand on one slide whenever they fit at the floor for a table (9 pt type, a point above
+  and below a line); the Performance Sheet, a client's Portfolio Holdings and Portfolio Actions by the same rule. No figure and no row changes.
+  Record, with the slide counts before and after and the pairs left as they are: [CR-0062](docs/change-requests/CR-0062-deck-logo-page-and-fewer-slides.md).
+
 ### Fixed (W-282, CR-0056, both dashboards; in review)
 - **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested
   and market values), never averaged, and only where every row's own XIRR is reproduced to 0.05 percentage points; else the rows are listed one
