@@ -2,8 +2,9 @@
 // to Sell, and When (exports/pptx/components/C-32-plan-stages.ts), and the lines "All now" and "In stages" of Cost and Tax Impact
 // (stageCompare). Every amount is the engine's (engine/tax/plan-stages.ts on section 7's lots): nothing here works out a gain or
 // a tax. The slide has one unit: an amount is given in hundredths of a lakh of rupees, rounded as the deck rounds, and every
-// column and every row adds up as printed (the rule of CR-0055): a total keeps its own figure, and what rounding leaves over
-// stands on the largest line under it. The words are a client's; the app does the arithmetic and advises nothing.
+// column and every row adds up as printed (the rule of CR-0055): a total keeps its own figure, an investor's value is the one
+// Cost and Tax Impact prints, and what rounding leaves over is spread over the sales (printed-sums.ts). In a sentence an amount
+// under a hundredth of a lakh is given in rupees. The words are a client's; the app does the arithmetic and advises nothing.
 
 import type { Review } from '../model/review.ts';
 import type { IrrFileImport } from '../model/transactions.ts';
@@ -12,12 +13,14 @@ import type { DayNumber } from '../model/value.ts';
 import type { HoldingChange, SaleWhen, ScenarioRow } from '../model/scenario.ts';
 import { isMutualFundHolding } from '../engine/classify/mutual-fund.ts';
 import { formatDay } from '../engine/dates.ts';
+import { rupeesWhy } from '../engine/plan-units.ts';
 import { domBlockText, type BlockText } from '../data/refdata.ts';
-import { planStages, stageDays, type PlanStages, type StageDate, type StagedSale } from '../engine/tax/plan-stages.ts';
-import type { PlanLeftOutKind } from '../engine/tax/plan-tax.ts';
+import { planStages, stageDays, type PlanStages, type StageCompare, type StageDate, type StagedSale } from '../engine/tax/plan-stages.ts';
+import type { PlanLeftOutKind, PlanTax } from '../engine/tax/plan-tax.ts';
 import { TAX_RULES_V1 } from '../engine/tax/rules.ts';
 import { displayRounded, formatIndian } from './format.ts';
 import type { PlanTaxVM } from './plan-tax-vm.ts';
+import { spread } from './printed-sums.ts';
 import { taxAsOnOf, taxInputsOf, taxOfReview, type AifTable, type TaxChoice } from './tax-vm.ts';
 
 const LAKH = 1e5;
@@ -25,9 +28,12 @@ const LAKH = 1e5;
 const BASIS = 'Basis: ';
 const RUPEE = String.fromCharCode(0x20b9);
 
+/** Half a rupee: an amount under it is nothing. */
+const HALF = 0.5;
+
 /** An amount as the slide prints it: hundredths of a lakh of rupees. */
 export type Cents = number;
-/** A tax on the slide: an amount; nil; nothing sold in the year; every gain at the slab rate; not known. */
+/** A tax on the slide: an amount; nil; nothing sold in the year; gains at the slab rate, which have no tax figure, and no other tax; not known. */
 export type StageTaxCell = Cents | 'nil' | 'none' | 'slab' | 'unknown';
 
 /** A row of the slide's table: an investor's line over its sales (a family), one sale, or the total. */
@@ -87,6 +93,8 @@ export type PlanStagesVM =
 const cents = (rupees: number): Cents => Math.round(displayRounded(rupees / LAKH) * 100);
 /** "62.17 L" with the rupee sign: the unit of the slide. */
 const lakh = (c: Cents): string => `${c < 0 ? '-' : ''}${RUPEE}${formatIndian(Math.abs(c) / 100)} L`;
+/** An amount in a sentence, without its sign: "nil" where there is none, in whole rupees where the slide's unit would round it away, else as printed. */
+const said = (exact: number, printed: Cents = cents(exact)): string => (Math.abs(exact) < HALF ? 'nil' : Math.abs(exact) < LAKH / 100 ? `${RUPEE}${formatIndian(Math.abs(exact), 0)}` : lakh(Math.abs(printed)));
 const sum = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
 /** A financial year by its start year: "2026-27". */
 export const stageYear = (fy: number): string => `${fy}-${String((fy + 1) % 100).padStart(2, '0')}`;
@@ -94,25 +102,23 @@ const list = (xs: readonly string[]): string => (xs.length <= 1 ? xs.join('') : 
 const orList = (xs: readonly string[]): string => `${xs.slice(0, -1).join(', ')}, or ${xs[xs.length - 1] as string}`;
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Rounded figures that miss their total by rounding alone: the miss stands on the largest of them (CR-0055). */
+/** Two or three rounded figures that miss their total by rounding alone: the miss stands on the largest of them, as Cost and Tax Impact does it for its investors (CR-0055). */
 function settled(parts: readonly Cents[], total: Cents): Cents[] {
   const out = [...parts], miss = total - sum(out);
   if (miss !== 0 && out.length > 0) out[out.reduce((m, x, i) => (Math.abs(x) > Math.abs(out[m] as number) ? i : m), 0)]! += miss;
   return out;
 }
 
-/** A column as printed: the sales under their investors and the investors under the total. A figure not known is in no total. */
-function column(values: ReadonlyArray<number | null>, group: readonly number[], groups: number, whole?: Cents): { sales: Array<Cents | null>; groups: Array<Cents | null>; total: Cents } {
-  const own = Array.from({ length: groups }, (_, g) => values.map((v, i) => ({ v, i })).filter((x): x is { v: number; i: number } => x.v !== null && group[x.i] === g));
-  const total = whole ?? cents(sum(own.flat().map((x) => x.v)));
-  const known = own.map((xs, g) => ({ xs, g })).filter((x) => x.xs.length > 0);
-  const sales: Array<Cents | null> = values.map(() => null), by: Array<Cents | null> = own.map(() => null);
-  const each = settled(known.map((x) => cents(sum(x.xs.map((y) => y.v)))), total);
-  known.forEach(({ xs, g }, k) => {
-    by[g] = each[k] as number;
-    settled(xs.map((x) => cents(x.v)), each[k] as number).forEach((c, j) => { sales[xs[j]!.i] = c; });
-  });
-  return { sales, groups: by, total };
+type Printed = { sales: Array<Array<Cents | null>>; groups: Array<Array<Cents | null>>; totals: Cents[]; whole: Cents };
+/** Amounts by sale and column as printed: the sales add up to their investors, the investors to the total, the columns to the whole. A figure not known is in no total. */
+function printed(values: ReadonlyArray<ReadonlyArray<number | null>>, group: readonly number[], groups: number, total?: Cents): Printed {
+  const known = (xs: ReadonlyArray<number | null>): number[] => xs.filter((v): v is number => v !== null);
+  const own = Array.from({ length: groups }, (_, g) => known(values.filter((_v, i) => group[i] === g).flat())), some = own.map((xs, g) => ({ xs, g })).filter((x) => x.xs.length > 0);
+  const whole = total ?? cents(sum(own.flat())), each = settled(some.map((x) => cents(sum(x.xs))), whole);
+  const sales = spread(values.map((row) => row.map((v) => (v === null ? null : (v * 100) / LAKH))), group, own.map((_xs, g) => each[some.findIndex((x) => x.g === g)] ?? 0));
+  const at = (k: number, rows: ReadonlyArray<ReadonlyArray<number | null>>): Cents | null => { const xs = known(rows.map((r) => r[k] ?? null)); return xs.length === 0 ? null : sum(xs); };
+  const columns = (values[0] ?? []).map((_v, k) => k);
+  return { sales, groups: own.map((_xs, g) => columns.map((k) => at(k, sales.filter((_r, i) => group[i] === g)))), totals: columns.map((k) => at(k, sales) ?? 0), whole };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -130,17 +136,18 @@ const WHY: Readonly<Record<PlanLeftOutKind, string>> = {
 /** A sale the plan sets for March ("In March, once long term", D483) with units still short term then: they wait for the next year. */
 const pastMarch = (s: StagedSale): boolean => s.when === 'march' && s.parts.some((p) => p.key === 'later');
 
-/** Why units of a sale go before they are long term (D470), and what of it is not in the row. */
-function timingOf(s: StagedSale, lastDay: string): string {
+/** Why units of a sale go before they are long term (D470), and what of it is not in the row. `slab`: the losses leave its investor gains at the slab rate; `large`: its units on file are too large to sell a part of one (D487). */
+function timingOf(s: StagedSale, lastDay: string, slab: boolean, large: boolean): string {
   const lots = s.parts.flatMap((p) => p.lots), whole = !lots.some((l) => l.term === 'long');
   const out: string[] = [];
   if (s.when !== null) out.push(pastMarch(s) ? 'set for March in the plan; units still short term then wait' : 'date set in the plan');
   if (s.early.includes('loss')) out.push(s.gain !== null && s.gain <= 0 ? 'at a loss, so it does not wait' : 'its units at a loss do not wait');
   if (s.early.includes('no-date')) out.push(`${whole ? '' : 'part of it '}still short term on ${lastDay}`);
+  if (slab && s.taxes.some((t) => (t.tax ?? 0) > 0 && t.slabGain > 0)) out.push('part of its gain is at the slab rate, so not in its tax');
   if (s.leftOut !== null) out.push(WHY[s.leftOut]);
   else if (s.gain === null && s.parts.length > 0) out.push('no cost on file, so no gain or tax');
   if (s.locked.value > 0) out.push(s.parts.length === 0 ? 'in its lock-in, so not sold yet' : `${lakh(cents(s.locked.value))} more is in its lock-in`);
-  if (s.leftOut === null && !s.inUnits && s.parts.length > 0) out.push(`${s.units === null ? 'no units' : 'a purchase has no price'} on file, so worked on value`);
+  if (s.leftOut === null && !s.inUnits && s.parts.length > 0) out.push(`${s.units !== null ? 'a purchase has no price' : large ? 'no divisible units' : 'no units'} on file, so worked on value`);
   return out.join('; ');
 }
 
@@ -158,42 +165,88 @@ function lossesNotCarried(s: PlanStages): number {
 }
 /** Whether a sale goes now because nothing is known of its lots: the plan sets no date. */
 const notAssessed = (s: PlanStages): string[] => (s.sales.some((x) => x.leftOut !== null && x.when === null) ? ['not assessed'] : []);
-/** A tax in a sentence: an amount, or "nil" where there is none. */
-const taxSaid = (exact: number, printed: Cents): string => (exact === 0 ? 'nil' : lakh(printed));
+/** Whether losses take a part of the gains at the slab rate: an amount of what is left of them says so. */
+const lossesTake = (ts: readonly PlanTax[]): boolean => ts.some((t) => t.clients.some((c) => (c.setOff?.pools ?? []).some((p) => p.rate === null && p.left !== null && p.gross - p.left >= HALF)));
 
-/** The words on the tax of the two ways, each figure as the slide prints it. */
-function taxText(s: PlanStages, dates: ReadonlyArray<{ value: Cents }>, years: ReadonlyArray<Cents | null>): string {
-  const { allNow, staged } = s.family;
-  if (!s.clients.some((c) => c.taxed)) return 'Every gain is taxed at the investor\'s slab rate, for which there is no figure here, so the two ways are not compared.';
-  if (allNow === null || staged === null) return 'The tax of some sales is not known, so the two ways are not compared.';
-  const now = cents(allNow), then = cents(staged), less = now - then;
-  const first = `the estimated tax with surcharge and cess is ${taxSaid(allNow, now)}`;
-  const later = s.dates.filter((d) => d.key !== 'now');
-  if (later.length === 0) return `${capital(first)}. Every unit above is sold now: ${orList(['it is long term already', 'it would gain nothing by waiting', ...notAssessed(s).map((x) => `it is ${x}`), ...(s.sales.some((x) => x.when === 'now') ? ['the plan sets it so'] : [])])}.`;
-  const waits = sum(s.dates.flatMap((d, i) => (d.key === 'now' ? [] : [dates[i]!.value])));
-  const parts = s.years.length > 1 && staged > 0 ? `: ${s.years.map((y, i) => `${taxSaid(y.total as number, years[i] as Cents)} for ${stageYear(y.fy)}`).join(' and ')}` : '';
-  const change = less === 0 ? 'The dates change nothing in it.'
-    : less < 0 ? `That is ${lakh(-less)} more than selling everything now.`
-      : `That is ${lakh(less)} less, ${formatIndian((less / waits) * 100)}% of the ${lakh(waits)} that stays invested until ${later.length > 1 ? 'the later dates' : 'the later date'} and moves with the market.`;
-  const unused = cents(lossesNotCarried(s));
-  const loss = unused > 0 ? ` A loss of ${lakh(unused)} that finds no gain in ${stageYear(s.fy)} is not carried into ${stageYear(s.fy + 1)} here; carried forward, it could lower that year's tax.` : '';
-  const only = s.dates.length > 1 ? null : dateLabel(later[0]!);
-  return `If everything is sold now, ${first}; sold ${only === null ? 'on these dates' : only.charAt(0).toLowerCase() + only.slice(1)} it is ${taxSaid(staged, then)}${parts}. ${change}${loss}`;
+/** Whether a year has no tax figure: the losses leave gains at the slab rate, and no other gain is taxed. That is not nil. */
+const noFigure = (y: PlanStages['years'][number]): boolean => (y.total ?? 0) < HALF && y.tax.clients.some((c) => (c.slabGain ?? 0) >= HALF);
+
+/** The two taxes as printed; `rest`: the tax on the dates over the gains that have a figure both ways; `turned`: that of the gains at the slab rate if sold now. The table has the two together. */
+function printedWays(f: StageCompare): { now: Cents; then: Cents; rest: Cents; turned: Cents } {
+  const then = cents(f.staged ?? 0), rest = cents((f.staged ?? 0) - f.turned.tax);
+  return { now: cents(f.allNow ?? 0), then, rest, turned: then - rest };
+}
+
+/** What the dates change in the tax, over the gains that have a figure both ways; and, in rupees, the part of it that is surcharge alone, which nobody is to read as certain. */
+function changeText(s: PlanStages, waits: Cents, gap: string, one: boolean): string {
+  const less = s.family.less as number, band = s.family.band as number, until = `until ${s.dates.filter((d) => d.key !== 'now').length > 1 ? 'the later dates' : 'the later date'} and moves with the market`;
+  const share = (less / sum(s.sales.flatMap((x) => x.parts.filter((p) => p.key !== 'now').map((p) => p.value)))) * 100;
+  const change = Math.abs(less) < HALF ? `The ${one ? 'date changes' : 'dates change'} nothing in it.`
+    : less < 0 ? `That is ${gap} more than selling everything now.`
+      : s.family.turned.gain > 0 ? `That is ${gap} less; ${lakh(waits)} stays invested ${until}.`
+        : `That is ${gap} less, ${share < 0.005 ? 'under 0.01' : formatIndian(share)}% of the ${lakh(waits)} that stays invested ${until}.`;
+  const why = 'only because each year\'s gains are read alone, with other income taken as nil', rest = less - band;
+  // not named where it is under a hundredth of a lakh as printed and under a hundredth of the difference
+  if (Math.abs(band) < HALF || (cents(Math.abs(band)) === 0 && Math.abs(band) < Math.abs(less) / 100)) return change;
+  if (band > 0 && rest >= -HALF) return `${change} ${said(band) !== gap ? `${said(band)} of the ${gap} is not certain` : `${rest < HALF ? 'All' : 'Nearly all'} of it is uncertain`}: it is surcharge, lower ${one ? 'then' : 'on these dates'} ${why}.`;
+  // the same figure as printed, and the same way: nothing more to say
+  if (rest * less > 0 && said(rest) === gap) return change;
+  return `${change} At the surcharge rate of selling everything now, ${one ? 'waiting' : 'these dates'} would ${Math.abs(rest) < HALF ? 'change nothing' : `cost ${said(rest)} ${rest < 0 ? 'more' : 'less'}`}: the rate differs ${why}.`;
+}
+
+/** The words on the tax of the two ways, each figure as the slide prints it. `dates`: the value sold on each date, `years`: the tax of each year, as the table prints them. */
+function taxText(s: PlanStages, dates: readonly Cents[], years: ReadonlyArray<Cents | null>): string {
+  const f = s.family, p = printedWays(f), later = s.dates.filter((d) => d.key !== 'now'), one = s.dates.length === 1;
+  const TAX = 'the estimated tax with surcharge and cess', SLAB = 'taxed at the investor\'s slab rate', both = later.length > 0 ? ', so the two ways are not compared' : '';
+  const gains = `${said(f.slab.allNow ?? 0)}${lossesTake([s.allNow]) ? ' after losses' : ''}`;
+  if (f.ways === 'unknown') return `The tax of some sales is not known${both}.`;
+  if (f.ways === 'slab') return `Every gain, ${gains}, is ${SLAB}, for which there is no figure here${both}.`;
+  if (later.length === 0) return `${capital(TAX)} is ${said(f.allNow as number, p.now)}. Every unit above is sold now: ${orList(['it is long term already', 'it would gain nothing by waiting', ...notAssessed(s).map((x) => `it is ${x}`), ...(s.sales.some((x) => x.when === 'now') ? ['the plan sets it so'] : [])])}.`;
+  const label = dateLabel(later[0]!), when = one ? label.charAt(0).toLowerCase() + label.slice(1) : 'on these dates';
+  const parts = s.years.length > 1 && (f.staged ?? 0) >= HALF ? `: ${s.years.map((y, i) => `${noFigure(y) ? 'no figure' : said(y.total as number, years[i] as Cents)} for ${stageYear(y.fy)}`).join(' and ')}` : '';
+  const unused = lossesNotCarried(s);
+  const loss = unused >= HALF ? ` A loss of ${said(unused)} that finds no gain in ${stageYear(s.fy)} is not carried into ${stageYear(s.fy + 1)} here; carried forward, it could lower that year's tax.` : '';
+  if (f.ways === 'not-now') {
+    const still = (f.slab.staged ?? 0) >= HALF ? `gains of ${said(f.slab.staged as number)} are still taxed at that rate; on the rest, long term by then,` : 'they are long term, and';
+    return `If everything is sold now, the gains, ${gains}, are ${SLAB}, for which there is no figure here${both}. Sold ${when}, ${still} ${TAX} is ${said(f.staged as number, p.then)}${parts}.${loss}`;
+  }
+  if (f.ways === 'apart') {
+    return `If everything is sold now, ${f.allNow === null ? 'no gain has a tax figure' : `${TAX} is ${said(f.allNow, p.now)}`}; sold ${when} ${f.staged === null ? 'none has' : `${f.allNow === null ? TAX : 'it'} is ${said(f.staged, p.then)}${parts}`}. `
+      + `The two are not compared: gains ${SLAB} are in neither, ${gains} if everything is sold now and ${said(f.slab.staged ?? 0)} if sold ${when}.${loss}`;
+  }
+  const waits = sum(s.dates.flatMap((d, i) => (d.key === 'now' ? [] : [dates[i]!]))), change = changeText(s, waits, said(f.less as number, p.now - p.rest), one);
+  if (f.turned.gain === 0) return `If everything is sold now, ${TAX} is ${said(f.allNow as number, p.now)}; sold ${when} it is ${said(f.staged as number, p.then)}${parts}. ${change}${loss}`;
+  const turned = said(f.turned.gain);
+  return `Without ${turned} of gains${lossesTake([s.allNow]) ? ', after losses,' : ''} that are ${SLAB} if sold now, ${TAX} is ${said(f.allNow as number, p.now)} if everything is sold now and ${said((f.staged ?? 0) - f.turned.tax, p.rest)} if sold ${when}. ${change} `
+    + `The ${turned} is in neither total, having no figure if sold now; sold ${when} it is long term, with ${f.turned.tax < HALF ? 'no tax left on it after losses' : `${said(f.turned.tax, p.turned)} of the tax in the table`}.${loss}`;
+}
+
+/** What the tax leaves out, by its short names (views/plan-tax-vm.ts leftOut), the gains at the slab rate with their amount: on the dates as well, where some of them are long term by then. */
+function leftOutText(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 'tax' }>): string | null {
+  const f = s.family, still = f.slab.staged ?? 0;
+  const words = tax.leftOut.flatMap((x) => (x.id !== 'slab' || f.ways === 'unknown' ? [x.short] : []));
+  // in every other case the paragraph on the tax names them
+  if (f.ways === 'compared' && still >= HALF) words.push(`gains of ${said(still)}${lossesTake(s.years.map((y) => y.tax)) ? ' after losses,' : ''} taxed at the investor's slab rate`);
+  return words.length === 0 ? null : `${capital(list(words))}.`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // The lines for Cost and Tax Impact
 
-/** A line of "All now" beside "In stages": hundredths of a lakh; null: not known. `difference`: in stages less all now. */
+/** A line of "All now" beside "In stages": hundredths of a lakh; null: not known, or there is no figure on that side. `difference`: in stages less all now. */
 export type StageCompareLine = { id: string; label: string; allNow: Cents | null; staged: Cents | null; difference: Cents | null };
 
-/** The two ways side by side: the value sold and the tax of each year, the gains by term before losses, and the tax in all. */
-export function stageCompare(s: PlanStages): StageCompareLine[] {
-  const line = (id: string, label: string, allNow: Cents | null, staged: Cents | null): StageCompareLine => ({ id, label, allNow, staged, difference: allNow === null || staged === null ? null : staged - allNow });
+/**
+ * The two ways side by side: the value sold and the tax of each year, the gains by term before losses, and the tax in all. The gains at the slab
+ * rate have a line of their own; the tax of those that are long term on their date stands apart, so that the last lines compare the same gains, and
+ * have no difference where that cannot be. `byDate`: the value sold on each date as the slide prints it.
+ */
+export function stageCompare(s: PlanStages, byDate: readonly Cents[]): StageCompareLine[] {
+  const line = (id: string, label: string, allNow: Cents | null, staged: Cents | null, difference = allNow === null || staged === null ? null : staged - allNow): StageCompareLine => ({ id, label, allNow, staged, difference });
   const known = (v: number | null): Cents | null => (v === null ? null : cents(v));
-  const value = cents(sum(s.years.map((y) => y.value))), values = settled(s.years.map((y) => cents(y.value)), value);
+  const values = s.years.map((y) => sum(s.dates.map((d, k) => (y.keys.includes(d.key) ? byDate[k] as number : 0)))), value = sum(values);
   const add = (k: 'ltGains' | 'stGains'): Cents | null => (s.years.some((y) => y.tax.family[k] === null) ? null : cents(sum(s.years.map((y) => y.tax.family[k] as number))));
-  const all = known(s.family.allNow), staged = known(s.family.staged), taxes = yearTaxes(s);
+  const f = s.family, p = printedWays(f), all = known(f.allNow), taxes = yearTaxes(s).map((t, i) => (noFigure(s.years[i]!) ? null : t)), slab = Math.max(f.slab.allNow ?? 0, f.slab.staged ?? 0) >= HALF, apart = f.ways === 'compared' && f.turned.gain > 0;
   // what is sold now falls in the review's own year, whatever year the stages reach
   const years = s.years.some((y) => y.fy === s.fy) ? s.years : [{ fy: s.fy, rates: 'own' as const }, ...s.years];
   const at = <T>(fy: number, xs: readonly T[], none: T): T => { const i = s.years.findIndex((y) => y.fy === fy); return i < 0 ? none : xs[i] as T; };
@@ -201,8 +254,11 @@ export function stageCompare(s: PlanStages): StageCompareLine[] {
     ...years.map((y) => line(`value-${y.fy}`, `Value sold in ${stageYear(y.fy)}`, y.fy === s.fy ? value : 0, at(y.fy, values, 0))),
     line('long', 'Long-term gains', known(s.allNow.family.ltGains), add('ltGains')),
     line('short', 'Short-term gains', known(s.allNow.family.stGains), add('stGains')),
+    ...(slab ? [line('slab', 'Gains at the slab rate, in no tax figure', known(f.slab.allNow), known(f.slab.staged))] : []),
     ...years.map((y) => line(`tax-${y.fy}`, taxLabel(y), y.fy === s.fy ? all : 0, at(y.fy, taxes, 0))),
-    line('tax', 'Tax with surcharge and cess', all, staged),
+    ...(apart ? [line('turned', 'Of it on gains at the slab rate if sold now', null, p.turned)] : []),
+    line('tax', apart ? 'Tax on the other gains, with surcharge and cess' : 'Tax with surcharge and cess', all, apart ? p.rest : known(f.staged), f.ways === 'compared' ? p.rest - p.now : null),
+    ...(f.band !== null && cents(Math.abs(f.band)) !== 0 ? [line('band', 'Of the difference, surcharge alone', null, null, -cents(f.band))] : []),
   ];
 }
 
@@ -225,52 +281,54 @@ export function planStagesVMOf(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 't
   const at = (x: StagedSale): number => Math.min(...(rowsOf.get(x.holdingId) ?? []).map((id) => place.get(id) ?? 1e9), 1e9);
   // an investor's sales in the order of the plan's rows, as Portfolio Actions lists them
   const sales = clients.flatMap((c) => s.sales.filter((x) => x.clientId === c).map((x, i) => ({ x, i })).sort((a, b) => at(a.x) - at(b.x) || a.i - b.i).map((y) => y.x));
-  const group = sales.map((x) => clients.indexOf(x.clientId)), groups = clients.length;
+  const group = sales.map((x) => clients.indexOf(x.clientId)), groups = clients.length, held = new Map(review.holdings.map((h) => [h.id, h]));
+  const largeUnits = (x: StagedSale): boolean => { const h = held.get(x.holdingId); return h !== undefined && rupeesWhy(h) === 'large-unit'; };
 
   const partOf = (x: StagedSale, d: StageDate) => x.parts.find((p) => p.key === d.key) ?? null;
-  const byDate = settled(s.dates.map((d) => cents(sum(sales.map((x) => partOf(x, d)?.value ?? 0)))), cents(sum(sales.map((x) => x.value))));
-  const values = s.dates.map((d, k) => column(sales.map((x) => partOf(x, d)?.value ?? null), group, groups, byDate[k]));
-  const gains = column(sales.map((x) => x.gain), group, groups);
+  const values = printed(sales.map((x) => s.dates.map((d) => partOf(x, d)?.value ?? null)), group, groups), byDate = values.totals;
+  const gains = printed(sales.map((x) => [x.parts.length === 0 ? null : x.gain]), group, groups);
   const yearly = yearTaxes(s);
+  /** Whether the losses of a year leave an investor gains at the slab rate: his tax of that year is then not nil, though it has no figure. */
+  const slabIn = (y: PlanStages['years'][number], c: ClientId | null): boolean => (y.tax.clients.find((x) => x.clientId === c)?.slabGain ?? 0) >= HALF;
   const taxes = s.years.map((y, j) => {
     const own = sales.map((x) => x.taxes.find((t) => t.fy === y.fy) ?? null), sold = sales.map((x) => x.parts.some((p) => y.keys.includes(p.key)));
-    const total = yearly[j] as Cents | null, col = column(own.map((t) => (total === null ? null : t?.tax ?? null)), group, groups, total ?? 0);
-    const cell = (i: number): StageTaxCell => {
+    const total = yearly[j] as Cents | null, col = printed(own.map((t) => [total === null ? null : t?.tax ?? null]), group, groups, total ?? 0);
+    const cells = sales.map((x, i): StageTaxCell => {
       const t = own[i]!;
       if (!sold[i]) return 'none';
       if (t === null || t.tax === null) return 'unknown';
-      if (t.tax === 0) return t.slabGain > 0 ? 'slab' : 'nil';
-      return col.sales[i] ?? cents(t.tax);
-    };
-    const cells = sales.map((_x, i) => cell(i));
-    /** A line over several sales: their tax added up where one of them has a figure, else what they all say. */
-    const over = (xs: readonly StageTaxCell[], figure: Cents | null): StageTaxCell => {
-      const some = xs.filter((c) => c !== 'none');
+      if (t.tax === 0) return t.slabGain > 0 && slabIn(y, x.clientId) ? 'slab' : 'nil';
+      return col.sales[i]![0] ?? cents(t.tax);
+    });
+    /** A line over several sales: their tax added up where one of them has a figure, else what they say. */
+    const over = (g: number | null, figure: Cents | null): StageTaxCell => {
+      const some = cells.filter((c, i) => c !== 'none' && (g === null || group[i] === g));
       if (some.length === 0) return 'none';
       if (some.some((c) => typeof c === 'number')) return figure ?? 'unknown';
-      return some.includes('nil') ? 'nil' : some.includes('slab') ? 'slab' : 'unknown';
+      return some.includes('slab') ? 'slab' : some.includes('nil') ? 'nil' : 'unknown';
     };
-    return { cells, groups: clients.map((_c, g) => over(cells.filter((_x, i) => group[i] === g), total === null ? null : col.groups[g] ?? null)), total: over(cells, total) };
+    return { cells, groups: clients.map((_c, g) => over(g, total === null ? null : col.groups[g]![0] ?? null)), total: over(null, total) };
   });
 
   const days = stageDays(s.asOn), lastDay = formatDay(days.nextTo);
   const rowAt = (values_: ReadonlyArray<Cents | null>): Pick<StageRow, 'at' | 'units' | 'value'> => ({ at: values_.map((v) => (v === null ? null : { units: null, value: v })), units: null, value: sum(values_.map((v) => v ?? 0)) });
   const rows: StageRow[] = [];
   clients.forEach((c, g) => {
-    if (groups > 1) rows.push({ key: `c${g}`, kind: 'investor', name: labelOf(c), rowIds: [], nav: null, ...rowAt(values.map((v) => v.groups[g] ?? null)), gain: gains.groups[g] ?? null, tax: taxes.map((t) => t.groups[g]!), timing: '' });
+    if (groups > 1) rows.push({ key: `c${g}`, kind: 'investor', name: labelOf(c), rowIds: [], nav: null, ...rowAt(values.groups[g]!), gain: gains.groups[g]![0] ?? null, tax: taxes.map((t) => t.groups[g]!), timing: '' });
     sales.forEach((x, i) => {
       if (group[i] !== g) return;
-      const own = s.dates.map((d, k) => { const p = partOf(x, d); return p === null ? null : { units: p.units, value: values[k]!.sales[i] as Cents }; });
-      rows.push({ key: x.holdingId, kind: 'sale', name: x.name, rowIds: rowsOf.get(x.holdingId) ?? [], nav: x.perUnit, at: own, units: x.units, value: sum(own.map((p) => p?.value ?? 0)), gain: gains.sales[i] ?? null, tax: taxes.map((t) => t.cells[i]!), timing: timingOf(x, lastDay) });
+      const own = s.dates.map((d, k) => { const p = partOf(x, d); return p === null ? null : { units: p.units, value: values.sales[i]![k] as Cents }; });
+      rows.push({ key: x.holdingId, kind: 'sale', name: x.name, rowIds: rowsOf.get(x.holdingId) ?? [], nav: x.perUnit, at: own, units: x.units, value: sum(own.map((p) => p?.value ?? 0)), gain: gains.sales[i]![0] ?? null, tax: taxes.map((t) => t.cells[i]!), timing: timingOf(x, lastDay, s.years.some((y) => slabIn(y, x.clientId)), largeUnits(x)) });
     });
   });
-  if (sales.length > 1) rows.push({ key: 'total', kind: 'total', name: PLAN_STAGES.totalLabel, rowIds: [], nav: null, ...rowAt(byDate), gain: gains.groups.every((x) => x === null) ? null : gains.total, tax: taxes.map((t) => t.total), timing: '' });
+  if (sales.length > 1) rows.push({ key: 'total', kind: 'total', name: PLAN_STAGES.totalLabel, rowIds: [], nav: null, ...rowAt(byDate), gain: gains.sales.every((x) => x[0] === null) ? null : gains.whole, tax: taxes.map((t) => t.total), timing: '' });
 
   const asOnText = formatDay(s.asOn), march = s.dates.find((d) => d.key === 'march'), later = s.dates.find((d) => d.key === 'later');
-  const assumed = s.years.find((y) => y.rates === 'this-year');
-  const held = new Map(review.holdings.map((h) => [h.id, h])), oneUnit = sales.every((x) => { const h = held.get(x.holdingId); return h !== undefined && isMutualFundHolding(h); }) ? PLAN_STAGES.oneUnit.funds : PLAN_STAGES.oneUnit.any;
-  const paragraphs: StageParagraph[] = [{ id: 'tax', lead: !later && !march ? 'Tax.' : s.dates.length > 1 ? 'Tax, all now or on these dates.' : 'Tax, all now or on this date.', text: taxText(s, byDate.map((value) => ({ value })), yearly) }];
-  if (tax.leftOut.length > 0) paragraphs.push({ id: 'left-out', lead: 'Not in the tax.', text: `${capital(list(tax.leftOut.map((x) => x.short)))}.` });
+  const assumed = s.years.find((y) => y.rates === 'this-year'), nextOwn = s.years.find((y) => y.fy !== s.fy && y.rates === 'own' && (y.tax.family.exemptionUsed ?? 0) >= HALF);
+  const oneUnit = sales.every((x) => { const h = held.get(x.holdingId); return h !== undefined && isMutualFundHolding(h); }) ? PLAN_STAGES.oneUnit.funds : PLAN_STAGES.oneUnit.any;
+  const paragraphs: StageParagraph[] = [{ id: 'tax', lead: !later && !march ? 'Tax.' : s.dates.length > 1 ? 'Tax, all now or on these dates.' : 'Tax, all now or on this date.', text: taxText(s, byDate, yearly) }];
+  const without = leftOutText(s, tax);
+  if (without) paragraphs.push({ id: 'left-out', lead: s.family.ways === 'compared' && (later || march) ? 'In neither total.' : 'Not in the tax.', text: without });
   const basis = tax.actionsAlone.find((t) => t.startsWith(BASIS));
   if (basis) paragraphs.push({ id: 'basis', lead: 'Basis of the tax.', text: capital(basis.slice(BASIS.length)) });
   if (later || march) paragraphs.push({
@@ -278,12 +336,13 @@ export function planStagesVMOf(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 't
     text: `Each unit is sold ${s.dates.length > 1 ? 'on the first of these dates on which it is' : 'once it is'} long term, the oldest units first. Units ${orList(['at a loss', `short term ${s.dates.length > 1 ? 'on every date' : 'even then'}`, ...notAssessed(s)])}, do not wait.${s.sales.some((x) => x.when !== null) ? ` Where the plan sets a date, that date stands${s.sales.some(pastMarch) ? '; of a sale set for March, units still short term then wait' : ''}.` : ''}`,
   });
   return {
-    kind: 'stages', asOnText, oneUnit, rows, paragraphs, engine: s, compare: stageCompare(s),
+    kind: 'stages', asOnText, oneUnit, rows, paragraphs, engine: s, compare: stageCompare(s, byDate),
     dates: s.dates.map((d) => ({ ...d, label: dateLabel(d) })), years: s.years.map((y) => ({ fy: y.fy, label: taxLabel(y) })),
     foot: [
       `${oneUnit}: market value over units on ${asOnText}${later || march ? ', used for every date; later amounts move with the market' : ''}.`,
       march ? `${dateLabel(march)}: a few days before the financial year ends; confirm the dealing day.` : null,
       assumed ? `${stageYear(assumed.fy)}: its rules are not confirmed; this year's rates are used and no exemption is assumed for that year.` : null,
+      nextOwn ? `${stageYear(nextOwn.fy)}: by its own rules, with that year's exemption taken as unused.` : null,
       'Tax: with surcharge and cess, shared over the funds by their taxed gain.',
       'Exit load: not assessed. Planning estimates, not tax advice.',
     ].filter((t): t is string => t !== null),

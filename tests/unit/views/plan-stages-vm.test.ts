@@ -1,8 +1,9 @@
 // covers: E-119 DA-09 DA-11 BR-9.3 DA-12
 // CR-0067 (D465, D470, D471): the view-model of What to Sell, and When (views/plan-stages-vm.ts) through the real store: the
 // rows in hundredths of a lakh, adding up as printed down every column and across every row; the reasons for the timing; the words
-// on the two ways, also where the stages cost more; what is assumed for the later year; the lines for Cost and Tax Impact; why
-// there is no slide. The amounts are worked by hand on the synthetic books of tests/helpers/plan-stages-book.ts.
+// on the two ways, also where the stages cost more, where gains at the slab rate have no figure and where a part of the difference is
+// surcharge alone (V-260); what is assumed for the later year; the lines for Cost and Tax Impact; why there is no slide. The amounts
+// are worked by hand on the synthetic books of tests/helpers/plan-stages-book.ts.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,8 +14,12 @@ import { withWhen } from '../../../app/src/views/worksheet-vm.ts';
 import type { SaleWhen } from '../../../app/src/model/scenario.ts';
 import { bookBytes } from '../../fixtures/make-books.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
+import { ymdToDay } from '../../../app/src/engine/dates.ts';
+import { c39Printed } from '../../../app/src/exports/pptx/components/C-39-plan-tax.ts';
 import { AS_ON, flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
-import { COSTS_MORE, FUND, LONG_LOSS, ONE, SOLD, STAGES_BOOK, TWENTY, TWENTY_BOOK, TWO, sellWhole } from '../../helpers/plan-stages-book.ts';
+import {
+  BAND_ALONE, BAND_BOOK, COSTS_MORE, COSTS_MORE_BAND, ETF, ETF_BOOK, FUND, LOCKED_BOOK, LONG_LOSS, ONE, SLAB, SLAB_BOOK, SLAB_MIXED, SOLD, STAGES_BOOK, TWENTY, TWENTY_BOOK, TWO, bandSmall, sellWhole, withKept,
+} from '../../helpers/plan-stages-book.ts';
 import { KIND, KINDS_BOOK, KINDS_SALES, sell } from '../../helpers/plan-tax-book.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
@@ -55,6 +60,24 @@ function addsUp(vm: On): void {
   }
 }
 
+/** The words of a slide, all of them. */
+const wordsOf = (vm: On): string => [...vm.rows.map((r) => r.timing), ...vm.paragraphs.map((p) => `${p.lead} ${p.text}`), ...vm.foot, ...vm.dates.map((d) => d.label), ...vm.years.map((y) => y.label), ...vm.compare.map((l) => l.label)].join('\n');
+/** No long dash, no engine word, no file name and no advice; an amount is never printed as nothing in a sentence. */
+function plainWords(vm: On): void {
+  const all = wordsOf(vm);
+  assert.ok(!/[\u2013\u2014]/.test(all), all);
+  assert.ok(!/\bIRR\b|base file|harvest|PARTIAL|section \d|recommend|should|better|save/i.test(all), all);
+  assert.ok(!/\u20b90\.00 L|NaN|undefined|null/.test(all), all);
+}
+/** The value redeemed as Cost and Tax Impact prints it: the investors, then the total. */
+function redeemedOnC39(s: Store): Array<number | null> {
+  const tax = deckInputsOf(s.get(), 'compute')!.scenario!.planTax!;
+  if (tax.kind !== 'tax') throw new Error(tax.reason);
+  return c39Printed(tax).map((r) => r.at.redeemed);
+}
+/** What the words say of the surcharge part of the difference. */
+const ALONE = 'only because each year\'s gains are read alone, with other income taken as nil.';
+
 describe('the plan of the synthetic book: two investors, three dates, two years', () => {
   const store = planned(STAGES_BOOK, sellWhole(SOLD)), vm = on(stagesOf(store));
   test('the dates and the years, each in its words', () => {
@@ -88,12 +111,14 @@ describe('the plan of the synthetic book: two investors, three dates, two years'
       '', '', '\u20b93.60 L more is in its lock-in', 'purchases not on file, so no gain or tax', '',
     ]);
   });
-  test('the words on the two ways: both taxes, the years, the difference and what waits for it', () => {
+  test('the words on the two ways: both taxes, the years, the difference and what waits for it, and the part of it that is surcharge alone', () => {
+    // One's 7,500 of 2027-28 bears no surcharge there and 10% if everything is sold now: 7,500 x 10% x 1.04 = 780 of the 26,988
     assert.equal(said(vm, 'tax'), 'Tax, all now or on these dates. If everything is sold now, the estimated tax with surcharge and cess is \u20b910.98 L; sold on these dates it is \u20b910.71 L: \u20b910.57 L for 2026-27 and \u20b90.14 L for 2027-28. '
-      + 'That is \u20b90.27 L less, 0.67% of the \u20b940.50 L that stays invested until the later dates and moves with the market.');
+      + `That is \u20b90.27 L less, 0.67% of the \u20b940.50 L that stays invested until the later dates and moves with the market. \u20b9780 of the \u20b90.27 L is not certain: it is surcharge, lower on these dates ${ALONE}`);
   });
-  test('what is not in the tax, how the dates are set, the basis', () => {
-    assert.equal(said(vm, 'left-out'), 'Not in the tax. 1 holding not assessed, units in lock-in and gains at the slab rate.');
+  test('what is in neither total, how the dates are set, the basis', () => {
+    // the bond fund's 2,50,000 less the losses of 1,05,000
+    assert.equal(said(vm, 'left-out'), 'In neither total. 1 holding not assessed, units in lock-in and gains of \u20b91.45 L after losses, taxed at the investor\'s slab rate.');
     assert.equal(said(vm, 'dates'), 'How the dates are set. Each unit is sold on the first of these dates on which it is long term, the oldest units first. Units at a loss, short term on every date, or not assessed, do not wait.');
     assert.deepEqual(vm.paragraphs.map((p) => p.id), ['tax', 'left-out', 'basis', 'dates']);
   });
@@ -116,19 +141,155 @@ describe('the plan of the synthetic book: two investors, three dates, two years'
     // gains before losses: long 75,50,000 all now, 78,60,000 in stages; short 5,60,000 (the bond fund's 2,50,000 among them) and 2,50,000
     assert.deepEqual(vm.compare.map((l) => [l.label, l.allNow, l.staged, l.difference]), [
       ['Value sold in 2026-27', 21050, 19000, -2050], ['Value sold in 2027-28', 0, 2050, 2050],
-      ['Long-term gains', 7550, 7860, 310], ['Short-term gains', 560, 250, -310],
+      ['Long-term gains', 7550, 7860, 310], ['Short-term gains', 560, 250, -310], ['Gains at the slab rate, in no tax figure', 145, 145, 0],
       ['Tax 2026-27', 1098, 1057, -41], ['Tax 2027-28, at today\'s rates', 0, 14, 14],
-      ['Tax with surcharge and cess', 1098, 1071, -27],
+      ['Tax with surcharge and cess', 1098, 1071, -27], ['Of the difference, surcharge alone', null, null, -1],
     ]);
   });
   test('the reason of a row: the plan row that sells the holding is given with it', () => {
     const rows = store.get().scenario.plan.rows.map((r) => r.id as string);
     assert.deepEqual(vm.rows.filter((r) => r.kind === 'sale').map((r) => r.rowIds), rows.map((id) => [id]));
   });
-  test('no long dash, no engine word, no file name and no advice in the words', () => {
-    const all = [...vm.rows.map((r) => r.timing), ...vm.paragraphs.map((p) => `${p.lead} ${p.text}`), ...vm.foot, ...vm.dates.map((d) => d.label), ...vm.years.map((y) => y.label), ...vm.compare.map((l) => l.label)].join('\n');
-    assert.ok(!/[\u2013\u2014]/.test(all));
-    assert.ok(!/\bIRR\b|base file|harvest|PARTIAL|section \d|recommend|should|better|save/i.test(all), all);
+  test('no long dash, no engine word, no file name and no advice in the words', () => plainWords(vm));
+  test('an investor\'s value is the one Cost and Tax Impact prints, and so is the total', () => {
+    // One 1,71,50,000; Two 39,00,000 and the 3,60,000 still in a lock-in, which that slide has among the value redeemed
+    assert.deepEqual(vm.rows.filter((r) => r.kind !== 'sale').map((r) => r.value + (r.name === ONE ? 0 : 360)), redeemedOnC39(store));
+  });
+});
+
+describe('gains at the slab rate have no tax figure (V-260): the words compare the same gains, and never call that tax nil', () => {
+  const at = (names: readonly string[], book: TabBook = SLAB_BOOK): On => { const vm = on(stagesOf(planned(book, sellWhole(names)))); addsUp(vm); plainWords(vm); return vm; };
+  const taxes = (vm: On): unknown[] => vm.rows.map((r) => [...r.tax]);
+  const lines = (vm: On): unknown[] => vm.compare.slice(4).map((l) => [l.id, l.allNow, l.staged, l.difference]);
+  const NOW_SLAB = 'are taxed at the investor\'s slab rate, for which there is no figure here, so the two ways are not compared.', TAX_OF = 'the estimated tax with surcharge and cess is';
+  test('a gold fund alone: no figure if sold now, and no comparison', () => {
+    const vm = at([SLAB.gold]);
+    assert.equal(said(vm, 'tax'), `Tax, all now or on this date. If everything is sold now, the gains, \u20b93.00 L, ${NOW_SLAB} Sold from 6 May 2027, they are long term, and ${TAX_OF} \u20b90.39 L.`);
+    assert.deepEqual([vm.paragraphs.map((p) => p.id), taxes(vm), lines(vm)], [['tax', 'basis', 'dates'], [[39]], [['slab', 300, 0, -300], ['tax-2026', null, 0, null], ['tax-2027', 0, 39, 39], ['tax', null, 39, null]]]);
+  });
+  test('beside a taxed fund: the gold fund\'s gain and its tax on the dates stand apart, so the dates are not called dearer', () => {
+    const vm = at([SLAB.mid, SLAB.gold]);
+    // 1,50,150 against 1,46,250; the table's 1,85,250 has the gold fund's 39,000 in it. 5,50,000 and 9,00,000 wait
+    assert.equal(said(vm, 'tax'), `Tax, all now or on these dates. Without \u20b93.00 L of gains that are taxed at the investor's slab rate if sold now, ${TAX_OF} \u20b91.50 L if everything is sold now and \u20b91.46 L if sold on these dates. `
+      + 'That is \u20b90.04 L less; \u20b914.50 L stays invested until the later date and moves with the market. The \u20b93.00 L is in neither total, having no figure if sold now; sold on these dates it is long term, with \u20b90.39 L of the tax in the table.');
+    assert.deepEqual([taxes(vm), said(vm, 'left-out')], [[[139, 7], ['none', 39], [139, 46]], '']);
+    assert.deepEqual(vm.compare.slice(4).map((l) => [l.label, l.allNow, l.staged, l.difference]), [
+      ['Gains at the slab rate, in no tax figure', 300, 0, -300], ['Tax 2026-27', 150, 139, -11], ['Tax 2027-28, at today\'s rates', 0, 46, 46],
+      ['Of it on gains at the slab rate if sold now', null, 39, null], ['Tax on the other gains, with surcharge and cess', 150, 146, -4],
+    ]);
+  });
+  test('beside a debt fund, at the slab rate on every date: its gain is named as in neither total, or as still at that rate', () => {
+    const three = at([SLAB.mid, SLAB.gold, SLAB.bond]), two = at([SLAB.gold, SLAB.bond]);
+    assert.ok(said(three, 'tax').startsWith('Tax, all now or on these dates. Without \u20b93.00 L of gains that are taxed at the investor\'s slab rate if sold now, '), said(three, 'tax'));
+    assert.equal(said(three, 'left-out'), 'In neither total. Gains of \u20b92.00 L taxed at the investor\'s slab rate.');
+    assert.equal(said(two, 'tax'), `Tax, all now or on these dates. If everything is sold now, the gains, \u20b95.00 L, ${NOW_SLAB} Sold on these dates, gains of \u20b92.00 L are still taxed at that rate; on the rest, long term by then, ${TAX_OF} \u20b90.39 L: no figure for 2026-27 and \u20b90.39 L for 2027-28.`);
+    assert.deepEqual([taxes(two), said(two, 'left-out'), lines(two)], [[['none', 39], ['slab', 'none'], ['slab', 39]], '', [['slab', 500, 200, -300], ['tax-2026', null, null, null], ['tax-2027', 0, 39, 39], ['tax', null, 39, null]]]);
+  });
+  test('a debt fund alone, sold now: no figure, and nothing to compare', () => {
+    const vm = at([SLAB.bond]);
+    assert.equal(said(vm, 'tax'), 'Tax. Every gain, \u20b92.00 L, is taxed at the investor\'s slab rate, for which there is no figure here.');
+    assert.deepEqual([taxes(vm), said(vm, 'left-out')], [[['slab']], '']);
+  });
+  test('a loss that takes a part of the gain now: the gains are given after losses', () => {
+    const LOSS = ' A loss of \u20b91.00 L that finds no gain in 2026-27 is not carried into 2027-28 here; carried forward, it could lower that year\'s tax.';
+    assert.equal(said(at([SLAB.gold, SLAB.loss]), 'tax'), `Tax, all now or on these dates. If everything is sold now, the gains, \u20b92.00 L after losses, ${NOW_SLAB} Sold on these dates, they are long term, and ${TAX_OF} \u20b90.39 L: nil for 2026-27 and \u20b90.39 L for 2027-28.${LOSS}`);
+    // in 2026-27 the loss takes the mid cap fund's gain; 26,000 of the gold fund's 39,000 is on the 2,00,000
+    assert.equal(said(at([SLAB.mid, SLAB.gold, SLAB.loss]), 'tax'), `Tax, all now or on these dates. Without \u20b92.00 L of gains, after losses, that are taxed at the investor's slab rate if sold now, ${TAX_OF} \u20b91.50 L if everything is sold now and \u20b91.46 L if sold on these dates. `
+      + 'That is \u20b90.04 L less; \u20b914.50 L stays invested until the later date and moves with the market. The \u20b92.00 L is in neither total, having no figure if sold now; sold on these dates it is long term, with \u20b90.26 L of the tax in the table.');
+  });
+  test('a loss that takes all of the gain: that tax is nil, in the words and in the table', () => {
+    const wait = at([SLAB.gold, SLAB.deep]), now = at([SLAB.bond, SLAB.deep]);
+    assert.ok(said(wait, 'tax').startsWith(`Tax, all now or on these dates. If everything is sold now, ${TAX_OF} nil; sold on these dates it is \u20b90.39 L: nil for 2026-27 and \u20b90.39 L for 2027-28. That is \u20b90.39 L more than selling everything now. A loss of \u20b94.00 L `), said(wait, 'tax'));
+    assert.ok(said(now, 'tax').startsWith('Tax. The estimated tax with surcharge and cess is nil. Every unit above is sold now: '), said(now, 'tax'));
+    assert.deepEqual([taxes(now), said(now, 'left-out')], [[['nil'], ['nil'], ['nil']], '']);
+  });
+  test('gains at the slab rate that differ for another reason: both taxes are given and not compared', () => {
+    const vm = at([SLAB.gold, SLAB.deep], SLAB_MIXED);
+    assert.equal(said(vm, 'tax'), `Tax, all now or on these dates. If everything is sold now, ${TAX_OF} nil; sold on these dates it is \u20b90.39 L: nil for 2026-27 and \u20b90.39 L for 2027-28. The two are not compared: gains taxed at the investor's slab rate are in neither, nil after losses if everything is sold now and \u20b91.00 L if sold on these dates.`
+      + ' A loss of \u20b94.00 L that finds no gain in 2026-27 is not carried into 2027-28 here; carried forward, it could lower that year\'s tax.');
+    assert.deepEqual([vm.rows[0]!.timing, lines(vm)], ['part of it still short term on 31 Mar 2028; part of its gain is at the slab rate, so not in its tax', [['slab', 0, 100, 100], ['tax-2026', 0, 0, 0], ['tax-2027', 0, 39, 39], ['tax', 0, 39, null]]]);
+  });
+});
+
+describe('the part of the difference that is surcharge alone (V-260), in rupees, and not certain', () => {
+  const at = (book: TabBook, names: readonly string[], when: Readonly<Record<string, SaleWhen>> = {}): string => { const vm = dated(planned(book, sellWhole(names)), when); addsUp(vm); plainWords(vm); return said(vm, 'tax'); };
+  test('a part of it', () => {
+    assert.equal(at(BAND_BOOK, [FUND.flexi]), 'Tax, all now or on these dates. If everything is sold now, the estimated tax with surcharge and cess is \u20b99.40 L; sold on these dates it is \u20b96.99 L: \u20b94.39 L for 2026-27 and \u20b92.60 L for 2027-28. '
+      + `That is \u20b92.41 L less, 4.39% of the \u20b955.00 L that stays invested until the later date and moves with the market. \u20b90.70 L of the \u20b92.41 L is not certain: it is surcharge, lower on these dates ${ALONE}`);
+  });
+  test('all of it', () => {
+    assert.ok(at(BAND_ALONE, [FUND.flexi, FUND.mid], { [FUND.mid]: 'later' }).endsWith(`That is \u20b90.76 L less, 1.27% of the \u20b960.00 L that stays invested until the later date and moves with the market. All of it is uncertain: it is surcharge, lower on these dates ${ALONE}`));
+  });
+  test('dates that cost more, a part of it surcharge: what they would cost at the one rate', () => {
+    assert.ok(at(COSTS_MORE_BAND, [FUND.value, FUND.flexi]).includes(`That is \u20b97.54 L more than selling everything now. At the surcharge rate of selling everything now, these dates would cost \u20b96.76 L more: the rate differs ${ALONE} A loss of \u20b955.00 L `));
+  });
+  test('a part under a hundredth of a lakh: named beside a small difference, not beside one a hundred times as large', () => {
+    assert.ok(at(bandSmall(false), [FUND.flexi]).endsWith(`That is \u20b90.03 L less, 0.40% of the \u20b96.00 L that stays invested until the later date and moves with the market. \u20b9312 of the \u20b90.03 L is not certain: it is surcharge, lower on these dates ${ALONE}`));
+    assert.ok(at(bandSmall(true), [FUND.flexi]).endsWith('That is \u20b90.37 L less, 1.41% of the \u20b926.00 L that stays invested until the later dates and moves with the market.'));
+  });
+  test('dates that cost more by the same figure as printed at either rate: it is said once', () => {
+    // One: 52,000 more on the dates. Two: 60,00,000 long term now, 45,000 in May 2027: 8,50,421 now; 8,40,125 and 5,850 on the dates, 585 of the 4,446 less surcharge alone. Together 47,554 more, 48,139 at one rate.
+    const both: TabBook = {
+      book: [...COSTS_MORE.book, hold(TWO, FUND.mid, 'Mid Cap Fund', 'Equity', 'Mutual Funds', 222500, 5080000, 11125000)],
+      flows: [...COSTS_MORE.flows, flow(TWO, FUND.mid, [2021, 6, 15], 'Purchase', 20, -4000000), flow(TWO, FUND.mid, [2026, 5, 5], 'Purchase', 48, -1080000)],
+    };
+    assert.ok(at(both, [FUND.value, FUND.flexi, FUND.mid]).includes('That is \u20b90.48 L more than selling everything now. A loss of \u20b95.00 L '));
+  });
+});
+
+describe('small amounts and rounding', () => {
+  test('a tax or a difference under a hundredth of a lakh is given in whole rupees, never as nothing', () => {
+    // 1,000 units with a gain of 10,000: 2,080 now, 1,300 on the date; 200 units with 2,000: 416 and 260
+    const at = (part: number): string => { const vm = on(stagesOf(planned(COSTS_MORE, sell([[FUND.flexi, part]])))); plainWords(vm); return said(vm, 'tax'); };
+    assert.ok(at(250).endsWith('cess is \u20b90.02 L; sold from 6 May 2027 it is \u20b90.01 L. That is \u20b9780 less, 1.56% of the \u20b90.50 L that stays invested until the later date and moves with the market.'), at(250));
+    assert.ok(at(50).endsWith('cess is \u20b9416; sold from 6 May 2027 it is \u20b9260. That is \u20b9156 less, 1.56% of the \u20b90.10 L that stays invested until the later date and moves with the market.'), at(50));
+  });
+  test('twenty sales: no line stands more than a hundredth from its own rounding, and an investor\'s value is the one Cost and Tax Impact prints', () => {
+    const store = planned(TWENTY_BOOK, sellWhole(TWENTY)), vm = on(stagesOf(store)), sales = vm.rows.filter((r) => r.kind === 'sale');
+    const near = (printed: number | null | undefined, exact: number | null | undefined, what: string): void => { if (typeof printed === 'number' && typeof exact === 'number') assert.ok(Math.abs(printed - exact / 1000) <= 1.5 + 1e-6, `${what}: ${printed} for ${exact / 1000}`); };
+    assert.equal(sales.length, 20);
+    for (const r of sales) {
+      const x = vm.engine.sales.find((s) => s.holdingId === r.key)!;
+      vm.dates.forEach((d, k) => near(r.at[k]?.value, x.parts.find((p) => p.key === d.key)?.value, `${r.name} ${d.key}`));
+      near(r.value, x.value, `${r.name} all dates`); near(r.gain, x.gain, `${r.name} gain`);
+      vm.years.forEach((y, k) => near(typeof r.tax[k] === 'number' ? r.tax[k] as number : null, x.taxes.find((t) => t.fy === y.fy)?.tax, `${r.name} tax ${y.fy}`));
+    }
+    assert.deepEqual(vm.rows.filter((r) => r.kind !== 'sale').map((r) => r.value), redeemedOnC39(store));
+  });
+});
+
+describe('a next year with rules of its own', () => {
+  test('the foot says so, and that its yearly exemption is taken as unused', () => {
+    // as on 30 Sep 2025: 1,00,000 units of 5 May 2025 at 40, worth 50; from 6 May 2026 (10,00,000 - 1,25,000) x 12.5% and cess
+    const book = withKept({ book: [hold(ONE, FUND.flexi, 'Flexi Cap Fund', 'Equity', 'Mutual Funds', 100000, 4000000, 5000000)], flows: [flow(ONE, FUND.flexi, [2025, 5, 5], 'Purchase', 40, -4000000)] });
+    const s = tabStore(book);
+    s.dispatch({ type: 'as-on', day: ymdToDay(2025, 9, 30)! });
+    sellWhole([FUND.flexi])(s);
+    const vm = on(stagesOf(s));
+    assert.deepEqual([vm.dates.map((d) => d.label), vm.years.map((y) => y.label), vm.rows[0]!.tax], [['From 6 May 2026'], ['Tax 2026-27'], [114]]);
+    assert.deepEqual(vm.foot.filter((f) => f.startsWith('2026-27')), ['2026-27: by its own rules, with that year\'s exemption taken as unused.']);
+  });
+});
+
+describe('what trades on an exchange goes in whole units (D487)', () => {
+  test('an exchange-traded fund, matched by the store: 100 units now, 60 in March, 41 in May 2027', () => {
+    const vm = on(stagesOf(planned(ETF_BOOK, sellWhole([ETF])))), r = vm.rows[0]!;
+    assert.deepEqual([vm.dates.map((d) => d.label), r.at.map((x) => x!.units), r.units], [['Now, 30 Sep 2026', 'About 25 Mar 2027', 'From 6 May 2027'], [100, 60, 41], 201]);
+    addsUp(vm);
+  });
+  test('units on file too large to sell a part of one: worked on value, and the row says so', () => {
+    const name = 'Sample Zeta Flexi Cap Fund - Regular Plan - Growth';
+    const book = withKept({ book: [hold(ONE, name, 'Flexi Cap Fund', 'Equity', 'Mutual Funds', 2, 500000, 900000)], flows: [flow(ONE, name, [2022, 1, 5], 'Purchase', 250000, -500000)] });
+    const r = on(stagesOf(planned(book, sellWhole([name])))).rows[0]!;
+    assert.deepEqual([r.units, r.nav, r.timing], [null, null, 'no divisible units on file, so worked on value']);
+  });
+});
+
+describe('a sale wholly in its lock-in beside others', () => {
+  test('its row has nothing on any date, no value and no gain, and says why', () => {
+    const vm = on(stagesOf(planned(LOCKED_BOOK, sellWhole([FUND.mid, FUND.elss])))), r = vm.rows.find((x) => x.name === FUND.elss)!;
+    assert.deepEqual([r.at, r.value, r.gain, [...r.tax], r.timing], [[null, null], 0, null, ['none', 'none'], 'in its lock-in, so not sold yet']);
+    addsUp(vm);
   });
 });
 
@@ -139,6 +300,7 @@ describe('one date, one year', () => {
     assert.deepEqual(vm.paragraphs.map((p) => p.id), ['tax', 'left-out', 'basis']);
     // Two alone is taxed: 1,50,000 less 1,25,000 x 12.5% and cess = 3,250
     assert.equal(said(vm, 'tax'), 'Tax. The estimated tax with surcharge and cess is \u20b90.03 L. Every unit above is sold now: it is long term already, or it would gain nothing by waiting.');
+    assert.equal(said(vm, 'left-out'), 'Not in the tax. Units in lock-in and gains of \u20b92.50 L taxed at the investor\'s slab rate.');
     assert.ok(!vm.foot.some((f) => /later amounts|dealing day|not confirmed/.test(f)), vm.foot.join(' '));
     addsUp(vm);
   });
@@ -152,7 +314,7 @@ describe('one date, one year', () => {
     const vm = on(stagesOf(planned(COSTS_MORE, sellWhole([FUND.flexi]))));
     assert.deepEqual([vm.dates.map((d) => d.label), vm.years.map((y) => y.label), vm.rows.length], [['From 6 May 2027'], ['Tax 2027-28, at today\'s rates'], 1]);
     assert.equal(said(vm, 'tax'), 'Tax, all now or on this date. If everything is sold now, the estimated tax with surcharge and cess is \u20b90.83 L; sold from 6 May 2027 it is \u20b90.52 L. '
-      + 'That is \u20b90.31 L less, 1.55% of the \u20b920.00 L that stays invested until the later date and moves with the market.');
+      + 'That is \u20b90.31 L less, 1.56% of the \u20b920.00 L that stays invested until the later date and moves with the market.');
     assert.equal(said(vm, 'dates'), 'How the dates are set. Each unit is sold once it is long term, the oldest units first. Units at a loss, or short term even then, do not wait.');
     assert.deepEqual(vm.compare.map((l) => [l.label, l.allNow, l.staged]), [
       ['Value sold in 2026-27', 2000, 0], ['Value sold in 2027-28', 0, 2000], ['Long-term gains', 0, 400], ['Short-term gains', 400, 0],
@@ -174,7 +336,7 @@ describe('stages that cost more than selling everything now', () => {
   test('a long-term loss takes no short-term gain: all now 83,200, in stages 52,000, and the loss is named all the same', () => {
     const vm = plan(LONG_LOSS);
     assert.equal(said(vm, 'tax'), 'Tax, all now or on these dates. If everything is sold now, the estimated tax with surcharge and cess is \u20b90.83 L; sold on these dates it is \u20b90.52 L: nil for 2026-27 and \u20b90.52 L for 2027-28. '
-      + `That is \u20b90.31 L less, 1.55% of the \u20b920.00 L that stays invested until the later date and moves with the market.${LOSS}`);
+      + `That is \u20b90.31 L less, 1.56% of the \u20b920.00 L that stays invested until the later date and moves with the market.${LOSS}`);
   });
 });
 
@@ -188,10 +350,11 @@ describe('"When to sell", each of its four choices set on the plan through the s
   const NOW = 'If everything is sold now, the estimated tax with surcharge and cess is \u20b99.00 L; sold';
   // 2026-27: (62,00,000 - 1,25,000) x 12.5% = 7,59,375, with surcharge and cess 8,68,725; 2027-28: 60,000 x 12.5% and cess = 7,800; together 8,76,525
   const TWO_YEARS = 'on these dates it is \u20b98.77 L: \u20b98.69 L for 2026-27 and \u20b90.08 L for 2027-28. That is \u20b90.23 L less,';
+  const BAND = ` \u20b9780 of the \u20b90.23 L is not certain: it is surcharge, lower on these dates ${ALONE}`;
   test('"As soon as long term", the choice of every new row: each unit on the first date on which it is; also once another choice is taken off', () => {
     const s = plan(), want = [
       [['Now, 30 Sep 2026', 200000], ['About 25 Mar 2027', 40000], ['From 6 May 2027', 30000]], [869, 8],
-      `Tax, all now or on these dates. ${NOW} ${TWO_YEARS} 0.66% of the \u20b935.00 L that stays invested until the later dates and moves with the market.`, '',
+      `Tax, all now or on these dates. ${NOW} ${TWO_YEARS} 0.66% of the \u20b935.00 L that stays invested until the later dates and moves with the market.${BAND}`, '',
     ];
     assert.deepEqual([read(on(stagesOf(s))), word(s)], [want, undefined]);
     dated(s, { [F]: 'march' });
@@ -205,14 +368,14 @@ describe('"When to sell", each of its four choices set on the plan through the s
   test('"In March, once long term": nothing before it; units still short term then wait, and the row and the note on the dates say so', () => {
     const s = plan(), vm = dated(s, { [F]: 'march' });
     assert.deepEqual([read(vm), word(s)], [[[['About 25 Mar 2027', 240000], ['From 6 May 2027', 30000]], [869, 8],
-      `Tax, all now or on these dates. ${NOW} ${TWO_YEARS} 0.17% of the \u20b9135.00 L that stays invested until the later dates and moves with the market.`, 'set for March in the plan; units still short term then wait'], 'march']);
+      `Tax, all now or on these dates. ${NOW} ${TWO_YEARS} 0.17% of the \u20b9135.00 L that stays invested until the later dates and moves with the market.${BAND}`, 'set for March in the plan; units still short term then wait'], 'march']);
     assert.ok(said(vm, 'dates').endsWith(' Where the plan sets a date, that date stands; of a sale set for March, units still short term then wait.'), said(vm, 'dates'));
   });
   test('"Next financial year": every unit on the first day on which all are long term, at this year\'s rates and with no exemption', () => {
-    // 62,60,000 x 12.5% = 7,82,500, surcharge 10%, cess 4%: 8,95,180
+    // 62,60,000 x 12.5% = 7,82,500, surcharge 10%, cess 4%: 8,95,180; the difference of 4,433 is 0.03% of 1,35,00,000
     const s = plan(), vm = dated(s, { [F]: 'later' });
     assert.deepEqual([read(vm), word(s)], [[[['From 6 May 2027', 270000]], [895],
-      `Tax, all now or on this date. ${NOW} from 6 May 2027 it is \u20b98.95 L. That is \u20b90.05 L less, 0.04% of the \u20b9135.00 L that stays invested until the later date and moves with the market.`, 'date set in the plan'], 'later']);
+      `Tax, all now or on this date. ${NOW} from 6 May 2027 it is \u20b98.95 L. That is \u20b90.05 L less, 0.03% of the \u20b9135.00 L that stays invested until the later date and moves with the market.`, 'date set in the plan'], 'later']);
     assert.ok(said(vm, 'dates').endsWith(' Where the plan sets a date, that date stands.'), said(vm, 'dates'));
   });
   test('a sale of part of a holding has the choice too: the units are the plan\'s, 2,02,500 of 2,70,000', () => {

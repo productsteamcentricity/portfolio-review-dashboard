@@ -15,6 +15,7 @@ import { computeTaxLots, lotTerm } from '../../../app/src/engine/tax/lots.ts';
 import { planTax, type PlanChange } from '../../../app/src/engine/tax/plan-tax.ts';
 import { isDealingDay, longTermFrom, marchDayOf, planStages, stageDays, taxByHolding, type PlanStages, type StagedSale } from '../../../app/src/engine/tax/plan-stages.ts';
 import { financialYearOf } from '../../../app/src/engine/tax/rules.ts';
+import type { Holding } from '../../../app/src/model/holding.ts';
 import type { ClientId, HoldingId, SourceFileId } from '../../../app/src/model/ids.ts';
 import type { SaleWhen } from '../../../app/src/model/scenario.ts';
 import type { DayNumber } from '../../../app/src/model/value.ts';
@@ -22,7 +23,7 @@ import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import { bookBytes, type BookRow } from '../../fixtures/make-books.ts';
 import { FUND_HEADER, toWorkbook, type Cell } from '../../fixtures/make-irr-files.ts';
 import { flow, hold } from '../../helpers/tax-tab-book.ts';
-import { FUND, ONE, PARTS, SOLD, STAGES_BOOK, TAX, TWO } from '../../helpers/plan-stages-book.ts';
+import { BAND_ALONE, BAND_BOOK, COSTS_MORE, COSTS_MORE_BAND, ETF, ETF_BOOK, FUND, ONE, PARTS, SLAB, SLAB_BOOK, SLAB_MIXED, SOLD, STAGES_BOOK, TAX, TWO } from '../../helpers/plan-stages-book.ts';
 
 const xlsx = loadSheetJS();
 const day = (y: number, m: number, d: number): DayNumber => ymdToDay(y, m, d)!;
@@ -31,12 +32,13 @@ const MF = 'Mutual Funds';
 const near = (a: number | null | undefined, b: number, what: string, by = 0.01): void => { assert.ok(a !== null && a !== undefined && Math.abs(a - b) <= by, `${what}: ${String(a)} is not ${b}`); };
 
 type Sale = { part?: number; when?: SaleWhen };
-/** A plan over a book: the named funds sold, whole or `part` of them in hundredths of a percent, each with the adviser's word if it has one. */
+/** A plan over a book: the named funds sold, whole or `part` of them in hundredths of a percent, each with the adviser's word if it has one. A product "ETF" is matched as the store would match it. */
 function setup(book: { book: BookRow[]; flows: Cell[][] }, sales: Readonly<Record<string, Sale>>, asOn: DayNumber = AS_ON) {
   const now = (): string => '2026-12-30T00:00:00.000Z';
   const base = parseBaseFile(readWorkbook(xlsx, bookBytes(xlsx, book.book)), { sourceId: 'b'.repeat(64) as SourceFileId, now });
   const irr = parseIrrFile(readWorkbook(xlsx, toWorkbook(xlsx, [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...book.flows] }])), { sourceId: 'c'.repeat(64) as SourceFileId, now });
-  const holdings = base.holdings, lots = computeTaxLots(holdings, irr.fund, { asOn }), fy = financialYearOf(asOn);
+  const matched = { productClass: 'MF', resolution: { confidence: 'none' } } as unknown as NonNullable<Holding['instrument']>;
+  const holdings = base.holdings.map((h): Holding => (h.product === 'ETF' ? { ...h, instrument: matched } : h)), lots = computeTaxLots(holdings, irr.fund, { asOn }), fy = financialYearOf(asOn);
   const changes: PlanChange[] = holdings.map((h) => {
     const before = Math.round((h.cmv.kind === 'value' ? h.cmv.v : 0) * 1e9), part = sales[h.instrumentName] === undefined ? 0 : sales[h.instrumentName]!.part ?? 10000;
     return { holdingId: h.id, before, after: before - Math.round((before * part) / 10000) };
@@ -121,8 +123,12 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
       const c = client(label), at = run.years.map((y) => y.tax.clients.find((x) => x.clientLabel === label)!.total);
       near(c.allNow, k.allNow, `${label} all now`); near(c.staged, k.staged, `${label} in stages`); near(c.less, k.less, `${label} less`);
       assert.deepEqual(at.map((v) => (v.kind === 'value' ? Math.round(v.v) : null)), [k.thisYear, k.later], label);
-      assert.equal(c.taxed, true);
+      assert.equal(c.ways, 'compared');
     }
+    // the bond fund's 2,50,000 less the losses of 1,05,000 are at the slab rate whichever way it is sold; 7,500 x 10% x 1.04 of the difference is surcharge alone
+    assert.deepEqual([run.family.slab.allNow, run.family.slab.staged].map((x) => Math.round(x as number)), [145000, 145000]);
+    assert.deepEqual([run.family.turned, client(TWO).slab], [{ gain: 0, tax: 0 }, { allNow: 0, staged: 0 }]);
+    near(run.family.band, 780, 'surcharge alone'); near(client(TWO).band, 0, 'none of it for Two');
     near(run.family.allNow, TAX.family.allNow, 'all now'); near(run.family.staged, TAX.family.staged, 'in stages'); near(run.family.less, TAX.family.less, 'less');
   });
   test('the later year is at this year\'s rates with no exemption, and its own gains decide its surcharge', () => {
@@ -148,6 +154,66 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
     assert.deepEqual([FUND.value, FUND.bond, FUND.focused].map((f) => sale(f).taxes.map((x) => [x.fy, x.tax, Math.round(x.slabGain)])), [[[2026, 0, 0]], [[2026, 0, 250000]], []], 'a loss, a gain at the slab rate, a sale left out');
     near([...taxByHolding(run.allNow).values()].reduce((a, x) => a + (x.tax ?? 0), 0), TAX.family.allNow, 'all now by fund');
   });
+});
+
+describe('gains at the slab rate, which have no tax figure (V-260): the two ways are compared over the same gains only', () => {
+  const at = (book: { book: BookRow[]; flows: Cell[][] }, names: readonly string[], when: Readonly<Record<string, SaleWhen>> = {}): PlanStages => setup(book, Object.fromEntries(names.map((n) => [n, when[n] ? { when: when[n] } : {}]))).run;
+  /** The ways, both taxes, the slab-rate gains each way, those that are long term on their date with their tax there, and the difference: whole rupees. */
+  const read = (r: PlanStages): unknown[] => { const f = r.family, n = (x: number | null): number | null => (x === null ? null : Math.round(x)); return [f.ways, n(f.allNow), n(f.staged), [n(f.slab.allNow), n(f.slab.staged)], [n(f.turned.gain), n(f.turned.tax)], n(f.less)]; };
+  test('a gold fund alone: no figure if sold now, 39,000 on its date, and no difference between them', () => {
+    assert.deepEqual(read(at(SLAB_BOOK, [SLAB.gold])), ['not-now', null, 39000, [300000, 0], [300000, 39000], null]);
+  });
+  test('beside a taxed fund: its gain and its 39,000 are in neither side, so the dates do not look dearer', () => {
+    // the mid cap fund: 1,50,150 all now, 1,39,750 + 6,500 on the dates; the two taxes as they stand would say 35,100 more
+    const r = at(SLAB_BOOK, [SLAB.mid, SLAB.gold]);
+    assert.deepEqual(read(r), ['compared', 150150, 185250, [300000, 0], [300000, 39000], 3900]);
+    near(r.family.less, TAX.two.less, 'the difference of the mid cap fund');
+  });
+  test('beside a debt fund, at the slab rate on every date: that gain stays in no figure, whichever way', () => {
+    assert.deepEqual(read(at(SLAB_BOOK, [SLAB.gold, SLAB.bond])), ['not-now', null, 39000, [500000, 200000], [300000, 39000], null]);
+    assert.deepEqual(read(at(SLAB_BOOK, [SLAB.mid, SLAB.gold, SLAB.bond])), ['compared', 150150, 185250, [500000, 200000], [300000, 39000], 3900]);
+    assert.deepEqual(read(at(SLAB_BOOK, [SLAB.bond])), ['slab', null, null, [200000, 200000], [0, 0], null], 'a debt fund alone has no figure either way');
+  });
+  test('two investors: the family\'s difference is theirs added up, the surcharge part too', () => {
+    // One's flexi cap fund alone: 8,99,613 all now, 8,76,525 on the dates, 23,088 between them, 780 of it surcharge
+    const r = at(SLAB_BOOK, [FUND.flexi, SLAB.mid, SLAB.gold]);
+    assert.deepEqual(read(r), ['compared', 1049763, 1061775, [300000, 0], [300000, 39000], 26988]);
+    near(r.family.band, 780, 'surcharge alone');
+    assert.deepEqual(r.clients.map((c) => [c.clientLabel, c.ways, Math.round(c.less as number)]).sort(), [[ONE, 'compared', 23088], [TWO, 'compared', 3900]]);
+    // the gold fund of one investor alone has no figure if sold now; the family has the other's
+    assert.deepEqual([read(at(SLAB_BOOK, [FUND.flexi, SLAB.gold])), at(SLAB_BOOK, [FUND.flexi, SLAB.gold]).clients.map((c) => c.less === null)], [['compared', 899613, 915525, [300000, 0], [300000, 39000], 23088], [true, false]]);
+  });
+  test('a loss that takes a part of the gain now: only the rest of the gain has no figure, and its share of the tax stands apart', () => {
+    // 3,00,000 less the loss of 1,00,000 now; on the dates the loss finds no gain of the gold fund: 39,000, two thirds of it on the 2,00,000
+    assert.deepEqual(read(at(SLAB_BOOK, [SLAB.gold, SLAB.loss])), ['not-now', null, 39000, [200000, 0], [200000, 26000], null]);
+    // with the mid cap fund the loss takes its long-term gain in this year: (11,00,000 - 1,25,000) x 12.5% and cess, 1,26,750; then 6,500 and 39,000
+    assert.deepEqual(read(at(SLAB_BOOK, [SLAB.mid, SLAB.gold, SLAB.loss])), ['compared', 150150, 172250, [200000, 0], [200000, 26000], 3900]);
+  });
+  test('a loss that takes all of the gain now: nil is then the tax of selling now, and the dates do cost more', () => {
+    assert.deepEqual(read(at(SLAB_BOOK, [SLAB.gold, SLAB.deep])), ['compared', 0, 39000, [0, 0], [0, 0], -39000]);
+  });
+  test('gains at the slab rate that differ for another reason: both taxes stand and are not compared', () => {
+    // a quarter of the gold fund is short term even in May 2027: now the loss takes its 1,00,000, on the dates it finds nothing to take
+    assert.deepEqual(read(at(SLAB_MIXED, [SLAB.gold, SLAB.deep])), ['apart', 0, 39000, [0, 100000], [0, 0], null]);
+    assert.deepEqual(read(at(SLAB_MIXED, [SLAB.gold])), ['not-now', null, 39000, [400000, 100000], [300000, 39000], null], 'without the loss that part is at the slab rate both ways');
+  });
+  test('whatever the slab rate is, the whole difference is `less`, and that rate on the gains that stand apart less their tax on the dates', () => {
+    for (const names of [[SLAB.mid, SLAB.gold], [SLAB.mid, SLAB.gold, SLAB.loss], [SLAB.mid, SLAB.gold, SLAB.bond], [SLAB.gold, SLAB.deep]]) {
+      const f = at(SLAB_BOOK, names).family;
+      for (const rate of [0, 0.05, 0.2, 0.312]) {
+        const now = (f.allNow as number) + rate * (f.slab.allNow as number), then = (f.staged as number) + rate * (f.slab.staged as number);
+        near(now - then, (f.less as number) + rate * f.turned.gain - f.turned.tax, `${names.length} sales at ${rate}`);
+      }
+    }
+  });
+});
+
+describe('the part of the difference that is surcharge alone (V-260): the band is read on the gains of the plan alone', () => {
+  const at = (book: { book: BookRow[]; flows: Cell[][] }, sales: Readonly<Record<string, Sale>>): number[] => { const f = setup(book, sales).run.family; return [f.allNow, f.staged, f.less, f.band].map((x) => Math.round(x as number)); };
+  test('gains over 50,00,000 now, under it in each year: 6,71,875 x 10% x 1.04 of the 2,41,475', () => assert.deepEqual(at(BAND_BOOK, { [F]: {} }), [940225, 698750, 241475, 69875]));
+  test('a long-term fund that waits a year changes the surcharge and nothing else', () => assert.deepEqual(at(BAND_ALONE, { [F]: {}, [FUND.mid]: { when: 'later' } }), [840125, 763750, 76375, 76375]));
+  test('a higher band on the dates: the part is below zero', () => assert.deepEqual(at(COSTS_MORE_BAND, { [F]: {}, [FUND.value]: {} }), [104000, 858000, -754000, -78000]));
+  test('no band reached either way: none of it', () => assert.deepEqual(at(COSTS_MORE, { [F]: {}, [FUND.value]: {} }), [0, 52000, -52000, 0]));
 });
 
 describe('which units go when', () => {
@@ -246,6 +312,42 @@ describe('the units', () => {
   });
 });
 
+describe('whole units of what trades on an exchange (D487)', () => {
+  const s = (book: { book: BookRow[]; flows: Cell[][] }, sale: Sale = {}): StagedSale => setup(book, { [ETF]: sale }).sale(ETF);
+  test('an exchange-traded fund bought in three lots, sold across March and the next financial year: each date sells whole units, and they add up to the sale', () => {
+    const x = s(ETF_BOOK);
+    assert.deepEqual([parts(x), x.units, x.perUnit, x.early], [[['now', 100], ['march', 60], ['later', 41]], 201, 250, []]);
+    assert.ok(x.parts.every((p) => Number.isInteger(p.units)), 'whole units, exactly');
+    // gains: 100 x 100; 0.4 x 100 + 59.6 x 50; 0.7 x 50 + 40.3 x 30; no unit goes before it is long term
+    x.parts.forEach((p, i) => { near(p.gain, [10000, 3020, 1244][i]!, `gain ${p.key}`); near(p.value, (p.units as number) * 250, `value ${p.key}`, 1e-6); near(p.st, 0, `${p.key}: nothing short term`); });
+  });
+  test('a sale of a part of it: whole units too', () => {
+    assert.deepEqual(parts(s(ETF_BOOK, { part: 7500 })), [['now', 100], ['march', 51]]); // three quarters of 201 units is 150.75
+  });
+  test('the unit a date falls inside goes with the first date where its younger part would wait for no gain', () => {
+    // 100.4 units long term now; 20.3 bought at 260, a loss of 10 a unit, and 40.3 bought at 200, both long term by March and together at a gain
+    const book = one(ETF, 'Index Fund', 161, 15060 + 5278 + 8060, 40250, [[[2022, 1, 5], 150, 15060], [[2026, 2, 2], 260, 5278], [[2026, 2, 9], 200, 8060]], { product: 'ETF' });
+    const x = s(book);
+    assert.deepEqual([parts(x), x.units], [[['now', 101], ['march', 60]], 161]);
+    near(x.parts[0]!.gain, 100.4 * 100 - 0.6 * 10, 'the gain of the first date');
+  });
+  test('a part of a unit on file goes with the last date, so that nothing of the holding is left', () => {
+    const book = one(ETF, 'Index Fund', 150.5, 100 * 150 + 50.5 * 200, 150.5 * 250, [[[2022, 1, 5], 150, 15000], [[2026, 2, 2], 200, 10100]], { product: 'ETF' });
+    assert.deepEqual(parts(s(book)), [['now', 100], ['march', 50.5]]);
+  });
+  test('a purchase without a price, the lots in rupees: whole units all the same', () => {
+    // 20,000 of the 36,000 invested is long term now: 111.67 of the 201 units by value
+    const book = one(ETF, 'Index Fund', 201, 36000, 50250, [[[2022, 1, 5], null, 20000], [[2026, 2, 2], null, 16000]], { product: 'ETF' });
+    const x = s(book);
+    assert.deepEqual([parts(x), x.inUnits], [[['now', 111], ['march', 90]], false]);
+    near(x.parts[0]!.value, 111 * 250, 'the value of whole units', 1e-6);
+  });
+  test('a mutual fund of the same lots goes to three decimals', () => {
+    const book = { book: ETF_BOOK.book.map((r) => ({ ...r, product: MF })), flows: ETF_BOOK.flows }; // what is kept is a mutual fund already
+    assert.deepEqual(parts(s(book)), [['now', 100.4], ['march', 60.3], ['later', 40.3]]);
+  });
+});
+
 describe('the years', () => {
   test('a next year the rule table holds goes by its own rules, with its own exemption', () => {
     // as on 30 Sep 2025: 2026-27 is in the table. 1,00,000 u bought 5 May 2025 at 40, at 50 a unit: a gain of 10,00,000
@@ -260,55 +362,55 @@ describe('the years', () => {
   });
   test('no tax figure where the review\'s own year is not in the rule table: the units and the gains stand', () => {
     const s = setup(one(F, 'Flexi Cap Fund', 200, 8000, 10000, [[[2022, 1, 5], 40, 4000], [[2027, 6, 1], 40, 4000]]), { [F]: {} }, day(2027, 9, 30));
-    assert.deepEqual([s.run.family, s.sale(F).taxes.map((x) => x.tax)], [{ allNow: null, staged: null, less: null }, [null, null]]);
+    assert.deepEqual([s.run.family, s.sale(F).taxes.map((x) => x.tax)], [{ ways: 'unknown', allNow: null, staged: null, slab: { allNow: null, staged: null }, turned: { gain: 0, tax: 0 }, less: null, band: null }, [null, null]]);
     assert.deepEqual([parts(s.sale(F)), dayToYmd(s.run.dates[1]!.day).y], [[['now', 100], ['later', 100]], 2028]);
     near(s.sale(F).gain, 2000, 'the gain');
   });
 });
 
-describe('whatever the lots are: forty funds of invented lots, part or whole, three times over', () => {
+describe('whatever the lots are: forty funds of invented lots, exchange-traded ones among them, part or whole, three times over', () => {
   // a small generator with a fixed seed: the same books in every run
   const book = (seed: number) => {
     let x = seed;
     const next = (n: number): number => { x = (x * 48271) % 2147483647; return x % n; };
-    const kinds = [['Flexi Cap Fund', 'Equity'], ['Mid Cap Fund', 'Equity'], ['Corporate Bond Fund', 'Debt'], ['Gold', 'Commodity'], ['ELSS', 'Equity']] as const;
+    const kinds = [['Flexi Cap Fund', 'Equity', MF], ['Mid Cap Fund', 'Equity', MF], ['Corporate Bond Fund', 'Debt', MF], ['Gold', 'Commodity', MF], ['ELSS', 'Equity', MF], ['Index Fund', 'Equity', 'ETF']] as const;
     const rows: BookRow[] = [], flows: Cell[][] = [], sales: Record<string, Sale> = {};
     for (let i = 0; i < 40; i++) {
-      const name = `Sample Tau ${i} Fund - Regular Plan - Growth`, [cat, asset] = kinds[next(5)]!, who = i % 3 === 0 ? TWO : ONE, nav = 20 + next(9000) / 100;
+      const name = `Sample Tau ${i} Fund - Regular Plan - Growth`, [cat, asset, product] = kinds[next(6)]!, who = i % 3 === 0 ? TWO : ONE, nav = 20 + next(9000) / 100;
       const lots = Array.from({ length: 1 + next(5) }, () => ({ units: 1 + next(900000) / 1000, price: nav * (0.5 + next(600) / 1000), ymd: [[2021, 2024, 2025, 2026, 2026, 2026][next(6)]!, 1 + next(8), 1 + next(28)] as [number, number, number] }));
       const units = lots.reduce((s, l) => s + l.units, 0);
-      rows.push(hold(who, name, cat, asset, MF, Math.round(units * 1000) / 1000, lots.reduce((s, l) => s + l.units * l.price, 0), units * nav));
+      rows.push(hold(who, name, cat, asset, product, Math.round(units * 1000) / 1000, lots.reduce((s, l) => s + l.units * l.price, 0), units * nav));
       for (const l of lots) flows.push(flow(who, name, l.ymd, 'Purchase', l.price, -l.units * l.price));
       sales[name] = next(3) === 0 ? { part: 500 + next(9000) } : {};
     }
     return setup({ book: rows, flows }, sales);
   };
   for (const seed of [11, 2027, 90210]) test(`seed ${seed}: the units add up, the oldest go first, and no unit waits for nothing`, () => {
-    const { run } = book(seed), days = new Map(run.dates.map((d) => [d.key, d.day]));
+    const { run, holdings } = book(seed), days = new Map(run.dates.map((d) => [d.key, d.day])), step = new Map(holdings.map((h) => [h.id, h.product === 'ETF' ? 1 : 0.001]));
     assert.equal(run.sales.length, 40);
     assert.ok(run.dates.length <= 3 && run.dates.every((d) => isDealingDay(d.day)));
-    let waited = 0;
+    let waited = 0, listed = 0;
     for (const s of run.sales) {
       if (s.leftOut !== null || s.parts.length === 0) continue;
+      const whole = step.get(s.holdingId)!;
+      if (whole === 1 && s.parts.length > 1) listed++;
       const at = s.parts.flatMap((p) => p.lots.map((l) => ({ l, key: p.key })));
       near(s.parts.reduce((z, p) => z + (p.units as number), 0), s.units as number, `${s.name}: the units of its dates`, 1e-6);
       near(s.parts.reduce((z, p) => z + p.value, 0), s.value, `${s.name}: the value of its dates`, 1e-6);
       s.parts.forEach((p, i) => {
         near(p.value, (p.units as number) * (s.perUnit as number), `${s.name}: units at the value of one unit`, 1e-4);
-        if (i < s.parts.length - 1) near((p.units as number) * 1000, Math.round((p.units as number) * 1000), `${s.name}: a whole 0.001 unit`, 1e-6);
+        if (i < s.parts.length - 1) near((p.units as number) / whole, Math.round((p.units as number) / whole), `${s.name}: a whole step of ${whole} unit`, 1e-6);
       });
       for (let i = 1; i < at.length; i++) assert.ok(at[i - 1]!.l.day <= at[i]!.l.day, `${s.name}: the oldest units first`);
-      const helped = !s.early.includes('no-date') && !s.early.includes('loss');
-      for (const { l, key } of at) {
-        if (key === 'now') continue;
-        waited++;
-        if (helped) assert.equal(l.term, 'long', `${s.name}: what waits is long term on its date`);
-      }
+      const helped = !s.early.includes('no-date') && !s.early.includes('loss'), later = at.filter((x) => x.key !== 'now');
+      waited += later.length;
+      // a unit a date falls inside can go with the first date, where its younger part would wait for no gain: less than one step
+      if (helped) assert.ok(later.filter((x) => x.l.term !== 'long').reduce((z, x) => z + x.l.units, 0) < whole, `${s.name}: what waits is long term on its date`);
       // what is sold on a later date holds a unit that was not long term on the review's date, unless it only follows older units
       s.parts.forEach((p, i) => { if (p.key !== 'now' && i === 0) assert.ok(p.longFrom !== null && p.longFrom > AS_ON && p.longFrom <= days.get(p.key)!, `${s.name}: it waits for a reason`); });
       if ((s.gain as number) <= 0) assert.deepEqual(s.parts.map((p) => p.key), ['now'], `${s.name}: at a loss, now`);
     }
-    assert.ok(waited > 10, `${waited} lots wait`);
+    assert.ok(waited > 10 && listed > 0, `${waited} lots wait, ${listed} exchange-traded funds go on two dates or more`);
     // the tax of the funds is the tax of their investors, year by year, and all now is the plan's own
     for (const y of run.years) for (const c of y.tax.clients) near(run.sales.filter((s) => s.clientId === c.clientId).reduce((z, s) => z + (s.taxes.find((x) => x.fy === y.fy)?.tax ?? 0), 0), c.total.kind === 'value' ? c.total.v : 0, `${c.clientLabel} ${y.fy}`);
     near(run.clients.reduce((z, c) => z + (c.allNow as number), 0), run.family.allNow as number, 'all now');

@@ -85,16 +85,17 @@ export function c32Lines(vm: On, reasonOf: (rowId: string) => string | null, for
   const short = form.fullNames ? new Map<string, string>() : shortNames(vm.rows), many = vm.dates.length > 1;
   return vm.rows.map((r) => {
     const sale = r.kind === 'sale';
-    // units of several funds are no sum: a line over them leaves the cell empty
-    const units = (u: number | null): string => (u === null ? (sale ? DECK_EMPTY.unknown : '') : formatIndian(u, 3));
+    // units of several funds are no sum: a line over them leaves the cell empty; where every unit is in a lock-in nothing is sold on any date
+    const locked = r.at.every((x) => x === null), sold = (c: Cents | null): string => (locked ? DECK_EMPTY.none : amount(c));
+    const units = (u: number | null): string => (!sale ? '' : locked ? DECK_EMPTY.none : u === null ? DECK_EMPTY.unknown : formatIndian(u, 3));
     const reason = form.reasons ? r.rowIds.map(reasonOf).find((x) => x !== null) ?? null : null;
     return {
       key: r.key, kind: r.kind === 'investor' ? 'sleeve' : r.kind === 'total' ? 'grandTotal' : 'body',
       cells: [
         deckText(short.get(r.key) ?? r.name), r.nav === null ? (sale ? DECK_EMPTY.unknown : '') : formatIndian(r.nav, 4),
         ...r.at.flatMap((x) => (x === null ? [sale ? DECK_EMPTY.none : '', DECK_EMPTY.none] : [units(x.units), amount(x.value)])),
-        ...(many ? [units(r.units), amount(r.value)] : []),
-        amount(r.gain), ...r.tax.map((t) => (typeof t === 'number' ? amount(t) : TAX_WORD[t])),
+        ...(many ? [units(r.units), sold(r.value)] : []),
+        sold(r.gain), ...r.tax.map((t) => (typeof t === 'number' ? amount(t) : TAX_WORD[t])),
         capital([reason, r.timing].filter((t): t is string => t !== null && t !== '').join('; ')),
       ].map(slideProse),
     };

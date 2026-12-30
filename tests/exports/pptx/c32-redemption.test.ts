@@ -18,9 +18,9 @@ import { richLines } from '../../../app/src/exports/pptx/components/C-04-market-
 import { slideProse } from '../../../app/src/exports/pptx/prose.ts';
 import { deckOfBook, type BookDeck } from '../../helpers/deck-books-run.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
-import type { TabBook } from '../../helpers/tax-tab-book.ts';
+import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
 import { assertContentArea, assertLint, deckOf } from './sheet-deck.ts';
-import { COSTS_MORE, FUND, ONE, SOLD, STAGES_BOOK, TWENTY, TWENTY_BOOK, TWO, sellWhole, transactions } from '../../helpers/plan-stages-book.ts';
+import { COSTS_MORE, FUND, LOCKED_BOOK, ONE, SLAB, SLAB_BOOK, SOLD, STAGES_BOOK, TWENTY, TWENTY_BOOK, TWO, sellWhole, transactions } from '../../helpers/plan-stages-book.ts';
 import { KIND, KINDS_BOOK, KINDS_RELEASED, KINDS_SALES, sell, topUpRupees } from '../../helpers/plan-tax-book.ts';
 
 type On = Extract<PlanStagesVM, { kind: 'stages' }>;
@@ -214,6 +214,24 @@ describe('one date', () => {
   });
 });
 
+describe('gains at the slab rate beside gains with a tax figure (V-260)', () => {
+  test('the longest of its texts has its room, and the table says "Slab rate" where a year has no figure', async () => {
+    const d = await deck(SLAB_BOOK, [FUND.flexi, SLAB.mid, SLAB.gold, SLAB.bond], { section: true }), own = slidesOf(d);
+    assert.equal(own.length, 1, 'one page');
+    assertContentArea(own[0]!);
+    assertRoom(own[0]!);
+    const vm = vmOf(d), said = text(own[0]!, 'C-32 text').split('\n');
+    for (const p of vm.paragraphs.filter((x) => x.id === 'tax' || x.id === 'left-out')) assert.ok(said.includes(slideProse(`${p.lead} ${p.text}`)), p.id);
+    // 8,68,725 and 1,39,750; 7,800 and 45,500 (6,500 of the mid cap fund, 39,000 of the gold fund): 10,61,775, so 10.09 and 0.53
+    const tax = cellsOf(d).slice(2).map((r) => [r[0]!.slice(0, 14), ...r.slice(-3, -1)]);
+    assert.deepEqual(tax, [
+      [TWO.slice(0, 14), '1.40', '0.45'], [SLAB.mid.slice(0, 14), '1.40', '0.06'], [SLAB.gold.slice(0, 14), '-', '0.39'], [SLAB.bond.slice(0, 14), C32_SLAB, '-'],
+      [ONE.slice(0, 14), '8.69', '0.08'], [FUND.flexi.slice(0, 14), '8.69', '0.08'],
+      ['Total', '10.09', '0.53'],
+    ]);
+  });
+});
+
 describe('without the transactions file', () => {
   test('no slide; the picker says what to load', async () => {
     const d = await deck(STAGES_BOOK, SOLD, { file: false, section: true });
@@ -247,6 +265,12 @@ describe('the lines of the table', () => {
     const twin: On = { ...vm, rows: [sale, { ...sale, key: 'twin', name: FUND.flexi.replace('Growth', 'IDCW') }, { ...vm.rows.at(-1)! }] };
     const names = c32Lines(twin, () => null, { fullNames: false, reasons: false }).map((l) => l.cells[0]);
     assert.equal(new Set(names).size, 3, names.join(' | '));
+  });
+  test('a sale wholly in its lock-in beside others: nothing on any date, for its value or its gain, and its reason', () => {
+    const s = tabStore(LOCKED_BOOK);
+    sellWhole([FUND.mid, FUND.elss])(s);
+    const vm = deckInputsOf(s.get(), 'compute')!.scenario!.planStages! as On, key = vm.rows.find((r) => r.name === FUND.elss)!.key;
+    assert.deepEqual(c32Lines(vm, () => null).find((l) => l.key === key)!.cells, [FUND.elss, '90.0000', '-', '-', '-', '-', '-', '-', '-', '-', '-', 'In its lock-in, so not sold yet']);
   });
   test('as many texts as columns, and the words over the dates', async () => {
     const vm = vmOf(await WITH());

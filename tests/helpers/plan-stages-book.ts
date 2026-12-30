@@ -126,3 +126,87 @@ export const COSTS_MORE: TabBook = {
 };
 /** The same with the loss long term: it takes no short-term gain, so all now 4,00,000 x 20% and cess, 83,200; in stages 52,000. */
 export const LONG_LOSS: TabBook = { book: COSTS_MORE.book, flows: [flow(ONE, FUND.value, [2022, 1, 5], 'Purchase', 100, -2000000), ...COSTS_MORE.flows.slice(1)] };
+/** A book of these sales and a liquid fund that is kept: a plan that sells everything leaves the rest of the deck nothing to read. */
+export const withKept = (b: TabBook): TabBook => ({ book: [...b.book, hold(ONE, FUND.liquid, 'Liquid Fund', 'Debt', MF, 1000, 1000000, 1100000)], flows: [...b.flows, flow(ONE, FUND.liquid, [2025, 12, 1], 'Purchase', 1000, -1000000)] });
+/** The same at larger amounts: a gain of 60,00,000 and a loss of 55,00,000. All now 5,00,000 x 20% and cess, 1,04,000; in stages 60,00,000 x 12.5% = 7,50,000, surcharge 10%, cess 4%: 8,58,000. */
+export const COSTS_MORE_BAND: TabBook = withKept({
+  book: [hold(ONE, FUND.value, 'Value Fund', 'Equity', MF, 20000, 8000000, 2500000), hold(ONE, FUND.flexi, 'Flexi Cap Fund', 'Equity', MF, 100000, 4000000, 10000000)],
+  flows: [flow(ONE, FUND.value, [2026, 1, 12], 'Purchase', 400, -8000000), flow(ONE, FUND.flexi, [2026, 5, 5], 'Purchase', 40, -4000000)],
+});
+
+/**
+ * Gains at the slab rate, which have no tax figure, beside gains that have one (V-260). One investor:
+ *   gold  20,000 units of 5 May 2025 at 30, worth 45: 3,00,000 at the slab rate now; long term from 6 May 2027 (24 months), x 12.5% and cess: 39,000;
+ *   bond  bought after 1 Apr 2023: 2,00,000 at the slab rate on every date;
+ *   mid   the mid cap fund of the book above: all now 1,50,150; on the dates 1,39,750 and 6,500;
+ *   loss  a short-term loss of 1,00,000, and `deep` one of 4,00,000: neither waits.
+ */
+export const SLAB = {
+  gold: 'Sample Sigma Gold Fund - Regular Plan - Growth',
+  bond: 'Sample Phi Corporate Bond Fund - Regular Plan - Growth',
+  mid: FUND.mid,
+  loss: 'Sample Chi Value Fund - Regular Plan - Growth',
+  deep: 'Sample Psi Small Cap Fund - Regular Plan - Growth',
+} as const;
+export const SLAB_BOOK: TabBook = {
+  book: [
+    hold(TWO, SLAB.gold, 'Gold', 'Commodity', MF, 20000, 600000, 900000),
+    hold(TWO, SLAB.bond, 'Corporate Bond Fund', 'Debt', MF, 50000, 500000, 700000),
+    hold(TWO, SLAB.mid, 'Mid Cap Fund', 'Equity', MF, 50000, 1500000, 2750000),
+    hold(TWO, SLAB.loss, 'Value Fund', 'Equity', MF, 20000, 1000000, 900000),
+    hold(TWO, SLAB.deep, 'Small Cap Fund', 'Equity', MF, 10000, 1000000, 600000),
+    hold(ONE, FUND.flexi, 'Flexi Cap Fund', 'Equity', MF, 270000, 7240000, 13500000),
+  ],
+  flows: [
+    flow(TWO, SLAB.gold, [2025, 5, 5], 'Purchase', 30, -600000),
+    flow(TWO, SLAB.bond, [2024, 8, 1], 'Purchase', 10, -500000),
+    ...STAGES_BOOK.flows.filter((f) => f.includes(FUND.mid) || f.includes(FUND.flexi)),
+    flow(TWO, SLAB.loss, [2026, 1, 12], 'Purchase', 50, -1000000),
+    flow(TWO, SLAB.deep, [2026, 2, 16], 'Purchase', 100, -1000000),
+  ],
+};
+/** The same with a quarter of the gold fund bought in August 2026: 3,00,000 is long term in May 2027, 1,00,000 not before August 2028. */
+export const SLAB_MIXED: TabBook = {
+  book: SLAB_BOOK.book.map((r) => (r.name === SLAB.gold ? { ...r, invested: 500000 } : r)),
+  flows: [flow(TWO, SLAB.gold, [2025, 5, 5], 'Purchase', 25, -375000), flow(TWO, SLAB.gold, [2026, 8, 3], 'Purchase', 25, -125000), ...SLAB_BOOK.flows.slice(1)],
+};
+
+/**
+ * The surcharge band (V-260). One investor's fund with 35,00,000 long term now and 20,00,000 long term only in May 2027. All now the gains of 55,00,000 are over
+ * 50,00,000: ((35,00,000 - 1,25,000) x 12.5% + 20,00,000 x 20%) = 8,21,875, surcharge 10%, cess 4%: 9,40,225. On the dates neither year reaches it: 4,21,875 and
+ * 2,50,000 with cess are 4,38,750 and 2,60,000. Of the difference of 2,41,475, 6,71,875 x 10% x 1.04 = 69,875 is surcharge alone.
+ */
+export const BAND_BOOK: TabBook = withKept({
+  book: [hold(ONE, FUND.flexi, 'Flexi Cap Fund', 'Equity', MF, 200000, 5500000, 11000000)],
+  flows: [flow(ONE, FUND.flexi, [2021, 6, 15], 'Purchase', 20, -2000000), flow(ONE, FUND.flexi, [2026, 5, 5], 'Purchase', 35, -3500000)],
+});
+/** Two funds with a long-term gain of 30,00,000 each: one of them sold a year later changes the surcharge alone. All now 8,40,125; 3,73,750 and 3,90,000 on the dates; 76,375 between them. */
+export const BAND_ALONE: TabBook = withKept({
+  book: [hold(ONE, FUND.flexi, 'Flexi Cap Fund', 'Equity', MF, 100000, 2000000, 5000000), hold(ONE, FUND.mid, 'Mid Cap Fund', 'Equity', MF, 100000, 3000000, 6000000)],
+  flows: [flow(ONE, FUND.flexi, [2021, 6, 15], 'Purchase', 20, -2000000), flow(ONE, FUND.mid, [2022, 2, 10], 'Purchase', 30, -3000000)],
+});
+/**
+ * A surcharge part under a hundredth of a lakh: 60,00,000 long term now and 24,000 long term only in May 2027. All now (58,75,000 x 12.5% + 24,000 x 20%), surcharge
+ * and cess: 8,45,616; on the dates 8,40,125 and 3,120: 2,371 less, of which 3,000 x 10% x 1.04 = 312. `march`: 4,00,000 more, long term by March: 9,37,136 and
+ * 9,00,445, 36,691 less, the 312 under a hundredth of it.
+ */
+export const bandSmall = (march: boolean): TabBook => withKept({
+  book: [hold(ONE, FUND.flexi, 'Flexi Cap Fund', 'Equity', MF, march ? 252000 : 212000, march ? 6176000 : 4576000, march ? 12600000 : 10600000)],
+  flows: [flow(ONE, FUND.flexi, [2021, 6, 15], 'Purchase', 20, -4000000), ...(march ? [flow(ONE, FUND.flexi, [2026, 3, 10], 'Purchase', 40, -1600000)] : []), flow(ONE, FUND.flexi, [2026, 5, 5], 'Purchase', 48, -576000)],
+});
+
+/** The first book with the tax saver fund of November 2025 alone: every unit of it is in its three years of lock-in. */
+export const LOCKED_BOOK: TabBook = {
+  book: STAGES_BOOK.book.map((r) => (r.name === FUND.elss ? { ...r, units: 4000, invested: 280000, mv: 360000 } : r)),
+  flows: STAGES_BOOK.flows.filter((f) => !(f.includes(FUND.elss) && f.includes(60))),
+};
+
+/**
+ * An exchange-traded fund goes in whole units (D487): 201 units worth 250 in three purchases of a part of a unit each. 100.4 at 150 are long term now, 60.3 at 200 by March,
+ * 40.3 at 220 in May 2027: 100, 60 and 41 units go, the part of a unit a date falls inside with the later date.
+ */
+export const ETF = 'Sample Omega Nifty Fifty ETF';
+export const ETF_BOOK: TabBook = withKept({
+  book: [hold(ONE, ETF, 'Index Fund', 'Equity', 'ETF', 201, 35986, 50250)],
+  flows: [flow(ONE, ETF, [2022, 1, 5], 'Purchase', 150, -15060), flow(ONE, ETF, [2026, 2, 2], 'Purchase', 200, -12060), flow(ONE, ETF, [2026, 5, 5], 'Purchase', 220, -8866)],
+});
