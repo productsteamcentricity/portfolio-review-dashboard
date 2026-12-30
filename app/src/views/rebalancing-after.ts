@@ -240,7 +240,7 @@ export function holdSheetVM(review: RbReview, plan: ScenarioPlan, outcome: Appli
   }
   push('grand', '', 'Grand Total', grand, null);
   const t = outcome.totals;
-  const note = balanceLine(outcome, t.keptAsCash > 0 ? cashNote(t.keptAsCash, unit) : notAllocatedLine(t.unallocated, unit), unit) ?? WS.reconciled;
+  const note = balanceLine(outcome, (p) => (t.keptAsCash > 0 ? cashNote(p, unit) : notAllocatedLine(p, unit)), unit) ?? WS.reconciled;
   const notes: string[] = [];
   if (invMissing > 0) notes.push(`Invested Value totals only the holdings that have one; ${invMissing} holding${invMissing > 1 ? 's' : ''} without an invested value ${invMissing > 1 ? 'show' : 'shows'} ${MISSING_MARKER}.`);
   return { unit, heads: RB.sheetHeads, rows, note, warn: t.unallocated < 0, notes };

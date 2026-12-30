@@ -12,13 +12,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   every unit on file) and its money is the value of those units. A purchase keeps its amount and has its units. A plan that nets to zero as
   typed nets to zero. A holding without units on file is worked in rupees, as before. The tax of a plan takes the plan's own units.
 - **What trades on an exchange is sold and bought in whole units** (shares, ETFs, bonds, REITs and InvITs, by product class): a part sale is the
-  nearest whole unit, a purchase the whole units its amount pays for. A holding of which 0.001 unit is worth more than ₹100, such as a PMS given
+  nearest whole unit, a purchase the whole units its amount pays for, and both are worth those units; what buys no whole unit stays as cash
+  and is said once, past ₹100. A sale or a purchase that comes to no unit is refused at its row, with what one unit is worth. A holding of which 0.001 unit is worth more than ₹100, such as a PMS given
   as one unit, is worked in rupees. Where whole units bring another sum than the proposed funds take, the row, the plan's line, the deck
   and the workbook say by how much, and one click at the fund mends it.
 - **The units are shown,** small and read only, under each amount of the plan, and in the workbook's Portfolio Rebalancing sheet (held, value per
-  unit, sold, bought, left), where every amount and total now has all its digits. The deck's Portfolio Actions stays in amounts.
+  unit, sold, bought, left), where every amount and total now has all its digits and each percentage is that of the amount beside it. The deck's
+  Portfolio Actions stays in amounts.
 - **"When to sell"** on an Exit and a Partial Rebalance: as soon as long term, now, in March once long term, or next financial year. It moves no
   figure; it is kept for the plan in stages.
+- **With Rebalancing is not offered while a Partial Rebalance has no amount yet;** the check names the holdings.
 - The current dashboard is unchanged. Record: [CR-0070](docs/change-requests/CR-0070-plan-in-units.md).
 
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)

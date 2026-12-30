@@ -77,12 +77,14 @@ describe('W-178: the block in section 6 and its controls', () => {
   });
 
   test('Apply writes ordinary plan rows that release what the draft releases, to 0.001 unit; asks before overwriting; the badge follows edits', async () => {
-    const { appliedOf } = await loadTsx('app/src/ui/sections/s6-ai-analyst.tsx') as { appliedOf: (s: unknown, p: number | null) => { text: string; warn: boolean } | null };
+    const { appliedOf, applyStatus } = await loadTsx('app/src/ui/sections/s6-ai-analyst.tsx') as { appliedOf: (s: unknown, p: number | null) => { text: string; warn: boolean } | null; applyStatus: (r: unknown) => string };
     const store = await familyAWithPack();
     const P = store.get().aiAnalyst!;
     assert.equal(aiaOverwriteQuestion(store.get().scenario.plan), null, 'an empty plan is written without a question');
     const r = store.applyAiDraft()!;
-    assert.deepEqual([r.rows, r.releasing, r.refused], [P.recs.length, P.recs.filter((x) => x.action !== 'Retain').length, []]);
+    assert.deepEqual([r.rows, r.releasing, r.left, r.refused], [P.recs.length, P.recs.filter((x) => x.action !== 'Retain').length, [], []]);
+    assert.equal(applyStatus({ rows: 2, releasing: 1, left: ['Sample ETF (nothing would be sold: one unit is worth \u20b9250)'], refused: [] }),
+      'AI Analyst plan applied to Portfolio Rebalancing: 2 rows written (1 for the holding that release money). Left out: Sample ETF (nothing would be sold: one unit is worth \u20b9250). It is a draft: edit it there before exporting.');
     const out = store.scenarioOutcome()!;
     assert.ok(out.kind === 'applied');
     // CR-0070: a sale is a number of units, so each holding sold in part can be half of 0.001 unit (D487: of a whole one, where it trades in those) away

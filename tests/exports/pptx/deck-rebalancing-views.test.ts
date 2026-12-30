@@ -240,7 +240,7 @@ test('C-27: each amount stands in the row of its own fund, however long the name
   const one = vm.rows[0]!;
   const names = ['Synthetic Banking and Public Sector Undertaking Debt Opportunities and Income Fund-Regular Plan(G)', 'Synthetic Short Duration Fund-Reg(G)', 'Synthetic Large and Mid Cap Equity Growth Opportunities Series Seven Fund-Regular Plan(G)'];
   const dest = one.dests![0]!;
-  const dests = names.map((name, i) => ({ ...dest, name, worked: `0.${i + 1}1`, cell: { ...dest.cell, amount: `0.${i + 1}1`, pct: `${i + 1}1.00` } }));
+  const dests = names.map((name, i) => ({ ...dest, name, worked: `0.${i + 1}1`, share: `${i + 1}1.00`, cell: { ...dest.cell, amount: `0.${i + 1}2`, pct: `${i + 1}2.00` } })); // never the pair typed
   const draw = (rationale: string) => deckOf((pptx) => renderC27(pptx, { ...vm, rows: [{ ...one, dests, rationale }, ...vm.rows.slice(1).map((r) => ({ ...r, rationale }))] } as ProposalVM, { asOnText: '30 Sep 2026', ...opts }));
   for (const rationale of ['', 'word '.repeat(60).trim()]) {
     const { inv } = await draw(rationale);

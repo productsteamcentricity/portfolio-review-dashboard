@@ -11,12 +11,13 @@
 //   A share, 50 at Rs 1,30,000 (Rs 65,00,000), all bought on 20 Nov 2023 at Rs 1,00,000. Rs 9,70,000 typed is 7.46 of them: 7, Rs 9,10,000;
 //   Rs 10,00,000 typed is 7.69: 8, Rs 10,40,000. Rs 9,50,000 of it typed into the liquid fund is Rs 40,000 more than the first brings, and
 //   leaves Rs 90,000 of the second, where 50,000 were to stay.
-//   A liquid fund, 1,000 units at Rs 1,100: Rs 9,50,000 buys 863.636 more.
+//   A liquid fund, 1,000 units at Rs 1,100: Rs 9,50,000 buys 863.636 more. Rs 5,00,000 of it typed as sold is 454.545 units, Rs 4,99,999.50;
+//   all of it into the share buys 3, Rs 3,90,000 (D510), and Rs 1,09,999.50 stays as cash.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckInputsOf, type Store } from '../../../app/src/ui/store.ts';
-import { REBALANCING_SHEET } from '../../../app/src/exports/xlsx/sheets/rebalancing.ts';
+import { REBALANCING_NOTE_WHOLE, REBALANCING_SHEET } from '../../../app/src/exports/xlsx/sheets/rebalancing.ts';
 import { addRowInput, worksheetVM, WS } from '../../../app/src/views/worksheet-vm.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
 import { FUND_HEADER, toWorkbook } from '../../fixtures/make-irr-files.ts';
@@ -42,17 +43,17 @@ const flows = [
 const BOOK: DeckBook = { id: 'small', title: 'the whole-units book', holdings: rows.length, members: 1, distributors: 1, book: rows };
 
 type Out = { store: Store; inv: SlideInventory; ofSlide: string[]; sheet: (string | number | boolean | null)[][] };
-/** `rupees` of the holding `name` typed as sold, `funds` rupees of it typed into the liquid fund: the deck, with C-28, and the workbook, as downloaded. */
-async function outputsOf(name: string, rupees: number, funds: number | null, cash: boolean): Promise<Out> {
+/** `rupees` of the holding `name` typed as sold, `funds` rupees of it typed into the holding `into`: the deck, with C-28, and the workbook, as downloaded. */
+async function outputsOf(name: string, rupees: number, funds: number | null, cash: boolean, into = LIQUID): Promise<Out> {
   const w = nodeWiring({ ...NODE_BUILD, channel: 'release' } as typeof NODE_BUILD);
   const store = storeOf(BOOK, w);
   store.dispatch({ type: 'irr-picked', fileName: 'whole-units-transactions.xlsx', bytes: toWorkbook(loadSheetJS(), [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...flows] }]) });
   store.dispatch({ type: 'irr-accept' });
   const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
-  const [e, liquid] = [name, LIQUID].map((n) => (vm.kind === 'review' ? vm.entries.find((x) => x.name === n) : undefined));
-  assert.ok(e && liquid, `${name} is held`);
+  const [e, fund] = [name, into].map((n) => (vm.kind === 'review' ? vm.entries.find((x) => x.name === n) : undefined));
+  assert.ok(e && fund, `${name} is held`);
   const row = addRowInput(e, e.clients[0]!.client as string, 'Partial Rebalance', { basis: 'amount', paise: rupees * 100 })!;
-  store.dispatch({ type: 'plan-row-add', row: { ...row, destinations: funds === null ? [] : [{ fund: { kind: 'held', holdingIds: liquid.holdingIds }, share: { basis: 'amount', paise: funds * 100 } }] } as never });
+  store.dispatch({ type: 'plan-row-add', row: { ...row, destinations: funds === null ? [] : [{ fund: { kind: 'held', holdingIds: fund.holdingIds }, share: { basis: 'amount', paise: funds * 100 } }] } as never });
   store.dispatch({ type: 'plan-cash', on: cash });
   store.dispatch({ type: 'ips-profile', profile: 1 });
   store.dispatch({ type: 'review-mode', mode: 'RB' });
@@ -96,10 +97,10 @@ describe('an ETF bought in three lots, part of it sold: the tax slide, Portfolio
     const row = cellsOf(o, 'C-27').find((r) => r[1]?.startsWith(ETF))!;
     assert.equal(row[2], '0.20\nof 0.25');
   });
-  test('the workbook: units held, sold and left, and their amount with every digit', () => {
+  test('the workbook: units held, sold and left, their amount with every digit, and the percent that amount is (80.00, for 80.004 typed)', () => {
     assert.deepEqual(unitsOf(o, ETF), [10_000, 250, '', 8_000, null, 2_000, 'whole units']);
-    assert.equal(o.sheet.find((r) => r[1] === ETF)![2], 0.2);
-    assert.ok(o.sheet.some((r) => r[0] === WS.unitsWhole));
+    assert.deepEqual(o.sheet.find((r) => r[1] === ETF)!.slice(2, 4), [0.2, 80]);
+    assert.ok([REBALANCING_NOTE_WHOLE, WS.unitsWhole].every((x) => o.sheet.some((r) => r[0] === x)));
   });
 });
 
@@ -111,8 +112,10 @@ describe('a share whose whole units bring less, or more, than typed: the foot of
     assert.equal(lineOf(less), says);
     for (const id of ['C-27', 'C-28']) assert.ok(footOf(less, id).includes(says), `${id}: ${footOf(less, id)}`);
     assert.ok(less.sheet.some((r) => r[0] === says));
-    const total = less.sheet.find((r) => r[1] === 'Total: Amount Being Rebalanced')!;
+    const total = less.sheet.find((r) => r[1] === 'Total: Amount Being Rebalanced')!, row = less.sheet.find((r) => r[1] === KILO)!;
     assert.deepEqual([total[2], total[6]], [0.091, 0.095], 'each total its own true sum');
+    assert.deepEqual([row[2], row[3], row[6], row[7]], [0.091, 14, 0.095, 104.4], 'the percents of those amounts: 7 of 50 shares, 95 of 91');
+    assert.ok(cellsOf(less, 'C-27').some((r) => r.includes('0.10 / 104.40%')), 'the same percent on the slide');
     assert.deepEqual([unitsOf(less, KILO), unitsOf(less, LIQUID)], [[50, 130_000, '', 7, null, 43, 'whole units'], [1_000, 1_100, '', null, 863.636, 1_863.636, null]]);
   });
   test('8 shares bring Rs 10,40,000, the fund takes Rs 9,50,000, the rest stays cash', () => {
@@ -123,5 +126,31 @@ describe('a share whose whole units bring less, or more, than typed: the foot of
     for (const id of ['C-54:post', 'C-55']) assert.ok(footOf(more, id).includes('\u20b990,000 not placed in a fund is outside the figures after the plan.'), `${id}: ${footOf(more, id)}`);
     assert.ok(more.sheet.some((r) => r[0] === says));
     assert.deepEqual([more.sheet.find((r) => r[1] === 'Total: Amount Being Rebalanced')![2], unitsOf(more, KILO)], [0.104, [50, 130_000, '', 8, null, 42, 'whole units']]);
+    assert.equal(more.sheet.find((r) => r[1] === KILO)![3], 16);
+  });
+});
+
+describe('D510: a sale that buys a share: 3 of them are held and worth 3 of them everywhere, and what buys none is said once, without the cash tick', async () => {
+  const o = await outputsOf(LIQUID, 500_000, 500_000, false, KILO);
+  const says = '\u20b91,10,000 of the purchases buys no whole unit and stays as cash.';
+  test('the plan: every holding is worth its units, and the money before is the money after and the cash', () => {
+    const s = o.store.scenarioStatus();
+    assert.ok(s.kind === 'outcome' && s.outcome.kind === 'applied');
+    const { totals: t, changes, unspent } = s.outcome;
+    assert.deepEqual(changes.map((c) => [c.after, c.units!.after]), [[68_900_000_0, 53], [60_000_050, 545.455]]);
+    assert.deepEqual([t.released, t.deployed, t.unallocated, unspent, t.portfolio - t.portfolioAfter], [49_999_950, 39_000_000, 10_999_950, 10_999_950, 10_999_950]);
+  });
+  test('the deck: 3 shares in the row, 53 in the holdings after the plan; the sentence once under each table', () => {
+    assert.equal(lineOf(o), says);
+    assert.ok(cellsOf(o, 'C-27').some((r) => r.includes('0.04 / 78.00%')), JSON.stringify(cellsOf(o, 'C-27')));
+    const kilo = cellsOf(o, 'C-28').find((r) => r[1]?.startsWith(KILO))!; // now, proposed, after
+    assert.deepEqual([kilo[3], kilo[5], kilo[6]], ['0.65', '0.04', '0.69'], kilo.join(' | '));
+    for (const id of ['C-27', 'C-28']) assert.equal(footOf(o, id).split(says).length, 2, `${id}: ${footOf(o, id)}`);
+    for (const id of ['C-54:post', 'C-55']) assert.ok(footOf(o, id).includes('\u20b91,10,000 not placed in a fund is outside the figures after the plan.'), `${id}: ${footOf(o, id)}`);
+  });
+  test('the workbook: the money and the percent of the 3 shares, 53 held after, the sentence at the foot', () => {
+    assert.deepEqual(o.sheet.find((r) => r[1] === LIQUID)!.slice(2, 8), [0.04999995, 45.45, 'Partial Rebalance', KILO, 0.039, 78]);
+    assert.deepEqual([unitsOf(o, KILO), unitsOf(o, LIQUID)], [[50, 130_000, '', null, 3, 53, 'whole units'], [1_000, 1_100, '', 454.545, null, 545.455, null]]);
+    assert.equal(o.sheet.filter((r) => r[0] === says).length, 1);
   });
 });

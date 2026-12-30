@@ -37,13 +37,13 @@ import type { RebalancingSheetInput } from '../exports/xlsx/sheets/rebalancing.t
 import type { AiaResult } from '../engine/ai-analyst/types.ts';
 import { aiaCompute } from '../engine/ai-analyst/plan.ts';
 import { aiaInputOf, aiaTaxOf } from '../engine/ai-analyst/inputs.ts';
-import { aiaPlanRows } from '../engine/ai-analyst/apply.ts';
+import { aiaPlanOf } from '../engine/ai-analyst/apply.ts';
 import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
 import type { ProposedFundsSheetInput } from '../exports/xlsx/sheets/proposed-funds.ts'; // W-191
 import type { RebalancingAnalyticsInput } from '../exports/xlsx/sheets/rebalancing-analytics.ts'; // CR-0052
 import { rebalancingAnalytics, type RebalancingAnalytics } from '../views/rebalancing-analytics-vm.ts'; // CR-0052
 import { proposedDeckVM } from '../views/rebalancing-after-screen.ts'; // W-191
-import { worksheetVM } from '../views/worksheet-vm.ts';
+import { refusalText, withoutAmount, worksheetVM } from '../views/worksheet-vm.ts';
 import { auditModeSwitch, auditObservationEdit, auditPlanEdit } from '../services/audit-log.ts';
 // W-132: the analyst's rebalancing plan (the worksheet's model and engine, W-130).
 import type { FundChoice, FundListName, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRow, ScenarioRowId } from '../model/scenario.ts';
@@ -618,8 +618,8 @@ export type Store = {
 };
 
 /** W-178: what "Apply plan to Portfolio Rebalancing" wrote: rows, the positions they were written for, those that release
- * money, and the engine's refusal of the plan, if any (the rows then stand, to edit). */
-export type AiaApplyReport = { rows: number; releasing: number; refused: readonly string[] };
+ * money, what was left out because it comes to no unit (D507), and the engine's refusal of the plan, if any (the rows then stand, to edit). */
+export type AiaApplyReport = { rows: number; releasing: number; left: readonly string[]; refused: readonly string[] };
 
 /** A31: a download of the picker: the full deck, the picked slides, or one section (Q-40 single-section rules). */
 export type DeckDownload = { kind: 'full' } | { kind: 'picked' } | { kind: 'section'; sectionId: string };
@@ -700,7 +700,7 @@ export function rbChecksOf(s: AppState): { check: string; reason: string }[] {
   const after = s.afterPlan ?? null;
   // the store's own reading (against the fund list in use) when it applied the plan; else the plan as stored
   const status: ScenarioStatus = after ? { kind: 'outcome', outcome: after.outcome } : scenarioStatusOf(s, null);
-  return rebalancingRefusal(status, after, s.scenario.plan.keepUnallocatedAsCash, s.review?.displayUnit ?? 'crore');
+  return rebalancingRefusal(status, after, s.scenario.plan.keepUnallocatedAsCash, s.review?.displayUnit ?? 'crore', withoutAmount(s.scenario.plan, s.review?.holdings ?? []));
 }
 
 const outcomeMemo = new WeakMap<ScenarioPlan, { review: Review; list: readonly FundListEntry[] | null; out: ScenarioOutcome }>();
@@ -1878,11 +1878,14 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     applyAiDraft: () => {
       const P = state.aiAnalyst;
       if (!state.review || !P || !P.ok) return null;
-      const rows = aiaPlanRows(P, fundList());
+      const { rows, left } = aiaPlanOf(P, fundList(), state.review);
       dispatch({ type: 'plan-replace', rows });
       set({ ...state, aiaApplied: aiaPlanMark(state.scenario.plan) });
       const out = scenarioOutcomeOf(state, fundList());
-      return { rows: rows.length, releasing: rows.filter((r) => r.action !== 'Retain').length, refused: out && out.kind === 'refused' ? out.refusals.map((x) => `row ${x.row}: ${x.reason}`) : [] };
+      return {
+        rows: rows.length, releasing: rows.filter((r) => r.action !== 'Retain').length, left: left.map((x) => `${x.name} (${refusalText(x.refusal)})`),
+        refused: out && out.kind === 'refused' ? out.refusals.map((x) => `row ${x.row}: ${refusalText(x)}`) : [],
+      };
     },
     exportFrameDeck: runDeck,
     subscribe(fn) {

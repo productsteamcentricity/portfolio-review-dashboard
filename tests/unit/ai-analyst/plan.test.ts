@@ -11,7 +11,10 @@ import type { AiaHolding, AiaInput, AiaRefs, AiaTax, AiaTaxPos } from '../../../
 import type { HoldingId } from '../../../app/src/model/ids.ts';
 import { aiaCompute, EPS_SHARE, NO_PACK_SCORE, TAX_NO_IRR } from '../../../app/src/engine/ai-analyst/plan.ts';
 import { aiaRanksFromPack } from '../../../app/src/engine/ai-analyst/inputs.ts';
-import { aiaOverwriteQuestion, aiaPlanRows } from '../../../app/src/engine/ai-analyst/apply.ts';
+import { aiaOverwriteQuestion, aiaPlanOf, aiaPlanRows } from '../../../app/src/engine/ai-analyst/apply.ts';
+import { applyScenario } from '../../../app/src/engine/scenario.ts';
+import { present } from '../../../app/src/engine/value.ts';
+import type { Holding } from '../../../app/src/model/holding.ts';
 import { screenerPackFiles } from '../../fixtures/make-screener-pack.ts';
 
 const hold = (id: string, name: string, amc: string, cmv: number, o: Partial<AiaHolding> = {}): AiaHolding => ({
@@ -42,6 +45,21 @@ function book(unit: AiaInput['unit'] = 'crore', withD = true): { input: AiaInput
     amc: { rows: [{ key: 'alpha', amc: 'Alpha', pct: 3.0 / 4.4 * 100, cmv: 3.0 }, { key: 'beta', amc: 'Beta', pct: 0.7 / 4.4 * 100, cmv: 0.7 }, { key: 'gamma', amc: 'Gamma', pct: 0.7 / 4.4 * 100, cmv: 0.7 }], notGivenNote: null },
   };
   return { input, refs };
+}
+
+/** The holdings of `book()` as a review gives them: units at 10 rupees, but for those of `over`. */
+function REVIEW(over: Record<string, { productClass: string; units: number }> = {}): { holdings: Holding[]; clients: { id: never }[] } {
+  const from = { sources: [], method: 'test' } as never;
+  const holdings = book().input.holdings.map((h) => {
+    const o = over[h.id];
+    return {
+      id: h.id, sourceId: 's', rows: [], instrumentName: h.name, clientLabel: h.client, clientId: 'cl_1', distributorLabel: '', distributorId: 'di_1', accountId: 'ac_1',
+      instrument: { productClass: o?.productClass ?? h.pcls, vendorKey: h.name, nameKey: h.name.toLowerCase(), resolution: { method: 'vendor-key', confidence: 'exact' } },
+      productLabel: h.product, product: h.product, productDefaulted: false, categoryLabel: h.category, assetLabel: h.asset, assetClass: h.asset, amcLabel: h.amcDisplay, liquidity: '',
+      folios: [], folioIds: [], mergeGaps: [], inclusion: { status: 'included' }, units: present(o?.units ?? h.cmvCr * 1e6, 'units', from), cmv: present(h.cmvCr, 'cr', from), invested: present(h.invCr, 'cr', from),
+    } as unknown as Holding;
+  });
+  return { holdings, clients: [{ id: 'cl_1' as never }] };
 }
 
 describe('W-178: the draft on a book worked by hand', () => {
@@ -169,6 +187,32 @@ describe('W-178: the pack\'s ranks, and the draft as plan rows', () => {
     assert.equal(exit.client, 'combined');
     assert.ok(!exit.rationale.includes('opens a position'), 'the destination clauses stay on the AI Analyst');
     assert.equal(aiaOverwriteQuestion({ rows: [], keepUnallocatedAsCash: false }), null);
+    assert.deepEqual(aiaPlanOf(R, null, REVIEW()), { rows, left: [] }, 'nothing is left out of a draft whose sales all come to units');
+  });
+
+  test('D507: a sale of no whole unit and a proposed fund that buys none are left out and named; the rest is written, and the plan applies', () => {
+    const { input, refs } = book();
+    const R = aiaCompute(input, refs);
+    const alpha = R.recs.find((r) => r.name === A)!, beta = R.recs.find((r) => r.name === B)!;
+    const into = (name: string, id: string | null, amount: number) => ({ ...alpha.destinations[0]!, kind: id ? 'Top-Up' as const : 'New Addition' as const, name, amount, holdingIds: id ? [id as HoldingId] : [] });
+    // Beta is a listed fund of 7 units at 10,00,000 rupees here: 3,00,000 of it is none; Alpha's 3.00 Crore go into Beta (4,00,000: none), Gamma and Delta
+    const draft = { ...R, recs: R.recs.map((r) => (r.name === A ? { ...r, destinations: [into(B, 'b', 0.04), into(C, 'c', 1), into(D, null, 0.5)] }
+      : r.name === B ? { ...r, action: 'Partial Rebalance' as const, release: 0.03, destinations: [] } : r)) };
+    const review = REVIEW({ b: { productClass: 'ETF', units: 7 } });
+    const { rows, left } = aiaPlanOf(draft, null, review);
+    // Beta first: no money can go into it while a row sells it
+    assert.deepEqual(left.map((x) => [x.name, x.refusal.reason, x.refusal.unit]), [
+      [B, 'nothing would be sold', { step: 1, paise: 100_000_000 }], [A, 'nothing would be bought', { step: 1, paise: 100_000_000, fund: { name: B, at: 0 } }],
+    ]);
+    assert.equal(beta.action, 'Retain');
+    assert.deepEqual([rows.length, rows.some((r) => 'holdingIds' in r && r.holdingIds.includes('b' as HoldingId))], [draft.recs.length - 1, false]);
+    const exit = rows.find((r) => r.action === 'Exit')!;
+    assert.deepEqual('destinations' in exit ? exit.destinations.map((d) => d.share) : null, [{ basis: 'amount', paise: 1_000_000_000 }, { basis: 'amount', paise: 500_000_000 }]);
+    const o = applyScenario({ rows: rows.map((r, i) => ({ ...r, id: `row:${i}` })) as never, keepUnallocatedAsCash: false }, review.holdings, review.clients);
+    assert.ok(o.kind === 'applied' && o.totals.unallocated === 1_500_000_000, 'what the fund left out was to take is not yet allocated');
+  });
+
+  test('the question before a plan with rows is overwritten', () => {
     assert.equal(aiaOverwriteQuestion({ rows: [{} as never, {} as never], keepUnallocatedAsCash: false }), 'The rebalancing plan already has 2 rows.\n\nApplying the AI Analyst draft will overwrite that work.\n\nContinue?');
   });
 });

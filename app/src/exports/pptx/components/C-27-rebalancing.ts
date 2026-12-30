@@ -152,7 +152,7 @@ export function c27Rows(vm: ProposalVM, sold?: ReadonlySet<HoldingId>, reasons?:
     const amount = twoDp(r.amount.kind === 'exit' ? r.amount.text : r.worked); // CR-0070: the money of the units, so that the rows add up to the total
     const sells = r.action === 'Exit' || r.action === 'Partial Rebalance', buys = r.action === 'Top-Up' || r.action === 'New Addition';
     const funds: Array<[string, string]> = buys ? [[deckText(r.name), deckText(`${amount || none} / ${none}`)]]
-      : (r.dests ?? []).map((d) => [deckText(d.name), deckText(`${twoDp(d.worked)} / ${d.cell.pct === '' ? none : `${d.cell.pct}%`}`)]);
+      : (r.dests ?? []).map((d) => [deckText(d.name), deckText(`${twoDp(d.worked)} / ${d.share === '' ? none : `${d.share}%`}`)]);
     return {
       key: r.key, exit: gone(r.rowId, r.action), total: false, funds,
       cells: [

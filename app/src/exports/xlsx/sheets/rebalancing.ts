@@ -24,6 +24,8 @@ export const REBALANCING_NOTE_PERCENT = '% Allocation is a share of the holding;
  * below the plan. The sheet's columns are shared, so each heading stands over the plan's column of a like width. */
 export const REBALANCING_UNITS_HEADERS = ['Client', 'Instruments Name', 'Units held', 'Value per unit (₹)', 'Folio', 'Units sold', 'Units bought', 'Units left', 'Note'] as const;
 export const REBALANCING_NOTE_UNITS = 'Value per unit: the market value of the holding over its units in the portfolio file. A sale is worked in units, to three decimals: its amount is the units sold times the value per unit, so it can differ from the amount entered by less than the value of 0.001 unit.';
+/** The same where a holding of the plan goes in whole units, whose sale can differ by more (D487): the screen's own sentence on those follows it. */
+export const REBALANCING_NOTE_WHOLE = 'Value per unit: the market value of the holding over its units in the portfolio file. A sale is worked in units: its amount is the units sold times the value per unit. A fund\'s units have three decimals, so its amount can differ from the one entered by less than the value of 0.001 unit.';
 export const REBALANCING_NO_ROWS = 'No instruments have been selected into the rebalancing plan. Open the Portfolio Rebalancing section and add instruments from the action boxes.';
 
 export type RebalancingSheetInput =
@@ -44,8 +46,7 @@ function unitsRows(moves: readonly UnitMoveVM[]): CellSpec[][] {
   return [
     [], REBALANCING_UNITS_HEADERS.map((h) => strCell(h, { font: 'bold' })),
     ...moves.map((m) => [strCell(m.client), strCell(m.name), units(m.held), units(m.perUnit), strCell(m.folio), units(m.sold), units(m.bought), units(m.left), m.note === null ? null : strCell(m.note)]),
-    [strCell(REBALANCING_NOTE_UNITS)],
-    ...(moves.some((m) => m.note === WHOLE_UNITS) ? [[strCell(WS.unitsWhole)]] : []), // D487: the screen's own sentence
+    ...(moves.some((m) => m.note === WHOLE_UNITS) ? [[strCell(REBALANCING_NOTE_WHOLE)], [strCell(WS.unitsWhole)]] : [[strCell(REBALANCING_NOTE_UNITS)]]),
   ];
 }
 
@@ -56,14 +57,14 @@ export function rebalancingRows(input: RebalancingSheetInput): CellSpec[][] {
   const u = unitName(vm.unit);
   const rows: CellSpec[][] = [];
   for (const r of vm.rows) {
-    // CR-0070: the money the plan moves (a sale's units at their value) with all its digits, so that the rows add up to the totals below
+    // CR-0070: the money the plan moves (a sale's units at their value) with all its digits, so that the rows add up to the totals below, and
+    // the percent that money is, never the one typed
     const amount = r.amount.kind === 'retain' ? (r.ofText ?? '').replace(/^of /, '') : r.worked;
-    const share = r.amount.kind === 'retain' ? '' : r.amount.pct;
     const dests = r.dests && r.dests.length > 0 ? r.dests : [null];
     dests.forEach((d, j) => {
-      const fund = d ? [strCell(d.name), money(d.worked), pct(d.cell.pct)] : [null, null, null];
+      const fund = d ? [strCell(d.name), money(d.worked), pct(d.share)] : [null, null, null];
       rows.push(j === 0
-        ? [strCell(r.clientText), strCell(r.name), money(amount), pct(share), strCell(r.action), ...fund, strCell(r.rationale)]
+        ? [strCell(r.clientText), strCell(r.name), money(amount), pct(r.share), strCell(r.action), ...fund, strCell(r.rationale)]
         : [null, null, null, null, null, ...fund, null]);
     });
   }

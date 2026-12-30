@@ -101,13 +101,13 @@ export function unitsOfAmount(h: UnitHolding, paise: Paise, step: number = unitS
 
 /**
  * The units an amount pays for at the value of one unit: to the nearest 0.001 unit; of what trades on an exchange the whole units it pays
- * for, and what is over, less than the value of one unit, buys none. Null as in unitsOfAmount.
+ * for, and what is over, less than the value of one unit, buys none. `step` as in unitsOfAmount, and null as there.
  */
-export function unitsBought(h: UnitHolding, paise: Paise): number | null {
+export function unitsBought(h: UnitHolding, paise: Paise, step: number = unitStep(h)): number | null {
   const per = valuePerUnit(h);
   if (per === null || !Number.isFinite(paise)) return null;
   if (paise <= 0) return 0;
-  return unitStep(h) === 1 ? Math.floor((paise + 0.5) / per + 1e-9) : roundUnits(paise / per);
+  return step === 1 ? Math.floor((paise + 0.5) / per + 1e-9) : roundUnits(paise / per);
 }
 
 /** What a number of units is worth, in whole paise. Every unit on file (or more) is the holding's whole value; none or less is nothing. */
