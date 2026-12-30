@@ -5,7 +5,7 @@
 // adds up; nothing is computed here. Amounts are in rupees and paise and units to three decimals, as the two files state
 // them, not in the review's display unit: this is a check against statements. Pure.
 
-import type { CgImport } from '../ingest/capital-gains.ts';
+import { scrubText, type CgImport } from '../ingest/capital-gains.ts';
 import type { IrrFileImport } from '../model/transactions.ts';
 import type { Review } from '../model/review.ts';
 import type { ClientId } from '../model/ids.ts';
@@ -41,10 +41,14 @@ export function clientOfScope(scopeKey: string): ClientId | null | undefined {
   return scopeKey === 'unnamed' ? null : scopeKey.startsWith('client:') ? (scopeKey.slice('client:'.length) as ClientId) : undefined;
 }
 
+/** A name or a scheme as one of the two files spells it. A PAN in it is left out here: the reader of the transactions file keeps
+ * its cells as they stand, where the readers of the base file and of the report take it out. */
+const spelled = (t: string | null): string => plainText(scrubText(t ?? '').text);
+
 /** An investor's name: for one of the review the analyst's name, else the base file's; for anyone else as the file spells it. */
 export function investorName(review: Pick<Review, 'labels' | 'clients'>, x: { clientId: ClientId | null; investor: string | null; inReview: boolean }): string {
   const own = x.inReview && x.clientId !== null ? review.labels.clients[x.clientId] ?? review.clients.find((c) => c.id === x.clientId)?.label : undefined;
-  return plainText(own ?? x.investor ?? '') || 'No investor named';
+  return (own === undefined ? spelled(x.investor) : plainText(own)) || 'No investor named';
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -236,8 +240,8 @@ function saleRow(review: SalesCheckInput['review'], fileEnd: DayNumber | null) {
     const three = (side: 'units' | 'amount', cell: (v: number | null) => string): Three =>
       ({ report: cell(r.report?.[side] ?? null), file: cell(r.file?.[side] ?? null), difference: cell(r[side]?.difference ?? null) });
     return {
-      key: r.key, outcome: r.outcome, investor: investorName(review, r), outside: !r.inReview, scheme: plainText(r.scheme) || 'No scheme named',
-      fileScheme: r.report !== null && r.fileScheme !== null && spelt(r.fileScheme) !== spelt(r.scheme) ? plainText(r.fileScheme) : null,
+      key: r.key, outcome: r.outcome, investor: investorName(review, r), outside: !r.inReview, scheme: spelled(r.scheme) || 'No scheme named',
+      fileScheme: r.report !== null && r.fileScheme !== null && spelt(r.fileScheme) !== spelt(r.scheme) ? spelled(r.fileScheme) : null,
       day: formatDay(r.day), units: three('units', saleUnitsText), amount: three('amount', rupeesText), result: text, notes,
     };
   };
@@ -248,7 +252,7 @@ const listNotes = (s: ReportSale): string[] =>
 
 function schemeRow(review: SalesCheckInput['review']) {
   return (g: SchemeSales): SchemeRowVM => ({
-    key: g.key, investor: investorName(review, g), outside: !g.inReview, scheme: plainText(g.scheme) || 'No scheme named', sales: String(g.sales),
+    key: g.key, investor: investorName(review, g), outside: !g.inReview, scheme: spelled(g.scheme) || 'No scheme named', sales: String(g.sales),
     units: saleUnitsText(g.units), amount: rupeesText(g.amount), cost: rupeesText(g.cost), gain: rupeesText(g.gain), loss: (g.gain ?? 0) < 0,
     notes: [
       ...(g.open ? [`${plural(g.open, 'sale has', 'sales have')} rows written more than once: the totals wait for your answer in section 1.`] : []),
@@ -338,7 +342,7 @@ export function salesFigures(x: SalesCheckInput): SaleFiguresRow[] {
     });
   }
   return yearSales(x).sales.map((s) => ({
-    investor: investorName(x.review, s), outside: !s.inReview, scheme: plainText(s.scheme) || 'No scheme named', day: s.day, result: NOT_CHECKED,
+    investor: investorName(x.review, s), outside: !s.inReview, scheme: spelled(s.scheme) || 'No scheme named', day: s.day, result: NOT_CHECKED,
     notes: [...(s.inReview ? [] : [NOT_OF_REVIEW]), ...listNotes(s)],
     report: { units: units3(s.figures.units), amount: paise(s.figures.amount), rows: s.lots.map((l) => l.at.row) }, file: null,
     unitsDifference: null, amountDifference: null, amountDifferencePct: null, ...own(s.once !== null, s.merger, s.figures),

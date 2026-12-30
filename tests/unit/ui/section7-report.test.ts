@@ -129,6 +129,17 @@ describe('the harvest starts from the exemption the report leaves', () => {
     assert.ok(cg.pan.tags + cg.pan.tokens + cg.pan.footerTokens > 0, 'the file had them');
     assert.doesNotMatch(JSON.stringify([s.get().cg, taxOfDeck(s.get()), capitalGainsOf(s.get(), null)]), /(?<![A-Z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Z0-9])/i);
   });
+  test('nor does the check print one that a cell of the transactions file holds, beside a name or in a scheme', () => {
+    // the reader of that file keeps its cells as they stand; an investor who is not of the review is named as the file spells the name
+    const token = ['ABCPE', '1234', 'F'].join('');
+    const sale = (client: string, scheme: string): TabBook['flows'][number] => flow(client, scheme, [2026, 7, 1], 'Redemption', 20, 2000);
+    const s = withReport(tabStore({ book: TAB_BOOK.book, flows: [...SOLD.flows, sale(`Sample Client Y [PAN: ${token}]`, SALE.MID), sale(`Sample Client Z ${token}`, SALE.MID), sale(CLIENT_A, `${SALE.CONTRA} ${token}`)] }), [FLEXI]);
+    const { check } = capitalGainsOf(s.get(), null)!;
+    assert.equal(check.kind, 'check');
+    const names = (check as Extract<typeof check, { kind: 'check' }>).look.map((r) => [r.investor, r.scheme]);
+    assert.deepEqual(names, [[CLIENT_A, `${SALE.CONTRA} [PAN removed]`], ['Sample Client Y', SALE.MID], ['Sample Client Z [PAN removed]', SALE.MID]]);
+    for (const x of [capitalGainsOf(s.get(), null), taxTransactionsOf(s.get(), null)]) assert.ok(!JSON.stringify(x).includes(token));
+  });
   test('a report of last year only: the harvest is as without it, and the block shows last year and says so', () => {
     const last = { ...FLEXI, sell: [2025, 12, 10] as const, buy: [2023, 5, 2] as const };
     const s = scopeOf(withReport(tabStore(TAB_BOOK), [last]), CLIENT_A);

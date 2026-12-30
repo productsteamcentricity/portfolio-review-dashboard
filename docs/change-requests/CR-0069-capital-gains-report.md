@@ -71,6 +71,8 @@ One worked sale of each kind (`unitsRuleBook` in `tests/fixtures/make-cg-sales.t
 - A merger of schemes is a movement of units, so it is in the check; it is no sale for tax and is in no total. One line beside the count says so: "1 of the 15 is a merger of schemes: units
   exchanged, counted here but no sale for tax."
 - Sales after the review's date are left out of both files and counted.
+- A sale of an investor who is not of this review is named as its file spells the name. A PAN that a cell of the transactions file holds beside a name, or in a scheme, is left out of what the check
+  prints, on the screen and on the sheet.
 - **Without the transactions file** the block lists the report's own sales of the year: totals per investor and scheme, each opening its sales, and one line on what
   to load for the check.
 
@@ -143,7 +145,9 @@ investors.
 - Losses brought forward, other income and the income levels at which a surcharge starts are not counted; the notes say so.
 - The engine's comparison of gains per scheme and year between the two files (`reconcile.ts`) is used for the exemption and is not shown.
 - Giving an investor another name under Review inputs does not read an accepted report again; the slot says to load it again.
-- **For a later piece** (the review of this change):
+- **For a later piece** (the review of this change, and what was seen on the way):
+  - The reader of the transactions file keeps a PAN that a cell holds beside a name, where the readers of the base file and of the report take it out. The returns section's note on clients without a
+    holding names them from that file. To take it out at read also changes how the names of the two files join, so it needs its own review.
   - Where the value of 31 January 2018 stands for the cost, the check shows the report's own gain and the working the smaller one, with a general note only; the sale itself should say it.
   - A loss is carried forward for "eight tax years" also in the words for FY 2025-26, where the design has "eight assessment years".
   - A redemption that was reversed and made again in one file counts the units of all three rows. The reader warns of the signs, and `reconcile.ts` does the same.
