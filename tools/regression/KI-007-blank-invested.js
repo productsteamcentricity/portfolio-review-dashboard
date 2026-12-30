@@ -167,7 +167,7 @@ const bfS = aoaOf(wb, 'Base File'), bfH = bfS[0], bfInv = bfH.findIndex(h => /^I
 const bfRow = bfS.find(r => r && r[0] === A && r[1] === target);
 ok(bfRow && (bfRow[bfInv] == null || bfRow[bfInv] === ''), 'workbook Base File: the invested value is blank, not 0 (' + (bfRow && bfRow[bfInv]) + ')');
 const cs = aoaOf(wb, A);
-const csItem = cs.find(r => r && String(r[0]).trim() === target), csEq = cs.find(r => r && r[0] === 'Equity');
+const csItem = cs.find(r => r && String(r[0]).trim() === target), csEq = cs.find(r => r && /^Equity( \(w\))?$/.test(r[0]));   /* (w): CR-0085 */
 ok(csItem && csItem[3] === D, 'workbook client sheet: the holding\'s invested value reads "—" (' + (csItem && csItem[3]) + ')');
 ok(csEq && near(csEq[3], 1.40), 'workbook client sheet: Equity invested 1.40 (' + (csEq && csEq[3]) + ')');
 ok(!!clA.invNote && cs.some(r => r && r[0] === clA.invNote), 'workbook client sheet: the footnote with the count is on the sheet');

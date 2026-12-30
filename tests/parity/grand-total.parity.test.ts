@@ -4,7 +4,10 @@
 // tools/sleeve-xirr-book.js, with and without the transactions file, a client's Grand Total XIRR and BMXIRR follow the rule of
 // every row of several holdings: the pooled transactions at 90% cover or more, else NA; never an average of XIRRs. The asset
 // class rows still equal those of the sleeve rule's head 2c39c37f (grand-total-pins.json, whose `grand` values are the rule
-// before CR-0036 and are only read to show that the new ones are not averages).
+// before CR-0036).
+// EXPECTED DIFFERENCE (CR-0085, the owner, 31 Dec 2026): where the transactions give a total row no figure, the current dashboard shows
+// the average by market value of the figures under it, marked (w); tests/fixtures/weighted-totals.cjs works it apart from the page. The
+// new dashboard shows NA until it follows in a later piece.
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,8 +28,10 @@ const require = createRequire(import.meta.url);
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Cell = number | string | null;
 type Pin = { client: string; grand: [Cell, Cell]; assets: Record<string, [Cell, Cell]> };
-type Row = { level: string; label: string; x: Cell; b: Cell };
+type Avg = { x: number | null; b: number | null; marked: boolean };
+type Row = { level: string; label: string; x: Cell; b: Cell; xavg?: boolean; bavg?: boolean; avg?: Avg | null };
 type Side = Array<{ client: string; rows: Row[]; model?: Any }>;
+const { averages } = require(path.join(REPO, 'tests', 'fixtures', 'weighted-totals.cjs')) as { averages: (rows: Any[]) => Array<Avg | null> };
 const PINS = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'grand-total-pins.json'), 'utf8')) as { books: Record<string, { live: Pin[]; next: Pin[] }> };
 
 const of = (v: Value<number>): Cell => (v.kind === 'value' ? v.v : v.status);
@@ -35,7 +40,7 @@ const sides: Record<string, { live: Side; next: Side; m: Any }> = {};
 
 function run(id: string, base: Uint8Array, irr: Uint8Array | null): void {
   const m = legacyModel({ baseBytes: base, irrBytes: irr, asOn: '30 Sep 2026', label: 'Sample' }) as Any;
-  const live: Side = m.clients.map((c: Any) => ({ client: c.name, model: c, rows: c.rows.map((r: Any) => ({ level: r.level, label: r.label, x: r.xirr ?? null, b: r.bmxirr ?? null })) }));
+  const live: Side = m.clients.map((c: Any) => { const avg = averages(c.rows); return { client: c.name, model: c, rows: c.rows.map((r: Any, i: number) => ({ level: r.level, label: r.label, x: r.xirr ?? null, b: r.bmxirr ?? null, xavg: r.xavg, bavg: r.bavg, avg: avg[i] })) }; });
   const w = nodeWiring();
   let review = reviewOf(w, { id, bytes: base } as never).review;
   let returns: ReviewReturns | null = null;
@@ -47,6 +52,19 @@ function run(id: string, base: Uint8Array, irr: Uint8Array | null): void {
   }
   const next: Side = buildHoldingsVM(review, { returns }).clients.map((c) => ({ client: c.title, rows: c.sheet.rows.map((r) => ({ level: r.level, label: r.label, x: of(r.xirr), b: of(r.bmXirr) })) }));
   sides[id] = { live, next, m };
+}
+
+/** Whether the current dashboard's total row shows what it must: the pooled figure, unmarked, or where there is none the average, marked. */
+let averaged = 0;
+function shows(r: Row, pooled: readonly [Cell, Cell]): boolean {
+  return (['x', 'b'] as const).every((k, i) => {
+    const p = pooled[i]!, marked = k === 'x' ? r.xavg : r.bavg, w = r.avg![k];
+    if (typeof p === 'number') return same(r[k], p) && !marked;
+    if (w === null) return r[k] === null && !marked;
+    assert.ok(!r.avg!.marked, 'no book here has a holding calculated from several rows');
+    averaged++;
+    return same(r[k], w) && marked === true;
+  });
 }
 
 before(() => {
@@ -86,35 +104,33 @@ describe('CR-0028: the Grand Total on both dashboards', () => {
       for (const [id, p] of Object.entries(PINS.books)) p[s].forEach((want, i) => {
         const rows = sides[id]![s][i]!.rows.filter((r) => r.level === 'asset');
         assert.deepEqual(rows.map((r) => r.label), Object.keys(want.assets), `${id} ${want.client}`);
-        for (const r of rows) if (!same(r.x, want.assets[r.label]![0]) || !same(r.b, want.assets[r.label]![1])) bad.push(`${id} ${want.client} ${r.label}: ${r.x} / ${r.b}, pinned ${want.assets[r.label]!.join(' / ')}`);
+        for (const r of rows) if (s === 'live' ? !shows(r, want.assets[r.label]!) : !same(r.x, want.assets[r.label]![0]) || !same(r.b, want.assets[r.label]![1])) bad.push(`${id} ${want.client} ${r.label}: ${r.x} / ${r.b}, pinned ${want.assets[r.label]!.join(' / ')}`);
       });
       assert.deepEqual(bad, []);
     });
   }
 
-  test('the two dashboards give one Grand Total, figure or blank, on every book and client', () => {
+  test('the two dashboards give one Grand Total on every book and client; where the new one has none the current one shows the average', () => {
     const bad: string[] = [];
     let figures = 0;
     let blanks = 0;
     for (const [id, x] of Object.entries(sides)) x.next.forEach((n, i) => {
       const g = n.rows.at(-1)!, l = x.live[i]!.rows.at(-1)!;
-      for (const k of ['x', 'b'] as const) {
-        if (typeof g[k] === 'number') figures++; else blanks++;
-        if (typeof g[k] === 'number' ? !same(l[k], g[k]) : l[k] !== null) bad.push(`${id} ${n.client} ${k}: ${l[k]} on the current dashboard, ${g[k]} on the new`);
-      }
+      for (const k of ['x', 'b'] as const) if (typeof g[k] === 'number') figures++; else blanks++;
+      if (!shows(l, [g.x, g.b])) bad.push(`${id} ${n.client}: ${l.x} / ${l.b} on the current dashboard, ${g.x} / ${g.b} on the new, the average ${l.avg!.x} / ${l.avg!.b}`);
     });
     assert.deepEqual(bad, []);
-    assert.ok(figures >= 10 && blanks >= 10, `${figures} figures, ${blanks} blanks`);
+    assert.ok(figures >= 10 && blanks >= 10 && averaged >= 10, `${figures} figures, ${blanks} blanks, ${averaged} averages`);
   });
 
-  test('the rule: a client of several holdings with no transactions file has no Grand Total XIRR; a client of one holding has that holding\'s', () => {
+  test('the rule: a client of several holdings with no transactions file has the average of the base file\'s XIRRs as its Grand Total; a client of one holding has that holding\'s', () => {
     let several = 0, one = 0;
     for (const [id, x] of Object.entries(sides)) {
       if (x.m.irrActive) continue;
       for (const c of x.live) {
         const g = c.rows.at(-1)!;
         const items = c.rows.filter((r) => r.level === 'item');
-        if (items.length === 1) { one++; assert.ok(same(g.x, items[0]!.x), `${id} ${c.client}`); } else { several++; assert.equal(g.x, null, `${id} ${c.client}`); }
+        if (items.length === 1) { one++; assert.ok(same(g.x, items[0]!.x), `${id} ${c.client}`); } else { several++; assert.ok(g.x === null ? items.every((r) => r.x === null) : g.xavg && same(g.x, g.avg!.x), `${id} ${c.client}`); }
       }
     }
     assert.ok(several >= 10 && one >= 1, `${several} of several, ${one} of one`);

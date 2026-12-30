@@ -74,6 +74,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   No figure, row or sentence of a slide changes; the line under a fund table that goes on is the one new line of words. Record, with the
   measures and what is not done: [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md).
 
+### Changed (W-316, CR-0085, current dashboard; in review)
+- **With only the base file loaded, the asset class, product and Grand Total rows show an XIRR and a BMXIRR again,** the base file's own averaged by
+  market value, as before CR-0028, marked (w), with a note in plain words and, where a holding has no figure, the share of the value it stands on. NA
+  only where no holding on the row has a figure.
+- **With a cash flow report they stay calculated from the transactions.** A row these give no figure (cover under 90%, no rate) shows the average too, marked,
+  with the reason. Each holding's row, the Fund IRR page and the sentences that rank asset classes are unchanged.
+- The page: MD5 `032A03703F1DD07E1A6DBCC7EE4C998E` -> `9E096F5E8906E585D012B844BE1F48D5`; `data/` is untouched. Record:
+  [CR-0085](docs/change-requests/CR-0085-weighted-base-xirr.md).
+
 ### Fixed (W-310, CR-0080, current dashboard; in review)
 - **With a cash flow report loaded, each holding shows the XIRR of its own transactions.** A holding joins an instrument of the report by its whole name, or by
   the same words with the same stated plan and option; the Growth and the IDCW option of a scheme are two instruments. It is the join of the

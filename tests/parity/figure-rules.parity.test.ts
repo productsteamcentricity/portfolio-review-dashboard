@@ -11,20 +11,36 @@ import { deckDataBook, deckDataInput } from '../fixtures/deck-data-book.ts';
 import { bookBytes, loadLegacyHost } from '../fixtures/make-books.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { deckLines } from '../helpers/metric-statements.ts';
 import { runLive } from './both-live.ts';
 import { runNew } from './both-new.ts';
 
+const { averages } = createRequire(import.meta.url)('../fixtures/weighted-totals.cjs') as { averages: (rows: unknown[]) => Array<{ x: number; b: number; xc: number; bc: number } | null> };
+/** Each client's average from the cells of the base file itself, [XIRR, BMXIRR] and the share of its value: every row of the file counts, also where the page shows one figure calculated for a fund that stands on several. */
+function fromTheFile(bytes: Uint8Array): Map<string, Array<[number, number]>> {
+  const X = loadSheetJS(), wb = X.read(bytes, { type: 'array' }), rows = X.utils.sheet_to_json(wb.Sheets['Base File'] ?? wb.Sheets[wb.SheetNames[0]!]!, { header: 1, raw: true }) as unknown[][];
+  const head = rows[0]!.map((h) => String(h).trim()), col = (re: RegExp): number => { const i = head.findIndex((h) => re.test(h)); assert.ok(i >= 0, `${re} in ${head.join(', ')}`); return i; };
+  const who = col(/^client/i), cr = col(/^market value/i), sides = [col(/^xirr/i), col(/^bmxirr/i)], out = new Map<string, Array<[number, number]>>();
+  for (const c of new Set(rows.slice(1).map((r) => r[who]).filter((x) => typeof x === 'string') as string[])) {
+    const mine = rows.slice(1).filter((r) => r[who] === c), all = mine.reduce((s, r) => s + Number(r[cr]), 0);
+    out.set(c, sides.map((k) => { const has = mine.filter((r) => typeof r[k] === 'number'), v = has.reduce((s, r) => s + Number(r[cr]), 0); return [has.reduce((s, r) => s + Number(r[k]) * Number(r[cr]), 0) / v, v / all]; }));
+  }
+  return out;
+}
 type Lines = Record<'live' | 'new', string[]>;
 type Kind = 'irr' | 'partial' | 'base';
 type Lag = { name: string; basis: string; gap: number };
-type Run = { lines: Lines; laggards: Lag[]; opened: string[] };
+type Run = { lines: Lines; laggards: Lag[]; opened: string[]; averages: string[][] };
 const cache = new Map<Kind, Promise<Run>>();
 const run = (k: Kind): Promise<Run> => {
   if (!cache.has(k)) cache.set(k, (async () => {
     const l = await runLive(deckDataInput(k)), n = await runNew(deckDataInput(k));
     const text = async (b: Uint8Array): Promise<string[]> => (await deckLines(b)).map((x) => x.text);
-    return { lines: { live: await text(l.deck), new: await text(n.deck) },
+    /* the Grand Total of each client as an average of the figures under it, as the slide writes one (CR-0085) */
+    const file = k === 'base' ? fromTheFile(deckDataInput(k).base) : null;
+    const avg = (l.model.clients as Array<{ name: string; rows: unknown[] }>).map((c) => { const a = averages(c.rows).at(-1)!; return file ? file.get(c.name)! : [[a.x, a.xc], [a.b, a.bc]] as Array<[number, number]>; }).map((a) => a.map(([v, c]) => `${(Math.round(v * 100) / 100).toFixed(2)}% (w)${c < 1 - 1e-9 ? '†' : ''}`));
+    return { averages: avg, lines: { live: await text(l.deck), new: await text(n.deck) },
       laggards: l.model.contribLag.laggards, opened: l.model.overlap.funds.filter((_f: string, i: number) => l.model.overlap.open[i]) };
   })());
   return cache.get(k)!;
@@ -130,7 +146,7 @@ describe('CR-0036 item 7: the cost at the plan held', () => {
 
 describe('CR-0036 item 8: the XIRR of several holdings', () => {
   const grand = async (k: Kind): Promise<Record<'live' | 'new', string[][]>> => {
-    const x = await every(k, /^Grand Total \|.*%$/);
+    const x = await every(k, /^Grand Total \|.*%(?: \(w\)†?)?$/);
     return Object.fromEntries(SIDES.map((s) => [s, [...new Map(x[s].map(cells).filter((c) => c.length === 10).map((c) => [c.join('|'), c.slice(7, 9)])).values()]])) as Record<'live' | 'new', string[][]>;
   };
   test('every holding with cash flows: the Grand Total is their pooled XIRR, the same on both', async () => {
@@ -138,13 +154,16 @@ describe('CR-0036 item 8: the XIRR of several holdings', () => {
     assert.deepEqual(g.live, g.new);
     for (const c of g.new) for (const v of c) assert.match(v, /^-?\d+\.\d\d%$/);
   });
-  test('under 90% cover, and with no transactions at all: NA on both, never an average', async () => {
-    const p = await grand('partial');
-    assert.deepEqual(p.live, p.new);
-    assert.deepEqual(p.new[0], ['NA', 'NA']);
-    const b = await grand('base');
-    assert.deepEqual(b.live, b.new);
-    assert.ok(b.new.length > 0 && b.new.every((c) => c[0] === 'NA' && c[1] === 'NA'));
+  /* EXPECTED DIFFERENCE (CR-0085, the owner, 31 Dec 2026): the current dashboard shows the average by market value, marked (w); the new one
+     follows in a later piece and is NA until then */
+  test('under 90% cover, and with no transactions at all: the average by market value on the current dashboard, NA on the new', async () => {
+    for (const k of ['partial', 'base'] as const) {
+      const g = await grand(k), avg = (await run(k)).averages;
+      assert.equal(g.new.length, avg.length, k);
+      assert.deepEqual(g.new[0], ['NA', 'NA'], k);
+      if (k === 'base') assert.ok(g.new.every((c) => c[0] === 'NA' && c[1] === 'NA'));
+      assert.deepEqual(g.live, g.new.map((c, i) => (c[0] === 'NA' ? avg[i]! : c)), k);
+    }
   });
 });
 
