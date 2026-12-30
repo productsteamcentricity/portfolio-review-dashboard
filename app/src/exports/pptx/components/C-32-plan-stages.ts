@@ -51,8 +51,8 @@ export const c32TableHead = (vm: On): string => `${vm.dates.length > 1 ? PLAN_ST
 export const c32TextHead = (vm: On): string => PLAN_STAGES.textHead[vm.dates.length > 1 ? 'dates' : vm.dates[0]!.key === 'now' ? 'now' : 'date'];
 
 /** A head of one column in at most two lines, broken where it reads: "Tax 2027-28," / "at today's rates"; "NAV or" / "price (\u20b9)". By no-break spaces: a head with a line break of its own could not take the one line fit.ts asks for first. */
-const yearHead = (label: string): string => (label.includes(', ') ? label.split(', ').map((x) => x.replace(/ /g, '\u00a0')).join(', ') : label);
-const unitHead = (word: string): string => `${word.replace(' ', '\u00a0')}\u00a0(\u20b9)`;
+const yearHead = (label: string): string => (label.includes(', ') ? label.split(', ').map((x) => x.replace(/ /g, () => '\u00a0')).join(', ') : label);
+const unitHead = (word: string): string => `${word.replace(' ', () => '\u00a0')}\u00a0(\u20b9)`;
 
 /** The columns: the instrument and its NAV, units and value on each date (and on all of them, where there are more), the gain, the tax of each year, the rationale. `block`: the date a column belongs to. */
 export function c32Columns(vm: On): Array<{ head: string; block: number | null; share: number }> {
