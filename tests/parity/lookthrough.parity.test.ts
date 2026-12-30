@@ -19,7 +19,7 @@ import { REPO } from '../helpers/sheetjs.ts';
 
 const ledger = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'lookthrough-ledger.json'), 'utf8')) as LtLedger;
 const diffs: LtDiff[] = [];
-const compared: Array<{ id: string; holdings: number; equity: boolean; debt: boolean; overlapPairs: number; houses: number }> = [];
+const compared: Array<{ id: string; holdings: number; equity: boolean; debt: boolean; overlapPairs: number; arbitragePairs: number; houses: number }> = [];
 
 before(() => {
   const host = loadLegacyHost();
@@ -39,7 +39,7 @@ before(() => {
     if (pairs.length === 0) continue;
     assert.equal(pairs.length, holdings.length, f.id);
     const overlap = compareOverlap(f.id, pairs, rows, model, ctx);
-    compared.push({ id: f.id, holdings: pairs.length, equity: model.equityAnalytics.hasData, debt: model.debtAnalytics.hasData, overlapPairs: overlap.stats.pairs, houses: model.amc.rows.length });
+    compared.push({ id: f.id, holdings: pairs.length, equity: model.equityAnalytics.hasData, debt: model.debtAnalytics.hasData, overlapPairs: overlap.stats.pairs, arbitragePairs: overlap.stats.arbitragePairs, houses: model.amc.rows.length });
     diffs.push(...compareRecords(f.id, pairs, ctx), ...compareMaths(f.id, pairs, model, ctx, map), ...compareExclusions(f.id, pairs, model, ctx),
       ...overlap.diffs, ...compareAmc(f.id, holdings, model));
   }
@@ -47,7 +47,10 @@ before(() => {
 
 describe(`look-through parity (TZ=${process.env.TZ ?? 'system'})`, () => {
   test('the comparison has something to compare', () => {
-    assert.ok(compared.find((c) => c.id === 'sweep')!.overlapPairs > 20000 && compared.filter((c) => c.houses > 0).length >= 5 && compared.find((c) => c.id === 'edge-houses')!.houses >= 35, 'overlap pairs and fund houses');
+    /* CR-0076: of the live page's more than 20,000 pairs, those with an arbitrage fund are not in the new matrix (LT-25) */
+    const sweep = compared.find((c) => c.id === 'sweep')!;
+    assert.ok(sweep.overlapPairs + sweep.arbitragePairs > 20000 && sweep.overlapPairs > 18000, `${sweep.overlapPairs} pairs compared, ${sweep.arbitragePairs} with an arbitrage fund`);
+    assert.ok(compared.filter((c) => c.houses > 0).length >= 5 && compared.find((c) => c.id === 'edge-houses')!.houses >= 35, 'overlap pairs and fund houses');
     const both = compared.filter((c) => c.equity && c.debt).length;
     assert.ok(compared.length >= 40 && both >= 20, `${compared.length} fixtures, ${both} with both blocks`);
     assert.ok(compared.find((c) => c.id === 'sweep')!.holdings >= 270);

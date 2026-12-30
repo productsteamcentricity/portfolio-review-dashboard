@@ -125,6 +125,17 @@ Equity Savings (its short futures are listed), Kotak Equity Savings (none are), 
 book with an "Income Plus Arbitrage" fund of funds: every slide ticked, the four decks are equal to the byte; in the workbooks two cells of the Overlap sheet differ, by that sentence; of the
 look-through and of every screen no other field differs.
 
+## Differences from the current dashboard
+
+The current dashboard keeps its figures, so the two now differ where an arbitrage fund is held. The parity tests name each difference and hold everything else equal:
+
+| Test | What is named |
+| --- | --- |
+| `parity/lookthrough.parity.test.ts` | LT-25: an arbitrage fund is not in the overlap's matrix. The equity and debt blocks are compared with every fund as held |
+| `parity/ips.parity.test.ts` | IP-10: the rows on the make-up of the equity and the debt |
+| `parity/cvs.parity.test.ts` | the shares of an arbitrage fund move from the Equity to the Debt row, and nothing else |
+| `parity/swot.parity.test.ts` | the sentence on index funds for large caps, on the book of every scheme |
+
 ## Decisions
 
 The Moderator's, listed for the owner to overturn.
