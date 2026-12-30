@@ -390,17 +390,38 @@ export type KpiStripItem = { value: string; label: string; negative?: boolean; /
 /** Height 0.66 in, the gold band on top 0.06 in, 0.12 in between two tiles. */
 export const KPI_STRIP_LAYOUT = { h: 47.5, band: 4.32, gap: 8.64, /** CR-0052: the height with a second line under the labels. */ hSub: 46 } as const;
 
-/** A row of KPI tiles as ONE table of one row: each figure over its label in one cell, a gold band on top, an empty cell between two. */
-export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStripItem[], name: string, everyLine = false): void {
-  if (items.length === 0) throw new RangeError(`${name}: no figure to show`);
+/** The margins left and right of a tile's text. CR-0052: six cards with a second line have narrower margins, so that it stays one line. */
+const kpiPad = (items: readonly KpiStripItem[]): number => (items.length > 5 && items.some((k) => k.sub) ? 4 : 7.2);
+
+/**
+ * CR-0065: the height a strip with second lines needs when it is `w` points wide: KPI_STRIP_LAYOUT.hSub while every label and every
+ * second line stays one line, and a line of their type more for each line the fullest tile wraps to. A figure is one line.
+ */
+export function kpiStripNeed(items: readonly KpiStripItem[], w: number, measure: Measure): number {
+  if (items.length === 0) return KPI_STRIP_LAYOUT.hSub;
+  const size = typeSize('kpiLabel');
+  const room = (w - KPI_STRIP_LAYOUT.gap * (items.length - 1)) / items.length - 2 * kpiPad(items) - 0.75;
+  const lines = Math.max(2, ...items.map((k) => measure.lines(k.label, size, false, room) + (k.sub ? measure.lines(k.sub, size, false, room) : 0)));
+  return KPI_STRIP_LAYOUT.hSub + (lines - 2) * size * 1.2;
+}
+
+/**
+ * A row of KPI tiles as ONE table of one row: each figure over its label in one cell, a gold band on top, an empty cell between two.
+ * No tile: nothing is drawn (CR-0065: a strip without a figure never stops a deck; a page that can have none gives its room to the rest).
+ * `level` (CR-0065): for a strip made taller because a label wraps (kpiStripNeed). Every tile's text then starts where the text of the
+ * fullest tile stands, so that the figures stand level; centred, the figure of a tile with fewer lines stood lower than its neighbour's.
+ */
+export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStripItem[], name: string, everyLine = false, level = false): void {
+  if (items.length === 0) return;
+  // the room over a text of three lines centred in the usual height: the fullest tile of a taller strip has the same over its own
+  const top = level ? 3.6 + (KPI_STRIP_LAYOUT.hSub - (typeSize('kpiValue') + 2 * typeSize('kpiLabel')) * 1.2 - 7.2) / 2 : 3.6;
   const { gap, band } = KPI_STRIP_LAYOUT;
   const none = { type: 'none' as const, pt: 0, color: colour('white') };
   const side = { type: 'solid' as const, pt: 0.75, color: colour('grey85') };
   // `everyLine` (CR-0042 and CR-0043; every slide with a strip): the empty cell carries its neighbours' lines, for PowerPoint draws the edge two cells share as the last one written has it.
   const gapLine = everyLine ? side : none;
   const w = (box.w - gap * (items.length - 1)) / items.length;
-  // CR-0052: six cards with a second line have narrower margins, so that it stays one line
-  const pad = items.length > 5 && items.some((k) => k.sub) ? 4 : 7.2;
+  const pad = kpiPad(items);
   const cells: PptxTableCell[] = [];
   const colW: number[] = [];
   items.forEach((k, i) => {
@@ -411,7 +432,7 @@ export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStrip
         { text: xmlSafe(k.label), options: { fontSize: typeSize('kpiLabel'), color: colour('textSub'), ...(k.sub ? { breakLine: true } : {}) } },
         ...(k.sub ? [{ text: xmlSafe(k.sub), options: { fontSize: typeSize('kpiLabel'), italic: true, color: colour('textSub') } }] : []),
       ],
-      options: { fill: { color: colour('cream') }, align: 'left', valign: 'middle', margin: [3.6, pad, 3.6, pad], border: [{ type: 'solid', pt: band, color: colour('gold') }, side, side, side] },
+      options: { fill: { color: colour('cream') }, align: 'left', valign: level ? 'top' : 'middle', margin: [top, pad, 3.6, pad], border: [{ type: 'solid', pt: band, color: colour('gold') }, side, side, side] },
     });
     colW.push(inches(w));
   });

@@ -152,7 +152,7 @@ export function S8MarketUpdates({ store, state }: { store: Store; state: AppStat
   const logo = state.logo?.dataUri ?? null;
   return (
     <Group id="group-market-update" title="Market Update slides" note={note}>
-      <p class="mu-lead">{`The ${data.label ? `${data.label} ` : ''}Market Update slides, as they go into the deck. ${MARKET_LEAD}`}</p>
+      <p class="mu-lead">{`The ${data.label ? `${data.label} ` : ''}Market Update slides. In the deck, two slides with the same title share one slide where both fit. ${MARKET_LEAD}`}</p>
       <p class="mu-lead" id="market-kept">{`${MARKET_KEPT} ${MARKET_DECK}`}</p>
       {bar}
       <p class="mu-msg" id="market-message" role="status">{message}</p>

@@ -20,7 +20,7 @@ import { readXlsx, sheetTable, type ReadWorkbook } from '../helpers/xlsx-read.ts
 import { unzip } from '../helpers/unzip.ts';
 import { loadTsx, render } from '../helpers/render-tsx.ts';
 import { REPO } from '../helpers/sheetjs.ts';
-import { DECK_PREVIEW_MARKER } from '../../app/src/views/deck-picker-vm.ts';
+import { DECK_PREVIEW_MARKER, deckMarkerText } from '../../app/src/views/deck-picker-vm.ts';
 import { scanMarker, scanNoMarker } from '../../app/src/exports/pptx/screen-deck.ts';
 import { CHROME_NAMES } from '../../app/src/exports/pptx/chrome.ts';
 import { stampOf } from '../../app/src/ui/build-stamp.ts';
@@ -239,7 +239,7 @@ describe('W-189: the release page says nothing of a preview', () => {
       assert.equal(hit, null, `${s.id}: the release page says "${hit?.[0]}" near "${hit ? withoutStageWords(tr).slice(Math.max(0, hit.index - 60), hit.index + 60) : ''}"`);
       const strip = (t: string): string => t
         .replace(mod.footerLead('preview'), 'FOOTER').replace(mod.footerLead('release'), 'FOOTER')
-        .replaceAll(`Every slide carries "${DECK_PREVIEW_MARKER}".`, '').replaceAll(DECK_PREVIEW_MARKER, '')
+        .replaceAll(deckMarkerText(true), '').replaceAll(deckMarkerText(false), '').replaceAll(DECK_PREVIEW_MARKER, '') // CR-0062: the line names the logo page where the deck has one
         .replace(/\((?:preview|release) channel\)/g, '(CHANNEL channel)').replace(/_PREVIEW(?=\.(?:pptx|xlsx|png))/g, '')
         .replace(/\s+/g, ' ').trim();
       assert.equal(strip(tr), strip(tp), `${s.id}: the same page once the marker is taken out`);

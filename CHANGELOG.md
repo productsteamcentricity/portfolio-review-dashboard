@@ -14,6 +14,35 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the bands the analyst changed names these bands alone: the title already says "adjusted by the analyst".
 - **Debt Analytics** says why the issuer shares and the shares by rating of one issuer can differ. Record: [CR-0068](docs/change-requests/CR-0068-small-truths.md).
 
+### Fixed (W-292, CR-0065, new dashboard's deck; in review)
+- **A plan into a fund typed in by name no longer stops the deck.** Where nothing of Post-Rebalancing Portfolio Analytics is known
+  after such a plan (the number of mutual funds is not on record and no fund held has a weighted figure), the slide is left out and
+  the slide picker says why: "None of this slide's figures is known after the plan". Before, no deck was made ("C-54:post: no
+  figure to show"). The page is drawn without its strip of tiles where no tile's figure is known, and a strip given no tile draws
+  nothing. No figure changes. Record: [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md), section 6.
+- **The Rebalancing Holding Sheet no longer covers its footnote.** Its names stand indented in the second column and are now
+  measured so. A name that filled its column was planned on one line and took two, and the table then ran over "Amounts in ...";
+  seen at 16 and 17 rows, proven at 14 to 20. And no line of the sheet fills its cell: at 14 pt the head "% Allocation after the
+  plan" was planned on three lines with nothing to spare and drawn on four, and a long name had 0.75 pt to spare whatever its
+  length; every line now keeps 0.75 pt free, or 0.6% of its own width where that is more. Every other table is laid out as
+  before. Record: CR-0065, section 7.
+
+### Changed (W-292, CR-0065, new dashboard's deck and slide picker; in review)
+- **Pre- and Post-Rebalancing Portfolio Analytics take one slide each** up to about 29 funds (28 with a Screener score; 25 before): the tiles, the
+  categories, every fund and the paragraphs on one page, in the arrangement that holds them at the floor for a table (9 pt type). With more funds the
+  first slide keeps as many as fit and a further slide has only the rows left. Each of the two takes the slides its own funds need.
+- **The market update has six slides for the month's eight:** the two Commodity charts stand one above the other on one slide, and the two Recent
+  Market Updates slides share one. Equity Update keeps its two slides.
+- **Each section divider has a tick in the slide picker,** on by default: unticked, that divider is left out of the selected slides. All five dividers
+  are in a deck as before.
+- **A single paragraph under a full table has its room** (Portfolio Analytics, Rebalance and Why): its height was measured as none.
+- **After the review, five things the reader sees:** the row of an unticked section divider says "Left out of the selected slides"; a fund
+  table of Portfolio Analytics that goes on to a further slide says so under it ("23 of 30, continued on the next slide"); the figures of the
+  tiles stand level where the tiles stand over the categories alone; all ten bullets of Recent Market Updates have one size (11 pt this month;
+  9.5 and 12 pt before); section 8 says that two slides with the same title share one slide in the deck. Record: CR-0065, section 8.
+  No figure, row or sentence of a slide changes; the line under a fund table that goes on is the one new line of words. Record, with the
+  measures and what is not done: [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md).
+
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
   file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption
@@ -47,6 +76,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Fewer slides:** the tables of Performance: Proposed Funds stand on one slide whenever they fit at the floor for a table (9 pt type, a point above
   and below a line); the Performance Sheet, a client's Portfolio Holdings and Portfolio Actions by the same rule. No figure and no row changes.
   Record, with the slide counts before and after and the pairs left as they are: [CR-0062](docs/change-requests/CR-0062-deck-logo-page-and-fewer-slides.md).
+- **After its review:** the slide picker says "Every slide but the logo page carries ..."; the line under an uploaded logo is also shown for a 32-bit
+  PNG with a painted ground (the picture's corner pixels are read) and names the white pages where the ground is not white; two slides of Performance:
+  Proposed Funds carry "(1/2)" and "(2/2)"; tables that share a slide have one width for their first column.
 
 ### Fixed (W-282, CR-0056, both dashboards; in review)
 - **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested

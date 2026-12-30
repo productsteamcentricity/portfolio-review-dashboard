@@ -347,9 +347,18 @@ describe('the sentences', () => {
 });
 
 describe('the look', () => {
-  test('before and after the plan have as many slides: one up to sixteen funds, two for the large book', async () => {
+  // CR-0065: one slide wherever the funds stand beside the categories at the least type; the large book has more funds than that before
+  // its plan (a first slide with as many as fit, then the rows left) and one slide after it: each side takes the slides its own funds need
+  test('each slide of a plan takes the slides its own funds need: one wherever they fit beside the categories, two for the large book before its plan', async () => {
     const pages = Object.fromEntries((await ALL()).map((x) => [x.name, (x.plan ? ['C-54:pre', 'C-54:post'] : ['C-54']).map((id) => pagesOf(deck(x), id).length)]));
-    assert.deepEqual(pages, { small: [1], 'small with a plan': [1, 1], large: [2], 'large with a plan': [2, 2], family: [1], 'family with a plan': [1, 1], 'family with a plan and scores': [1, 1], rebalancing: [1, 1] });
+    assert.deepEqual(pages, { small: [1], 'small with a plan': [1, 1], large: [2], 'large with a plan': [2, 1], family: [1], 'family with a plan': [1, 1], 'family with a plan and scores': [1, 1], rebalancing: [1, 1] });
+    // the first slide of each holds the tiles, the categories, funds and the paragraphs; a further slide funds alone
+    for (const x of await ALL()) for (const id of x.plan ? ['C-54:pre', 'C-54:post'] : ['C-54']) {
+      const [first, ...rest] = pagesOf(deck(x), id).map((p) => p.s);
+      const has = (s: typeof first, re: RegExp): boolean => s!.tables.some((t) => re.test(t.name));
+      assert.ok(has(first, /kpi strip/) && has(first, /categories table/) && has(first, /funds table/) && first!.shapes.some((o) => o.name === `${id} text`), `${x.name} ${id}`);
+      for (const s of rest) assert.ok(!has(s, /kpi strip/) && !has(s, /categories table/) && has(s, /funds table/) && !s.shapes.some((o) => o.name === `${id} text`), `${x.name} ${id}: a further slide`);
+    }
   });
   test('no table leaves its area, no page is half empty, nothing under the footnote, every sentence passes the deck\'s checks', async () => {
     const out: string[] = [];

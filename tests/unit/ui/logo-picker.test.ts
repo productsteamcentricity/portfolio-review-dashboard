@@ -3,7 +3,8 @@
 // start on Invictus; the choices are the three built-in logos and the upload; the chosen logo is shown under the chooser
 // at once, in its dark form on a light ground ("on light slides") and its light form on a dark chip ("on dark title
 // bars"); an uploaded logo is shown as given. The built-in logos are the ones of app/src/config/brand-logos.json.
-// CR-0062: an uploaded logo with a solid ground is placed as it is; one line under the previews says what that shows.
+// CR-0062: an uploaded logo with a solid ground is placed as it is; one line under the previews says what that shows: a box on
+// the black title bars, and on the white pages too where the ground is not white (read from the picture's corner pixels, else its file).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ import path from 'node:path';
 import { REPO } from '../../helpers/sheetjs.ts';
 import { loadTsx } from '../../helpers/render-tsx.ts';
 import { createStore, defaultLogo, restoreLogo, reviewBar, UPLOADED_LOGO_ID } from '../../../app/src/ui/store.ts';
-import { builtInLogos, logoOnLight, solidGround } from '../../../app/src/views/logo.ts';
+import { builtInLogos, logoOnLight, solidGround, type Pixel } from '../../../app/src/views/logo.ts';
 import type { LogoAsset } from '../../../app/src/ui/wiring.ts';
 import { fakeWiring, memoryPrefs } from '../../helpers/sample-review.ts';
 import { pngDataUri } from '../../exports/pptx/sample-vm.ts';
@@ -22,9 +23,10 @@ const LOGOS: LogoAsset[] = builtInLogos(brand.logos);
 const UPLOAD: LogoAsset = { id: UPLOADED_LOGO_ID, label: 'Uploaded logo', dataUri: pngDataUri(80, 20), widthPx: 80, heightPx: 20 };
 
 type VNode = { type: unknown; key?: unknown; props: Record<string, unknown> & { children?: unknown } };
-/** The chooser drawn with its hooks: every element, flat. */
-async function draw(current: LogoAsset | null, picked: LogoAsset[] = []): Promise<VNode[]> {
-  const mod = (await loadTsx(path.join(REPO, 'tests', 'helpers', 'logo-picker-entry.tsx'))) as { options: Record<string, unknown>; h: (...a: unknown[]) => unknown; LogoPicker: unknown };
+type Entry = { options: Record<string, unknown>; h: (...a: unknown[]) => unknown; LogoPicker: unknown; LogoGroundLine: unknown; LOGO_SOLID_GROUND?: string; LOGO_COLOURED_GROUND?: string; LOGO_UNREAD_GROUND?: string };
+const entry = async (): Promise<Entry> => (await loadTsx(path.join(REPO, 'tests', 'helpers', 'logo-picker-entry.tsx'))) as Entry;
+/** A tree drawn with its hooks: every element, flat. An effect is noted by preact and never run here (Node has no canvas). */
+function flat(mod: Entry, node: unknown): VNode[] {
   const begin = mod.options['__r'] as (v: unknown) => void;
   const out: VNode[] = [];
   const walk = (n: unknown): void => {
@@ -35,8 +37,13 @@ async function draw(current: LogoAsset | null, picked: LogoAsset[] = []): Promis
     out.push(v);
     walk(v.props.children);
   };
-  walk(mod.h(mod.LogoPicker, { logos: LOGOS, current, onPick: (l: LogoAsset) => picked.push(l) }));
+  walk(node);
   return out;
+}
+/** The chooser drawn with its hooks. */
+async function draw(current: LogoAsset | null, picked: LogoAsset[] = []): Promise<VNode[]> {
+  const mod = await entry();
+  return flat(mod, mod.h(mod.LogoPicker, { logos: LOGOS, current, onPick: (l: LogoAsset) => picked.push(l) }));
 }
 const textOf = (n: unknown): string => (Array.isArray(n) ? n.map(textOf).join('') : n && typeof n === 'object' ? textOf((n as VNode).props.children) : n == null || typeof n === 'boolean' ? '' : String(n));
 
@@ -89,17 +96,24 @@ test('the chosen logo is shown under the chooser: dark form on light slides, lig
 });
 
 test('CR-0062: an uploaded logo with a solid ground: one line under the previews says what the slides show; a see-through upload and a built-in logo have none', async () => {
-  const mod = (await loadTsx(path.join(REPO, 'tests', 'helpers', 'logo-picker-entry.tsx'))) as { LOGO_SOLID_GROUND?: string };
-  const LINE = 'This logo has a solid background: on the black title bars of the slides it shows as a box of that colour. An uploaded logo is placed as it is on every slide; a built-in logo has a form for each ground.';
-  assert.equal(mod.LOGO_SOLID_GROUND, LINE);
+  const mod = await entry();
+  const AS_IT_IS = ' An uploaded logo is placed as it is on every slide; a built-in logo has a form for each ground.';
+  const WHITE_PAGES = '(the logo page, the cover, the section dividers and the closing slide)';
+  const LINE = {
+    white: `This logo has a solid background: on the black title bars of the slides it shows as a box of that colour.${AS_IT_IS}`,
+    coloured: `This logo has a solid background that is not white: it shows as a box of that colour on the black title bars of the slides, and on the white pages too ${WHITE_PAGES}.${AS_IT_IS}`,
+    unread: `This logo has a solid background: on the black title bars of the slides it shows as a box of that colour, and on the white pages too ${WHITE_PAGES} unless that colour is white.${AS_IT_IS}`,
+  };
+  assert.deepEqual([mod.LOGO_SOLID_GROUND, mod.LOGO_COLOURED_GROUND, mod.LOGO_UNREAD_GROUND], [LINE.white, LINE.coloured, LINE.unread]);
+  for (const t of Object.values(LINE)) assert.ok(!/[\u2013\u2014]/.test(t), 'no en or em dash');
   const lineOf = (all: VNode[]): string[] => all.filter((e) => e.props['id'] === 'logo-solid-ground').map((e) => textOf(e.props.children));
-  // the test's upload is a grey PNG with no alpha channel: a solid ground
+  // The test's upload is a grey PNG with no alpha channel: a solid ground. Node has no canvas, so its pixels are not read and its
+  // colour is not known: the line says what is certain (the black title bars) and what depends on the colour (the white pages).
   assert.equal(solidGround(UPLOAD.dataUri), true);
   const solid = await draw(UPLOAD);
-  assert.deepEqual(lineOf(solid), [LINE]);
+  assert.deepEqual(lineOf(solid), [LINE.unread]);
   assert.deepEqual(solid.filter((e) => e.props['id'] === 'logo-solid-ground').map((e) => [e.type, e.props['class']]), [['p', 'field-help']]);
-  assert.ok(!/[\u2013\u2014]/.test(LINE), 'no en or em dash');
-  // the same picture's header with an alpha channel (colour type 6): see-through, no line
+  // the same picture's header with an alpha channel (colour type 6): see-through by its file, so no line while its pixels are not read
   const bytes = Buffer.from(UPLOAD.dataUri.slice(UPLOAD.dataUri.indexOf(',') + 1), 'base64');
   bytes[25] = 6;
   const clear: LogoAsset = { ...UPLOAD, dataUri: `data:image/png;base64,${bytes.toString('base64')}` };
@@ -108,4 +122,18 @@ test('CR-0062: an uploaded logo with a solid ground: one line under the previews
   for (const l of LOGOS) assert.deepEqual(lineOf(await draw(l)), [], l.id);
   // a built-in logo is never read for its ground: only the upload is
   assert.deepEqual(lineOf(await draw({ ...UPLOAD, id: 'invictus' })), []);
+
+  // After its review: once the browser has read the picture's corner pixels, they decide, whatever the file type. The chooser's
+  // line, drawn with them (the read itself needs a canvas, so it runs in a browser only):
+  const four = (p: Pixel): Pixel[] => [p, p, p, p];
+  const withPixels = (logo: LogoAsset, corners: Pixel[] | null): string[] => lineOf(flat(mod, mod.h(mod.LogoGroundLine, { logo, corners })));
+  const WHITE: Pixel = [255, 255, 255, 255], CREAM: Pixel = [255, 250, 235, 255], NONE: Pixel = [0, 0, 0, 0];
+  assert.deepEqual(withPixels(clear, four(WHITE)), [LINE.white], 'a 32-bit PNG painted white: the box on the black title bars');
+  assert.deepEqual(withPixels(clear, four(CREAM)), [LINE.coloured], 'a 32-bit PNG painted cream: a box on the white pages too, each named');
+  assert.deepEqual(withPixels(clear, four(NONE)), [], 'see-through at its corners: no line');
+  assert.deepEqual(withPixels(clear, null), [], 'not read yet: its file says see-through');
+  assert.deepEqual(withPixels(UPLOAD, four(WHITE)), [LINE.white], 'a PNG with no alpha channel, white: the white pages are not named');
+  assert.deepEqual(withPixels(UPLOAD, four(CREAM)), [LINE.coloured]);
+  assert.deepEqual(withPixels(UPLOAD, null), [LINE.unread]);
+  for (const page of ['the logo page', 'the cover', 'the section dividers', 'the closing slide']) assert.ok(LINE.coloured.includes(page) && LINE.unread.includes(page) && !LINE.white.includes(page), page);
 });

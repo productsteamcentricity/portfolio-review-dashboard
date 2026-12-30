@@ -57,6 +57,8 @@ export const C22_LAYOUT = {
   indent: { group: 7.2, fund: 14, bench: 14 } as Record<PerformanceRowVM['kind'], number>,
   /** The brief's widths, in inches: the name, a scheme's facts before its returns, any other figure. */
   shares: { name: 2.94, lead: 0.96, figure: 0.75 },
+  /** CR-0062, after its review: the most the smallest type of a slide's tables gives way, in points, so that their first columns line up (`lined`). */
+  lineLoss: 1,
   /** Title, footnote, preview marker; a slide with no table has the notes box too. */
   textBoxes: { table: 3, noTable: 4 },
   textBoxBudget: 4,
@@ -88,6 +90,9 @@ export type C22Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null; title?: string;
   /** CR-0039: C-23's proposed funds with no table (c23Absent); absent: C-22's holdings with none, counted. */
   proposed?: readonly string[];
+  /** CR-0062, after its review: the most the smallest type of a slide's tables gives way, in points, for the one width of their first
+   * columns (`lined`); absent: C22_LAYOUT.lineLoss. Under zero no width is asked, and each table stands as sized on its own. */
+  lineLoss?: number;
   /** CR-0043: the holdings the adviser's plan sells whole (soldWhole of C-27). A row is tinted, and the footnote says so, only when
    * every holding it stands for is sold whole: a fund one member sells and another keeps is not. */
   exited?: ReadonlySet<HoldingId>;
@@ -136,13 +141,16 @@ export function c22NoTable(vm: Pick<PerformanceVM, 'buckets' | 'noTable'>): stri
 
 type Placed = { b: PerformanceBucketVM; rows: PerformanceRowVM[]; table: FitTable<PerformanceRowVM>; page: FitTablePage<PerformanceRowVM> };
 
-/** How a table of a group is fitted into a box. */
-function specOf(g: Group, b: PerformanceBucketVM, box: Box, marks: ReadonlySet<string>, measure: Measure, keep = 0): FitTableSpec<PerformanceRowVM> {
+/** How a table of a group is fitted into a box. `name0`: the width its first column is to have, in points (the tables of a slide in
+ * line, `lined`): its least width and its share of the box, the other columns sharing the rest as before. */
+function specOf(g: Group, b: PerformanceBucketVM, box: Box, marks: ReadonlySet<string>, measure: Measure, keep = 0, name0?: number): FitTableSpec<PerformanceRowVM> {
   const S = C22_LAYOUT.shares;
   const end = b.rows[b.rows.length - 1];
+  const others = [...b.leadHeads.map(() => S.lead), ...b.cols.map(() => S.figure), ...b.tailHeads.map(() => S.figure)], all = others.reduce((a, s) => a + s, 0);
   return {
+    ...(name0 === undefined ? {} : { least: { 0: name0 } }),
     joined: true, box, header: [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)], rows: b.rows, wrap: [0], rowMax: C22_LAYOUT.rowMax, dense: true, measure,
-    shares: [S.name, ...b.leadHeads.map(() => S.lead), ...b.cols.map(() => S.figure), ...b.tailHeads.map(() => S.figure)],
+    shares: name0 === undefined || all === 0 ? [S.name, ...others] : [name0, ...others.map((s) => (Math.max(0, box.w - name0) * s) / all)],
     cells: (r) => ({ texts: [deckText(r.name) + markOf(r, marks), ...rowTexts(r, b)], bold: r.kind === 'group', indent: C22_LAYOUT.indent[r.kind] }),
     // A continuation page repeats its group row above its first fund or benchmark row (review F4).
     kinds: { isTotal: () => false, isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0 },
@@ -157,14 +165,14 @@ const FLOORS: ReadonlyArray<number | undefined> = [undefined, ...FIT.onePagePads
  * CR-0062: a group's tables on ONE slide, or null when they do not fit on it at the floor (9 pt type, a point above and below a line).
  * Each table has the height it needs at the widest margins that hold them all, and its share of the room that is left.
  */
-function layOne(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[][] | null {
+function layOne(g: Group, marks: ReadonlySet<string>, measure: Measure, name0?: number): Placed[][] | null {
   const room = CONTENT_AREA.h - (g.tables.length - 1) * C22_LAYOUT.gap;
   for (const pad of FLOORS) {
-    const needs = g.tables.map((b) => leastTableHeight(specOf(g, b, CONTENT_AREA, marks, measure), pad));
+    const needs = g.tables.map((b) => leastTableHeight(specOf(g, b, CONTENT_AREA, marks, measure, 0, name0), pad));
     const all = needs.reduce<number>((a, h) => a + (h ?? Infinity), 0);
     if (all > room + 1e-9) continue;
     const placed = g.tables.map((b, i): Placed => {
-      const table = fitTable<PerformanceRowVM>({ ...specOf(g, b, { ...CONTENT_AREA, h: ((needs[i] as number) * room) / all }, marks, measure), onePage: true });
+      const table = fitTable<PerformanceRowVM>({ ...specOf(g, b, { ...CONTENT_AREA, h: ((needs[i] as number) * room) / all }, marks, measure, 0, name0), onePage: true });
       return { b, rows: (table.pages[0] as FitTablePage<PerformanceRowVM>).rows, table, page: table.pages[0] as FitTablePage<PerformanceRowVM> };
     });
     return placed.every((p) => p.table.pages.length === 1 && p.table.fits) ? [placed] : null;
@@ -173,9 +181,9 @@ function layOne(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[
 }
 
 /** A group's tables over its slides: the first table runs over the slides it needs, the others stand under its last rows. */
-function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[][] {
+function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure, name0?: number): Placed[][] {
   const [first, ...rest] = g.tables as [PerformanceBucketVM, ...PerformanceBucketVM[]];
-  const fit = (b: PerformanceBucketVM, box: Box, keep = 0): FitTable<PerformanceRowVM> => fitTable<PerformanceRowVM>(specOf(g, b, box, marks, measure, keep));
+  const fit = (b: PerformanceBucketVM, box: Box, keep = 0): FitTable<PerformanceRowVM> => fitTable<PerformanceRowVM>(specOf(g, b, box, marks, measure, keep, name0));
   // The tables under the first take their rows' share of the slides' height, so the rows of a slide are about as high.
   const all = g.tables.reduce((a, b) => a + rowsOf(b), 0);
   const pages = Math.max(1, Math.ceil((all * FIT.table.rowMin) / CONTENT_AREA.h));
@@ -188,6 +196,47 @@ function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[
     table.pages.forEach((page, i) => (i === 0 ? slides[slides.length - 1] as Placed[] : (slides.push([]), slides[slides.length - 1] as Placed[])).push({ b, rows: page.rows, table, page }));
   }
   return slides;
+}
+
+/** The width of the first column of each table of a layout. */
+const firstWidths = (slides: readonly Placed[][]): number[] => [...new Set(slides.flat().map((p) => p.table))].map((t) => t.widths[0] as number);
+
+/**
+ * CR-0062, after its review: the tables of a group have ONE width for their first column, so that the names of tables that share a
+ * slide start and end in line. Each table is sized on its own first (`own`); then all are laid again (`lay`) with one width for
+ * the first column, one of their own widths. A table of many columns has no room beside the wide first column of a table of few, and
+ * a table of few columns in a large type has names too long for the first column of a table of many: it then comes down in type
+ * towards the others. Of the widths that serve all, the one that leaves the smallest type of the tables largest is taken, then the
+ * one with the larger types overall, then the wider. No table stands on more slides for it, none has one more name on two lines,
+ * and none falls more than `most` points under the smallest type the tables had on their own (never under the floor: the fit holds
+ * that). Where no width serves all so, each table keeps its own.
+ */
+function lined(own: Placed[][], lay: (name0: number) => Placed[][] | null, most: number): Placed[][] {
+  const even = (slides: readonly Placed[][]): boolean => { const ws = firstWidths(slides); return Math.max(...ws) - Math.min(...ws) < 0.05; };
+  if (most < 0 || firstWidths(own).length < 2 || even(own)) return own;
+  const of = (slides: readonly Placed[][]): Map<PerformanceBucketVM, FitTable<PerformanceRowVM>> => new Map(slides.flat().map((p) => [p.b, p.table]));
+  const before = of(own);
+  const least = Math.min(...[...before.values()].map((t) => t.size)) - most;
+  type Tried = { slides: Placed[][]; /** The smallest type of the tables. */ small: number; /** Their types added up. */ sum: number; /** No table is smaller than on its own. */ free: boolean };
+  const attempt = (w: number): Tried | null => {
+    let next: Placed[][] | null;
+    try { next = lay(w); } catch (e) { if (e instanceof RangeError) return null; throw e; } // the other columns have no room beside so wide a first one
+    if (next === null || next.length > own.length || next.flat().some((p) => !p.table.fits)) return null;
+    const now = [...of(next)];
+    if (now.some(([b, t]) => { const was = before.get(b); return was === undefined || t.wrapped > was.wrapped || t.size < least - 1e-9; })) return null;
+    const sizes = now.map(([, t]) => t.size);
+    return { slides: next, small: Math.min(...sizes), sum: sizes.reduce((a, z) => a + z, 0), free: now.every(([b, t]) => t.size >= (before.get(b)?.size ?? Infinity) - 1e-9) };
+  };
+  let best: Tried | null = null;
+  for (const w of [...new Set(firstWidths(own))].sort((a, b) => b - a)) {
+    let next = attempt(w);
+    // a name of one table needs more than this width: the width that table takes, when every table can take it
+    if (next !== null && !even(next.slides)) next = attempt(Math.max(...firstWidths(next.slides)));
+    if (next === null || !even(next.slides)) continue;
+    if (best === null || next.small > best.small + 1e-9 || (Math.abs(next.small - best.small) <= 1e-9 && next.sum > best.sum + 1e-9)) best = next;
+    if (best.free) break; // no table gives anything: the widest such width
+  }
+  return best?.slides ?? own;
 }
 
 /** The names of a slide's tables in its title: "Equity MF and Hybrid MF". */
@@ -281,13 +330,20 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
     laid.push({ g, foot: footFor(g, last), slides: null });
   });
   const groups = laid.map((x) => x.g);
-  for (const { g, foot, slides: one } of laid) {
+  const drawn = laid.map(({ g, foot, slides: one }) => {
     // and a group that runs over several slides stands on one when it fits there at the floor
     const usual = one ?? layOut(g, foot.marks, measure);
-    const slides = usual.length > 1 ? layOne(g, foot.marks, measure) ?? usual : usual;
+    const packed = usual.length > 1 ? layOne(g, foot.marks, measure) : null;
+    const onOne = packed !== null || one !== null;
+    return { g, foot, slides: lined(packed ?? usual, (w) => (onOne ? layOne(g, foot.marks, measure, w) : layOut(g, foot.marks, measure, w)), opts.lineLoss ?? C22_LAYOUT.lineLoss) };
+  });
+  // C-23 has one title for all its tables, so its slides are counted together: "(1/2)", "(2/2)" (CR-0062, after its review). C-22
+  // names the tables of a slide in its title: each run of slides is counted on its own, as before.
+  const together = opts.title !== undefined, total = drawn.reduce((a, x) => a + x.slides.length, 0);
+  for (const { g, foot, slides } of drawn) {
     slides.forEach((placed, p) => {
       slideNo += 1;
-      const slide = chromeSlide(pptx, { title: titled(g.tables), page: p + 1, pages: slides.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.of(placed) });
+      const slide = chromeSlide(pptx, { title: titled(g.tables), page: together ? slideNo : p + 1, pages: together ? total : slides.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.of(placed) });
       let y = CONTENT_AREA.y;
       placed.forEach(({ b, table, page }, i) => {
         const header = [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)];
