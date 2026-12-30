@@ -57,6 +57,7 @@ import { REBALANCING_ANALYTICS_SHEET, rebalancingAnalyticsSheet, type Rebalancin
 // W-178: the AI Analyst sheet (With Rebalancing only)
 import { AI_ANALYST_SHEET, aiAnalystSheet, type AiAnalystSheetInput } from './sheets/ai-analyst.ts';
 import { proposedFundsSheet, type ProposedFundsSheetInput } from './sheets/proposed-funds.ts';
+import { TAX_TRANSACTIONS_SHEET, taxTransactionsSheet, type TaxTransactionsInput } from './sheets/tax-transactions.ts'; // CR-0069
 export type { LookthroughExport } from './sheets/equity-analytics.ts';
 // W-89 (E-86): the Observations sheet, written only when the input carries the observations.
 import { observationsSheet, type ObservationsExport } from './sheets/observations.ts';
@@ -189,6 +190,9 @@ export type WorkbookInput = {
   proposedFunds?: ProposedFundsSheetInput;
   /** CR-0052: the weighted analytics before and after the plan, in a With Rebalancing workbook whose plan moves money only; absent: no sheet. */
   rebalancingAnalytics?: RebalancingAnalyticsInput;
+  /** CR-0069: the year's sales of the accepted capital gains report with their check, and the gains realised; or why they are left
+   * out. Absent: no report, no sheet. */
+  taxTransactions?: TaxTransactionsInput;
 };
 
 /** W-118b2: the scope of a workbook input when it is a client or an adviser; null for the family (the workbook as before). */
@@ -422,6 +426,7 @@ export function buildContext(input: WorkbookInput): BuildContext {
   if (input.proposedFunds) sheets.push(SHEETS.proposedFunds); // W-191: with a plan that proposes a fund only
   if (input.rebalancingAnalytics) sheets.push(REBALANCING_ANALYTICS_SHEET); // CR-0052
   if (input.aiAnalyst) sheets.push(AI_ANALYST_SHEET); // W-178: With Rebalancing only
+  if (input.taxTransactions) { if ('leftOut' in input.taxTransactions) leftOut.push({ sheet: TAX_TRANSACTIONS_SHEET, reason: input.taxTransactions.leftOut }); else sheets.push(TAX_TRANSACTIONS_SHEET); } // CR-0069
   sheets.push(SHEETS.audit, SHEETS.manifest);
   const figures: FigureCell[] = [];
   const seen = new Set<string>();
@@ -490,6 +495,7 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   if (input.proposedFunds) sheets.push(proposedFundsSheet(input.proposedFunds)); // W-191
   if (input.rebalancingAnalytics) sheets.push(rebalancingAnalyticsSheet(input.rebalancingAnalytics)); // CR-0052
   if (input.aiAnalyst) sheets.push(aiAnalystSheet(input.aiAnalyst)); // W-178
+  if (input.taxTransactions && !('leftOut' in input.taxTransactions)) sheets.push(taxTransactionsSheet(input.taxTransactions)); // CR-0069
   sheets.push(auditLogSheet(ctx));
   return { ctx, sheets };
 }

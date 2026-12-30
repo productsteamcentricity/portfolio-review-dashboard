@@ -4,6 +4,18 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Added (W-297, CR-0069, new dashboard; in review)
+
+- **Section 1 has a place for the capital gains report,** beside the transactions (IRR) file: read, preview, accept, replace, remove, and the blank template. It
+  says how many sales it holds, for whom, in which financial years, what was left out and why, and whether the rows add up to the report's own totals. The report stays in the
+  browser's memory; a PAN in it is removed as it is read.
+- **Section 7, "Check of the year's sales":** each sale of the report against the transactions file, units first and then the amount, with one line that answers, the differences
+  first, and the reason where a sale is in one file only. Without the transactions file: the year's sales of the report with totals per scheme.
+- **Section 7, "Gains already realised in the year":** gains and losses by term, the exemption used and left, and the indicative tax for each investor, with the slab
+  rate and the surcharge rate asked for in place and never assumed. The harvest table starts from the exemption the report leaves.
+- **Workbook:** the sheet Tax and Transactions, and the report in the Source Register, the Read Me and the Audit Log. Without a report nothing changes. Record:
+  [CR-0069](docs/change-requests/CR-0069-capital-gains-report.md).
+
 ### Fixed (W-282, CR-0056, both dashboards; in review)
 - **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested
   and market values), never averaged, and only where every row's own XIRR is reproduced to 0.05 percentage points; else the rows are listed one

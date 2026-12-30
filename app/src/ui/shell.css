@@ -973,3 +973,9 @@ table.data.s2-table tr.row-line th, table.data.s2-table tr.row-line td { font-st
 .s2-named { fill: var(--c-gold); }
 .s2-neg { fill: var(--c-negative); }
 .s2-source { margin: 0.2rem 0 0; }
+/* CR-0069: the check of the year's sales: a heading over its three columns */
+table.data.cg-sales th[scope="colgroup"] { text-align: center; border-bottom: 1px solid var(--c-tan); }
+/* and the harvest's reason for an exemption that is not known, under its box */
+.tax-assume .why { display: block; max-width: 24rem; margin-left: auto; white-space: normal; }
+/* and the words only a screen reader says, beside a dash in a wide table, stay in the box that scrolls, not the page */
+#taxation .table-scroll { position: relative; }

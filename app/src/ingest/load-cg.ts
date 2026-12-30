@@ -3,7 +3,7 @@
 // file id and a saved person-year entry bound to the old id ("person:n", personSource) is never applied to it (the
 // roll-up raises tax.person-inputs-stale). The workbook is read within the upload limits, then the reader
 // (ingest/capital-gains.ts parseCapitalGains) and the source register record, as load-irr.ts and load-base.ts do.
-// Not wired into the page yet (the wiring pins it). Pure: SheetJS and the clock are passed in.
+// The page reads the report of section 1's slot with it (CR-0069; ui/cg-state.ts). Pure: SheetJS and the clock are passed in.
 
 import type { SheetJSLike } from './workbook.ts';
 import type { SourceFileId } from '../model/ids.ts';

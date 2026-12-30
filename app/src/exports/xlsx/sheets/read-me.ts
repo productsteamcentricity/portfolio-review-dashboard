@@ -12,6 +12,7 @@ import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { packNotes, RETURNS_NOTE } from '../../../views/performance.ts';
 import { MODE_LABEL } from '../../../views/observations-vm.ts';
 import { ADVISER_SCOPE_NOTE } from './equity-analytics.ts';
+import { TAX_TRANSACTIONS_READ_ME } from './tax-transactions.ts'; // CR-0069
 
 export const READ_ME_PURPOSE = 'Portfolio overview of one family: the holdings as loaded, the allocation by asset class, '
   + 'product and liquidity, and the client and distributor allocations. Every allocation cell is a formula over the '
@@ -86,6 +87,11 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
     add('Transactions (IRR) file', s.fileName);
     add('Transactions (IRR) file SHA-256', s.id);
   }
+  // CR-0069: the capital gains report, as the two files above; no row when none is accepted
+  for (const s of sources.filter((x) => x.role === 'capital-gains')) {
+    add('Capital gains report', s.fileName);
+    add('Capital gains report SHA-256', s.id);
+  }
   // W-186 (D213): where a holding's XIRR and BMXIRR come from, once an IRR file is accepted (no row without one: bytes as before)
   if (sources.some((x) => x.role === 'irr-file')) add('XIRR and BMXIRR', IRR_XIRR_READ_ME);
   add('Reference data', 'Not used in this version.');
@@ -130,6 +136,7 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
     // W-114: the wording of D8, the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it)
     add('Fund Houses sheet', lt(FUND_HOUSES_READ_ME));
   }
+  if (ctx.input.taxTransactions && !('leftOut' in ctx.input.taxTransactions)) add('Tax and Transactions sheet', TAX_TRANSACTIONS_READ_ME(ctx.input.taxTransactions.check.period)); // CR-0069
   add('Sheets in this workbook', ctx.sheets.filter((s) => s !== SHEETS.manifest).join(', '));
   for (const l of ctx.leftOut) add('Sheet left out', `${l.sheet}: ${l.reason}.`);
   if (!scoped) for (const n of vm.notes) add('Note', n.text);

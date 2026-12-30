@@ -123,6 +123,9 @@ import { mfaAsOn } from '../views/mfa-vm.ts';
 import { cioStage2Of, identityKey, type CioStage2 } from '../views/cio-stage2-vm.ts'; // W-211: the four supporting CIO pages
 import { cioStage3Of, type CioStage3 } from '../views/cio-stage3-vm.ts'; // W-232: the four stage-3 CIO pages
 import type { Stage3Input } from '../insights/stage3/run.ts';
+import { acceptedCg, cgReduce, emptyCg, type CgAction, type CgState } from './cg-state.ts'; // CR-0069: the capital gains report
+import { reportRecordOf, taxTransactionsOf } from './cg-views.ts'; // CR-0069
+import type { TaxTransactionsInput } from '../exports/xlsx/sheets/tax-transactions.ts'; // CR-0069
 import { mfAnalysis } from '../engine/mf-analysis.ts';
 import { scopeHoldingsOf } from '../views/observations-vm.ts';
 // CR-0020 (W-202): the two CIO pages (the shared insight engine through views/cio-pages-vm.ts)
@@ -164,6 +167,8 @@ export type AppState = {
   busy: 'pptx' | 'xlsx' | null;
   /** M3a returns (NB-03). TODO(I-41): the IRR file moves into ReviewRequest and its returns into Review.returns. */
   irr: IrrState;
+  /** CR-0069 (U-71): the capital gains report of the same family; cleared with it (KI-001). */
+  cg: CgState;
   /** M4b V3 (W-29): the look-through of every scope of the accepted review (I-33 ReviewLookthrough). Null before a review,
    * without look-through data, or when the engine failed (`error` then says why). Cleared with the review (KI-001). */
   lookthrough: LookthroughState;
@@ -570,6 +575,7 @@ export type Action =
   | { type: 'ips-limit'; key: IpsKey; band: Band | null }
   | { type: 'ips-category'; id: CategoryId; value: CategoryTarget | null }
   | { type: 'ips-reset' }
+  | CgAction // CR-0069
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -583,6 +589,8 @@ export type Store = {
   exportFrameDeck(download: DeckDownload): Promise<FrameDeckExport>;
   /** PLAN-05 (NB-03): saves the blank transactions (IRR) file template, at any stage; nothing when the wiring has none. */
   downloadIrrTemplate(): void;
+  /** CR-0069: saves the blank capital gains template, at any stage; nothing when the wiring has none. */
+  downloadCgTemplate(): void;
   /** NB-05: saves the blank base file template, at any stage; nothing when the wiring has none. */
   downloadBaseTemplate(): void;
   /** W-190: the blank PMS/AIF statement or bonds template. */
@@ -641,12 +649,12 @@ export function taxLotsOf(s: AppState): ReturnType<typeof taxOfReview>['holdings
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
   if (!s.review || !irr) return null;
   const asOn = taxAsOnOf(s.review, s.upload.loaded?.base.latestValuationDate?.day ?? null, irr.asOn.kind === 'value' ? irr.asOn.v : null);
-  return asOn ? taxOfReview(s.review, irr, asOn.day, s.tax, undefined, aifUploadedOf(s.monitors)).holdings.lots : null;
+  return asOn ? taxOfReview(s.review, irr, asOn.day, s.tax, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null).holdings.lots : null; // CR-0069: the same call as section 7's
 }
 
 export function taxOfDeck(s: AppState): TaxVM {
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey, undefined, aifUploadedOf(s.monitors));
+  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null); // CR-0069: the exemption the report has used
 }
 
 /** W-175: section 9's choices and the page's Expense Ratio file (null in Node, where no page carries it), for C-25. */
@@ -972,11 +980,12 @@ type SlideSource = { review: Review; vm: OverviewVM; logo: LogoAsset | null };
  * workbook made for one scope or overlap choice is never saved for another. W-118b2: `scope`, the scope's words and file part as
  * the deck has them (deckScopeOf), which the sheets and the file name read; the sheets read `overlap` (its chips are not read). */
 /** W-132: `scenario`, the plan as the workbook holds it: in the With Rebalancing mode only, null in Review Only (deckInputsOf). */
-type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; cioPages: CioPagesExport | null; /** CR-0052: the weighted analytics before and after the plan; null without a plan in the file. */ rebalancingAnalytics: RebalancingAnalytics | null; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice; scope: WorkbookScope; scenario: DeckScenario | null };
+type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; cioPages: CioPagesExport | null; /** CR-0052: the weighted analytics before and after the plan; null without a plan in the file. */ rebalancingAnalytics: RebalancingAnalytics | null; taxTransactions: TaxTransactionsInput | null /* CR-0069 */; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice; scope: WorkbookScope; scenario: DeckScenario | null };
 type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
 function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
   if (!s.review || !s.vm) return null;
-  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...ipsAuditOf(s), ...s.exportLog]) };
+  const report = reportRecordOf(s); // CR-0069: the accepted capital gains report in the Source Register, the Read Me and the Audit Log; none: as before
+  const review: Review = { ...s.review, sources: [...s.review.sources, ...report.sources], audit: renumberAudit([...s.review.audit, ...report.audit, ...planAuditOf(s), ...ipsAuditOf(s), ...s.exportLog]) };
   // W-89 (ticket check amendment 5): each source is built only for its own kind, so section 2's slide runs no observation.
   if (kind === 'pptx') return { review, vm: s.vm, logo: s.logo } satisfies SlideSource as FileSource[K];
   const inputs = deckInputsOf(s);
@@ -990,6 +999,7 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
     scope: workbookScopeOf(deckScopeOf({ review: s.review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey })),
     scenario: scenarioOfFile(s),
     rebalancingAnalytics: inputs?.scenario?.after ? rebalancingAnalytics(inputs, inputs.scenario.after, s.review.displayUnit) : null, // CR-0052
+    taxTransactions: taxTransactionsOf(s, aifUploadedOf(s.monitors)), // CR-0069
   } satisfies WorkbookSource as FileSource[K];
 }
 /** CR-0025: when the analyst changed anything of the profile, one entry: "<profile> profile, adjusted by the analyst" and each
@@ -1037,6 +1047,7 @@ const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
     cioPages: (c) => (c ? [c.scopeLabel, c.state.edits, c.state.ticks, c.stage2 ?? null, c.stage3 ?? null] : null),
     // CR-0052: the figures of the sheet (they follow from the plan, the performance and the score of an uploaded Screener pack)
     rebalancingAnalytics: (x) => (x ? [x.before, x.after, x.houses] : null),
+    taxTransactions: WHOLE, // CR-0069: the sheet's sales and figures (the year, the rates typed and the two files with them)
     // W-118b1: the scope key and the overlap choice in the deck's own form (its chips are not read)
     scopeKey: DECK_INPUT_IDENTITY.scopeKey, overlap: DECK_INPUT_IDENTITY.overlap,
     // W-118b2: the scope's words and file part by content (they follow from the key and the review, already above)
@@ -1084,6 +1095,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     exportLog: [],
     busy: null,
     irr: emptyIrr(0), // M3a returns (NB-03): a new family clears the IRR file
+    cg: emptyCg(0), // CR-0069: and the capital gains report
     lookthrough: NO_LOOKTHROUGH,
     scopeKey: 'family',
     overlap: NO_OVERLAP,
@@ -1740,6 +1752,12 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       case 'irr-picked': case 'irr-unreadable': case 'irr-accept': case 'irr-remove':
         set(irrReduce(state, a, deps.wiring));
         return;
+      // CR-0069: the capital gains report (ui/cg-state.ts)
+      case 'cg-picked': case 'cg-unreadable': case 'cg-accept': case 'cg-remove': case 'cg-repeat': case 'cg-year': {
+        const cg = cgReduce(state, a, baseAccepted(state), deps.wiring.loadCgFile);
+        if (cg !== state.cg) set({ ...state, cg });
+        return;
+      }
     }
   };
 
@@ -1766,7 +1784,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     try {
       const result = slide
         ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same, clickMode) // W-109b (D7): the mode read at the click, as the audit entry's
-        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), ...(book!.cioPages ? { cioPages: book!.cioPages } : {}), mode: book!.mode, scope: book!.scope, overlap: { selected: book!.overlap.selected, thresholdPct: book!.overlap.thresholdPct }, ...rebalancingOfBook(book!) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
+        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), ...(book!.cioPages ? { cioPages: book!.cioPages } : {}), mode: book!.mode, scope: book!.scope, overlap: { selected: book!.overlap.selected, thresholdPct: book!.overlap.thresholdPct }, ...rebalancingOfBook(book!), ...(book!.taxTransactions ? { taxTransactions: book!.taxTransactions } : {}) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
       if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; the Downloads panel shows the message
       if (same()) {
         // W-106 (KI-421a; ticket check 8 W-106 amendment 3): the entry names the mode the file was made in, read at the click.
@@ -1886,6 +1904,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     exportDeck: () => runExport('pptx'),
     exportWorkbook: () => runExport('xlsx'),
     downloadIrrTemplate: () => deps.wiring.downloadIrrTemplate?.(), // PLAN-05 (NB-03)
+    downloadCgTemplate: () => deps.wiring.downloadCgTemplate?.(), // CR-0069
     downloadBaseTemplate: () => deps.wiring.downloadBaseTemplate?.(), // the Templates group (NB-05)
     downloadClientTemplate: (kind) => deps.wiring.downloadClientTemplate?.(kind), // W-190
     ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener, packChanged),

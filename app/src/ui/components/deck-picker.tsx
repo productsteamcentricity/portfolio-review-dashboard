@@ -51,7 +51,7 @@ export function DeckPicker({ store, state, open = true }: { store: Store; state:
   const [message, setMessage] = useState<{ error: boolean; text: string; picks: unknown; scope: string; review: unknown } | null>(null);
   const inputs = deckInputsOf(state, open ? 'compute' : 'peek');
   const plan = useMemo(() => (inputs ? deckPlanOf(inputs) : null),
-    [inputs?.cio?.run ?? null, state.review, state.vm, state.performance, state.irr.vm, state.irr.returns, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.ipsProfile, state.deckNames, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error, state.fundScores ?? null]); // W-176: taxOfDeck; CR-0052: fundScores
+    [inputs?.cio?.run ?? null, state.review, state.vm, state.performance, state.irr.vm, state.irr.returns, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.ipsProfile, state.deckNames, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error, state.fundScores ?? null, state.cg]); // W-176: taxOfDeck; CR-0052: fundScores; CR-0069: cg, the exemption the capital gains report has used
   if (!plan || !state.vm) return null;
   const gate = exportGateOf(state);
   const vm = deckPickerScreen(plan, { overview: state.vm, picks: state.deckPicks, gate });
