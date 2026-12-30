@@ -87,6 +87,8 @@ add('B3 inside, lent to as well', b3('positive', { pctOfEquity: 15, debtCr: 4 })
 const over = (...h: Array<[string, number]>) => h.map(([house, pct]) => ({ key: house, house, cr: pct / 2, pctOfMfBook: pct }));
 const house = (...h: Array<[string, number]>) => find('CIO-B4', 'attention', { kind: 'house', house: h[0]![0], cr: h[0]![1] / 2, pctOfMfBook: h[0]![1], capPct: 20, over: over(...h) });
 add('B4 one house', house(['House A', 31.2]), /^Fund-house concentration exceeds the policy limit\. House A manages/);
+// CR-0064: one scheme in two options is one scheme, whatever the facts' own keys say
+add('B4 one house with one scheme in two options', house(['House Z', 31.2]), /^Fund-house concentration exceeds the policy limit\. House Z manages \u20b9[\d.]+ Cr, above the single-AMC cap of \d+% of the mutual fund book\. (?!Schemes of one AMC)/, { facts: factsOf({ funds: [{ k: 'A', house: 'House Z', label: 'Sample A Fund - Growth' }, { k: 'B', house: 'House Z', label: 'Sample A Fund - Monthly IDCW Payout' }] }) });
 add('B4 one house with several schemes', house(['House Z', 31.2]), /in two schemes/, { facts: factsOf({ funds: [{ k: 'A', house: 'House Z' }, { k: 'B', house: 'House Z' }] }) });
 add('B4 two houses', house(['House A', 30.11], ['House B', 25.81]), /House A and House B are each above the single-AMC cap of 20% and together account for 55\.92%/);
 add('B4 five houses', house(['House A', 21], ['House B', 21], ['House C', 21], ['House D', 21], ['House E', 20.5]), /two more are each above/);

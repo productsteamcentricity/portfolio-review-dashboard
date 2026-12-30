@@ -16,6 +16,7 @@ import type { OverviewVM } from '../views/overview-vm.ts';
 import type { Prefs } from '../services/storage.ts';
 import type { LogoAsset, Wiring } from './wiring.ts';
 import type { MatchReport } from '../engine/match/resolve-holdings.ts';
+import { schemeKey } from '../engine/match/scheme-key.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { MonitorUploads } from '../data/performance-sources.ts';
 import type { LoadedMonitor, MonitorBlocks, MonitorLoadError, MonitorUploadKind } from '../ingest/load-monitor.ts';
@@ -404,6 +405,7 @@ function cioExtrasOf(s: AppState, r: Extract<CioRun, { run: unknown }>): ExtrasO
           return p.fund.kind === 'value' && p.bench.kind === 'value' && p.coverage === 1 && p.benchCoverage === 1 ? { fund: p.fund.v, bench: p.bench.v } : null;
         },
         risk: risk?.kind === 'value' ? risk.v.funds : {},
+        schemes: new Map(review.holdings.map((x) => [x.id as string, schemeKey(x)])),
         outcome: key === 'family' ? planOutcomeOf(plan, review.holdings, s.lookthrough.result?.holdings, equityLooked({ review, lookthrough: s.lookthrough.result }, plan ?? null)) : null,
       };
     },

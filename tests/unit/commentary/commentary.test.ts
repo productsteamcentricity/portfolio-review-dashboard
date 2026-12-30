@@ -143,6 +143,9 @@ describe('the money of new purchases, and the cost of the funds named', () => {
     assert.deepEqual(to(book(), { regularGap: (k, t) => (k === 'B' && t !== '5Y' ? 0.05 : null) }), ['A'], 'it prints behind on two periods');
     assert.deepEqual(to(book({ A: { xirr: 9 } })), ['B'], 'the purchases trail their benchmark');
     assert.deepEqual(to(book(), { equityFull: true }), [], 'more equity than the profile allows');
+    // CR-0064: the scheme's payout option beside it, 5 and 5 of 100: at the limit of 10% together
+    const b = book(), idcw = { ...b.holdings[0]!, id: 'hA2', name: 'Sample A Fund - Monthly IDCW Payout', fundKey: null, schemeKey: 'another' } as (typeof b.holdings)[number];
+    assert.deepEqual(to({ ...b, holdings: [...b.holdings, idcw] }), ['B'], 'one scheme in two options');
   });
   test('what a plan reduces: a partial sale and an exit, of the AI Analyst or of the scenario; not a top-up', () => {
     const rec = (action: string, id: string) => ({ action, members: [{ id }] });

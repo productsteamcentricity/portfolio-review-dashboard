@@ -38,8 +38,8 @@ test('a word of the name itself stays', () => {
 });
 
 test('a holding goes by the listed fund it is matched to, where the match is exact or pinned', () => {
-  const held = (confidence: string, productClass = 'MF') => ({ instrumentName: 'ICICI Prudential Equity & Debt Fund - Growth', instrument: { vendorKey: 'ICICI Pru Aggressive Hybrid Fund(G)', productClass, resolution: { confidence } } as never });
-  const direct = schemeKeyOfName('ICICI Pru Aggressive Hybrid Fund(G)-Direct Plan'), own = schemeKeyOfName('ICICI Prudential Equity & Debt Fund - Growth'); // renamed
+  const held = (confidence: string, productClass = 'MF') => ({ instrumentName: 'Sample Former Name Fund - Growth', instrument: { vendorKey: 'ICICI Pru Aggressive Hybrid Fund(G)', productClass, resolution: { confidence } } as never });
+  const direct = schemeKeyOfName('ICICI Pru Aggressive Hybrid Fund(G)-Direct Plan'), own = schemeKeyOfName('Sample Former Name Fund - Growth'); // a rename no table lists
   assert.notEqual(own, direct);
   assert.deepEqual(['exact', 'pinned', 'proposed', 'unmatched'].map((c) => schemeKey(held(c))), [direct, direct, own, own]);
   assert.equal(schemeKey(held('exact', 'PMS')), own, 'a portfolio service by its own name');
@@ -72,6 +72,25 @@ test('no word is dropped and none counts twice for one, and a share or a portfol
     ['Sample Growth Mid Cap Fund', 'Sample Mid Cap Fund'], ['Sample Dividend Yield Fund', 'Sample Yield Fund'], ['Sample Income Fund', 'Sample Fund'], ['Sample Short to Short Term Fund', 'Sample Short Term Fund'],
     ['Sample Monthly Interval Fund', 'Sample Interval Fund'], ['ICICI Prudential Life Insurance', 'ICICI Prudential Life Fund'], ['ICICI Prudential PMS Growth Leaders', 'ICICI Pru Growth Leaders Fund(G)'],
   ] as const) assert.notEqual(schemeKeyOfName(a), schemeKeyOfName(b), a);
+});
+
+test('AMFI\'s other long forms of a payout option', () => {
+  for (const x of [' - Regular Plan - IDCW - Payout & Re-investment of Income Distribution cum capital withdrawal option', ' - Regular Plan - Standard Income Distribution cum capital withdrawal option', ' - Payout of Income Distribution cumcapital withdrawal option', ' -DIRECT PLAN-Standard Reinvestment of Income Distribution cum capital withdrawal option']) assert.equal(schemeKeyOfName(`Kotak Arbitrage Fund${x}`), schemeKeyOfName('Kotak Arbitrage Fund(G)'), x);
+});
+
+test('a former name of the owner\'s table has the key of the present name, in every spelling, and is no other listed scheme', () => {
+  const { aliases } = JSON.parse(readFileSync(new URL('../../../data/owner/fund-aliases.json', import.meta.url), 'utf8')) as { aliases: Array<{ oldName: string; regular: string; direct: string }> };
+  assert.equal(aliases.length, 22);
+  const listedAs = new Map([...REGULAR, ...DIRECT].map((x) => [bare(x), x]));
+  for (const a of aliases) {
+    const now = schemeKeyOfName(a.regular);
+    assert.equal(schemeKeyOfName(a.direct), now, a.direct);
+    for (const e of ['', ' - Growth', ' - Direct Plan - Growth', ' - Monthly IDCW Payout']) assert.equal(schemeKey({ instrumentName: `${inFull(a.oldName)}${e}`, instrument: null }), now, `${inFull(a.oldName)}${e}`);
+    const other = listedAs.get(bare(a.oldName));
+    assert.ok(other === undefined || other === a.regular || other === a.direct, `${a.oldName} is a listed scheme of its own: ${other}`);
+  }
+  // near names of other schemes stay apart
+  for (const [x, y] of [['ICICI Prudential Savings Fund', 'ICICI Prudential Regular Savings Fund'], ['HDFC Equity Savings Fund', 'HDFC Equity Fund'], ['SBI Equity Hybrid Fund', 'Canara Robeco Equity Hybrid Fund']] as const) assert.notEqual(schemeKeyOfName(x), schemeKeyOfName(y), x);
 });
 
 test('a Direct plan is known by its name', () => {

@@ -12,10 +12,11 @@
 
 import type { Holding } from '../../model/holding.ts';
 import { fundName } from '../../insights/language/format.ts';
+import owner from '../../../../data/owner/fund-aliases.json' with { type: 'json' };
 import { COMPOUNDS, COMPOUNDS_V2, SYN, SYN_V2, withoutFormerly } from './normalize.ts';
 
 /** AMFI's long form of a payout option: "Monthly Payout of Income Distribution cum capital withdrawal option (IDCW)". Plain literals: a built expression would enter the current page's bundle. */
-const LONG = /[-\s(]*(?:(?:daily|weekly|fortnightly|monthly|quarterly|half[- ]?yearly|yearly|annual(?:ly)?)[-\s]*)?(?:(?:payout|reinvestment)[\s/&]*)*(?:of\s+)?income distribution cum capital withdrawal(?:\s+option)?[\s)]*(?:\(idcw\))?\s*(?:\(payout & reinvestment[).]*)?/i;
+const LONG = /[-\s(]*(?:(?:daily|weekly|fortnightly|monthly|quarterly|half[- ]?yearly|yearly|annual(?:ly)?)[-\s]*)?(?:(?:standard|idcw|payout|re-?investment)[-\s/&]*)*(?:of\s+)?income distribution cum ?capital withdrawal(?:\s+option)?[\s)]*(?:\(idcw\))?\s*(?:\(payout & reinvestment[).]*)?/i;
 /** The option at the end of a name, with its plan; a payout option may say how often it pays ("Monthly IDCW", "IDCW Monthly"). */
 const ENDING = /\s*[-,]?\s*(?:\(?(?:reg|regular|dir|direct|rp|dp)(?:\s+plan)?\)?\s*[-,]?\s*)?\(?(?:g|growth|(?:(?:daily|weekly|fortnightly|monthly|quarterly|half[- ]?yearly|yearly|annual(?:ly)?)\s+)?(?:idcw|dividend)(?:\s*[-(]?\s*(?:daily|weekly|fortnightly|monthly|quarterly|half[- ]?yearly|yearly|annual(?:ly)?)\)?)?)(?:\s+\(?(?:option|plan|payout|reinvestment)\)?)*\)?\s*$/i;
 /** The option at the end of a name taken off, but only after a hyphen, a bracket or the word "Fund": a fund called "X Growth" keeps its name. */
@@ -34,13 +35,20 @@ export function schemeName(name: string): string {
   }
 }
 const canon = (w: string): string => { const x = SYN_V2.get(w) ?? w; return SYN.get(x) ?? x; };
-/** The key of a scheme, from a name as a file or a list gives it. The lists shorten words ("ICICI Pru", "Corp Bond", "Fin Serv Opp"), and a name no listed fund answers for
+/** The words of a scheme's name as its key: a former name keeps its own. The lists shorten words ("ICICI Pru", "Corp Bond", "Fin Serv Opp"), and a name no listed fund answers for
  * sure (a Direct plan the analyst types) writes them in full, so each word is read by the matcher's own spellings. No word is left out but "and" (and "Debt" of "Banking and PSU Debt"), and a word written twice stays twice. */
-export function schemeKeyOfName(name: string): string {
+function wordsKey(name: string): string {
   const s = schemeName(withoutFormerly(name)).toLowerCase();
   let t = ` ${s.replace(/s&p(?= *bse)/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(/([a-z])([0-9])/g, '$1 $2').trim()} `;
   for (const [from, to] of [...COMPOUNDS, ...COMPOUNDS_V2]) t = t.split(` ${from} `).join(` ${to} `);
   return t.trim().split(' ').filter((w) => w !== 'and').map(canon).join(' ') || s;
+}
+let former: Map<string, string> | null = null; // at the first call: nothing runs at the top level
+/** The key of a scheme, from a name as a file or a list gives it; a former name the owner's table lists (the matcher's own, owner-aliases.ts) has the key of the scheme's present name. */
+export function schemeKeyOfName(name: string): string {
+  former ??= new Map(owner.aliases.map((a) => [wordsKey(a.oldName), wordsKey(a.regular)]));
+  const key = wordsKey(name);
+  return former.get(key) ?? key;
 }
 /** The key of a holding's scheme: by the listed fund it is matched to, where the match is exact or pinned; else by its own name. A match that is only
  * proposed settles one thing: that the "Growth" at the end of a name without the word Fund ("X Money Market Growth") is the option. */
