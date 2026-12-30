@@ -17,7 +17,7 @@ import type { Observation } from '../../model/observation.ts';
 import type { DayNumber } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { STATUS_PHRASE } from '../../views/format.ts';
-import { NO_COMPANY_LISTED } from '../../engine/lookthrough/equity.ts';
+import { NO_COMPANY_LISTED, ONLY_ARBITRAGE_LOOKED_THROUGH, ONLY_ARBITRAGE_SHARES } from '../../engine/lookthrough/equity.ts';
 import { deckScopeReason } from '../../views/lookthrough.ts';
 import { RULES, TRIGGER_NOT_MET } from '../../observations/rules/index.ts';
 import { formatDay, ymdToDay } from '../../engine/dates.ts';
@@ -86,11 +86,14 @@ export const DECK_REASON_ROWS: readonly DeckReasonRow[] = Object.freeze([
   { paths: ['lookthrough.equity.top10Pct'], status: STATUS.NOT_AVAILABLE, reason: NO_COMPANY_LISTED, plain: DECK_NO_COMPANY_LISTED },
 ]);
 
+/** CR-0076: the engine's two reasons where the only shares looked through are those of arbitrage funds (exact comparison, D112). */
+const onlyArbitrageShares = (reason: string): boolean => reason === ONLY_ARBITRAGE_SHARES || reason === ONLY_ARBITRAGE_LOOKED_THROUGH;
 /** The plain clause of one missing input, or null (not on the allow-list). Exact comparison only (D112).
- * CR-0076: the overlap's reason where the arbitrage funds are left out is printed as the engine words it (it stands here and not in the
- * list above, which the current page's bundle carries). */
+ * CR-0076: the overlap's reason where the arbitrage funds are left out is printed as the engine words it, and so is the equity's where
+ * those funds have its only shares (they stand here and not in the list above, which the current page's bundle carries). */
 export function deckReasonOf(path: string, status: string, reason: string): string | null {
   if (reason === NO_PAIR_ARBITRAGE && status === STATUS.NOT_APPLICABLE && (path === 'overlap.pairs' || path === 'overlap.funds')) return NO_PAIR_ARBITRAGE;
+  if (path.startsWith('lookthrough.equity.') && onlyArbitrageShares(reason)) return deckScopeReason(reason);
   const row = DECK_REASON_ROWS.find((r) => r.paths.includes(path) && r.status === status && (r.reason === undefined || r.reason === reason));
   return row ? row.plain : null;
 }
@@ -98,8 +101,9 @@ export function deckReasonOf(path: string, status: string, reason: string): stri
 /** The engine reasons the top-10 note of the Review Snapshot may print (D112), in their plain words (W-163): this list's row for its path. */
 export const TOP10_PLAIN_REASONS: readonly string[] = DECK_REASON_ROWS
   .filter((r) => r.paths.includes('lookthrough.equity.top10Pct') && r.reason !== undefined).map((r) => r.reason!);
-/** W-163: the plain words of a top-10 reason on that list, or null (exact comparison, D112). */
+/** W-163: the plain words of a top-10 reason on that list, or null (exact comparison, D112); CR-0076: or of the arbitrage funds' reason. */
 export function top10PlainReason(reason: string): string | null {
+  if (onlyArbitrageShares(reason)) return deckScopeReason(reason);
   return DECK_REASON_ROWS.find((r) => r.paths.includes('lookthrough.equity.top10Pct') && r.reason === reason)?.plain ?? null;
 }
 

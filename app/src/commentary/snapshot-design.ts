@@ -8,7 +8,7 @@
 import { DECK_EMPTY } from '../exports/pptx/deck-format.ts';
 import { plainFigure } from '../exports/pptx/deck-notes.ts';
 import type { AmcVM, OverlapVM } from '../views/overlap-vm.ts';
-import type { DebtVM, EquityVM } from '../views/lookthrough-vm.ts';
+import { onShares, type DebtVM, type EquityVM } from '../views/lookthrough-vm.ts';
 import type { HoldingsClientVM } from '../views/holdings.ts';
 import type { Figure, OverviewVM } from '../views/overview-vm.ts';
 import type { ReturnsScopeVM } from '../views/returns-vm.ts';
@@ -173,7 +173,7 @@ function planNow(a: DesignSources['adviser'], now: Side): PlanNow | null {
   return {
     plan: a.plan, fewer: a.after.funds !== null && fundsNow !== null && a.after.funds < fundsNow,
     houses: amc && now.amc ? { now: housesOf(now.amc), then: housesOf(amc) } : null, company: a.company, equity: a.equity, share: a.share,
-    sector: (label) => num(equity?.sectors.rows.find((r) => r.label === label)?.pct.value),
+    sector: (label) => num((equity && onShares(equity))?.sectors.rows.find((r) => r.label === label)?.pct.value), // CR-0076 (D530)
   };
 }
 
@@ -276,8 +276,10 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     const caps = (['large', 'mid', 'small'] as const).map((k) => ({ k, f: equityNow.marketCap.rows.find((r) => r.label.toLowerCase() === `${k} cap`)?.pct }));
     const v = (k: string): number => num(caps.find((c) => c.k === k)?.f?.value) ?? 0;
     const shown = caps.flatMap(({ k, f }) => (f !== undefined && known(f) !== null && v(k) >= 0.005 ? [{ k, f }] : []));
+    // CR-0076 (D527): what the mix means is read on the shares alone; the figures are the table's, beside the cash of arbitrage funds
+    const held = (k: string): number => num(onShares(equityNow).marketCap.rows.find((r) => r.label.toLowerCase() === `${k} cap`)?.pct.value) ?? 0;
     if (shown.length === 0) return null;
-    const means = v('large') >= STEADY ? 'Large companies lead, which steadies the equity in a fall.' : v('mid') + v('small') > SWINGS ? 'Mid and small companies lead: more room to grow, and wider swings.' : 'Large companies give steadiness, and the smaller ones room to grow.';
+    const means = held('large') >= STEADY ? 'Large companies lead, which steadies the equity in a fall.' : held('mid') + held('small') > SWINGS ? 'Mid and small companies lead: more room to grow, and wider swings.' : 'Large companies give steadiness, and the smaller ones room to grow.';
     return { figure: shown.map(({ f }) => s.printed(known(f)!, f.key)).join(' / '), text: `${cap(joinList(shown.map(({ k }) => k)))} cap share of the equity. ${means}` };
   });
   const kept = adviser?.kept ? { ...adviser.kept, return3y: enough(adviser.kept.return3y) } : null;
@@ -328,7 +330,9 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   const sides = (id: string, label: string, of: (x: Side) => string | null): void => { add(id, label, of(src.now), after && of(after)); };
   sides('overlap', 'Highest overlap', (x) => { const p = x.overlap ? highestPair(x.overlap) : null; return p ? p.text.replace(/ \([ps]\)$/, () => '') : null; });
   sides('house', 'Largest fund house', (x) => { const h = x.amc?.rows.find((r) => r.kind === 'house' && known(r.pct) !== null); return h ? known(h.pct) : null; });
-  sides('large', 'Large cap share', (x) => { const r = x.equity?.marketCap.rows.find((q) => /^large cap$/i.test(q.label)); return r ? known(r.pct) : null; });
+  // CR-0076 (D527): on the shares alone, so that money moved into an arbitrage fund, which sells no share, does not read as a move of the sizes
+  const largeOf = [src.now, after].some((x) => x?.equity?.shares) ? 'Large caps, of the shares held' : 'Large cap share';
+  sides('large', largeOf, (x) => { const r = x.equity && onShares(x.equity).marketCap.rows.find((q) => /^large cap$/i.test(q.label)); return r ? known(r.pct) : null; });
   if (money) add('value', after ? 'Value' : 'Value today', s0.money(money.value, 'cmv'), adviser ? s0.money(adviser.totals.portfolioAfter / 1e9, 'after the plan') : null);
   sides('ytm', 'Debt yield', (x) => (x.debt ? known(x.debt.ytm.figure) : null));
   sides('duration', 'Debt duration, years', (x) => (x.debt ? known(x.debt.modifiedDuration.figure) : null));

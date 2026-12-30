@@ -109,6 +109,10 @@ export type EquityVM = LtBlockVM & {
   mix: { shareOf: string; text: string };
   /** CR-0076: absent when the scope has no arbitrage fund with a record; the words of `mix` and `contributorsShareOf` follow it. */
   arbitrage?: LtArbitrage;
+  /** CR-0076 (D527, D530): the same view of the shares alone, without the cash of arbitrage funds (engine/lookthrough/block.ts sharesOf);
+   * only where that cash is in the tables below. A sentence that judges a size, a sector or a company reads this one (onShares), and says
+   * "of the shares held"; the tables keep the cash as a line of their own. */
+  shares?: EquityVM;
   marketCap: LtTable;
   sectors: LtTable;
   /** The three largest sectors together: the engine's `sectorTop3` (W-39): the source's catch-all lines never ranked (the
@@ -145,6 +149,10 @@ export type EquityVM = LtBlockVM & {
   positions: { label: string; total: Figure; unique: Figure; byName: Figure };
   notes: Note[];
 };
+
+/** CR-0076 (D527, D530): the view a sentence on a size, a sector or a company reads: the shares alone where the tables hold the cash of
+ * arbitrage funds, else the view itself. */
+export const onShares = (vm: EquityVM): EquityVM => vm.shares ?? vm;
 
 /** W-32: a value-weighted average of the debt screen (yield, duration) with what it is measured on. */
 export type LtDebtAverage = {

@@ -23,7 +23,7 @@ import { formatDay } from '../engine/dates.ts';
 import { uploadDateFromOf, type UploadDateFrom } from '../engine/lookthrough/client-uploads.ts'; // W-95: the source of a statement's date
 import { debtToAllocation, exclusionKind, seriesTotal } from '../engine/lookthrough/figures.ts';
 import { arbitrageCashLine } from '../engine/lookthrough/block.ts';
-import { neverRankedLead, NO_COMPANY_LISTED } from '../engine/lookthrough/equity.ts';
+import { neverRankedLead, NO_COMPANY_LISTED, ONLY_ARBITRAGE_LOOKED_THROUGH, ONLY_ARBITRAGE_SHARES } from '../engine/lookthrough/equity.ts';
 import { FUND_WEIGHT_REASON } from '../engine/overlap.ts';
 import { displayCount, displayMoney, displayNumber, displayPct, displayRounded, plainText, plural, scaleMoney, STATUS_PHRASE, unitName } from './format.ts';
 import { statusNoteId } from './notes.ts';
@@ -203,6 +203,8 @@ export const LT_DECK_LEADS: ReadonlyArray<readonly [string, string]> = [
 export function deckScopeReason(reason: string): string {
   const exact = LT_DECK_REASONS[reason];
   if (exact !== undefined) return exact;
+  // CR-0076: here and not in the list, which the current page's bundle carries
+  if (reason === ONLY_ARBITRAGE_SHARES || reason === ONLY_ARBITRAGE_LOOKED_THROUGH) return reason.replace('of the scope', 'of the portfolio');
   for (const [engine, deck] of LT_DECK_LEADS) if (reason.startsWith(engine)) return `${deck}${deckScopeReason(reason.slice(engine.length))}`;
   const { head, mid } = FUND_WEIGHT_REASON;
   const at = reason.startsWith(head) ? reason.indexOf(mid, head.length) : -1;
@@ -601,8 +603,14 @@ function topTenOf(scope: ScopeLookthrough, o: LookthroughViewOptions): EquityVM[
   return { figure, count: t.n, notes: notesOf(ctx) };
 }
 
+/** CR-0076: the same scope with the shares alone as its equity look-through; null where its equity has no cash of arbitrage funds. */
+function scopeOnShares({ arbitrage, ...scope }: ScopeLookthrough): ScopeLookthrough | null {
+  return arbitrage?.sharesAlone ? { ...scope, equity: arbitrage.sharesAlone } : null;
+}
+
 /** The equity look-through of one scope. */
 export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): EquityVM {
+  const alone = scopeOnShares(scope);
   const ctx = context(o, scope);
   const e = scope.equity;
   const base = block(ctx, 'equity', e);
@@ -640,6 +648,7 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
     basisNote: basis,
     mix: { shareOf: cash ? LT_ARBITRAGE.mix : LT_MIX_SHARE_OF, text: mixText(base.coverage, cov, ctx.deck, cash) },
     ...(arbitrage ? { arbitrage } : {}),
+    ...(alone ? { shares: equityVM(alone, o) } : {}),
     marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true, cov),
     sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true, cov),
     /* W-39 (review V-34b FU2): the engine's observation figure itself (equity.ts topOf: catch-all lines and lines of 0 or below

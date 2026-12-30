@@ -717,6 +717,10 @@ export type ArbitrageParts = {
   /** The two blocks with every fund as held, for the one reader the rule does not move: the IPS cash row (the owner's rulings of 22 Dec
    * 2026; D494; engine/ips-arbitrage.ts). Null when no fund is split: `equity` and `debt` are the same then. */
   asHeld: null | { equity: EquityLookthrough; debt: DebtLookthrough };
+  /** The equity block on the shares alone (D527, D528, D530): without the cash of these funds, so each share is the one of `equity` / (100
+   * less that cash). What judges a market cap, a sector or a company reads it, through engine/lookthrough/block.ts sharesOf; the tables
+   * print `equity`. Null when `equity` has no such cash. Its exposure is missing, with the reason, when nothing else is held. */
+  sharesAlone: EquityLookthrough | null;
 };
 
 /** Everything of one scope, computed on that scope's holdings and re-based to it (I-45, Q-57). */

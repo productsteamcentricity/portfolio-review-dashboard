@@ -54,6 +54,7 @@ export type SwotHolding = {
 };
 
 export type SwotWeight = { k: string; pct: number };
+export type SwotShares = { mcap: readonly SwotWeight[]; sectors: readonly SwotWeight[]; stocks: readonly SwotWeight[] };
 export type SwotPerfRow = { name: string; r: Partial<Record<'1Y' | '3Y' | '5Y', number>>; /** D312 */ indexFund?: true };
 export type SwotPerfGroup = { funds: SwotPerfRow[]; bench: SwotPerfRow | null };
 export type SwotPerfBucket = { cols: readonly string[]; groups: SwotPerfGroup[] };
@@ -69,8 +70,10 @@ export type SwotBook = {
   /** The liquidity lines with their shares, percent; null when not known. */
   liquidity: readonly SwotWeight[] | null;
   /** The equity look-through (shares of the equity sleeve): market caps in their order, sectors and companies largest first;
-   * null when the scope has no equity look-through. */
-  equity: null | { mcap: readonly SwotWeight[]; sectors: readonly SwotWeight[]; stocks: readonly SwotWeight[] };
+   * null when the scope has no equity look-through, and where only the cash of arbitrage funds is left of it. `beside` (CR-0076), only
+   * where such funds are held: the share of that cash, percent, and the lists on the shares alone, which every sentence that judges a size,
+   * a sector or a stock reads (D527, D530); S4 lists the sizes as printed, with that cash. */
+  equity: null | (SwotShares & { beside?: { cash: number; onShares: SwotShares } });
   /** The overlap pairs, percent; null when the overlap is not computed. */
   overlapPairs: readonly { a: string; b: string; pct: number }[] | null;
   /** The fund houses above the per-AMC cap, with their share of the mutual-fund book, in the engine's order. */
@@ -152,10 +155,11 @@ export function swotOf(b: SwotBook): SwotResult {
   const goldPct = b.assets.filter((a) => /commodit|gold/i.test(a.k)).reduce((s, a) => s + a.pct, 0);
   const intlPct = sumCmv(rows.filter(isInternational)) / total * 100;
   const altPct = sumCmv(rows.filter((h) => h.src === 'PMS' || h.src === 'AIF')) / total * 100;
-  const eq = b.equity;
+  const beside = b.equity?.beside, eq = beside?.onShares ?? b.equity;
+  const [ofSleeve, ofEquity] = beside ? ['of the shares held', 'of the shares held'] : ['of the equity sleeve', 'of equity'];
   const topSector = eq && eq.sectors.length ? eq.sectors[0]! : null;
   const topStock = eq && eq.stocks.length ? eq.stocks[0]! : null;
-  const mcapStr = eq ? eq.mcap.map((m) => `${pct2(m.pct)} ${m.k.toLowerCase().replace(' cap', '-cap')}`).join(', ') : '';
+  const mcapStr = [...(b.equity?.mcap ?? []).map((m) => `${pct2(m.pct)} ${m.k.toLowerCase().replace(' cap', '-cap')}`), ...(beside ? [`${pct2(beside.cash)} cash of arbitrage funds`] : [])].join(', ');
   const mcapOf = (k: string): number => eq?.mcap.find((m) => m.k === k)?.pct ?? 0;
 
   // products, largest first (the live prodTot)
@@ -223,11 +227,11 @@ export function swotOf(b: SwotBook): SwotResult {
   const sec3 = eq ? eq.sectors.filter((x) => !OTHERS_SECTOR.test(x.k.trim())).slice(0, 3) : [];
   const sec3pct = sec3.reduce((t, x) => t + x.pct, 0);
   if (sec3.length >= 3 && sec3pct >= 50) {
-    conc.push(`the top 3 sectors (${sec3.map((x) => `${x.k} ${pct2(x.pct)}`).join(', ')} = ${pct2(sec3pct)} of the equity sleeve, so the book effectively behaves as a three-sector portfolio)`);
+    conc.push(`the top 3 sectors (${sec3.map((x) => `${x.k} ${pct2(x.pct)}`).join(', ')} = ${pct2(sec3pct)} ${ofSleeve}, so the book effectively behaves as a three-sector portfolio)`);
   } else if (topSector && topSector.pct >= 35) {
-    conc.push(`a single equity sector (${topSector.k}, ${pct2(topSector.pct)} of the equity sleeve)`);
+    conc.push(`a single equity sector (${topSector.k}, ${pct2(topSector.pct)} ${ofSleeve})`);
   }
-  if (topStock && topStock.pct >= 10) conc.push(`a single stock (${topStock.k}, ${pct2(topStock.pct)} of the equity sleeve)`);
+  if (topStock && topStock.pct >= 10) conc.push(`a single stock (${topStock.k}, ${pct2(topStock.pct)} ${ofSleeve})`);
   if (conc.length) out.weaknesses.push(fact('W1', `The portfolio shows concentration in ${conc.join('; ')}; this raises manager-, sector- and house-level concentration risk.`));
   const hiPairs = sorted((b.overlapPairs ?? []).filter((p) => p.pct > 40), (x, y) => y.pct - x.pct);
   if (hiPairs.length) {
@@ -237,7 +241,7 @@ export function swotOf(b: SwotBook): SwotResult {
   if (eq && eq.stocks.length >= 5) {
     const n = eq.stocks.length >= 10 ? 10 : 5;
     const top = eq.stocks.slice(0, n).reduce((t, x) => t + x.pct, 0);
-    if (top >= (n === 10 ? 60 : 40)) out.weaknesses.push(fact('W3', `The top ${n} stocks account for ${pct2(top)} of the equity sleeve, concentrating returns in a narrow set of names.`));
+    if (top >= (n === 10 ? 60 : 40)) out.weaknesses.push(fact('W3', `The top ${n} stocks account for ${pct2(top)} ${ofSleeve}, concentrating returns in a narrow set of names.`));
   }
   const judged = rows.filter((h) => !h.indexFund); // D312
   /* CR-0056: such a holding trails only when every row does; it is ordered by the smallest of its shortfalls */
@@ -313,8 +317,8 @@ export function swotOf(b: SwotBook): SwotResult {
 
   // ---- THREATS ----
   const mkt: string[] = [];
-  if (topSector && topSector.pct >= 35) mkt.push(`${topSector.k} (${pct2(topSector.pct)} of equity)`);
-  if (topStock && topStock.pct >= 10) mkt.push(`${topStock.k} (${pct2(topStock.pct)} of equity)`);
+  if (topSector && topSector.pct >= 35) mkt.push(`${topSector.k} (${pct2(topSector.pct)} ${ofEquity})`);
+  if (topStock && topStock.pct >= 10) mkt.push(`${topStock.k} (${pct2(topStock.pct)} ${ofEquity})`);
   if (mkt.length) out.threats.push(fact('T1', `Concentrated exposure to ${mkt.join(' and ')} raises drawdown risk if that segment corrects.`));
   if (b.amcBreaches.length) {
     out.threats.push(fact('T2', `Concentration in ${b.amcBreaches.map((x) => x.k).join(', ')} raises AMC-specific risk: a fund-manager change or strategy drift at that house would have an outsized portfolio impact.`));

@@ -201,11 +201,6 @@ describe('the insight lines', () => {
     const most = views(arbRun([arbRow(QUEBEC, 1), arbRow(THETA, 9)]));
     assert.deepEqual(most.equity.marketCap.rows.map((r) => r.pct.display.text), ['14.60%', '85.40%']);
     assert.match(deckAssetInsight(overview, caps(most), null)!, / Within the equity, large caps outweigh all other sizes together\.$/);
-    /* two sizes near one another under a large cash line: the larger is the largest size and not the largest part */
-    const two = { marketCap: { rows: [['Large Cap', 'a', 24], ['Mid Cap', 'b', 21], ['Small Cap', 'c', 15], ['Cash & Equivalents', 'x.beside:cash', 40]].map(([label, key, v]) => ({ label, key, pct: { value: { kind: 'value', v }, display: { text: `${v}.00%` } } })) } } as unknown as EquityVM;
-    assert.match(deckAssetInsight(overview, two, null)!, / Within the equity, large caps are the largest size but hold less than half\.$/);
-    const three = { marketCap: { rows: two.marketCap.rows.slice(0, 3) } } as unknown as EquityVM;
-    assert.match(deckAssetInsight(overview, three, null)!, / Within the equity, large caps are the largest part but hold less than half\.$/);
   });
   test('the largest sector and the largest stocks are those of the shares; the base holds the cash', () => {
     const e = run.family.equity;

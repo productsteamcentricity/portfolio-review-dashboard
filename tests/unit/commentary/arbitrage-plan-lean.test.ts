@@ -1,9 +1,10 @@
 // covers: CR-0076 D490
 // W-304: whether a plan leans to a sector (exports/pptx/screen-deck.ts deckPlans; the Snapshot and the Observations then do not say "choose the next
-// fund outside it"). A plan leans to a sector where the equity holds more of it after the plan, or where a fund the plan adds to has more of it
-// inside its shares than the equity has. An arbitrage fund's shares are cash, so it leans to none. The invented world of
-// tests/helpers/arbitrage-world.ts, by hand: Bank is 45.76% of the equity of BOOK (2.7 of 5.9 Crore), 50% of Theta Arbitrage's shares and all
-// of Hotel Aggressive's; IT is 22.03% of the equity and all of Sierra Arbitrage's, whose record cannot be split.
+// fund outside it"). A plan leans to a sector where the shares held have more of it after the plan, or where a fund the plan adds to has more
+// of it inside its shares than they have. An arbitrage fund's shares are cash, so it leans to none, and its cash is no part of the shares held
+// (D530). The invented world of tests/helpers/arbitrage-world.ts, by hand: of the 4.6 Crore of shares of BOOK Bank is 2.7 (58.70%), IT 1.3
+// (28.26%) and Auto 0.6 (13.04%); Theta Arbitrage's shares are 50, 30 and 20, all of Hotel Aggressive's are Bank and all of Sierra
+// Arbitrage's, whose record cannot be split, IT.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,28 +30,33 @@ function adviser(before: Book, then: Book): (sector: string) => boolean {
 describe('CR-0076: a plan that adds to an arbitrage fund leans to no sector', () => {
   const SECTORS = ['Bank', 'IT', 'Auto'];
 
-  test('the adviser\'s plan: money from the bond fund, or from Papa, into Theta Arbitrage leans to nothing, though its shares hold more of each sector', () => {
+  test('money from the bond fund into Theta Arbitrage leans to nothing, though its shares hold more IT and Auto than the shares held', () => {
     assert.deepEqual(SECTORS.map(adviser(BOOK, at(BOOK, { [DELTA]: 2, [THETA]: 3 }))), [false, false, false]);
-    assert.deepEqual(SECTORS.map(adviser(BOOK, at(BOOK, { [PAPA]: 1.5, [THETA]: 3.5 }))), [false, false, false]);
+  });
+  test('money from a fund of shares leans as the sale alone does: the shares left are the same with the bond fund in its place', () => {
+    /* 1.5 of Papa sold: Bank 1.95 of 3.1 = 62.90%, IT 27.42%, Auto 9.68% */
+    for (const into of [{ [THETA]: 3.5 }, { [DELTA]: 4.5 }]) assert.deepEqual(SECTORS.map(adviser(BOOK, at(BOOK, { [PAPA]: 1.5, ...into }))), [true, false, false]);
   });
 
-  test('another fund still leans: by what it holds, also where the cash of Theta makes the share of the sector smaller, and by the share after the plan', () => {
-    /* Bank 2.76 of 7.26 = 38.02%, less than now; Hotel, which the plan adds to, is all Bank */
+  test('another fund still leans: by what it holds, and by the share after the plan', () => {
+    /* Bank 2.76 of 4.66 = 59.23%; Hotel, which the plan adds to, is all Bank */
     assert.deepEqual(SECTORS.map(adviser(BOOK, at(BOOK, { [DELTA]: 0.9, [HOTEL]: 1.1, [THETA]: 4 }))), [true, false, false]);
-    /* the bond fund's money into Quebec: Bank 3.3 of 6.9 = 47.83%, IT 1.7 of 6.9 = 24.64%, Auto less */
+    /* the bond fund's money into Quebec: Bank 3.3 of 5.6 = 58.93%, IT 1.7 = 30.36%, Auto 10.71% */
     assert.deepEqual(SECTORS.map(adviser(BOOK, at(BOOK, { [DELTA]: 2, [QUEBEC]: 2 }))), [true, true, false]);
   });
 
   test('an arbitrage fund whose record cannot be split counts as held, and leans as its shares do', () => {
-    /* IT from 2 of 6.6 = 30.30% to 2.07 of 7.32 = 28.28%: less, and Sierra's shares are all IT */
+    /* 1.0 more of Papa beside it: IT from 2.0 of 5.3 = 37.74% to 2.37 of 6.37 = 37.21%, less, and Sierra's shares are all IT. Bank from 50.94%
+       to 50.24%, less; Auto from 11.32% to 12.56% */
     const book = [...BOOK, arbRow(SIERRA, 1)];
-    assert.deepEqual(SECTORS.map(adviser(book, at(book, { [DELTA]: 1.9, [SIERRA]: 1.1, [THETA]: 3 }))), [false, true, false]);
+    assert.deepEqual(SECTORS.map(adviser(book, at(book, { [PAPA]: 4, [DELTA]: 0.9, [SIERRA]: 1.1, [THETA]: 3 }))), [false, true, true]);
   });
 
   test('the AI Analyst\'s draft reads the funds the same way', () => {
-    const r = arbRun(BOOK), plan = (to: string) => deckPlans({ review: r.review, lookthrough: r.result, scenario: { after: null, aiAnalyst: { recs: [
+    const r = arbRun(BOOK), plan = (to: string, sector: string) => deckPlans({ review: r.review, lookthrough: r.result, scenario: { after: null, aiAnalyst: { recs: [
       { action: 'Exit', members: [{ id: idOf(r, DELTA) }], destinations: [{ kind: 'Top-Up', name: to, holdingIds: [idOf(r, to)], amcKey: 'x', amc: 'X' }] },
-    ] } } } as unknown as Inp, ['C-40'])[0]!.shift!.leansTo('Bank');
-    assert.deepEqual([plan(THETA), plan(HOTEL)], [false, true]);
+    ] } } } as unknown as Inp, ['C-40'])[0]!.shift!.leansTo(sector);
+    /* Theta's shares are 30 of IT, against 28.26 of the shares held: as held it would lean */
+    assert.deepEqual([plan(THETA, 'IT'), plan(HOTEL, 'Bank')], [false, true]);
   });
 });

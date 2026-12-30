@@ -69,6 +69,7 @@ import { debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookt
 import { buildOverlapVM } from '../../views/overlap.ts';
 import { buildAmcVM } from '../../views/amc.ts';
 import { selectOverlap, tickedFunds } from '../../engine/overlap.ts';
+import { sharesOf } from '../../engine/lookthrough/block.ts'; // CR-0076
 import type { HoldingLookthrough, ScopeLookthrough } from '../../model/lookthrough.ts';
 import { buildHoldingsVM, CLIENT_NEGATIVE_TOTAL_NOTE } from '../../views/holdings.ts';
 import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, type DeckObservations, deckPerformanceVM, deckQuantsVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
@@ -120,9 +121,10 @@ const afterThePlan = (t: string | null): string | null => (t === null ? null : `
 export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthrough'> & Partial<Pick<DeckInputs, 'cio'>>, ids: readonly string[]): PlanOnDeck[] {
   const after = inp.scenario?.after, P = inp.scenario?.aiAnalyst;
   const held = new Set<string>(inp.review.holdings.map((h) => h.id));
-  const sectors = (x: ScopeLookthrough | null | undefined): Map<string, number> => new Map((x?.equity.sectors.lines ?? []).flatMap((l) => (l.pct.kind === 'value' ? [[l.label.trim().toLowerCase(), l.pct.v] as const] : [])));
+  const sectors = (x: ScopeLookthrough | null | undefined): Map<string, number> => new Map(((x ? sharesOf(x) : null)?.sectors.lines ?? []).flatMap((l) => (l.pct.kind === 'value' ? [[l.label.trim().toLowerCase(), l.pct.v] as const] : [])));
   const cur = after?.curScope ?? (inp.lookthrough ? deckLookthroughOf(inp, 'family') : null), now = sectors(cur), then = sectors(after?.postScope);
-  /* CR-0076: the shares of an arbitrage fund counted by its two parts are cash, so a plan that adds to one leans to no sector */
+  /* CR-0076: the shares of an arbitrage fund counted by its two parts are cash: a plan that adds to one leans to no sector, and the sectors
+     are compared on the shares alone (D527) */
   const asCash = new Set<string>([cur, after?.postScope].flatMap((x) => x?.arbitrage?.funds ?? []).map((f) => f.holdingId));
   /** Whether one of the holdings a plan adds to has more of the sector, inside its equity, than the equity of the portfolio. */
   const heavier = (records: readonly HoldingLookthrough[], added: ReadonlySet<string>): Shift['leansTo'] => (sector) => {

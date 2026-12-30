@@ -20,7 +20,7 @@
 // Chi Arbitrage has legs of half its shares (70 of shares, -35, 65 of debt and cash: 39 of cash, 26 of Treasury Bills): as held 35 of
 // net equity, by the rule none; 74 of shares and cash, 26 of debt. Zulu Arbitrage has no debt papers at all: 100 of shares and cash.
 // Sierra Arbitrage cannot be split: its source gives 70 and 100 and lists no legs. Omega Arbitrage is in no analytics file. Kilo is a
-// fund of funds with arbitrage in its name.
+// fund of funds with arbitrage in its name. Mike Mid Cap (in no book above) is 12 large, 66 mid, 22 small; Bank 40, IT 35, Auto 25.
 
 import type { BookRow } from '../fixtures/make-books.ts';
 import type { ReviewLookthrough, ScopeLookthrough } from '../../app/src/model/lookthrough.ts';
@@ -36,6 +36,7 @@ import { loadSheetJS } from './sheetjs.ts';
 
 export const PAPA = 'Papa Flexi Cap Fund-Reg(G)';
 export const QUEBEC = 'Quebec Large Cap Fund-Reg(G)';
+export const MIKE = 'Mike Mid Cap Fund-Reg(G)';
 export const HOTEL = 'Hotel Aggressive Hybrid Fund-Reg(G)';
 export const DELTA = 'Delta Corporate Bond Fund-Reg(G)';
 export const THETA = 'Theta Arbitrage Fund-Reg(G)';
@@ -49,6 +50,8 @@ const EQUITY: Block = {
   [PAPA]: { mcap: { 'Large Cap': 60, 'Mid Cap': 30, 'Small Cap': 10 }, sector: { Bank: 50, IT: 30, Auto: 20 },
     stocks: [['HDFC Bank Ltd.', 28, 'Large Cap'], ['Infosys Ltd.', 28, 'Large Cap'], ['Cummins India Ltd.', 28, 'Mid Cap'], ['Papa Small Ltd.', 10, 'Small Cap'], ['TREPS', 6, 'Others']] },
   [QUEBEC]: { mcap: { 'Large Cap': 100 }, sector: { Bank: 60, IT: 40 }, stocks: [['HDFC Bank Ltd.', 50, 'Large Cap'], ['Infosys Ltd.', 40, 'Large Cap'], ['TREPS', 10, 'Others']] },
+  [MIKE]: { mcap: { 'Large Cap': 12, 'Mid Cap': 66, 'Small Cap': 22 }, sector: { Bank: 40, IT: 35, Auto: 25 },
+    stocks: [['Cummins India Ltd.', 40, 'Mid Cap'], ['Mike Mid Ltd.', 26, 'Mid Cap'], ['Mike Small Ltd.', 22, 'Small Cap'], ['Infosys Ltd.', 12, 'Large Cap']] },
 };
 const HYBRID: Block = {
   [HOTEL]: { eq: { weight: 60, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 25, 'Large Cap'], ['Hotel Own Company Ltd.', 35, 'Large Cap']] },
@@ -72,7 +75,7 @@ const DEBT: Block = {
   [DELTA]: { sector: { Finance: 90, Others: 10 }, rating: { AAA: 60, 'AA+': 30, 'Cash & Equivalent': 10 }, issuer: { 'Omega Finance Ltd.': 60, 'Sigma Power Ltd.': 30, 'Net Current Asset': 10 } },
 };
 const MF_PERF: Block = {
-  [PAPA]: {}, [QUEBEC]: {}, [HOTEL]: { debt: { YTM: 6.8, ModDur: 4 } }, [DELTA]: { debt: { YTM: 7, ModDur: 3 } }, [THETA]: { debt: { YTM: 6, ModDur: 0.5 } }, [CHI]: {}, [ZULU]: {}, [SIERRA]: {}, [OMEGA]: {}, [KILO]: {},
+  [PAPA]: {}, [QUEBEC]: {}, [MIKE]: {}, [HOTEL]: { debt: { YTM: 6.8, ModDur: 4 } }, [DELTA]: { debt: { YTM: 7, ModDur: 3 } }, [THETA]: { debt: { YTM: 6, ModDur: 0.5 } }, [CHI]: {}, [ZULU]: {}, [SIERRA]: {}, [OMEGA]: {}, [KILO]: {},
 };
 const STOCK_RET: Block = {
   cummins: { isin: 'INE298A01020', n: 'Cummins India Ltd.' }, 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' },
@@ -92,7 +95,7 @@ export const arbRow = (name: string, cr: number, over: Partial<BookRow> = {}): B
   const hybrid = name === HOTEL || /arbitrage/i.test(name);
   return bookRow({
     name, asset: name === DELTA ? 'Debt' : hybrid ? 'Hybrid' : 'Equity',
-    cat: name === KILO ? 'FoF Income plus Arbitrage' : /arbitrage/i.test(name) ? 'Arbitrage Fund' : name === HOTEL ? 'Aggressive Hybrid Fund' : name === DELTA ? 'Corporate Bond Fund' : 'Flexi Cap Fund',
+    cat: name === KILO ? 'FoF Income plus Arbitrage' : /arbitrage/i.test(name) ? 'Arbitrage Fund' : name === HOTEL ? 'Aggressive Hybrid Fund' : name === DELTA ? 'Corporate Bond Fund' : name === MIKE ? 'Mid Cap Fund' : 'Flexi Cap Fund',
     folio: `ARB-${++folio}`, ...over, mv: cr * CR,
   });
 };

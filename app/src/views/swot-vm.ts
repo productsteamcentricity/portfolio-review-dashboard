@@ -24,6 +24,7 @@ import { rowsOnOf } from '../engine/returns/holding-returns.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { indexFundIds, isIndexHolding } from '../engine/returns/index-holding.ts';
 import { isTrackerFundOfFunds } from '../engine/returns/own-index.ts';
+import { arbitrageCashLine } from '../engine/lookthrough/block.ts'; // CR-0076
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
 import { computeTotals, isIncluded } from '../engine/aggregate/totals.ts';
@@ -32,7 +33,7 @@ import { isCommodityHolding } from '../engine/classify/commodity.ts';
 import { profileNameOf } from './profile-choice.ts'; // CR-0037
 import { formatDay } from '../engine/dates.ts';
 import { sleeveXirr } from '../engine/returns/sleeve-xirr.ts';
-import { swotOf, swotShown, type SwotBook, type SwotHolding, type SwotMode, type SwotPerfBucket, type SwotResult, type SwotShown, type SwotWeight } from '../observations/swot.ts';
+import { swotOf, swotShown, type SwotBook, type SwotHolding, type SwotMode, type SwotPerfBucket, type SwotResult, type SwotShares, type SwotShown, type SwotWeight } from '../observations/swot.ts';
 import { LOOKTHROUGH_FAILED_LEAD, NO_LOOKTHROUGH_LEAD } from './observations-vm.ts';
 import { glanceOf, glanceShown, type GlanceBook, type GlanceResult, type GlanceShown } from '../observations/glance.ts';
 
@@ -65,6 +66,15 @@ const num = (v: Value<number>): number | null => (v.kind === 'value' && Number.i
 const components = (s: LookthroughSeries): SwotWeight[] =>
   s.lines.filter((l) => l.kind === 'component').flatMap((l) => { const p = num(l.pct); return p === null ? [] : [{ k: l.label, pct: p }]; });
 const largestFirst = (xs: SwotWeight[]): SwotWeight[] => xs.slice().sort((a, b) => b.pct - a.pct);
+const sharesIn = (e: ScopeLookthrough['equity']): SwotShares => ({ mcap: components(e.marketCap), sectors: largestFirst(components(e.sectors)), stocks: largestFirst(components(e.companies)) });
+/** The equity a scope's sentences read; CR-0076: with the shares alone beside it where arbitrage funds are held, and none where only their
+ * cash is left (nothing is then said about sizes, sectors or stocks). */
+function equityOf(scope: ScopeLookthrough | null): SwotBook['equity'] {
+  if (!scope || scope.equity.contributors.length === 0) return null;
+  const alone = scope.arbitrage?.sharesAlone, cash = alone ? arbitrageCashLine(scope.equity) : null;
+  if (!alone || !cash) return sharesIn(scope.equity);
+  return alone.exposure.kind === 'missing' ? null : { ...sharesIn(scope.equity), beside: { cash: num(cash.pct) ?? 0, onShares: sharesIn(alone) } };
+}
 
 /** A holding's XIRR and benchmark XIRR, percent numbers, as the SWOT and the glance read them: ONE place, so the source of a
  * holding's XIRR can be changed here alone (null when missing). */
@@ -152,7 +162,6 @@ export function swotBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthroug
   const alloc = computeAssetAllocation(holdings, totals);
   const assets = alloc.assets.flatMap((a) => { const p = num(a.line.pct); return p === null ? [] : [{ k: a.asset as string, pct: p }]; });
   const liq = computeLiquidity(holdings, totals).lines.flatMap((l) => { const p = num(l.pct); return p === null ? [] : [{ k: l.label, pct: p }]; });
-  const eq = scope && scope.equity.contributors.length > 0 ? scope.equity : null;
   const ov = scope && scope.overlap.unavailable === null ? scope.overlap : null;
   const label = (i: number): string => ov?.funds.find((f) => f.index === i)?.label ?? '';
   return {
@@ -160,7 +169,7 @@ export function swotBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthroug
     totalCmv: total,
     assets,
     liquidity: liq.length ? liq : null,
-    equity: eq ? { mcap: components(eq.marketCap), sectors: largestFirst(components(eq.sectors)), stocks: largestFirst(components(eq.companies)) } : null,
+    equity: equityOf(scope),
     overlapPairs: ov ? ov.pairs.flatMap((p) => { const v = num(p.pct); return v === null ? [] : [{ a: label(p.a), b: label(p.b), pct: v, i: p.a, j: p.b }]; })
       .sort((x, y) => x.i - y.i || x.j - y.j).map(({ a, b, pct }) => ({ a, b, pct })) : null,
     amcBreaches: scope ? scope.amc.houses.flatMap((h) => { const p = num(h.pct); return h.breach === true && p !== null ? [{ k: h.name, pct: p }] : []; }) : [],
@@ -203,14 +212,14 @@ export function glanceBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthro
   const products = new Map<string, number>();
   for (const h of holdings) products.set(h.product, (products.get(h.product) ?? 0) + (num(h.cmv) ?? 0));
   const liq = computeLiquidity(holdings, totals).lines.flatMap((l) => { const p = num(l.pct); return p === null ? [] : [{ k: l.label, pct: p }]; });
-  const eq = scope && scope.equity.contributors.length > 0 ? scope.equity : null;
+  const eq = equityOf(scope), sizes = eq?.beside?.onShares.mcap.length === 0 ? null : eq; // CR-0076: that cash is no size
   const debt = scope && scope.debt.contributors.length > 0 ? scope.debt : null;
   const amc = scope && scope.amc.capPct !== null && scope.amc.bookHoldings > 0 ? scope.amc : null;
   const ng = amc?.notGiven ?? null;
   return {
     profile: profileNameOf(inp.profile),
     assets, products: [...products].map(([k, cmv]) => ({ k, cmv })), totalCmv: total,
-    mcap: eq ? components(eq.marketCap) : null,
+    mcap: sizes ? sizes.mcap : null, ...(sizes?.beside ? { mcapBeside: { cash: sizes.beside.cash, onShares: sizes.beside.onShares.mcap } } : {}),
     debt: debt ? { ytm: num(debt.ytm.value), modDur: num(debt.modifiedDuration.value), highGradePct: components(debt.ratings).filter((r) => /sov|aaa|a1\+/i.test(r.k)).reduce((s, r) => s + r.pct, 0) } : null,
     amc: amc ? {
       capPct: amc.capPct!,
