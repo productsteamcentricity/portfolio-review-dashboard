@@ -609,6 +609,39 @@ describe('CR-0070 on screen: an amount or a percent for every action (Node rende
     checkMarkup(tree, 'two boxes');
   });
 
+  test('the units under an amount: read only, tied to both boxes; they leave while another figure is typed and come back with the plan\'s own', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const tree = h(Worksheet as never, { vm: vmL(stateOf(ROWS)), ui: NO_UI, fns: noCall });
+    const els = elementsOf(tree);
+    const outsOf = (x: ReturnType<typeof elementsOf>) => x.filter((e) => e.tag === 'output');
+    const said = (x: ReturnType<typeof elementsOf>) => outsOf(x).map((e) => [e.props.id, e.props.value, e.props.for, e.props['aria-live']]);
+    const outs = outsOf(els);
+    // 1.00 of Alpha's 5.00 in 200 units; 0.30 of Bravo at 0.03 Crore a unit; nothing for the new funds
+    assert.deepEqual(said(els), [
+      ['ws-row-1-units', '40.000 units', 'ws-row-1-amount ws-row-1-pct', 'off'], ['ws-row-2-units', '10.000 units', 'ws-row-2-amount ws-row-2-pct', 'off'],
+    ]);
+    assert.ok(textOf(tree).includes(`${WS.units} ${WS.unitsNew}`), 'one note under the table');
+    // Bravo whole, 40 % of its 3.00 into Alpha of the same client at 0.04 Crore a unit
+    const exit = { action: 'Exit', holdingIds: ['h3'], client: 'cl_a', destinations: [{ fund: { kind: 'held', holdingIds: ['h1'] }, share: { basis: 'pct', bp: 4000 } }], rationale: '' };
+    const whole = elementsOf(h(Worksheet as never, { vm: vmL(stateOf([exit])), ui: NO_UI, fns: noCall }));
+    assert.deepEqual(said(whole), [
+      ['ws-row-1-units', '100.000 units', 'ws-row-1-amount ws-row-1-pct', 'off'], ['ws-row-1-d0-units', '30.000 units', 'ws-row-1-d0-amount ws-row-1-d0-pct', 'off'],
+    ]);
+    assert.match(String(whole.find((e) => e.props.id === 'ws-row-1-d0-amount')!.props['aria-describedby']), / ws-row-1-d0-units$/);
+    assert.match(String(els.find((e) => e.props.id === 'ws-row-1-amount')!.props['aria-describedby']), /^ws-row-1-units ws-row-1-of$/);
+    for (const [box, plan] of [['ws-row-1-amount', '1.00'], ['ws-row-2-pct', '10.00']] as const) {
+      const units = box.replace(/(amount|pct)$/, 'units'), text = outs.find((e) => e.props.id === units)!.props.value as string;
+      const p = page({ ...Object.fromEntries(els.filter((e) => e.tag === 'input').map((e) => [e.props.id as string, String(e.props.value ?? '')])), [units]: text });
+      p.type(els, box, '0.4');
+      assert.equal(p.value(units), '', `${box}: the units of the plan are not those of 0.4`);
+      p.type(els, box, plan);
+      assert.equal(p.value(units), text, `${box}: the plan's own figure typed back`);
+      p.type(els, box, '0.4x');
+      assert.equal(p.value(units), text, `${box}: no number, so the plan stands`);
+    }
+    checkMarkup(tree, 'units');
+  });
+
   test('side by side: a proposed fund\'s boxes and the add form\'s in one pair, a row\'s in the two columns next to each other', async () => {
     const Worksheet = (await mod())['Worksheet'] as W;
     const ui: Ui = { open: 'Top-Up', fundKey: ALPHA.key, errors: {} };

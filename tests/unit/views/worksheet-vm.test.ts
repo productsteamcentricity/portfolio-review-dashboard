@@ -24,11 +24,12 @@ import { applyScenario, REASON } from '../../../app/src/engine/scenario.ts';
 import { present, missing } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { OBSERVATIONS_EMPTY } from '../../../app/src/views/observations-vm.ts';
+import { rebalancingRows, REBALANCING_NOTE_UNITS } from '../../../app/src/exports/xlsx/sheets/rebalancing.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import {
   withoutRowErrors, addFormBase, addRowInput, bpText, changeAction, clientChoices, commitField, entryOptionText, fullText, fundEntries, HELD_ACTIONS, moneyText,
-  otherBox, parseAmount, parsePercent, portfolioShare, rowAmount, rowBase, withDestinationRest, withWhen, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
+  otherBox, parseAmount, parsePercent, portfolioShare, rowAmount, rowBase, unitsLine, withDestinationRest, withWhen, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
 } from '../../../app/src/views/worksheet-vm.ts';
 
 const SRC = 'a'.repeat(64) as SourceFileId;
@@ -269,6 +270,62 @@ describe('CR-0070: a sale is worked in units behind the amount (D467)', () => {
       assert.deepEqual([figures(vm), vm.line, vm.rows[0]!.reinvest?.rest ?? null], [['99.99', '16.67%', '99.99', '0.00'], WS.reconciled, null]);
     }
     assert.deepEqual(vmOf(rest).rows[0]!.unallocated, null);
+  });
+});
+
+describe('CR-0070: the units behind the amounts, read only (D467; the owner: "should show the units accordingly")', () => {
+  // by hand: 100 units of each; h1 400,000 rupees a unit, h2 100,000, h3 300,000, h4 200,000
+  const none = mk('p1', 'Sigma Strategy', B, 2, 'Equity', { units: missing(STATUS.NOT_AVAILABLE, 'blank') });
+  const tango = mk('t1', 'Tango Value Fund', A, 1);
+  const GILT = { kind: 'typed', name: 'Echo Gilt Fund' } as const;
+  const pct = (bp: number) => ({ basis: 'pct', bp });
+  const row = (action: string, id: string, over: object = {}) => ({ action, holdingIds: [id], client: 'cl_a', rationale: '', ...(action === 'Exit' || action === 'Partial Rebalance' ? { destinations: [] } : {}), ...over });
+
+  test('the text: Indian grouping, three decimals', () => {
+    assert.deepEqual([32400.123, 1234567.8, 0.5].map(unitsLine), ['32,400.123 units', '12,34,567.800 units', '0.500 units']);
+  });
+  test('each row: sold; bought at the review\'s value per unit; nothing for a Retain, a New Addition, no units on file or no money', () => {
+    // Exit h4: all 100. Alpha 50 % of both: 100 of 200. Top-Up h3 1.00 Crore: 33.333. Sigma 25 % in rupees.
+    const vm = reviewVM(stateOf([...FAMILY, none, tango], [
+      ...HAND(), row('Retain', 't1'), { action: 'New Addition', fund: GILT, client: 'cl_a', add: { basis: 'amount', paise: CR }, rationale: '' }, row('Partial Rebalance', 'p1', { client: 'cl_b', redeem: pct(2500) }),
+    ] as never));
+    assert.deepEqual(vm.rows.map((r) => r.units), ['100.000 units', '100.000 units', '33.333 units', null, null, null]);
+    assert.equal(vm.unitsNote, `${WS.units} ${WS.unitsNone} ${WS.unitsNew}`);
+    assert.equal(reviewVM(stateOf(FAMILY, [row('Partial Rebalance', 'h3', { redeem: { basis: 'amount', paise: 0 } })] as never)).rows[0]!.units, null);
+  });
+  test('a proposed fund held already shows what it buys, a new one none; the holdings before and after, in units', () => {
+    // 25 % of h3 is 25 units, 0.75 Crore: 40 % (0.30) into Alpha of the same client is 7.5 units, 60 % (0.45) into a new fund
+    const plan = [row('Partial Rebalance', 'h3', { redeem: pct(2500), destinations: [{ fund: { kind: 'held', holdingIds: ['h1'] }, share: pct(4000) }, { fund: GILT, share: pct(6000) }] })];
+    const vm = reviewVM(stateOf(FAMILY, plan as never));
+    assert.deepEqual([vm.rows[0]!.units, vm.rows[0]!.dests!.map((d) => d.units)], ['25.000 units', ['7.500 units', null]]);
+    const empty = { held: null, perUnit: null, sold: null, bought: null, left: null };
+    assert.deepEqual(vm.moves, [
+      { client: 'Sample Client A', name: 'Alpha Flexi Cap Fund', folio: 'F-1', held: 100, perUnit: 400_000, sold: null, bought: 7.5, left: 107.5, note: null },
+      { client: 'Sample Client A', name: 'Bravo Corporate Bond Fund', folio: 'F-1', held: 100, perUnit: 300_000, sold: 25, bought: null, left: 75, note: null },
+      { client: 'Sample Client A', name: 'Echo Gilt Fund', folio: '', ...empty, note: 'units at the NAV of the day of purchase' },
+    ]);
+    assert.equal(vm.unitsNote, `${WS.units} ${WS.unitsNew}`);
+    // the workbook's plan sheet: the same, under the plan; its amounts are the money of the units
+    const sheet = rebalancingRows({ kind: 'plan', vm, asOnText: null }).map((r) => r.map((c) => (c === null ? null : (c as { v: unknown }).v)));
+    const at = sheet.findIndex((r) => r[2] === 'Units held');
+    assert.deepEqual(sheet.slice(at - 1), [
+      [], ['Client', 'Instruments Name', 'Units held', 'Value per unit (\u20b9)', 'Folio', 'Units sold', 'Units bought', 'Units left', 'Note'],
+      ['Sample Client A', 'Alpha Flexi Cap Fund', 100, 400_000, 'F-1', null, 7.5, 107.5, null],
+      ['Sample Client A', 'Bravo Corporate Bond Fund', 100, 300_000, 'F-1', 25, null, 75, null],
+      ['Sample Client A', 'Echo Gilt Fund', null, null, '', null, null, null, 'units at the NAV of the day of purchase'],
+      [REBALANCING_NOTE_UNITS],
+    ]);
+  });
+  test('a sale\'s units stand while another row is refused; its proposed funds and the holdings wait for the plan', () => {
+    const vm = reviewVM(stateOf(FAMILY, [
+      row('Partial Rebalance', 'h3', { redeem: pct(2500), destinations: [{ fund: { kind: 'held', holdingIds: ['h1'] }, share: pct(4000) }] }), { action: 'New Addition', fund: GILT, client: 'cl_a', add: { basis: 'amount', paise: 0 }, rationale: '' },
+    ] as never));
+    assert.deepEqual([vm.refused, vm.rows[0]!.units, vm.rows[0]!.dests![0]!.units, vm.moves, vm.unitsNote], [true, '25.000 units', null, [], null]);
+  });
+  test('a plan that moves nothing has no units and no words on them', () => {
+    const vm = reviewVM(stateOf(FAMILY, [row('Retain', 'h3')] as never));
+    assert.deepEqual([vm.moves, vm.unitsNote, reviewVM(stateOf(FAMILY, [])).unitsNote], [[], null, null]);
+    assert.ok(!rebalancingRows({ kind: 'plan', vm, asOnText: null }).some((r) => r.some((c) => c !== null && (c as { v: unknown }).v === 'Units held')));
   });
 });
 

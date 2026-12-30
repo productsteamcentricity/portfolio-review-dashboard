@@ -684,6 +684,7 @@ table.data.overlap-matrix tbody td { position: relative; }
 .ws-rationale { min-width: 20rem; width: 100%; min-height: 5.5rem; font-size: 0.85rem; line-height: 1.35; field-sizing: content; }
 .ws-of { margin: 0.15rem 0 0; font-size: 0.8rem; color: var(--c-textLabel); }
 .ws-of-label { display: block; }
+.ws-units { display: block; min-height: 1.2em; margin-top: 0.15rem; font-size: 0.8rem; color: var(--c-textLabel); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ws-remove { display: block; margin-top: 0.35rem; }
 /* CR-0070: "When to sell", under the row's action */
 .ws-when { margin: 0.35rem 0 0; font-size: 0.8rem; color: var(--c-textLabel); }

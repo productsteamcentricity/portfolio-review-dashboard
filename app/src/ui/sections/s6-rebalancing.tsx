@@ -75,6 +75,7 @@ export function Worksheet({ vm, ui, fns, after = null, ai = null, view = NO_PLAN
       <WorksheetStrip items={vm.strip} line={vm.line} cash={vm.cash} onCash={fns.onCash} />
       {vm.refused ? <p class="field-error" id="ws-r1">{WS.r1}</p> : null}
       <WorksheetPlanTable rows={vm.rows} ui={ui} fns={fns} pick={pick} view={view} />
+      {vm.unitsNote !== null ? <p class="field-help" id="ws-units-note">{vm.unitsNote}</p> : null}
       {after ? <RebalancingAfter vm={after} /> : null}
     </Group>
   );

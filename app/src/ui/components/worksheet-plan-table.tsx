@@ -17,13 +17,14 @@
 // click; and a separate Top-Up or New Addition of the same client offers to be linked to an exit without a fund.
 // CR-0070 (the owner, 30 Dec 2026: "I can either enter percentage or amount"): every quantity, a New Addition's too, has both
 // boxes; the one not typed in shows at once what the typed one comes to (fillBox), and each percent box says what it is of (D467).
+// The units an amount is worked in stand under it, read only: they leave while another figure is typed and come back worked from it.
 
 import type { AddForm } from './worksheet-boxes.tsx';
-import type { DestVM, HeldAction, KeptRowVM, PickContext, RowVM } from '../../views/worksheet-vm.ts';
+import type { DestVM, HeldAction, KeptRowVM, LinkedBoxes, PickContext, RowVM } from '../../views/worksheet-vm.ts';
 import type { FundEntry } from '../../views/worksheet-vm.ts';
 import type { FundListEntry } from '../../views/worksheet-fund-list.ts';
 import type { DisplayUnit } from '../../model/review.ts';
-import { cellLabel, COLUMNS, DEST_COLUMNS, destAmountLabel, HELD_ACTIONS, heldPicks, otherBox, pickerVM, WS } from '../../views/worksheet-vm.ts';
+import { cellLabel, COLUMNS, commitField, DEST_COLUMNS, destAmountLabel, HELD_ACTIONS, heldPicks, otherBox, pickerVM, WS } from '../../views/worksheet-vm.ts';
 import { WHEN_LABEL, WHEN_OPTIONS } from '../../views/worksheet-vm.ts'; // CR-0070
 import { FundPicker, type PickerFns, type PickerUi } from './worksheet-fund-picker.tsx';
 // W-192: the sort by a heading and the filter by an action box, screen state only (views/plan-view.ts)
@@ -80,6 +81,19 @@ export function FieldMessage({ id, message }: { id: string; message: string | nu
 export function fillBox(typedIn: HTMLInputElement, id: string, text: string): void {
   const other = typedIn.ownerDocument.getElementById(id);
   if (other) (other as HTMLInputElement).value = text;
+}
+
+/** A key typed in one box of a row or of a proposed fund (`id`): the other box follows, and the units, those of the plan, leave until
+ * the box is left (the drawing after it writes them again, as it does a box's value). */
+function typedIn(ev: Event, id: string, field: 'amount' | 'pct', boxes: LinkedBoxes, base: number | null, unit: DisplayUnit, units: string | null): void {
+  const t = ev.currentTarget as HTMLInputElement;
+  fillBox(t, `${id}-${field === 'amount' ? 'pct' : 'amount'}`, otherBox(boxes, base, field, t.value, unit));
+  if (units !== null) fillBox(t, `${id}-units`, commitField({ kind: 'qty', ...boxes }, field, t.value, unit).kind === 'change' ? '' : units);
+}
+
+/** The units under an amount: an <output>, whose value is written at every drawing; silent, as the box's own text is read. */
+function Units({ id, units }: { id: string; units: string | null }) {
+  return units === null ? null : <output class="ws-units" id={`${id}-units`} for={`${id}-amount ${id}-pct`} aria-live="off" {...{ value: units }} />;
 }
 
 const ids = (...xs: (string | null | false | undefined)[]): string | undefined => {
@@ -153,8 +167,8 @@ function DestRow({ r, d, rowBase, base, refusalId, ui, fns, unit }: { r: RowVM; 
           <div class="field">
             <label for={`${base}-amount`}>{destAmountLabel(unit)}</label>
             <input type="text" inputMode="decimal" class="ws-num" id={`${base}-amount`} value={amountErr?.text ?? d.cell.amount}
-              aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, d.j === 0 && ui.linked?.rowId === r.rowId && `${rowBase}-linked`, amountErr && `${base}-amount-msg`, refusalId)}
-              onInput={(ev) => { const t = ev.currentTarget as HTMLInputElement; fillBox(t, `${base}-pct`, otherBox(d.cell, d.release, 'amount', t.value, unit)); }}
+              aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, d.units !== null && `${base}-units`, d.j === 0 && ui.linked?.rowId === r.rowId && `${rowBase}-linked`, amountErr && `${base}-amount-msg`, refusalId)}
+              onInput={(ev) => typedIn(ev, base, 'amount', d.cell, d.release, unit, d.units)}
               onChange={(ev) => fns.onDestAmount(r.rowId, d.j, (ev.currentTarget as HTMLInputElement).value)} />
             <FieldMessage id={`${base}-amount-msg`} message={amountErr?.message ?? null} />
           </div>
@@ -162,11 +176,12 @@ function DestRow({ r, d, rowBase, base, refusalId, ui, fns, unit }: { r: RowVM; 
             <label for={`${base}-pct`}>{WS.destShare}</label>
             <input type="text" inputMode="decimal" class="ws-num" id={`${base}-pct`} value={pctErr?.text ?? d.cell.pct}
               aria-invalid={pctErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, pctErr && `${base}-pct-msg`, refusalId)}
-              onInput={(ev) => { const t = ev.currentTarget as HTMLInputElement; fillBox(t, `${base}-amount`, otherBox(d.cell, d.release, 'pct', t.value, unit)); }}
+              onInput={(ev) => typedIn(ev, base, 'pct', d.cell, d.release, unit, d.units)}
               onChange={(ev) => fns.onDestPct(r.rowId, d.j, (ev.currentTarget as HTMLInputElement).value)} />
             <FieldMessage id={`${base}-pct-msg`} message={pctErr?.message ?? null} />
           </div>
         </div>
+        <Units id={base} units={d.units} />
         {r.reinvest?.rest
           ? <button type="button" class="btn btn-small ws-rest" id={`${base}-rest`} aria-describedby={ids(`${base}-name`, row)} onClick={() => fns.onDestRest(r.rowId, d.j)}>{r.reinvest.rest}</button>
           : null}
@@ -233,13 +248,14 @@ function PlanRow({ r, ui, fns, pick }: { r: RowVM; ui: WsUi; fns: WsFns; pick: W
               <>
                 <label class="sr-only" for={`${base}-amount`}>{cellLabel('Amount', r.n, r.name)}</label>
                 <input type="text" inputMode="decimal" class="ws-num" id={`${base}-amount`} value={amountErr?.text ?? boxes.amount}
-                  aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(r.ofText !== null && `${base}-of`, amountErr && `${base}-amount-msg`, refusalId)}
-                  onInput={(ev) => { const t = ev.currentTarget as HTMLInputElement; fillBox(t, `${base}-pct`, otherBox(boxes, pctOf.base, 'amount', t.value, pick.unit)); }}
+                  aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(r.units !== null && `${base}-units`, r.ofText !== null && `${base}-of`, amountErr && `${base}-amount-msg`, refusalId)}
+                  onInput={(ev) => typedIn(ev, base, 'amount', boxes, pctOf.base, pick.unit, r.units)}
                   onChange={(ev) => fns.onAmount(r.rowId, (ev.currentTarget as HTMLInputElement).value)} />
                 <FieldMessage id={`${base}-amount-msg`} message={amountErr?.message ?? null} />
               </>
             )
             : null}
+          <Units id={base} units={r.units} />
           {r.amount.kind !== 'exit' && r.ofText !== null ? <p class="ws-of" id={`${base}-of`}>{r.ofText}</p> : null}
         </td>
         <td class="num">
@@ -249,7 +265,7 @@ function PlanRow({ r, ui, fns, pick }: { r: RowVM; ui: WsUi; fns: WsFns; pick: W
               <>
                 <input type="text" inputMode="decimal" class="ws-num" id={`${base}-pct`} value={pctErr?.text ?? boxes.pct}
                   aria-invalid={pctErr ? 'true' : undefined} aria-describedby={ids(pctOf.text !== null && `${base}-pct-of`, pctErr && `${base}-pct-msg`, refusalId)}
-                  onInput={(ev) => { const t = ev.currentTarget as HTMLInputElement; fillBox(t, `${base}-amount`, otherBox(boxes, pctOf.base, 'pct', t.value, pick.unit)); }}
+                  onInput={(ev) => typedIn(ev, base, 'pct', boxes, pctOf.base, pick.unit, r.units)}
                   onChange={(ev) => fns.onPct(r.rowId, (ev.currentTarget as HTMLInputElement).value)} />
                 <FieldMessage id={`${base}-pct-msg`} message={pctErr?.message ?? null} />
                 <label class="ws-of ws-of-label" for={`${base}-pct`}>{pctOf.label}<span class="sr-only">{`, row ${r.n}, ${r.name}`}</span></label>
