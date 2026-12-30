@@ -235,7 +235,8 @@ describe('V-256, the delta: a holding worked on value is named under its true re
     assert.ok(foot.includes(WS.adviser) && !('notices' in d.store.get().exportLog.at(-1)!.detail));
   });
   test('D460, the most a footnote has to say (four things left out, a lot of before 1 Feb 2018, holdings worked on value): on the slide all of it; without the slide no figure', async () => {
-    const d = await kindsValueDeck(), alone = await kindsValueDeck(untick('C-39'));
+    // CR-0067: What to Sell, and When left out as well, for it would give the figure with its basis (c32-redemption.test.ts)
+    const d = await kindsValueDeck(), alone = await kindsValueDeck((s) => { untick('C-39')(s); untick('C-32')(s); });
     // long term 4,05,000 + 50,000 + 2,50,000 less 1,25,000 at 12.5% = 72,500; short term 50,000 at 20% = 10,000; cess 4% of 82,500: 85,800
     const text = textOf(d);
     assert.ok(text.includes(A) && text.includes(B) && text.includes(PLAN_TAX.onValueSplit), text);
