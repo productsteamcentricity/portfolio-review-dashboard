@@ -205,19 +205,19 @@ describe('C-10 holdings that name no distributor, left out of the chart, roundin
 });
 
 describe('D49 (e) and code review F2 in the shared builder (C-10 and C-09)', () => {
-  // Unknown (an asset name the app does not recognise) is the last class: its table row lands on slide 2, its segment
+  // "Not classified" (an asset name the app does not recognise; CR-0068) is the last class: its table row lands on slide 2, its segment
   // is drawn on slide 1.
   // Six clients and six distributors, and enough rows that the table takes a slide of its own.
   const rows = [...HAND, row('One', 'Mystery Bucket', 0.8, { dist: 'East' }),
     ...['North', 'South', 'Central', 'Coast'].map((d, i) => row(`Client ${i + 4}`, 'Equity', 1, { dist: d }))];
   for (const level of ['distributor', 'client'] as const) {
-    test(`${level}: the note that explains the Unknown class prints where its row and its segment stand`, async () => {
+    test(`${level}: the note that explains what is not classified prints where its row and its segment stand`, async () => {
       const { review, vm } = run(rows, `c10-unknown-${level}`);
       const unknown = vm.notes.find((x) => x.id === 'unknown')!;
       assert.ok(unknown, 'the review has the unknown note');
       const { inv } = await deck(vm, review.totals.counts.withoutDistributor, level, review.totals.counts.withoutClient);
-      const drawn = inv.slides.filter((x) => x.charts.some((c) => chartDetail(c.xml).series.some((y) => y.name === 'Unknown')));
-      const listed = inv.slides.filter((x) => x.tables.some((t) => t.rows.some((r) => r.cells[0]!.text === 'Unknown')));
+      const drawn = inv.slides.filter((x) => x.charts.some((c) => chartDetail(c.xml).series.some((y) => y.name === 'Not classified')));
+      const listed = inv.slides.filter((x) => x.tables.some((t) => t.rows.some((r) => r.cells[0]!.text === 'Not classified')));
       assert.deepEqual([drawn.length, listed.length], [1, 1]);
       for (const x of [...drawn, ...listed]) assert.ok(footOf(x).includes(unknown.text), footOf(x));
     });

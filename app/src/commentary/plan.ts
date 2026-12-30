@@ -7,12 +7,15 @@ import type { HoldingId } from '../model/ids.ts';
 import { companyName, joinList, type Said } from './say.ts';
 
 /** What a plan does with a holding: takes money out (`out`: the whole of it), puts money in, or neither. */
-export type Move = { less: boolean; more: boolean; out: boolean };
+export type Move = { less: boolean; more: boolean; out: boolean; /** CR-0064: none of the three: the scheme stays, and its money goes into this plan of it. */ to?: 'direct' | 'regular'; /** With `to`: a part of it stays in the plan it leaves. */ part?: true };
 export type PlanOnDeck = {
   /** How a sentence names it. */
   name: string;
   /** By holding; a holding the plan gives no view on (the AI Analyst could not assess it) is absent. */
   moves: ReadonlyMap<string, Move>;
+  /** CR-0064 (D462): the holdings of a scheme whose plan changes, with what happens to the whole scheme (scheme-switch.ts). A sentence on
+   * the scheme goes by it; one that sets the plans or the accounts of one scheme side by side goes by the holdings' own moves. */
+  switches?: ReadonlyMap<string, { key: string; move: Move }>;
   /** The funds it adds to the portfolio, by their house's key and by its name. */
   newHouses: ReadonlyMap<string, readonly string[]>;
   /** CR-0059 (D450, D451): set where the house of a fund held after the plan is not known (net-equity.ts fundBookKnownOf): what the plan puts
@@ -36,6 +39,8 @@ export type Shift = {
   unknown?: boolean;
   /** CR-0059 (D443): the portfolio is worth less after the plan than before: money is taken out, and a share after it is of what stays. */
   takenOut?: boolean;
+  /** CR-0064 (D475): nothing stays invested after the plan: there is no share of it, of a class or of anything else. */
+  none?: boolean;
   /** Whether the equity holds more of the sector after the plan, or the plan adds to a holding with more of it than the equity has. */
   leansTo: (sector: string) => boolean;
 };
@@ -84,7 +89,7 @@ export function shiftOf(lines: ReadonlyArray<{ cls: string | null; before: numbe
   const sum = (f: (l: (typeof lines)[number]) => number, of = lines): number => of.reduce((t, l) => t + f(l), 0);
   const [now, then] = [sum((l) => l.before), sum((l) => l.after)];
   const share = (x: number, whole: number): number => (whole > 0 ? (x / whole) * 100 : 0);
-  return { leansTo, takenOut: leavesLess(now, then), classes: new Map([...new Set(lines.map((l) => l.cls ?? ''))].map((c) => {
+  return { leansTo, takenOut: leavesLess(now, then), ...(then <= NOTHING ? { none: true, unknown: true } : {}), classes: new Map([...new Set(lines.map((l) => l.cls ?? ''))].map((c) => {
     const own = lines.filter((l) => (l.cls ?? '') === c), a = sum((l) => l.before, own), b = sum((l) => l.after, own);
     return [c.toLowerCase(), { from: share(a, now), to: share(b, then), cr: b - a }];
   })) };
@@ -106,6 +111,7 @@ export const shareFalls = (p: PlanOnDeck, c: string): boolean => { const x = p.s
  * equityLooked); the plan's shift does not count them, so it speaks only where the two are one figure. */
 export function classAfter(shift: Shift | undefined, looked: { now: number; then: number } | null, key: string, pct: number): number | null {
   const same = (a: number): boolean => a.toFixed(2) === pct.toFixed(2);
+  if (shift?.none) return null;
   if (key === 'equity' && looked && same(looked.now)) return looked.then;
   const own = shift?.classes.get(key), hybrid = shift?.classes.get('hybrid');
   return !own || shift!.unknown || !same(own.from) || (hybrid !== undefined && hybrid.cr > 0) ? null : own.to;
@@ -114,12 +120,20 @@ export const mixMoves = (p: PlanOnDeck): boolean => [...(p.shift?.classes.keys()
 
 /** A fund, line or house a sentence advises on; `houses`: a fund house's key and name, for the funds a plan would add there. */
 export type Target = { label: string; ids: readonly string[]; houses?: readonly string[]; /** A house's own funds. */ parts?: ReadonlyArray<{ label: string; ids: readonly string[] }> };
-/** What the plan does with a target as a whole, or null when it has no view on any of it. */
-export function moveOf(p: PlanOnDeck, t: Target): Move | null {
+/** Whether `t` is one of several parts of one scheme among the targets of a sentence: "one of the two plans". */
+const isPart = (p: PlanOnDeck, t: Target, all: readonly Target[]): boolean => {
+  const keys = new Set(t.ids.flatMap((id) => p.switches?.get(id)?.key ?? []));
+  return keys.size > 0 && all.some((o) => o !== t && o.ids.some((id) => { const k = p.switches!.get(id)?.key; return k !== undefined && keys.has(k); }));
+};
+/** What the plan does with a target as a whole, or null when it has no view on any of it. `all`: the targets it is one of. */
+export function moveOf(p: PlanOnDeck, t: Target, all: readonly Target[] = []): Move | null {
   if (t.houses && p.housesUnknown) return Math.round(p.housesUnknown(t)) > 0 ? { less: false, more: true, out: false } : null;
-  const ms = t.ids.flatMap((id) => { const m = p.moves.get(id); return m ? [m] : []; });
+  const part = isPart(p, t, all);
+  const ms = t.ids.flatMap((id) => { const m = (part ? undefined : p.switches?.get(id)?.move) ?? p.moves.get(id); return m ? [m] : []; });
   const added = (t.houses ?? []).some((h) => p.newHouses.has(h));
-  return ms.length === 0 && !added ? null : { less: ms.some((m) => m.less), more: added || ms.some((m) => m.more), out: ms.length > 0 && !added && ms.every((m) => m.out && !m.more) };
+  if (ms.length === 0 && !added) return null;
+  const less = ms.some((m) => m.less), more = added || ms.some((m) => m.more), to = less || more || t.houses ? undefined : ms.find((m) => m.to)?.to, some = to !== undefined && (ms.some((m) => m.part || !m.to) || ms.length < t.ids.length);
+  return { less, more, out: ms.length > 0 && !added && ms.every((m) => m.out && !m.more), ...(to ? { to } : {}), ...(some ? { part: true as const } : {}) };
 }
 
 /** Whether a plan does what the sentence advises, from its moves on the targets it has a view on; `at`: each one's place in the targets. */
@@ -127,7 +141,7 @@ export type Agrees = (moves: readonly Move[], at: readonly number[]) => boolean;
 /** "Bring it down in steps": every one is reduced, none left at once and none added to. */
 export const LOWERED: Agrees = (ms) => ms.every((m) => m.less && !m.more && !m.out);
 /** "Look into it first": the plan does nothing with it yet. */
-export const LEFT_ALONE: Agrees = (ms) => ms.every((m) => !m.less && !m.more);
+export const LEFT_ALONE: Agrees = (ms) => ms.every((m) => !m.less && !m.more && !m.to);
 /** "Keep it": some of it stays. */
 export const KEPT: Agrees = (ms) => ms.every((m) => !m.out);
 export const NOT_ADDED_TO: Agrees = (ms) => ms.every((m) => !m.more);
@@ -146,8 +160,12 @@ export const ONE_STAYS: Agrees = oneOfEach([[0, 1]]);
 
 /** `of`: how many things the text counts (the targets, when left out); `what`: how it calls them, where "them" could be misread. */
 export type Naming = { of?: number; what?: string };
-const verbOf = (m: Move): string => (m.out ? 'exits' : m.less && m.more ? 'reduces and adds to' : m.less ? 'reduces' : m.more ? 'adds to' : 'keeps');
-const VERBS = ['exits', 'reduces', 'reduces and adds to', 'adds to', 'keeps'] as const;
+/** CR-0064: a scheme that changes its plan; its house, which has no plans, is kept. */
+const TO = { direct: 'to the Direct plan', regular: 'to the Regular plan' } as const;
+const verbOf = (m: Move): string => (m.out ? 'exits' : m.less && m.more ? 'reduces and adds to' : m.less ? 'reduces' : m.more ? 'adds to' : m.to ? `moves ${m.part ? 'part of ' : ''}... ${TO[m.to]}` : 'keeps');
+const VERBS = ['exits', 'reduces', 'reduces and adds to', 'adds to', `moves ... ${TO.direct}`, `moves part of ... ${TO.direct}`, `moves ... ${TO.regular}`, `moves part of ... ${TO.regular}`, 'keeps'] as const;
+/** The verb with what it is done to. */
+const done = (verb: string, what: string): string => (verb.includes(' ... ') ? verb.replace('...', () => what) : `${verb} ${what}`);
 
 /** A name with no legal form at its end, whose full stop would close the sentence. */
 const named = (said: Said, label: string): string => (companyName(label) === label ? said.fund(label) : said.company(label));
@@ -165,7 +183,7 @@ function byFund(p: PlanOnDeck, targets: readonly Target[], said: Said): string |
   }
   return joinList(VERBS.flatMap((verb) => {
     const xs = all.filter((x) => x.verb === verb);
-    return xs.length === 0 ? [] : [`${verb} ${xs.length <= 2 ? joinList(xs.map((x) => named(said, x.label))) : `${said.count(xs.length, 'count')} of ${mixed.length === 1 && targets.length === 1 ? 'its' : 'their'} funds`}`];
+    return xs.length === 0 ? [] : [done(verb, xs.length <= 2 ? joinList(xs.map((x) => named(said, x.label))) : `${said.count(xs.length, 'count')} of ${mixed.length === 1 && targets.length === 1 ? 'its' : 'their'} funds`)];
   }));
 }
 
@@ -173,20 +191,20 @@ function byFund(p: PlanOnDeck, targets: readonly Target[], said: Said): string |
 function doing(p: PlanOnDeck, targets: readonly Target[], said: Said, { of = targets.length, what }: Naming): string {
   const split = byFund(p, targets, said);
   if (split !== null) return split;
-  const seen = targets.flatMap((t) => { const m = moveOf(p, t); return m ? [{ label: t.label, verb: verbOf(m) }] : []; });
+  const seen = targets.flatMap((t) => { const m = moveOf(p, t, targets); return m ? [{ label: t.label, verb: verbOf(m) }] : []; });
   const all = seen.length === of;
-  if (of === 1) return `${seen[0]!.verb} ${what ? named(said, seen[0]!.label) : 'it'}${seen[0]!.verb === 'keeps' ? ' as it is' : ''}`;
+  if (of === 1) return `${done(seen[0]!.verb, what ? named(said, seen[0]!.label) : 'it')}${seen[0]!.verb === 'keeps' ? ' as it is' : ''}`;
   const groups = VERBS.flatMap((verb) => { const xs = seen.filter((x) => x.verb === verb); return xs.length > 0 ? [{ verb, xs }] : []; });
-  if (groups.length === 1 && all) return `${groups[0]!.verb} ${of === 2 ? 'both' : `all ${said.count(of, 'count')}`}${what ? ` ${what}` : ''}`;
+  if (groups.length === 1 && all) return done(groups[0]!.verb, `${of === 2 ? 'both' : `all ${said.count(of, 'count')}`}${what ? ` ${what}` : ''}`);
   return joinList(groups.map(({ verb, xs }) => {
     if (verb === 'keeps' && all) return `keeps the other${xs.length === 1 ? '' : ` ${said.count(xs.length, 'count')}`}`;
-    return `${verb} ${xs.length <= 2 ? joinList(xs.map((x) => named(said, x.label))) : `${said.count(xs.length, 'count')} of ${what ? `the ${what}` : 'them'}`}`;
+    return done(verb, xs.length <= 2 ? joinList(xs.map((x) => named(said, x.label))) : `${said.count(xs.length, 'count')} of ${what ? `the ${what}` : 'them'}`);
   }));
 }
 
 /** A plan's moves on the targets it has a view on, and the place of each. */
 export function movesOf(p: PlanOnDeck, targets: readonly Target[]): { ms: Move[]; at: number[] } {
-  const all = targets.map((t) => moveOf(p, t));
+  const all = targets.map((t) => moveOf(p, t, targets));
   return { ms: all.filter((m) => m !== null), at: all.flatMap((m, i) => (m ? [i] : [])) };
 }
 /** `advice`, unless a plan of the deck does otherwise with the targets: then what each plan does with them. */

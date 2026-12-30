@@ -5,7 +5,8 @@
 // Q-40 default rules, as the documents give them:
 //   full deck          every slide that can be produced and is on by default, dividers and the disclaimer included, and
 //                      every analyst toggle the analyst ticked (CR-0035, D285; until then every slide that can be produced);
-//   picked deck        the slides picked, the disclaimer always, a divider wherever a picked slide sits in its section;
+//   picked deck        the slides picked, the disclaimer always, a divider wherever a picked slide sits in its section,
+//                      unless the analyst unticked it (CR-0065: each divider has a tick of its own, on by default);
 //   single section     that section's own content slides (its toggles when ticked, or when it has no other slide)
 //                      and the disclaimer ("Disclaimer always (compliance)"): no
 //                      divider, no cover, no thank you;
@@ -24,7 +25,7 @@ export type PickerState =
   | 'selectable'
   /** Always in a picker deck (the disclaimer). */
   | 'always'
-  /** Follows the picks (a divider). */
+  /** Follows the picks (a divider). CR-0065: the analyst can untick it in the picker; it is then left out of the selected slides. */
   | 'automatic'
   /** Cannot be in the deck; `reason` says why. */
   | 'unavailable';
@@ -65,6 +66,8 @@ export function producible(s: DeckSlide): boolean {
 
 export const REASON_NO_SLIDE_ON = 'No slide of the section is in this deck';
 export const REASON_NO_PRODUCIBLE = 'No slide of the section can be produced yet';
+/** CR-0065: why a divider is not in the selected slides though a picked slide sits in its section. */
+export const REASON_DIVIDER_UNTICKED = 'The section divider is unticked in the slide picker';
 
 /**
  * Why a slide cannot be produced; null when it can. A divider needs a content slide of its section that can be
@@ -129,7 +132,7 @@ export function buildPicker(m: DeckManifest): PickerVM {
 
 export type SelectionRequest =
   | { scope: 'full'; /** Analyst toggles ticked in the picker (CR-0035). */ include?: readonly string[] }
-  | { scope: 'picked'; ids: readonly string[] }
+  | { scope: 'picked'; ids: readonly string[]; /** CR-0065: the dividers the analyst unticked: left out though a picked slide sits in their section. */ noDivider?: readonly string[] }
   | { scope: 'section'; sectionId: string; include?: readonly string[] }
   | { scope: 'sections'; sectionIds: readonly string[] };
 
@@ -204,7 +207,11 @@ export function resolveSelection(m: DeckManifest, req: SelectionRequest): Select
       want.add(id);
     }
     const sectionsHit = new Set(m.slides.filter((s) => want.has(s.id) && s.role === 'content').map((s) => s.section));
-    for (const s of m.slides) if (s.role === 'divider' && sectionsHit.has(s.section) && ok(s)) want.add(s.id);
+    // CR-0065: a divider the analyst unticked is left out, and listed with the reason; every other follows its section as before
+    for (const s of m.slides) {
+      if (s.role !== 'divider' || !sectionsHit.has(s.section) || !ok(s)) continue;
+      if (req.noDivider?.includes(s.id)) left.push({ id: s.id, reason: REASON_DIVIDER_UNTICKED }); else want.add(s.id);
+    }
   }
   // The disclaimer, in every scope.
   for (const s of m.slides.filter((x) => x.role === 'disclaimer')) {

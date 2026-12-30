@@ -36,6 +36,10 @@ export const FIT = /* @__PURE__ */ ((L = tokens.fit) => ({
   headerLines: [2, 3],
   /** Room left at the end of a line, so a text measured as one line is one line in PowerPoint. */
   slack: 0.75,
+  /** CR-0065: for a table that keeps room at the end of every line (FitTableSpec.lineSlack), the share of a line's own width left
+   * free where that is more than `slack`. Another program may set a long line wider than the font's own widths make it:
+   * LibreOffice broke a name of 240 pt that had 0.75 pt (0.31%) to spare, at 11 pt. */
+  slackShare: 0.006,
 }) as const)();
 
 /** The footnote's box (the slide chrome's), beside the content area. */
@@ -78,7 +82,8 @@ export function fitBlocks(box: Box, heights: (size: number) => readonly number[]
 // ---------------------------------------------------------------------------------------------------------------
 // Tables
 
-/** What a row prints: the text of each column, whether it is bold, and the first column's left margin when it is indented. */
+/** What a row prints: the text of each column, whether it is bold, and the left margin of its name when that is indented: the first
+ * column's, or the column's the table names (FitTableSpec.indented). */
 export type FitRow = { texts: readonly string[]; bold?: boolean; indent?: number };
 
 export type FitTableSpec<T> = {
@@ -106,6 +111,21 @@ export type FitTableSpec<T> = {
   side?: number;
   /** CR-0039: a column is never narrower than two words joined by a no-break space (a rupee sign and its unit). */
   joined?: boolean;
+  /** CR-0065: the column whose left margin a row's `indent` is, where the indented names do not stand in the first (the Rebalancing
+   * Holding Sheet: the second); absent: the first. A table drawn with an indent the fit was not told of plans a name on fewer lines
+   * than it takes, and grows over what stands under it. */
+  indented?: number;
+  /** CR-0065: every line of a cell keeps room at its end, in a header cell and in a text of several lines too: FIT.slack, or
+   * FIT.slackShare of the line's own width where that is more. Absent: only a text on one line has room, FIT.slack, as in every
+   * table before. A line that fills its cell is planned there and drawn one line lower, and the table grows over what stands under
+   * it (the Rebalancing Holding Sheet: at 14 pt the head "% Allocation after the plan" was planned on three lines with nothing to
+   * spare and drawn on four; at 11 pt LibreOffice drew a name of 240 pt that had 0.75 pt to spare on two lines). */
+  lineSlack?: boolean;
+  /** CR-0065, section 9 (D522): every line of a HEADER cell keeps that room. Absent: the fit decides for itself (fitTable): a table
+   * with a header line that fills its cell is fitted a second time with the room, and that fit stands where it takes no smaller type,
+   * no page more, no row more on two lines and no more height (so a table that shares its slide never needs a slide more); where
+   * it costs one of these, the table stays as it was. false: never (as every table before). true: always. */
+  headSlack?: boolean;
   /** CR-0048: each page's rows fill its own page; else all pages have the row height of the fullest. */
   ownLevel?: boolean;
   kinds: Omit<RowKinds<T>, 'fits'>;
@@ -135,6 +155,15 @@ type Sized = { size: number; margin: [number, number, number, number]; widths: n
 
 const sum = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
 
+/** The room left free at the end of a line `width` points wide: the slack, or the line's own share where the table keeps room at the
+ * end of every line (FitTableSpec.lineSlack) and that is more. */
+const slackOf = <T>(spec: FitTableSpec<T>, width: number): number => (spec.lineSlack ? Math.max(FIT.slack, width * FIT.slackShare) : FIT.slack);
+/** The widest line a cell `box` points wide holds: the cell's own, or less the room at its end where the table keeps it on every line. */
+const keptRoom = (box: number): number => (box > FIT.slack ? Math.min(box - FIT.slack, box / (1 + FIT.slackShare)) : box);
+const lineRoom = <T>(spec: FitTableSpec<T>, box: number): number => (spec.lineSlack ? keptRoom(box) : box);
+/** The same for a header cell, which keeps the room in a table that keeps it on every line and in one that keeps it in its header. */
+const headRoom = <T>(spec: FitTableSpec<T>, box: number): number => (spec.lineSlack || spec.headSlack === true ? keptRoom(box) : box);
+
 /**
  * The widths of the columns at a type size, or null when a word would have to break. `natural` is what a column needs for its
  * longest text on one line, `floor` for its widest word. The shares are kept where they hold the natural width. `cut`: a word of a
@@ -144,13 +173,14 @@ function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: n
   const { measure } = spec;
   const left = spec.side ?? FIT.margin[3], right = spec.side ?? FIT.margin[1];
   const word = (t: string, bold: boolean): number => Math.max(0, ...t.split(spec.joined ? /[ \n]+/ : /\s+/).map((w) => measure.width(w, size, bold)));
-  const pad = (r: FitRow | null, c: number): number => (c === 0 && r?.indent !== undefined ? r.indent : left) + right + FIT.slack;
-  const floor = spec.header.map((h, c) => Math.max(spec.least?.[c] ?? 0, word(h, true) + pad(null, c), ...rows.map((r) => word(r.texts[c] ?? '', r.bold === true) + pad(r, c))));
+  // what a text `width` points wide needs of its column: its own width, the margins and the room at its end
+  const cell = (width: number, r: FitRow | null, c: number): number => width + ((c === (spec.indented ?? 0) && r?.indent !== undefined ? r.indent : left) + right + slackOf(spec, width));
+  const floor = spec.header.map((h, c) => Math.max(spec.least?.[c] ?? 0, cell(word(h, true), null, c), ...rows.map((r) => cell(word(r.texts[c] ?? '', r.bold === true), r, c))));
   if (cut) {
     let over = sum(floor) - spec.box.w;
     for (const c of spec.wrap) {
       if (over <= 0) break;
-      const least = word(spec.header[c] as string, true) + pad(null, c) + (rows.some((r) => r.indent !== undefined) ? left : 0);
+      const least = cell(word(spec.header[c] as string, true), null, c) + (rows.some((r) => r.indent !== undefined) ? left : 0);
       const give = Math.min(over, Math.max(0, (floor[c] as number) - least));
       floor[c] = (floor[c] as number) - give;
       over -= give;
@@ -159,12 +189,12 @@ function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: n
   // The columns are widened, in steps of 2 points, for a header of two lines, or three, when the width is there.
   const headed = (most: number): number[] => spec.header.map((h, c) => {
     let w = floor[c] as number;
-    while (measure.lines(h, size, true, w - left - right) > most) w += 2;
+    while (measure.lines(h, size, true, headRoom(spec, w - left - right)) > most) w += 2;
     return w;
   });
   // A text of several lines is as wide as its longest line.
   const wide = (t: string, bold: boolean): number => (t.includes('\n') ? Math.max(...t.split('\n').map((x) => measure.width(x, size, bold))) : measure.width(t, size, bold));
-  const text = spec.header.map((_h, c) => Math.max(floor[c] as number, ...rows.map((r) => wide(r.texts[c] ?? '', r.bold === true) + pad(r, c))));
+  const text = spec.header.map((_h, c) => Math.max(floor[c] as number, ...rows.map((r) => cell(wide(r.texts[c] ?? '', r.bold === true), r, c))));
   const W = spec.box.w;
   const natural = FIT.headerLines.map((most) => headed(most).map((w, c) => Math.max(w, text[c] as number))).find((ws) => sum(ws) <= W) ?? text;
   if (sum(floor) > W + 1e-9) return null;
@@ -203,12 +233,12 @@ function sizedAt<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: number
   const [top, right, bottom, left] = margin;
   const least = pad !== undefined ? 0 : tight ? FIT.table.rowTight : FIT.table.rowMin;
   const lines = (r: FitRow): number => r.texts.reduce((most, t, c) => {
-    const box = (widths[c] as number) - (c === 0 && r.indent !== undefined ? r.indent : left) - right;
-    return Math.max(most, spec.measure.lines(t, size, r.bold === true, box));
+    const box = (widths[c] as number) - (c === (spec.indented ?? 0) && r.indent !== undefined ? r.indent : left) - right;
+    return Math.max(most, spec.measure.lines(t, size, r.bold === true, lineRoom(spec, box)));
   }, 1);
   const height = (n: number): number => Math.max(least, n * size * FIT.leading + top + bottom);
   const counts = rows.map(lines);
-  const head = lines({ texts: spec.header, bold: true });
+  const head = spec.header.reduce((most, t, c) => Math.max(most, spec.measure.lines(t, size, true, headRoom(spec, (widths[c] as number) - left - right))), 1);
   return { size, margin, widths, headerH: height(head), tall: Math.max(0, head - 3), heights: counts.map(height), wrapped: counts.filter((n) => n > 1).length };
 }
 
@@ -265,8 +295,32 @@ function remembered<T>(rows: readonly T[], reserve: (rows: readonly T[], many: b
  * largest; then the rows grow, up to the greatest row height, to fill the box. Over several pages the rows are spread evenly
  * and grow by the same height. Throws when the columns that do not wrap are
  * wider than the slide even at 9 pt.
+ *
+ * CR-0065, section 9 (D522): where a header line of the table so fitted fills its cell, another program may draw that line one
+ * line lower, and the whole table with it. Such a table is fitted once more with room at the end of every header line, and
+ * that fit stands where the room is free: no smaller type, no page more, no row more on two lines, no more height, and a table
+ * that fitted still fits. So the table takes no more of its slide than before, alone or beside another. Where it costs one of
+ * these the table stays as it was. A table whose header has the room already is not touched.
  */
 export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
+  const plain = fitTableAs(given);
+  if (given.lineSlack || given.headSlack !== undefined || !headFills(given, plain)) return plain;
+  const kept = fitTableAs({ ...given, headSlack: true });
+  return kept.size >= plain.size && kept.pages.length <= plain.pages.length && kept.wrapped <= plain.wrapped && (kept.fits || !plain.fits) && tallOf(kept) <= tallOf(plain) + 0.005 ? kept : plain;
+}
+/** The height of a fitted table's tallest page: its header and its rows. */
+const tallOf = <T>(t: FitTable<T>): number => Math.max(0, ...t.pages.map((p) => p.headerH + p.rowH.reduce((a, h) => a + h, 0)));
+
+/** A header cell of a fitted table has a line without the room at its end: counted with the room, the header takes a line more. */
+function headFills<T>(spec: FitTableSpec<T>, t: FitTable<T>): boolean {
+  return spec.header.some((h, c) => {
+    const box = (t.widths[c] as number) - t.margin[3] - t.margin[1];
+    return spec.measure.lines(h, t.size, true, keptRoom(box)) > spec.measure.lines(h, t.size, true, box);
+  });
+}
+
+/** The fit itself, for the spec as it is given. */
+function fitTableAs<T>(given: FitTableSpec<T>): FitTable<T> {
   const n = given.header.length;
   const cells = given.rows.map(given.cells);
   for (const c of cells) if (c.texts.length !== n) throw new RangeError(`a row has ${c.texts.length} texts for ${n} columns`);

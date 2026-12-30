@@ -26,6 +26,7 @@ import type { EquityVM } from './lookthrough-vm.ts';
 import type { AmcConcentration } from '../model/lookthrough.ts';
 import type { CellDisplay } from './format.ts';
 import { MISSING_MARKER, PARTIAL_MARKER, STALE_MARKER } from '../config/formats.ts';
+import { ASSET_LABEL } from '../model/review.ts';
 
 /** The label printed before the sentence (live's "INSIGHT", gold bold on the slide). */
 export const INSIGHT_LABEL = 'INSIGHT';
@@ -45,7 +46,12 @@ function markerWords(markers: ReadonlySet<string>): string {
   return w.length === 0 ? '' : ` (${w.join(', ')})`;
 }
 
-function className(name: string): string {
+/** CR-0068: what is not classified is no class: a sentence calls it a part of the portfolio. */
+export const NOT_A_CLASS = 'the part not classified';
+
+/** The class inside a sentence. */
+export function className(name: string): string {
+  if (name === ASSET_LABEL.Unknown) return NOT_A_CLASS;
   return /^[A-Z][a-z]+$/.test(name) ? name.toLowerCase() : name;
 }
 
@@ -70,7 +76,7 @@ export function assetInsight(overview: Pick<OverviewVM, 'charts'>, equity: Pick<
   const top = ranked[0]!;
   const against = profile === null ? '' : `Reviewed against the ${profile} risk profile, `;
   const lead = num(top.pct) >= HALF
-    ? `the portfolio leans on ${className(top.category)}, at ${shown(top.pct.display)} of its value${ranked.length > 1 ? `; ${mix(ranked.slice(1))}` : ''}.`
+    ? `${top.category === ASSET_LABEL.Unknown ? `${shown(top.pct.display)} of the portfolio is not classified` : `the portfolio leans on ${className(top.category)}, at ${shown(top.pct.display)} of its value`}${ranked.length > 1 ? `; ${mix(ranked.slice(1))}` : ''}.`
     : `no asset class holds half of the portfolio: ${mix(ranked)}.`;
   let out = against + (against === '' ? lead.charAt(0).toUpperCase() + lead.slice(1) : lead);
   const caps = equity ? equity.marketCap.rows.filter((r) => shown(r.pct.display) !== null) : [];

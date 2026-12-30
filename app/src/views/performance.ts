@@ -223,9 +223,12 @@ export function dateText(v: Value<DayNumber> | null): string {
 }
 
 /** CR-0036: the note of the marked rows, without its mark (the workbook prints no mark). A table that also shows a scheme with
- * only a Direct plan does not say "as for every fund". */
+ * only a Direct plan, or one the plan buys in the Direct plan (CR-0077), does not say "as for every fund". */
 export const DIRECT_HOLDING_NOTE = "Held in the Direct plan: the figures shown are the Regular plan's, as for every fund of this table.";
-export const directHoldingNote = (b: PerfBucket): string => (b.groups.some((g) => g.funds.some((f) => f.plan === 'single-plan')) ? DIRECT_HOLDING_NOTE.replace(', as for every fund of this table', '') : DIRECT_HOLDING_NOTE);
+export const directHoldingNote = (b: PerfBucket): string => (b.groups.some((g) => g.funds.some((f) => f.plan === 'single-plan' || f.plan === 'direct')) ? DIRECT_HOLDING_NOTE.replace(', as for every fund of this table', '') : DIRECT_HOLDING_NOTE);
+
+/** The note of the schemes with only a Direct plan, for the number of rows; a slide with several tables prints one for all of them (C-22). */
+export const singlePlanNote = (count: number): string => `${DAGGER} ${plural(count, 'scheme has', 'schemes have')} only a Direct plan: the figures are that plan's.`;
 
 function names(list: readonly string[]): string {
   const xs = list.map(plainText);
@@ -283,6 +286,8 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   const siNotShown = new Map<string, string[]>();
   let singlePlan = 0;
   let directHolding = 0;
+  let bought = 0; // CR-0077: Direct plans the plan buys, at their own figures
+  let boughtAsOn: Value<DayNumber> | null = null;
   for (const g of b.groups) {
     const shown = g.funds.filter((f) => hasReturn(f) || f.plan === 'no-direct-twin');
     /* N10: a fund with no match is not the same as a matched fund whose data has no returns */
@@ -301,12 +306,13 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
     for (const f of shown) {
       if (f.plan === 'no-direct-twin') noTwin.push(f.name);
       if (f.plan === 'single-plan') singlePlan += 1;
+      if (!directList && f.plan === 'direct') { bought += 1; if (f.ownAsOn) boughtAsOn = f.ownAsOn; }
       if (f.heldDirect) directHolding += 1;
       const cells: Partial<Record<Tenor, CellDisplay>> = {};
       for (const c of b.cols) cells[c] = displayPct(f.r[c]!);
       if (f.si?.basis === 'absolute' && cells.SI) { cells.SI = { ...cells.SI, marker: ABSOLUTE_MARKER }; absolute += 1; }
       if (f.si?.basis === 'not-shown') { const list = siNotShown.get(f.si.why) ?? []; list.push(f.name); siNotShown.set(f.si.why, list); }
-      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : f.heldDirect ? DIRECT_HOLDING_MARKER : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)), ...(deck ? { holdingIds: f.holdingIds } : {}) });
+      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' || (!directList && f.plan === 'direct') ? DAGGER : f.heldDirect ? DIRECT_HOLDING_MARKER : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)), ...(deck ? { holdingIds: f.holdingIds } : {}) });
     }
     for (const bm of g.benchmarks) {
       const cells: Partial<Record<Tenor, CellDisplay>> = {};
@@ -326,11 +332,14 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   /* D84 (a): the benchmarks' date describes benchmark rows, so it prints only when one is printed */
   if (undated && rows.length > 0) notes.push('The data gives no as-on date for these returns.');
   if (b.hasBenchmarks && b.benchAsOn && rows.some((r) => r.kind === 'bench')) notes.push(b.benchAsOn.kind === 'value' ? `Benchmarks ${dateText(b.benchAsOn)}.` : `Benchmarks: ${dateText(b.benchAsOn)}.`);
-  if (singlePlan > 0) {
+  if (bought > 0) {
+    /* no count: a slide prints the sentence once for all its tables */
+    notes.push(`${DAGGER} In the Direct plan: the figures are that plan's${boughtAsOn ? `, ${dateText(boughtAsOn)}` : ''}.`);
+  } else if (singlePlan > 0) {
     /* N8: the Direct list's single-plan rows show the Regular block's figures, which may be of another date */
     notes.push(directList
       ? `${DAGGER} ${plural(singlePlan, 'ETF has', 'ETFs have')} a single plan: the figures are the fund's own, from the Regular plans' data, ${dateText(b.singlePlanAsOn ?? null)}.`
-      : `${DAGGER} ${plural(singlePlan, 'scheme has', 'schemes have')} only a Direct plan: the figures are that plan's.`);
+      : singlePlanNote(singlePlan));
   }
   if (directHolding > 0) notes.push(`${DIRECT_HOLDING_MARKER} ${directHoldingNote(b)}`);
   if (noTwin.length > 0) notes.push(`${plural(noTwin.length, 'fund has', 'funds have')} no Direct plan in the Direct data, so the row is blank: ${names(noTwin)}.`);

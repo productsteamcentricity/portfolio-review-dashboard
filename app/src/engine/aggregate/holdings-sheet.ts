@@ -24,7 +24,7 @@ import type { Holding } from '../../model/holding.ts';
 import type { ClientId, HoldingId } from '../../model/ids.ts';
 import type { AssetKey } from '../../model/review.ts';
 import type { DayNumber, Value } from '../../model/value.ts';
-import { ASSET_ORDER } from '../../model/review.ts';
+import { ASSET_LABEL, ASSET_ORDER } from '../../model/review.ts';
 import { present } from '../value.ts';
 import { groupFigures, isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
@@ -128,7 +128,7 @@ export function computeHoldingsSheets(holdings: readonly Holding[], opts: { flow
     for (const asset of ASSET_ORDER) {
       const ams = byAsset.get(asset as AssetKey);
       if (!ams) continue;
-      rows.push(subtotal('asset', asset, ams));
+      rows.push(subtotal('asset', ASSET_LABEL[asset], ams));
       const prods = byCmv([...groupBy(ams, (h) => h.product).entries()], ([, ms]) => sumCmv(ms));
       for (const [product, pms] of prods) {
         rows.push(subtotal('product', product, pms));

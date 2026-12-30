@@ -5,6 +5,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../../app/src/views/insights.ts';
+import { deckAssetInsight } from '../../../app/src/commentary/insight-lines.ts';
 import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
 
 const disp = (text: string, marker: string | null = null) => ({ text, marker, footnoteStatus: null, negative: false });
@@ -26,6 +27,25 @@ describe('asset (C-08): the profile the analyst chose, never one read off the eq
   });
   test('a class name of more than one capital keeps its case', () => {
     assert.equal(assetInsight(pie([['Equity', 50], ['Global Equity', 10], ['REITs/InvITs', 40]]), null, null), 'The portfolio leans on equity, at 50.00% of its value; REITs/InvITs is 40.00% and Global Equity 10.00%.');
+  });
+  test('what is not classified is a part of the portfolio, not a class: on the screen and in the deck\'s line (CR-0068)', () => {
+    const at = (e: number, u: number) => pie([['Equity', e], ['Debt', 100 - e - u], ['Not classified', u]]);
+    assert.equal(assetInsight(at(55, 30), null, null), 'The portfolio leans on equity, at 55.00% of its value; the part not classified is 30.00% and debt 15.00%.');
+    assert.equal(assetInsight(at(30, 60), null, null), '60.00% of the portfolio is not classified; equity is 30.00% and debt 10.00%.');
+    assert.equal(assetInsight(at(30, 45), null, 'Growth'), 'Reviewed against the Growth risk profile, no asset class holds half of the portfolio: the part not classified is 45.00%, equity 30.00% and debt 25.00%.');
+    assert.equal(deckAssetInsight(at(55, 30), null, null), 'The portfolio leans on equity; the part not classified is next.');
+    assert.equal(deckAssetInsight(at(45, 30), null, null), 'No asset class holds half of the portfolio; equity is the largest and the part not classified the next.');
+    assert.equal(deckAssetInsight(at(70, 5), null, null), 'The portfolio leans on equity; debt is the next largest class.');
+  });
+  test('where it is the largest part the deck\'s line ranks the classes without it (CR-0068)', () => {
+    const line = (...parts: Array<[string, number]>) => deckAssetInsight(pie(parts), null, null);
+    assert.equal(line(['Equity', 25], ['Debt', 15], ['Not classified', 60]), 'More than half of the portfolio is not classified; equity is the largest class.');
+    assert.equal(line(['Equity', 30], ['Debt', 25], ['Not classified', 45]), 'A part of the portfolio is not classified; equity is the largest class and debt the next.');
+    assert.equal(line(['Equity', 20], ['Debt', 30], ['Not classified', 50]), 'Half of the portfolio is not classified; debt is the largest class.');
+    assert.equal(line(['Equity', 12], ['Not classified', 88]), 'More than half of the portfolio is not classified; the rest is equity.');
+    assert.equal(line(['Not classified', 100]), 'The portfolio is not classified by asset class.');
+    // level with a class it is not the largest part
+    assert.equal(line(['Equity', 50], ['Not classified', 50]), 'The portfolio leans on equity; the part not classified is next.');
   });
   test('no class at half of the value: none is said to lead', () => {
     assert.equal(assetInsight(pie([['Equity', 49.99], ['Debt', 30], ['Hybrid', 20.01]]), null, null), 'No asset class holds half of the portfolio: equity is 49.99%, debt 30.00% and hybrid 20.01%.');

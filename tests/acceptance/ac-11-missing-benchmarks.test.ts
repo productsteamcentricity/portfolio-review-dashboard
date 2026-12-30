@@ -153,10 +153,12 @@ describe('AC-11 bench-gaps: the deck (C-22 slides of section 5)', () => {
     assert.deepEqual(more, [], 'the three short tables share one slide');
     // D80: the fund left out is said before the benchmark reasons, so a full footnote keeps it on the face
     const UNMATCHED = '1 holding is not matched to the return data, so its returns are not shown: Aditya Birla SL Large Cap Fund-Reg(G).';
-    assert.ok(n!.includes(`NA: not available. ${UNMATCHED} ${MISSING_SERIES} Benchmarks as on 31 Oct 2026.`), n);
+    // CR-0077 (rule 3): the three tables share one sentence of plan and date, and the room it leaves holds the reason of one category more
+    assert.ok(n!.startsWith('Equity MF, Hybrid MF and Debt MF, Regular plans, as on 31 Oct 2026. '), n);
+    assert.ok(n!.includes(`NA: not available. ${UNMATCHED} ${MISSING_SERIES} ${DECK_NOT_RECOGNISED} Benchmarks as on 31 Oct 2026.`), n);
     assert.equal(n!.split(MISSING_SERIES).length, 2, 'once');
-    // no room for the two sentences of the categories without a benchmark: they are on the screen and in the sheet, and never cut
-    assert.ok(![DECK_NOT_RECOGNISED, DECK_NOT_NAMED, NOT_RECOGNISED, NOT_NAMED].some((x) => n!.includes(x)));
+    // no room for the sentence of the other category without a benchmark: it is on the screen and in the sheet, and never cut
+    assert.ok(![DECK_NOT_NAMED, NOT_RECOGNISED, NOT_NAMED].some((x) => n!.includes(x)));
     const screen = (r.screen['s5Performance'] as PerformanceVM).buckets.flatMap((b) => b.notes);
     assert.ok([NOT_RECOGNISED, NOT_NAMED].every((x) => screen.includes(x)));
     assert.ok(!perfSlides(r).some((s) => s.notes !== ''), 'no slide notes');

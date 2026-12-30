@@ -4,13 +4,83 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-295, CR-0068, new dashboard: the deck, the workbook and the screen; in review)
+- **Portfolio Cost** (section 9 and C-25): a line stands under its own class whether its fee is known or not, so a class has the value the asset allocation gives; a
+  fee that is not on record is "Not given", and the total's label says how much of the value the cost covers. No cost, coverage, ratio or contribution moves.
+- **"Not classified"** is the word for a holding of no known class wherever a class is printed; the asset allocation said "Unknown". Where it is the largest part, the sentences rank
+  the classes without it.
+- **IPS Compliance** (C-12 and section 2) says how to read government paper above the limit for one issuer (the figure and the breach stay), that a REIT or an InvIT held by a
+  fund counts with the fund, and that the credit ratings leave out the bonds held directly that have no rating on file. On the slide the amounts that are on no row stand before them, and the note on
+  the bands the analyst changed names these bands alone: the title already says "adjusted by the analyst".
+- **Debt Analytics** says why the issuer shares and the shares by rating of one issuer can differ. Record: [CR-0068](docs/change-requests/CR-0068-small-truths.md).
+
+### Fixed (W-305, the join of the deck's pieces, CR-0065, CR-0064 and CR-0077; new dashboard's deck and workbook; in review)
+- **A scheme moved to its own Direct plan is the same fund.** Portfolio Analytics after the plan says so beside the weighted
+  three-year return, and the workbook's Rebalancing Analytics among its notes: "A scheme moved to its own Direct plan is the same
+  fund: its return differs only by the plan's cost." Before, the higher return of such a plan read as if better funds had been
+  bought. Where the plan is nothing but switches of plan, the averages are no longer said to move "with the mix as well as with
+  the funds". No figure changes. Record: [CR-0077](docs/change-requests/CR-0077-returns-of-a-bought-direct-plan.md), section 7.
+- **A fund of funds keeps its name.** A fund written "X Gold ETF Fund of Fund - Growth" was printed "X Gold ETF Fund of" on Portfolio
+  Analytics and in the sentences: the word "Fund" at the end of a name is taken off, and here it is the scheme's own. It stays now
+  where "of" stands before it. No name of the fund lists is printed otherwise than before, and no scheme key changes (0 of 15,688
+  names). The key of that spelling is a known gap: KI-598. Record: [CR-0064](docs/change-requests/CR-0064-scheme-and-house.md), section 9.
+- **One name for one fund in the deck's sentences.** A sentence of the Review Snapshot, the Portfolio Observations, the plan or
+  Portfolio Analytics names a fund as its line in Portfolio Analytics does, without its plan and option. Before, a Direct plan
+  held read "X Fund(G)" in a sentence beside "X" in the table, and a fund of the platform's holdings report "X Fund Growth". No
+  figure changes. Record: [CR-0064](docs/change-requests/CR-0064-scheme-and-house.md), section 8.
+- **A table's header keeps room at the end of its lines.** A header line that filled its cell could be drawn one line lower by the
+  program that opens the deck, and the whole table then stood lower than planned. Every table the deck fits is now fitted a second
+  time with 0.75 pt, or 0.6% of the line where that is more, free at the end of every header line, and that fit stands where it
+  takes no smaller type, no page more, no row more on two lines and no more height; elsewhere the table is as before. On the decks
+  of the test books 60 of 78 such tables are mended (the Consolidated Holding Sheet, the performance sheet, the categories of
+  Portfolio Analytics) and no deck has a slide more. No figure changes. The body cells of the other tables: KI-597. Record:
+  [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md), section 9.
+- **Portfolio Analytics is not printed as a page of dashes.** For a client who holds no mutual fund and of whom no other figure of
+  the page is known (portfolio services only, a bond only), the page had one tile, "0 Mutual funds held", over tables of dashes,
+  before a plan and in a review without one. It is left out now, and the slide picker says why: "No mutual fund is held and none of
+  this slide's figures is known". Where such a client buys a known fund, the page after the plan stands, alone.
+- **No heading over nothing.** Where Portfolio Analytics has no paragraph, the gold heading of the paragraphs is not drawn and its
+  room goes to the tables.
+- **"24 of 32 lines, continued on the next slide".** The line under a fund table that goes on names what it counts: a line is a
+  mutual fund or a product of other holdings, so the number could differ from "28 Mutual funds held" beside it. Record: CR-0065,
+  section 10.
+
+### Fixed (W-292, CR-0065, new dashboard's deck; in review)
+- **A plan into a fund typed in by name no longer stops the deck.** Where nothing of Post-Rebalancing Portfolio Analytics is known
+  after such a plan (the number of mutual funds is not on record and no fund held has a weighted figure), the slide is left out and
+  the slide picker says why: "None of this slide's figures is known after the plan". Before, no deck was made ("C-54:post: no
+  figure to show"). The page is drawn without its strip of tiles where no tile's figure is known, and a strip given no tile draws
+  nothing. No figure changes. Record: [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md), section 6.
+- **The Rebalancing Holding Sheet no longer covers its footnote.** Its names stand indented in the second column and are now
+  measured so. A name that filled its column was planned on one line and took two, and the table then ran over "Amounts in ...";
+  seen at 16 and 17 rows, proven at 14 to 20. And no line of the sheet fills its cell: at 14 pt the head "% Allocation after the
+  plan" was planned on three lines with nothing to spare and drawn on four, and a long name had 0.75 pt to spare whatever its
+  length; every line now keeps 0.75 pt free, or 0.6% of its own width where that is more. Every other table is laid out as
+  before. Record: CR-0065, section 7.
+
+### Changed (W-292, CR-0065, new dashboard's deck and slide picker; in review)
+- **Pre- and Post-Rebalancing Portfolio Analytics take one slide each** up to about 29 funds (28 with a Screener score; 25 before): the tiles, the
+  categories, every fund and the paragraphs on one page, in the arrangement that holds them at the floor for a table (9 pt type). With more funds the
+  first slide keeps as many as fit and a further slide has only the rows left. Each of the two takes the slides its own funds need.
+- **The market update has six slides for the month's eight:** the two Commodity charts stand one above the other on one slide, and the two Recent
+  Market Updates slides share one. Equity Update keeps its two slides.
+- **Each section divider has a tick in the slide picker,** on by default: unticked, that divider is left out of the selected slides. All five dividers
+  are in a deck as before.
+- **A single paragraph under a full table has its room** (Portfolio Analytics, Rebalance and Why): its height was measured as none.
+- **After the review, five things the reader sees:** the row of an unticked section divider says "Left out of the selected slides"; a fund
+  table of Portfolio Analytics that goes on to a further slide says so under it ("23 of 30 lines, continued on the next slide"); the figures of the
+  tiles stand level where the tiles stand over the categories alone; all ten bullets of Recent Market Updates have one size (11 pt this month;
+  9.5 and 12 pt before); section 8 says that two slides with the same title share one slide in the deck. Record: CR-0065, section 8.
+  No figure, row or sentence of a slide changes; the line under a fund table that goes on is the one new line of words. Record, with the
+  measures and what is not done: [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md).
+
 ### Changed (W-316, CR-0085, current dashboard; in review)
 - **With only the base file loaded, the asset class, product and Grand Total rows show an XIRR and a BMXIRR again,** the base file's own averaged by
   market value, as before CR-0028, marked (w), with a note in plain words and, where a holding has no figure, the share of the value it stands on. NA
   only where no holding on the row has a figure.
 - **With a cash flow report they stay calculated from the transactions.** A row these give no figure (cover under 90%, no rate) shows the average too, marked,
   with the reason. Each holding's row, the Fund IRR page and the sentences that rank asset classes are unchanged.
-- The page: MD5 `032A03703F1DD07E1A6DBCC7EE4C998E` -> `7A0F43A2D98B3B60972E1DFC0A30EF63`; `data/` is untouched. Record:
+- The page: MD5 `032A03703F1DD07E1A6DBCC7EE4C998E` -> `9E096F5E8906E585D012B844BE1F48D5`; `data/` is untouched. Record:
   [CR-0085](docs/change-requests/CR-0085-weighted-base-xirr.md).
 
 ### Fixed (W-310, CR-0080, current dashboard; in review)
@@ -158,6 +228,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Fewer slides:** the tables of Performance: Proposed Funds stand on one slide whenever they fit at the floor for a table (9 pt type, a point above
   and below a line); the Performance Sheet, a client's Portfolio Holdings and Portfolio Actions by the same rule. No figure and no row changes.
   Record, with the slide counts before and after and the pairs left as they are: [CR-0062](docs/change-requests/CR-0062-deck-logo-page-and-fewer-slides.md).
+- **After its review:** the slide picker says "Every slide but the logo page carries ..."; the line under an uploaded logo is also shown for a 32-bit
+  PNG with a painted ground (the picture's corner pixels are read) and names the white pages where the ground is not white; two slides of Performance:
+  Proposed Funds carry "(1/2)" and "(2/2)"; tables that share a slide have one width for their first column.
 
 ### Fixed (W-282, CR-0056, both dashboards; in review)
 - **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested
@@ -173,6 +246,71 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   fund overview, fund analysis, quants, performance, same job) are laid out over their page. The words and the figures are the same.
 - **The AI Analyst's first page (C-40)** has one table of its three figures and two tables that end together: 10 objects in place of 21.
 - **Market Update:** a side note that repeats a sentence of a box on the same slide is printed once.
+
+### Fixed (W-306, CR-0077, new dashboard's deck, workbook and Rebalancing screen; in review)
+
+- **A Direct plan that the rebalancing plan buys has its returns after the plan.** It showed "-" on the after-plan analytics and "No performance data" on Performance: Proposed
+  Funds, though the Direct list has them. It is read at the Direct plan's figures, and the page says so. A review without a plan, or whose plan buys only Regular plans, has
+  the same figures; where a slide of the Performance Sheet holds several tables, each mark has one note, and a full slide keeps the holdings with no row, the benchmarks' date and the word on a shaded row.
+  Record: [CR-0077](docs/change-requests/CR-0077-returns-of-a-bought-direct-plan.md).
+
+### Changed (W-290, CR-0064, new dashboard's deck, workbook and Rebalancing screen; in review)
+
+- **A switch of a scheme to its Direct plan is no exit and no new fund.** The number of funds, the scheme's share and the shares of the fund houses stay; the
+  Observations say that the plan moves it to the Direct plan, or a part of it where some of it stays. It stays a sale in Portfolio Actions and for tax. The two plans are one
+  scheme in the spelling of the holdings report too ("X Fund - Growth"), so a scheme held in both plans is counted once and its share is the sum.
+- **The fund house of a mutual fund a plan buys** is taken from a mutual fund row of the loaded file of the same scheme, else read from the scheme's name, else not known. The shares of
+  the fund houses after most plans are given again, and the workbook says where a name is their source. The shares before a plan do not move.
+- **A plan that sells every holding and keeps the money as cash** no longer makes the deck fail: no share after it is stated.
+- **One category of mutual fund is one row** before and after a plan, however the portfolio file and the fund list spell it. Record:
+  [CR-0064](docs/change-requests/CR-0064-scheme-and-house.md).
+
+### Changed (W-287, CR-0061, new dashboard's deck; in review)
+
+- **Review Snapshot, what needs attention.** The row on the funds of one category leads with the category that holds the most money and names every other
+  repeated one. Three rows are new, each printed only where its figures exist: "Active fees for index-like large caps" (the active Large Cap funds' three-year
+  alpha weighted by value, or their return behind the benchmark on the client's own cash flows), what the mix lacks (debt held directly under 5%, and the
+  classes not held; said in the row of the class outside its range where there is one), and "Active fees, index returns" (the portfolio's XIRR within 1% a
+  year of its benchmarks' on the same cash flows, most funds active; a review with a transactions file only). The two rows on the funds behind are one.
+- **Review Snapshot, a review without a transactions file (D468).** Where most equity funds are active and half of the active funds or more, by number or by
+  value, are behind their benchmark on the client's own cash flows, a row "Active funds behind their benchmark since purchase" gives the count and the
+  share of the equity fund money. Funds are counted and values added: no return is pooled or averaged. It names the active large caps where they are
+  among the funds behind. Its headline and the words of "Our view" on it name their basis, "since purchase", as every sentence on being behind does
+  (D505).
+- **Review Snapshot, which rows fit (D480, D484).** Where more rows qualify than fit, a breach of a limit has its seat before every softer row; then come the
+  return or the active fees, and the funds of one category where that category holds a fifth of the equity fund money or more. One large-cap fund behind its
+  benchmark is said to be "behind its benchmark", not to "trail" it.
+- **Review Snapshot, sentences that say what their figure shows (D484).** "Active fees, index returns" only within 1.00% a year of the benchmarks; more than
+  that behind, "Active fees, no better than the index". A class that is missing is "not held directly"; debt outside its range is said with its range; beside
+  hybrid funds that carry the debt the row is headed "Little fixed income held directly"; no row says its own figure a second time.
+- **Review Snapshot, the active large caps before small holdings (D489).** The row on the active large caps has its seat right after the funds of one
+  category, before small holdings and every other finding that breaches no limit. Breaches of limits still come first.
+- **A plan that leaves nothing invested (with CR-0064, D475).** No row of the Review Snapshot advises a step on money that does not stay invested: each row
+  says "Exits every holding", and "Our view", the next steps and the Observations' paragraph on the plan say that nothing stays invested. In that paragraph
+  a finding whose holdings the plan sells whole is "exited", not "reduced".
+- **A line of cash is never called a sector** in the Review Snapshot or the Portfolio Observations.
+- **Review Snapshot, a breach of a limit is judged by itself (after the review, 30 Dec 2026).** A company above the limit for one stock, or an issuer above
+  the limit for one issuer, that the engine merges into another finding on the same company has a row of its own that states the limit, and its seat.
+  Of several, the row is of the largest, or of the one the Observations open with, and counts the others. The row on a company that breaches
+  nothing gives way to the row of the same company as an issuer above its limit, so one amount is said once; no card praises the debt beside such
+  an issuer. The card of the largest sector has the footnote on the equity holdings that the market-cap card has. A row that is too high for its place loses
+  one sentence at a time, so a second asset class outside its range stays on the slide; every class outside its range is said. Where the active large
+  caps are named among the funds behind, the sentence before them is shorter, and they are named also where a fund was bought in the last year.
+- **Review Snapshot, the yield to maturity and the modified duration of the debt (D521).** Where debt is held and the figures exist they are always on
+  the slide: on the card on the debt, or, where that card is not printed, at the head of the strip at the foot, as "Debt yield to maturity" and "Debt
+  modified duration, years". Nothing under "What is working" lies outside its own limit: where the modified duration is outside the profile's range
+  there is no card on the debt, and where a share of large, mid or small companies is outside its range the largest sector, within its limit, has the
+  card in the place of the market-cap shares.
+- **A plan that sells every holding of the book** (with CR-0064, D475): the deck, the screen's pages and the workbook are written, with and without a
+  purchase; a test holds all three. Without a purchase no sentence gives a share of what stays invested.
+- **Portfolio Observations, the plan and the debt.** The paragraph on the plan says that the plan "adds to the debt that protects the portfolio" only
+  where the debt grows in value and its share after the plan is above nil as printed; where neither equity nor debt is held after the plan, or the
+  equity alone was cut, the finding is counted as not measured.
+- **Review Snapshot, what is working.** The largest sector with its share, where it is within its limit; the debt's yield to maturity, modified duration and
+  credit quality in one card. Beside the row on the active fees the first card gives the gain in money, so the return is said once.
+- **Stock positions and different companies** are said in a sentence that names whose they are and why they differ, on the Snapshot and the Observations.
+- **Portfolio Observations:** no paragraph ends with "Refer to" and a slide.
+- No engine calculation changes. Record: [CR-0061](docs/change-requests/CR-0061-snapshot-points.md).
 
 ### Changed (W-286, CR-0059, new dashboard's deck, workbook and Rebalancing screen; in review)
 

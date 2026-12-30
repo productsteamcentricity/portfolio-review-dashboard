@@ -7,7 +7,7 @@
 // the footnote sentence that explains it comes first.
 
 import type { IpsRowVM, IpsVM } from '../../../views/ips-vm.ts';
-import { HYBRID_SPLIT_NOTE, IPS_COLS, IPS_OWN_MARKER, fitParticulars } from '../../../views/ips-vm.ts';
+import { HYBRID_SPLIT_NOTE, IPS_COLS, IPS_OWN_MARKER, fitParticulars, targetSlideSentence } from '../../../views/ips-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { chromeSlide, colour, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
@@ -37,6 +37,17 @@ export type C12Result = { pages: number; overflowNotes: string[]; figures: C12Fi
 const ownMarks = (r: IpsRowVM): string[] => (r.own ? [IPS_OWN_MARKER] : []);
 export const c12Texts = (r: IpsRowVM): string[] => [r.section, r.sub, r.particulars, `${r.band}${ownMarks(r).join('')}`, r.actual, r.status].map(deckText);
 
+/** The footnote's sentences by their weight: one that does not fit two lines after those before it is left out. CR-0027 (D268 A): the amounts that are
+ * on no row, or on another class's, make the rows add up to the portfolio, so only the mark of a changed band, or what else the analyst changed, stands before them. */
+export function c12Sentences(vm: IpsVM): string[] {
+  const own = vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [targetSlideSentence(vm.resolved)].filter((x) => x !== null);
+  const amounts = [vm.unsplit, vm.unclassed, vm.arbitrage].filter((x): x is string => x !== null).map((x) => x.replace(/\bRs /g, () => '\u20b9'));
+  return [
+    ...own, ...amounts, vm.governmentNote, vm.hybridSplit ? HYBRID_SPLIT_NOTE : undefined, C12_RANGE_NOTE,
+    vm.rows.some((r) => c12Texts(r).includes(DECK_EMPTY.unknown)) ? NA_NOTE : undefined, vm.ratingNote, vm.reitNote,
+  ].filter((x): x is string => x !== undefined);
+}
+
 /** For each row, how many rows its merged label spans: 0 where the cell above covers it. */
 function spans(rows: readonly IpsRowVM[], key: (r: IpsRowVM) => string): number[] {
   const out = rows.map(() => 0);
@@ -56,10 +67,8 @@ export function renderC12(pptx: PptxPresentation, source: IpsVM, opts: { logo: L
     joined: true, box: CONTENT_AREA, header: IPS_COLS, rows: vm.rows, wrap: [2], shares: C12_LAYOUT.shares, dense: true, onePage: true, measure,
     cells: (r) => ({ texts: c12Texts(r) }), kinds: { isTotal: () => false, isGroupHeader: () => false },
   });
-  const own = vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [];
   // The reasons of the empty cells and the evidence lines stay on the screen (the owner's brief, 3.6).
-  const stated = [vm.unsplit, vm.unclassed, vm.arbitrage].filter((x): x is string => x !== null).map((x) => x.replace(/\bRs /g, () => '\u20b9'));
-  const footnote = clientFootnote([...own, vm.hybridSplit ? HYBRID_SPLIT_NOTE : '', C12_RANGE_NOTE, vm.rows.some((r) => c12Texts(r).includes(DECK_EMPTY.unknown)) ? NA_NOTE : '', ...stated], measure).text;
+  const footnote = clientFootnote(c12Sentences(vm), measure).text;
   const figures: C12Figure[] = [];
   table.pages.forEach((page, p) => {
     const slide = chromeSlide(pptx, { title: vm.slide.title, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });

@@ -117,6 +117,8 @@ describe('SWOT rules at their thresholds', () => {
     assert.equal(text(b, 'T2'), 'Concentration in House A raises AMC-specific risk: a fund-manager change or strategy drift at that house would have an outsized portfolio impact.');
     assert.ok(has(b, 'O2'), 'a single product: the PMS/AIF proposal');
     assert.ok(!has(book([H({ cmv: 84.99 }), H({ cmv: 15.01, asset: 'Debt', product: 'Bonds' })]), 'W1'));
+    // CR-0068: what is not classified is no class, so it is no concentration in one
+    assert.ok(!has(book([H({ cmv: 48, asset: 'Not classified', product: 'PMS' }), H({ cmv: 40, asset: 'Not classified', product: 'Structured Product' }), H({ cmv: 12 })]), 'W1'));
   });
 
   test('W2 and O3 above 40% overlap, the largest pair', () => {

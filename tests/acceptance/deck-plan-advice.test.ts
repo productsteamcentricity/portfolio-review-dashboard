@@ -68,7 +68,7 @@ describe('advice beside a plan on the same deck', () => {
   });
   test('a company the plan adds to: the finding, then what the plan does; the advice of the deck before fails the check', async () => {
     const d = await companyDeck(), own = opening(d, 'Exposure to Bajaj Finance is higher than');
-    assert.match(own, /for one issuer\. The adviser's plan adds to it\. Refer to /);
+    assert.match(own, /for one issuer\. The adviser's plan adds to it\.$/);
     for (const end of ['We would place the next maturity or purchase elsewhere.', 'We would count what the funds already hold before adding to the share.', 'We would not add to Bajaj Finance.', 'We recommend placing the next maturity or purchase elsewhere.', 'We recommend reviewing what the funds already hold before adding to the share.'])
       assert.ok(faults(d, [{ at: 'C-44', text: `Bajaj Finance is a larger bet than any one line shows. ${end}` }]).length > 0, end);
   });
@@ -162,15 +162,12 @@ describe('advice on fund houses beside a plan that buys their funds', () => {
   });
 });
 
-test('every slide the Observations send the reader to is in the deck', async () => {
+test('CR-0061: no paragraph of the Observations sends the reader to another slide', async () => {
   const decks = [await trackerDeck(), await familyDeck(), await planDeck(), ...await Promise.all(DECK_BOOKS.map((b) => deckOfBook(b(), { channel: 'release' }))), await rebalancingDeck({ channel: 'release' })];
   let n = 0;
-  for (const d of decks) {
-    const titles = d.inv.slides.map((s) => s.shapes.find((x) => / title$/.test(x.name))?.text ?? '').map((x) => x.toUpperCase());
-    for (const l of lines(d, 'C-44')) for (const name of / Refer to ([^.]+)\.$/.exec(l)?.[1]!.split(/, and |, /).flatMap((x) => (x === 'Fund Quality and Risk' ? [x] : x.split(' and '))) ?? []) {
-      n++;
-      assert.ok(titles.some((x) => x.startsWith(name.toUpperCase())), `${d.book.id}: Refer to ${name}`);
-    }
+  for (const d of decks) for (const l of lines(d, 'C-44')) {
+    n++;
+    assert.doesNotMatch(l, /\bRefer to\b|\bSee [A-Z]/, `${d.book.id}: ${l}`);
   }
   assert.ok(n > 30, String(n));
 });

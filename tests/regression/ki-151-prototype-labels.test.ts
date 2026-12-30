@@ -32,7 +32,7 @@ const HOLDINGS_COLUMN: Readonly<Record<string, string>> = {
 /** Where the view-model shows a label of each field (AMC, Category and an included Instrument Name: the workbook only). */
 function shownInVM(vm: OverviewVM, header: string, key: string): boolean | null {
   switch (header) {
-    case 'Asset Name': return vm.notes.some((n) => n.id === 'unknown' && n.text === `Unknown: holdings whose Asset Name is not recognised (${key}).`);
+    case 'Asset Name': return vm.notes.some((n) => n.id === 'unknown' && n.text === `Not classified: holdings whose Asset Name is not recognised (${key}).`);
     case 'Client Name': return vm.matrices.client.columns.some((c) => c.label === key);
     case 'Distributor Name': return vm.matrices.distributor.columns.some((c) => c.label === key);
     case 'Product Name': return vm.allocation.rows.some((r) => r.kind === 'product' && r.product === key && r.label === key)

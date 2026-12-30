@@ -205,3 +205,78 @@ test('CR-0062: the least height of a table on one page: 9 pt, the tight rows, th
   assert.ok(at(least - 1).pages.length > 1, 'a point less: a second page');
   assert.equal(leastTableHeight(spec(rows(3), { dense: true, box: { ...CONTENT_AREA, w: 20 } })), null, 'columns that do not fit at 9 pt: no height');
 });
+
+test('CR-0065: a row\'s indent is counted in the column the table names; none named: the first, as before', () => {
+  type Line = { client: string; name: string; v: string; indent: number };
+  const book: Line[] = [
+    { client: 'Sample Member One', name: 'Equity', v: '47.36', indent: 7.2 }, { client: '', name: 'Mutual Funds', v: '47.36', indent: 14 },
+    { client: '', name: 'Sample Banking and Financial Services Fund', v: '31.16', indent: 21 }, { client: '', name: 'Sample Liquid Fund', v: '16.20', indent: 21 },
+  ];
+  const of = (w: number, o: Partial<FitTableSpec<Line>> = {}): FitTableSpec<Line> => ({
+    box: { x: 0, y: 0, w, h: 400 }, header: ['Client Name', 'Instrument Name', 'Value'], rows: book, cells: (x) => ({ texts: [x.client, x.name, x.v], indent: x.indent }), wrap: [1, 0],
+    kinds: { isTotal: () => false, isGroupHeader: () => false }, measure: cambria, ...o,
+  });
+  /** Names that take more lines in the box they are drawn in (the second column, each with its own left margin) than their row was planned with. */
+  const short = (t: FitTable<Line>): number => book.filter((x, i) => cambria.lines(x.name, t.size, false, t.widths[1]! - x.indent - t.margin[1]) * t.size * FIT.leading + t.margin[0] + t.margin[2] > t.pages[0]!.rowH[i]! + 0.01).length;
+  let edge = 0;
+  for (let w = 240; w <= 560; w += 2) {
+    const first = fitTable(of(w)), second = fitTable(of(w, { indented: 1 }));
+    assert.deepEqual(fitTable(of(w, { indented: 0 })), first, `${w} pt: no column named is the first column`);
+    assert.equal(short(second), 0, `${w} pt: every name has the lines it is drawn on`);
+    if (short(first) > 0) edge++;
+  }
+  assert.ok(edge > 0, 'names indented in the second column and counted in the first are planned a line short at some width');
+});
+
+test('CR-0065: with `lineSlack` no line of a head or of a name fills its cell; not asked for, and no room kept in the header: the table is as before', () => {
+  const head = '% Allocation after the plan';
+  const of = (w: number, o: Partial<FitTableSpec<Row>> = {}): FitTableSpec<Row> => spec(rows(4), { box: { x: 0, y: 0, w, h: 400 }, header: ['Name', head], shares: [1000, 1], ...o });
+  /** Lines the head takes where a line must leave `free` points at its end, less the lines its row was planned with. */
+  const short = (t: FitTable<Row>, free: number): number => cambria.lines(head, t.size, true, t.widths[1]! - t.margin[1] - t.margin[3] - free) - Math.round((t.pages[0]!.headerH - t.margin[0] - t.margin[2]) / (t.size * FIT.leading));
+  // a name on one line: its column leaves the slack free, or 0.6% of the name where that is more; not asked for: the slack alone
+  const long = 'Sample Banking and Financial Services Opportunities Fund of Emerging Businesses', wide = cambria.width(long, 14, false);
+  const named = (o: Partial<FitTableSpec<Row>> = {}): FitTable<Row> => fitTable(spec([{ name: long, v: '47.36' }], { shares: [1, 1000], ...o }));
+  const free = (t: FitTable<Row>): number => t.widths[0]! - t.margin[1] - t.margin[3] - cambria.width(long, t.size, false);
+  assert.ok(wide * FIT.slackShare > FIT.slack, 'the name is long enough for its share to be more than the slack');
+  assert.deepEqual([named().size, named({ lineSlack: true }).size, named().wrapped, named({ lineSlack: true }).wrapped], [14, 14, 0, 0]);
+  assert.ok(Math.abs(free(named()) - FIT.slack) < 1e-6, `not asked for: ${free(named()).toFixed(3)} pt free`);
+  assert.ok(Math.abs(free(named({ lineSlack: true })) - wide * FIT.slackShare) < 1e-6, `asked for: ${free(named({ lineSlack: true })).toFixed(3)} pt free`);
+  let edge = 0, full = 0;
+  for (let w = 150; w <= 300; w++) {
+    const plain = fitTable(of(w, { headSlack: false })), kept = fitTable(of(w, { lineSlack: true }));
+    assert.deepEqual(fitTable(of(w, { lineSlack: false, headSlack: false })), plain, `${w} pt: not asked for is as before`);
+    assert.ok(short(kept, FIT.slack - 1e-6) <= 0, `${w} pt: every line of the head leaves the slack free`);
+    assert.ok(Math.abs(kept.widths[0]! + kept.widths[1]! - w) < 0.01, `${w} pt: the columns fill the table`);
+    if (short(plain, FIT.slack - 1e-6) > 0) edge++;
+    // "% Allocation" on one line of a head of three, to the hundredth of a point: the case of the Rebalancing Holding Sheet at 14 pt
+    if (plain.size === 14 && Math.abs(plain.widths[1]! - plain.margin[1] - plain.margin[3] - cambria.width('% Allocation', 14, true)) < 0.01) {
+      full++;
+      assert.ok(kept.size < 14 || kept.widths[1]! >= plain.widths[1]! + 2 - 0.01, `${w} pt: the column is two points wider, or the type a step smaller`);
+    }
+  }
+  assert.ok(edge > 0, 'a head line planned with less than the slack free at some width');
+  assert.ok(full > 0, 'at 14 pt "% Allocation" fills its cell at some width');
+});
+
+test('CR-0065 (D522): the header of every table keeps room at the end of its lines where that is free; a table that would pay for it stays as it was', () => {
+  const head = '% Allocation after the plan';
+  const of = (w: number, o: Partial<FitTableSpec<Row>> = {}, r: Row[] = rows(4)): FitTableSpec<Row> => spec(r, { box: { x: 0, y: 0, w, h: 400 }, header: ['Name', head], shares: [1000, 1], ...o });
+  const room = (box: number): number => Math.min(box - FIT.slack, box / (1 + FIT.slackShare));
+  /** A line of the head fills its cell: counted with the room at its end, the head takes a line more. */
+  const fills = (t: FitTable<Row>): boolean => { const box = t.widths[1]! - t.margin[1] - t.margin[3]; return cambria.lines(head, t.size, true, room(box)) > cambria.lines(head, t.size, true, box); };
+  const count = { mended: 0, stayed: 0, untouched: 0 };
+  const tried = (s: (o: Partial<FitTableSpec<Row>>) => FitTableSpec<Row>, what: string): void => {
+    const never = fitTable(s({ headSlack: false })), always = fitTable(s({ headSlack: true })), auto = fitTable(s({}));
+    const tall = (t: FitTable<Row>): number => Math.max(0, ...t.pages.map((p) => p.headerH + p.rowH.reduce((a, h) => a + h, 0)));
+    const free = always.size >= never.size && always.pages.length <= never.pages.length && always.wrapped <= never.wrapped && (always.fits || !never.fits) && tall(always) <= tall(never) + 0.005;
+    assert.ok(!fills(always), `${what}: asked for, no line of the head fills its cell`);
+    assert.deepEqual(auto, fills(never) && free ? always : never, `${what}: the room where it is free, else the table as it was`);
+    assert.ok(auto.size >= never.size && auto.pages.length <= never.pages.length && auto.wrapped <= never.wrapped && tall(auto) <= tall(never) + 0.005, `${what}: no smaller type, no page more, no row more on two lines, no more height`);
+    count[!fills(never) ? 'untouched' : free ? 'mended' : 'stayed']++;
+  };
+  for (let w = 150; w <= 300; w++) tried((o) => of(w, o), `${w} pt`);
+  // a name that fills what the head leaves it: room for the head would put the name on two lines, so the table stays
+  const long = 'Sample Banking and Financial Services Opportunities Fund';
+  for (let w = 300; w <= 520; w++) tried((o) => of(w, o, [{ name: long, v: '47.36' }, ...rows(3)]), `a long name, ${w} pt`);
+  assert.ok(count.mended > 0 && count.stayed > 0 && count.untouched > 0, JSON.stringify(count));
+});

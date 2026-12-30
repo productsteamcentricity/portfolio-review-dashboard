@@ -38,7 +38,7 @@ function SectionPicks({ section, onPick, onSection }: { section: PickerSectionVM
                 onChange={(e) => onPick(r.id, (e.currentTarget as HTMLInputElement).checked)} />
               {' '}{r.title}
             </label>
-            {r.state === 'selectable' || r.state === 'automatic' ? null : <span class="deck-state">{r.stateText}</span>}
+            {r.state === 'selectable' || (r.state === 'automatic' && r.checked) ? null : <span class="deck-state">{r.stateText}</span>}
             {r.note ? <span class="deck-note">{r.note}</span> : null}
           </li>
         ))}

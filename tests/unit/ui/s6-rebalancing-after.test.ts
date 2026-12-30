@@ -13,7 +13,7 @@ import { deckInputsOf, rbChecksOf, type Store } from '../../../app/src/ui/store.
 import { nodeWiring, type NodeWiring } from '../../helpers/node-wiring.ts';
 import { familyA, planned, entry } from '../../helpers/rebalancing-plan.ts';
 import { proseCopy } from '../../../app/src/exports/pptx/prose.ts'; // the slide's words (D-029)
-import { holdSheetVM, draftRationale, pairRows, RB } from '../../../app/src/views/rebalancing-after.ts';
+import { allocationCompareVM, holdSheetVM, draftRationale, pairRows, RB } from '../../../app/src/views/rebalancing-after.ts';
 import { afterPlanScreenVM, rbDeckVMs } from '../../../app/src/views/rebalancing-after-screen.ts';
 import { deckPlanOf, R_RB_INVALID, R_RB_SCOPE, RB_SLIDES } from '../../../app/src/views/deck-picker-vm.ts';
 import { resolveSelection } from '../../../app/src/exports/pptx/deck-picker.ts';
@@ -274,6 +274,21 @@ describe('W-177 V-183 fixes', () => {
     assert.equal(table.length, 2, 'the header and the one line');
     assert.equal(table[1]![0], "The plan is not in this workbook: the rebalancing plan is the family's; it is in a workbook of the family scope only");
     assert.ok(!table.flat().some((c) => typeof c === 'string' && /Sample Client|Fund-Reg|Fund\(G\)/.test(c)), 'no client, no fund of the plan');
+  });
+
+  test('CR-0068: a holding whose Asset Name is blank or not recognised has one class name in both tables of the section, and the same share', () => {
+    const p = familyA(undefined, 'family-a-odd-asset-labels');
+    const e = entry(p, 'Aditya Birla SL Midcap Fund(G)');
+    p.dispatch({ type: 'plan-row-add', row: addRowInput(e, e.clients[0]!.client as string, 'Top-Up', { basis: 'amount', paise: 50_000_000 })! });
+    const s = p.get(), odd = s.review!.holdings.filter((x) => x.inclusion.status === 'included' && x.assetClass === null);
+    assert.deepEqual(odd.map((x) => x.assetLabel ?? '').sort(), ['', 'Gold'], 'the book names one class the page does not know, and none for another');
+    const sheet = holdSheetVM(s.review!, s.afterPlan!.plan, s.afterPlan!.outcome).rows.filter((r) => r.level === 'asset');
+    const table = allocationCompareVM(s.review!.assets, s.afterPlan!.assets).filter((r) => r.level === 'asset');
+    const known = ['Equity', 'Debt', 'Hybrid', 'Commodity', 'REITs/InvITs', 'Not classified'];
+    for (const r of [...sheet, ...table]) assert.ok(known.includes(r.label), r.label);
+    const own = sheet.filter((r) => r.label === 'Not classified'), line = table.find((r) => r.label === 'Not classified')!;
+    assert.ok(own.length > 0);
+    assert.ok(Math.abs(own.reduce((t, r) => t + Number.parseFloat(r.alloc), 0) - Number(line.before)) < 0.011, `${own.map((r) => r.alloc).join()} against ${line.before}`);
   });
 
   test('(3) OD-8: a holding with no market value is not in the holding sheet, not even at 0.00', () => {

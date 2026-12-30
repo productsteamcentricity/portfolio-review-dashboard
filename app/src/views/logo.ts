@@ -122,6 +122,27 @@ export function solidGround(dataUri: string): boolean {
   return true;
 }
 
+/** A pixel as a browser reads it from a picture: red, green, blue and alpha, each 0 to 255. */
+export type Pixel = readonly [number, number, number, number];
+/** What stands behind an uploaded logo: nothing ('clear'), white, another colour, or a solid ground whose colour is not read ('solid'). */
+export type LogoGround = 'clear' | 'white' | 'coloured' | 'solid';
+
+/**
+ * CR-0062, after its review: the ground of a picture from its four corner pixels as the browser decodes them. See-through unless
+ * every corner is opaque (a logo drawn up to one edge is not taken for a painted ground); then white when every corner is white (red,
+ * green and blue at 250 or more of 255: a JPEG's white is seldom 255 everywhere), else coloured. A 32-bit PNG whose ground is painted
+ * solid is found this way; its file type says only that it could be see-through.
+ */
+export function groundOfCorners(corners: readonly Pixel[]): 'clear' | 'white' | 'coloured' {
+  if (corners.length === 0 || corners.some((c) => c[3] < 250)) return 'clear';
+  return corners.every((c) => c[0] >= 250 && c[1] >= 250 && c[2] >= 250) ? 'white' : 'coloured';
+}
+
+/** The ground of an uploaded logo: by its corner pixels where the browser has read them, else by its file (solidGround), whose colour is not known. */
+export function logoGround(dataUri: string, corners: readonly Pixel[] | null): LogoGround {
+  return corners !== null ? groundOfCorners(corners) : solidGround(dataUri) ? 'solid' : 'clear';
+}
+
 /** A logo from a file's bytes: refused when too large or not a PNG or JPEG with a readable size. */
 export function logoFromBytes(bytes: Uint8Array, mime: string, id: string, label: string): LogoImage | { error: string } {
   if (bytes.length > MAX_LOGO_BYTES) return { error: `The logo is ${Math.ceil(bytes.length / 1024)} KB; the limit is 512 KB.` };

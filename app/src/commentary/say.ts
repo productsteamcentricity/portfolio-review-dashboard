@@ -6,7 +6,8 @@
 
 import type { DisplayUnit } from '../model/review.ts';
 import { deckDifference, deckMoney, deckPct } from '../exports/pptx/deck-format.ts';
-import { count, countDigits, fundName, joinList } from '../insights/language/format.ts';
+import { count, countDigits, joinList } from '../insights/language/format.ts';
+import { schemeName } from '../engine/match/scheme-key.ts';
 import type { SourceId } from './sources.ts';
 
 export { joinList };
@@ -46,7 +47,9 @@ export class Said {
   count(n: number, source: string, atStart = false): string { return this.keep(count(n, atStart), source); }
   digits(n: number, source: string): string { return this.keep(countDigits(n), source); }
   years(v: number, source: string): string { return this.keep(`${v.toFixed(2)} years`, source); }
-  fund(label: string): string { return this.keep(fundName(label), 'name'); }
+  /** A fund as every slide names it: without its plan and option, however the file writes them (CR-0064, schemeName): the name of
+   * its line in Portfolio Analytics. */
+  fund(label: string): string { return this.keep(schemeName(label), 'name'); }
   company(label: string): string { return this.keep(companyName(label), 'name'); }
   name(label: string): string { return this.keep(label, 'name'); }
 }

@@ -127,6 +127,6 @@ describe('no en or em dash outside the marker', () => {
     assert.deepEqual([liq.label, liq.liquidity], ['Open - Ended', 'Open \u2013 Ended']);
     assert.equal(vm.charts.liquidity.slices[0]!.category, 'Open - Ended');
     assert.equal(vm.matrices.client.columns[0]!.label, 'Client - One');
-    assert.equal(vm.notes.find((n) => n.id === 'unknown')!.text, 'Unknown: holdings whose Asset Name is blank or not recognised (Gold - ETF).');
+    assert.equal(vm.notes.find((n) => n.id === 'unknown')!.text, 'Not classified: holdings whose Asset Name is blank or not recognised (Gold - ETF).');
   });
 });

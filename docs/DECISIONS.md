@@ -576,11 +576,11 @@ gain or loss (point 1(e)) and the Read Me wording (point 7). The second fix roun
    table with no line (every holding excluded) is replaced by the pies' kind of sentence with the liquidity pie's
    status: "No liquidity line to show: not available in supplied data." (second fix round, N12).
 3. **One asset order.** Equity, Debt, Hybrid, Commodity, REITs/InvITs, Unknown, in the asset table, the pie and the
-   client and distributor matrices; only classes present get a row. The unknown row is labelled "Unknown", comes last,
-   is coloured #D9D9D9, and a note lists the labels read as unknown. Products within a class are ordered by CMV,
-   highest first, ties in file order. Holdings without a client or distributor go to a column labelled "Client not
-   given" or "Distributor not given". Groups keyed by names are held in Maps, so a label such as "constructor" is an
-   ordinary label (KI-151).
+   client and distributor matrices; only classes present get a row. The unknown row is labelled "Unknown" ("Not
+   classified" since CR-0068), comes last, is coloured #D9D9D9, and a note lists the labels read as unknown. Products
+   within a class are ordered by CMV, highest first, ties in file order. Holdings without a client or distributor go
+   to a column labelled "Client not given" or "Distributor not given". Groups keyed by names are held in Maps, so a
+   label such as "constructor" is an ordinary label (KI-151).
    **Labels as join keys (the lead's decisions, fix round).** The engine's label as read is the join key
    everywhere: an allocation row's `product` and its new `liquidity` field, figure keys, the workbook's product and
    liquidity keys (P01, L01) and the liquidity colours. `plainText` (which turns an en or em dash into a hyphen)

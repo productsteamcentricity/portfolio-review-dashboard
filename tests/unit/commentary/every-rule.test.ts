@@ -56,7 +56,7 @@ const A2 = (o: F = {}) => find('CIO-A2', 'attention', { funds: 5, clusterCr: 21.
 const a3 = (o: F = {}, keys = ['A', 'B']) => find('CIO-A3', 'attention', { category: 'Large Cap Fund', funds: 2, categoryCr: 10, shareOfEquityFunds: 0.413, sharedCompanies: 12, ...o }, { subjects: keys });
 const H1 = find('CIO-H1', 'attention', { regularCr: 15.4, rupeesPerYear: 1_540_000, bpsOnRegular: 100, planNotStatedCr: 0 });
 const PAIRS = [{ a: 'A', b: 'B', pct: 61.2 }];
-add('A1 alone', A1, /14 equity funds and 1,204 stock positions resolve to 361 unique companies, so the average company is held through more than three different holdings\./);
+add('A1 alone', A1, /The equity funds hold 1,204 stock positions between them, but only 361 different companies: the same company is held by several funds\. The average company is held through more than three different holdings\./);
 add('A1 with a close pair, a category and its cost', merged('CIO-A1', A1, A2(), a3(), H1), /The highest overlap is between Sample A and Sample B/, { facts: factsOf({ pairs: PAIRS }) });
 add('A1 with the cost of every Regular plan', merged('CIO-A1', A1, H1), /Across the portfolio, the Regular plans cost/);
 add('A2, a group', A2(), /In a group of five funds/);
@@ -87,6 +87,8 @@ add('B3 inside, lent to as well', b3('positive', { pctOfEquity: 15, debtCr: 4 })
 const over = (...h: Array<[string, number]>) => h.map(([house, pct]) => ({ key: house, house, cr: pct / 2, pctOfMfBook: pct }));
 const house = (...h: Array<[string, number]>) => find('CIO-B4', 'attention', { kind: 'house', house: h[0]![0], cr: h[0]![1] / 2, pctOfMfBook: h[0]![1], capPct: 20, over: over(...h) });
 add('B4 one house', house(['House A', 31.2]), /^Fund-house concentration exceeds the policy limit\. House A manages/);
+// CR-0064: one scheme in two options is one scheme, whatever the facts' own keys say
+add('B4 one house with one scheme in two options', house(['House Z', 31.2]), /^Fund-house concentration exceeds the policy limit\. House Z manages \u20b9[\d.]+ Cr, above the single-AMC cap of \d+% of the mutual fund book\. (?!Schemes of one AMC)/, { facts: factsOf({ funds: [{ k: 'A', house: 'House Z', label: 'Sample A Fund - Growth' }, { k: 'B', house: 'House Z', label: 'Sample A Fund - Monthly IDCW Payout' }] }) });
 add('B4 one house with several schemes', house(['House Z', 31.2]), /in two schemes/, { facts: factsOf({ funds: [{ k: 'A', house: 'House Z' }, { k: 'B', house: 'House Z' }] }) });
 add('B4 two houses', house(['House A', 30.11], ['House B', 25.81]), /House A and House B are each above the single-AMC cap of 20% and together account for 55\.92%/);
 add('B4 five houses', house(['House A', 21], ['House B', 21], ['House C', 21], ['House D', 21], ['House E', 20.5]), /two more are each above/);
@@ -212,6 +214,13 @@ describe('no rule is refused by the commentary\'s own word rules', () => {
     const lines = RULES_TEXT.split('\n').map((l) => l.replace(/^\s*(?:\/\/|\*|\/\*).*$/, ''));
     const bad = lines.flatMap((l) => [...l.matchAll(/`(?:[^`\\]|\\.)*`|'(?:[^'\\\n]|\\.)*'/g)].map((m) => m[0]).flatMap((t) => NOT_FOR_A_CLIENT.filter(([what, re]) => what !== 'a missing figure' && re.test(t)).map(([what]) => `${what}: ${t.slice(0, 160)}`)));
     assert.deepEqual(bad, []);
+  });
+  test('a line of cash is no sector: nothing is said of it as the largest sector, and it is not named as the next largest', () => {
+    for (const sev of ['attention', 'positive']) assert.equal(itemText(b3(sev, { sector: 'Cash & Equivalents', pctOfEquity: sev === 'positive' ? 15 : 31.4 }), [], scene()), LEFT_OFF, sev);
+    const over = itemText(b3('attention', { next: [{ sector: 'Cash', pctOfEquity: 12 }, { sector: 'Energy', pctOfEquity: 9 }] }), [], scene()) as string;
+    assert.match(over, /with Energy the next largest/);
+    assert.doesNotMatch(over, /Cash/);
+    assert.doesNotMatch(itemText(b3('positive', { pctOfEquity: 15, next: [{ sector: 'Cash', pctOfEquity: 12 }] }), [], scene()) as string, /next largest|Cash/);
   });
   test('no single holding: left off beside a finding on one company or one issuer, alone or as a part of another (D339)', () => {
     const strength = b5('positive', { largest: line('Sample A Fund', 6) });

@@ -95,7 +95,7 @@ import { fundsHeld, shareAfter } from '../../commentary/plan-outcome.ts';
 import { ADVISER_PLAN, adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, partsOf, shiftOf, type PlanOnDeck, type Shift, type Target, type CompanyAfter } from '../../commentary/plan.ts'; // CR-0047
 import { leftOutNotes } from '../../commentary/net-equity.ts';
 import { PART_KNOWN, snapshotDesign, type Side, type SnapshotDesign } from '../../commentary/snapshot-design.ts'; // CR-0050
-import { returnOf, weightedMeasures } from '../../views/snapshot-measures.ts';
+import { alphaOf, returnOf, weightedMeasures } from '../../views/snapshot-measures.ts';
 import { fundName } from '../../insights/language/format.ts';
 import { inDeckUnit } from '../../commentary/fund-quality.ts';
 import { costSlideOf, type CostSlideVM } from '../../commentary/cost-efficiency.ts'; // CR-0055
@@ -108,7 +108,8 @@ import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './component
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
 import { C56_ID } from './components/C-56-logo-page.ts'; // CR-0062
 import { changeParagraphs, currentParagraphs } from '../../commentary/rebalancing-analytics.ts';
-import { equityKnownOf, fundBookKnownOf } from '../../commentary/net-equity.ts';
+import { equityKnownOf, fundBookKnown, fundBookKnownOf } from '../../commentary/net-equity.ts';
+import { switchesOf, switchMarks, type SchemeSwitch } from '../../commentary/scheme-switch.ts';
 import { equityLooked, rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
 import { weightedBeforeAfter, type AnalyticsSide } from '../../views/weighted-analytics.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
@@ -137,13 +138,16 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
     return { unknown, ...shiftOf([...new Set([...was.keys(), ...is.keys()])].map((id) => ({ cls: (is.get(id) ?? was.get(id))!.assetClass, before: cmv(was.get(id)), after: cmv(is.get(id)) })),
       (sector) => { const key = sector.trim().toLowerCase(), [a, b] = [now.get(key), then.get(key)]; return adds(sector) || (a !== undefined && b !== undefined && Number(b.toFixed(2)) > Number(a.toFixed(2))); }) };
   };
+  const switches = after ? switchesOf(inp.review.holdings, after.outcome) : new Map<string, SchemeSwitch>(); // CR-0064: one scheme is one scheme
   /** The funds the plan adds to the portfolio, by the key and the name of their house. */
   const bought = new Map((after?.postScope?.amc.houses ?? []).flatMap((h) => {
-    const funds = after!.outcome.after.filter((x) => h.holdingIds.includes(x.id) && !held.has(x.id)).map((x) => plainText(x.instrumentName));
+    const funds = after!.outcome.after.filter((x) => h.holdingIds.includes(x.id) && !held.has(x.id) && !switches.has(x.id)).map((x) => plainText(x.instrumentName));
     return funds.length === 0 ? [] : [[h.key, funds] as const, [h.name, funds] as const];
   }));
   /** What the plan does to the known lines of a house, the new ones included, paise. */
   const intoHouse = (t: Target): number => {
+    // CR-0064 (D451): a fund it sells whose house is not known may be of this one
+    if (after!.outcome.changes.some((c) => c.after < c.before && inp.review.holdings.some((h) => h.id === c.holdingId && !fundBookKnown(h).house))) return 0;
     const ids = new Set<string>([...t.ids, ...(after!.postScope?.amc.houses ?? []).filter((h) => t.houses!.includes(h.key) || t.houses!.includes(h.name)).flatMap((h) => h.holdingIds)]);
     return after!.outcome.changes.reduce((n, c) => n + (ids.has(c.holdingId) ? c.after - c.before : 0), 0);
   };
@@ -152,7 +156,7 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
   const company: CompanyAfter = (key) => (reads ??= run && run.facts.scopeKey === 'family' && inp.cio!.refs ? companiesAfter(run.facts, inp.cio!.refs, after!) : () => null)(key);
   return [
     ...(after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id))
-      ? [{ ...adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift()), company, ...(fundBookKnownOf(after.outcome.after).houses ? {} : { housesUnknown: intoHouse }) }] : []),
+      ? [{ ...adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift()), switches, company, ...(fundBookKnownOf(after.outcome.after).houses ? {} : { housesUnknown: intoHouse }) }] : []),
     ...(P && ids.includes('C-40') ? [analystPlan(P.recs, { classes: new Map(), leansTo: heavier(inp.lookthrough?.holdings ?? [], new Set(P.recs.flatMap((r) => r.destinations.flatMap((d) => d.holdingIds as readonly string[])))) })] : []),
   ];
 }
@@ -253,6 +257,7 @@ export function snapshotOf(inp: ScreenDeckInput, scope: DeckPlan['scope'], ids: 
     run, lead: run ? openingOf(run, inp.cio!.state, plans) : null, regularGap: run ? regularGaps(inp.performance, run.facts) : () => null, plans,
     adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept(), company: adviser.company ?? (() => null), equity: equityLooked(inp, own.a), share: shareAfter(held, own.a.outcome.after) } : null,
     measures: weightedMeasures(inp, scope.kind === 'family' ? null : inScope, own ? own.a : null),
+    alpha: (holdingIds) => alphaOf(inp, new Set(holdingIds)), // CR-0061
   });
   const valued = scope.kind === 'family' ? cmv : run?.facts.totalValueCr;
   return { design, now, after, read: run !== null, total: valued?.kind === 'value' ? valued.v : null };
@@ -404,7 +409,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (!side) throw new Error(`${slide.id}: there is no plan`);
       const of = (id: string, own: AnalyticsSide, post: boolean): C54Input => ({
         id, side: own, before: post ? x.before : null, unit: inp.review.displayUnit, asOnText, extra: [post ? outsideCash() : null, uploadSentence(cioUpload(), ['holding', 'holdings'])],
-        paragraphs: post ? changeParagraphs(x.before, own, inp.review.displayUnit, equityNet(inp.cio?.run, inp.cio?.refs, inp.scenario?.after)) : currentParagraphs(own, inp.review.displayUnit),
+        paragraphs: post ? changeParagraphs(x.before, own, inp.review.displayUnit, equityNet(inp.cio?.run, inp.cio?.refs, inp.scenario?.after), inp.scenario?.after ? switchMarks(inp.review.holdings, inp.scenario.after.outcome) : null) : currentParagraphs(own, inp.review.displayUnit),
       });
       // the two slides of a plan have one arrangement: each is drawn knowing the other
       const pair = after ? of(C54_PRE_ID, x.before, false) : slide.id === C54_PRE_ID && x.after ? of(C54_POST_ID, x.after, true) : null;
@@ -542,7 +547,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const r = deckRun(cioRun('C-44'), plans) as ReturnType<typeof cioRun>; // CR-0047: in the words of this deck
       const vm = cioPage1VM(r, inp.cio!.state);
       if (!vm) throw new Error('C-44: the engine wrote no page 1 for this portfolio');
-      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, new Set(ids), saidOf(r)); // CR-0041
+      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, saidOf(r)); // CR-0041, CR-0061
       // the coverage of the equity its sentences read (the sectors, the companies): the Snapshot's note
       const x44 = deckLookthroughOf(inp, plan.scope.key);
       const eq44 = x44 ? equityVM(x44, screenLookthroughOptions(inp)) : null;

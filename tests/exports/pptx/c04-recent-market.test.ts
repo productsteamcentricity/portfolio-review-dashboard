@@ -7,6 +7,10 @@
 // 11 Dec 2026) with his correction of 18 Dec 2026 ("up from 6.09% in October 2026"); they are not read from the app's code
 // or the block. They are checked here through the new app's own functions: the embedded block (readMarketData), the store
 // (edits, arrows, exclusions), section 8 drawn with its hooks, the screen deck (buildScreenDeck) and the deck's XML.
+//
+// CR-0065 (fewer slides): the two slides stand on ONE deck slide where the table, its bullets and the further bullets hold in a type
+// not under 70% of their own (the least a slide of its own sets them in); else, and when one is left out, each as before. All the
+// bullets of the shared slide have one size wherever one holds (test 8).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,10 +20,10 @@ import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
 import { deckPlanOf } from '../../../app/src/views/deck-picker-vm.ts';
 import { pageMarketUpdate } from '../../../app/src/data/market-update-source.ts';
 import {
-  marketDeckOf, marketSlidesOf, NO_MARKET, plainOf, readMarketData, richMarks, richUnmark, withArrow, withBulletAdded, withBulletRemoved, withRich, withValue,
+  marketDeckOf, marketSlidesOf, NO_MARKET, plainOf, readMarketData, richMarks, richUnmark, runsOf, withArrow, withBulletAdded, withBulletRemoved, withRich, withValue,
   type MarketData, type MarketDeck, type MarketRich, type MarketSlide, type RecentBulletsSlide, type RecentTableSlide,
 } from '../../../app/src/views/market-update.ts';
-import { C04_FLOOR_PT, renderC04 } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
+import { C04_FLOOR_PT, C04_PAIR_FLOOR_PT, C04_PAIR_ONE_LEAST, C04_PAIR_SCALES, recentPairPlan, renderC04 } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { pngDataUri } from './sample-vm.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
@@ -90,6 +94,13 @@ function paraMarks(shapeXml: string): string[] {
 }
 const spXml = (s: Slide, name: string): string => (s.xml.match(/<p:sp>[\s\S]*?<\/p:sp>/g) ?? []).find((x) => x.includes(`name="${name}"`)) ?? '';
 const named = (s: Slide, prefix: string): Shape[] => s.shapes.filter((o) => o.name.startsWith(prefix));
+/** The Recent Market Updates slides of a deck (one, or two when they do not share): the one with the table, and the one with the further bullets. */
+const recentOf = (market: readonly Slide[]): { slides: Slide[]; table: Slide; further: Slide } => {
+  const slides = market.filter((s) => titleOf(s) === TITLE);
+  return { slides, table: slides.find((s) => s.tables.length > 0)!, further: slides[slides.length - 1]! };
+};
+/** The box of the further bullets (the month's slide 8): the last bullets box of its slide, alone there or under the table's own bullets. */
+const furtherBox = (s: Slide): Shape => { const b = named(s, 'C-04 bullets'); return b[b.length - 1]!; };
 /** The table read back: [text|arrow] per cell of the body, the heading texts; hMerge cells left out. */
 function tableOf(s: Slide) {
   const t = s.tables[0]!;
@@ -146,12 +157,21 @@ test('1. the block holds the two slides last, every cell, arrow, bullet, bold an
   assert.match((readMarketData(bad2) as { why: string }).why, /bullet slide of another shape at slide 8/);
 });
 
-test('2. the full deck: eight Market Update slides in order, the two last; a native table with every cell and arrow; bullets, sources and note as runs; no picture', async () => {
+test('2. the full deck: the month\'s eight Market Update slides in order on six, the two Recent ones on the last; a native table with every cell and arrow; bullets, sources and note as runs; no picture', async () => {
   const { out, slides, market } = await screenDeck(reviewedStore().store);
   assert.deepEqual(out.slideIds.slice(0, 3), ['C-01', 'C-03:market-update', 'C-04']);
-  assert.deepEqual(market.map(titleOf), ['EQUITY UPDATE', 'EQUITY UPDATE', 'DEBT UPDATE', 'COMMODITY UPDATE', 'COMMODITY UPDATE', 'OVERALL MARKET UPDATE', TITLE, TITLE]);
-  assert.deepEqual(slides.slice(2, 10).map((s) => s.index), market.map((s) => s.index), 'the eight follow the divider, one after the other');
-  const [r7, r8] = [market[6]!, market[7]!];
+  assert.deepEqual(market.map(titleOf), ['EQUITY UPDATE', 'EQUITY UPDATE', 'DEBT UPDATE', 'COMMODITY UPDATE', 'OVERALL MARKET UPDATE', TITLE]);
+  assert.deepEqual(slides.slice(2, 8).map((s) => s.index), market.map((s) => s.index), 'the six follow the divider, one after the other');
+  // CR-0065: the two Recent Market Updates slides share the last: the table and its bullets, the further bullets under them
+  const r7 = market[5]!, r8 = r7;
+  const plan = recentPairPlan(S7(), S8(), cambria)!;
+  assert.ok(plan, 'the month\'s two slides hold on one');
+  // CR-0065: the table at three quarters of the owner's 16 pt, and ONE size for all ten bullets (they were 9.5 pt for the table's two
+  // and 12 pt for the further eight: three quarters of the owner's 13 and 16 pt)
+  assert.deepEqual([plan.table, plan.first.size, plan.second.size], [12, 11, 11], 'this month: the table at 12 pt, all ten bullets at 11 pt');
+  assert.equal(plan.first.gap, plan.second.gap, 'and one gap between two of them');
+  [[plan.table, 16], [plan.first.size, 13], [plan.second.size, 16]].forEach(([z, own]) => assert.ok(z! >= own! * 0.7 - 0.5 && z! >= C04_PAIR_FLOOR_PT, `${z} pt of ${own} pt`));
+  assert.deepEqual([C04_PAIR_SCALES[0], C04_PAIR_SCALES[C04_PAIR_SCALES.length - 1], C04_PAIR_FLOOR_PT], [1, 0.7, 9], 'from their own sizes down to 70% of them, never under 9 pt');
   const T = tableOf(r7);
   assert.equal(r7.tables.length, 1, 'one PowerPoint table');
   assert.deepEqual(T.head, KHEAD, 'the heading row');
@@ -163,10 +183,13 @@ test('2. the full deck: eight Market Update slides in order, the two last; a nat
   assert.ok(T.rows.slice(1).every((r) => r.slice(2).every((c) => c.fill === OWNER.white && c.runs.every((x) => !x.bold))), 'white value cells');
   assert.ok(T.rows.flat().every((c) => (['L', 'R', 'T', 'B'] as const).every((k) => c.borders[k]?.width === 0.5 && c.borders[k]?.colour === OWNER.black)), 'thin borders');
   assert.ok(T.rows.flat().every((c) => c.runs.every((r) => r.font === 'Cambria')), 'Cambria');
-  assert.ok(T.rows.flat().every((c) => c.runs.every((r) => r.size === 16)), 'the owner\'s 16 pt in a normal month');
+  assert.ok(T.rows.flat().every((c) => c.runs.every((r) => r.size === plan.table)), 'the table in the type of the shared slide');
+  assert.ok(T.t.rows.every((r) => r.h >= plan.table * 1.2 + 4.32 - 0.01), 'no row under a line of its type and its margins');
   // bullets, sources, note
+  assert.equal(named(r7, 'C-04 bullets').length, 2, 'two boxes of bullets: the table\'s and the further ones');
   const bul7 = named(r7, 'C-04 bullets')[0]!;
   assert.deepEqual(paraMarks(spXml(r7, bul7.name)), KB1.map(asPrinted), 'slide 7: the two bullets');
+  assert.ok(bul7.runs.every((r) => r.size === plan.first.size), 'in their type of the shared slide');
   assert.equal((spXml(r7, bul7.name).match(/<a:buChar char="&#x2022;"/g) ?? []).length, 2);
   const texts = named(r7, 'C-04 text');
   const src = texts.find((o) => o.text.startsWith('Source'))!;
@@ -175,12 +198,16 @@ test('2. the full deck: eight Market Update slides in order, the two last; a nat
   assert.ok(src.runs.every((r) => r.size === 10) && src.x < 40 && src.y + src.h > 470, 'small, at the lower left');
   assert.deepEqual(paraMarks(spXml(r7, note.name)), [asPrinted(KNOTE)], 'the note, "th," raised');
   assert.ok(note.runs.every((r) => r.italic) && /algn="r"/.test(spXml(r7, note.name)) && note.x > 600 && note.y > 460, 'in italics at the lower right');
-  const bul8 = named(r8, 'C-04 bullets')[0]!;
+  const bul8 = furtherBox(r8);
   assert.deepEqual(paraMarks(spXml(r8, bul8.name)), KB2.map(asPrinted), `slide 8: the eight bullets with their ${boldRuns(KB2)} bold and 5 raised runs`);
   assert.equal((spXml(r8, bul8.name).match(/<a:buChar char="&#x2022;"/g) ?? []).length, 8, 'eight bullet paragraphs');
-  assert.ok(/<a:spcAft><a:spcPts val="1600"\/>/.test(spXml(r8, bul8.name)), 'a gap between bullets');
+  assert.ok(new RegExp(`<a:spcAft><a:spcPts val="${Math.round(plan.second.gap * 100)}"/>`).test(spXml(r8, bul8.name)) && plan.second.gap >= plan.second.size * 0.35 - 1e-9, 'a gap between bullets');
+  assert.ok(bul8.runs.every((r) => r.size === plan.second.size), 'in their type of the shared slide');
   assert.ok(bul8.runs.filter((r) => r.superscript).every((r) => r.text === 'th') && bul8.runs.filter((r) => r.superscript).length === 5);
-  for (const s of [r7, r8]) {
+  // one under the other, apart: the table, its bullets, the further bullets, then the source lines and the note
+  const order = [r7.tables[0]!, bul7, bul8, src];
+  order.slice(1).forEach((o, i) => assert.ok(o.y >= order[i]!.y + order[i]!.h - 0.01, `${'name' in o ? o.name : 'box'} starts under ${order[i]!.name}`));
+  for (const s of [r7]) {
     assertContentArea(s, MARKET_AREA);
     assertNoOverlap(s);
     assert.equal(s.shapes.filter((o) => o.kind === 'picture').length, 0, 'no picture (no logo in this deck)');
@@ -189,9 +216,9 @@ test('2. the full deck: eight Market Update slides in order, the two last; a nat
     assert.deepEqual(s.shapes.filter((o) => o.name === 'chrome footnote'), [], 'CR-0037: no footnote, as the client deck');
     assert.equal(s.shapes.find((o) => o.name === 'chrome title')?.text ?? titleOf(s), TITLE);
   }
-  // with a logo: the logo is the only picture of either slide
+  // with a logo: the logo is the only picture of the slide
   const withLogo = await renderDeck(recentOnly([S7(), S8()]));
-  assert.deepEqual(withLogo.inv.slides.map((s) => s.shapes.filter((o) => o.kind === 'picture').length), [1, 1], 'one picture each: the logo');
+  assert.deepEqual(withLogo.inv.slides.map((s) => s.shapes.filter((o) => o.kind === 'picture').length), [1], 'one picture: the logo');
 });
 
 test('3. an edited cell, a changed arrow and an edited bullet reach the deck through the store; an untouched bullet keeps its runs', async () => {
@@ -217,12 +244,13 @@ test('3. an edited cell, a changed arrow and an edited bullet reach the deck thr
   store.dispatch({ type: 'market-slide', index: 7, slide: s8 });
   assert.deepEqual((at()[7]!.slide as RecentBulletsSlide).bullets[7], [{ text: 'W196 edited ' }, { text: 'bullet', bold: true }, { text: ' on 4' }, { text: 'th', sup: true }, { text: ' Dec' }]);
   const { market } = await screenDeck(store);
-  const T = tableOf(market[6]!);
+  const recent = recentOf(market);
+  const T = tableOf(recent.table);
   assert.equal(T.body[1]![2], '6.25%|Ur', 'the edited value, its red up arrow kept');
   assert.equal(T.body[2]![3], '4.87%|Ug', 'a changed arrow');
   assert.equal(T.body[3]![5], '0.10%|Dr', 'an added arrow');
   assert.equal(T.body[0]![2], '7.90%|-', 'a removed arrow');
-  const b8 = paraMarks(spXml(market[7]!, named(market[7]!, 'C-04 bullets')[0]!.name));
+  const b8 = paraMarks(spXml(recent.further, furtherBox(recent.further).name));
   assert.deepEqual(b8, [...KB2.slice(0, 7).map(asPrinted), 'W196 edited **bullet** on 4^th^ Dec', 'a bullet added on screen'], 'the untouched bullets keep their runs');
   // Reset this slide
   store.dispatch({ type: 'market-reset', index: 6 });
@@ -256,10 +284,11 @@ test('4. HTML typed as text stays text on screen and in the deck', async () => {
   assert.ok(v.text.includes('<img src=x onerror=alert(1)>'), 'the note shows its text');
   assert.deepEqual([evil, cellEvil].map((t) => inCard.filter((e) => e.type === 'input' && e.props['value'] === t).length), [1, 3], 'the source, label, value and heading fields hold the text');
   const { market } = await screenDeck(store);
-  const xml = market[6]!.xml;
+  const shown = recentOf(market).table;
+  const xml = shown.xml;
   assert.ok(xml.includes('&lt;b&gt;bold?&lt;/b&gt; &amp; &quot;quoted&quot; &lt;script&gt;') && !xml.includes('<script>') && !xml.includes('<b>') && !xml.includes('<img'), 'the deck holds text');
   assert.ok(xml.includes('&lt;i&gt;x&lt;/i&gt; &amp; &quot;q&quot;') && !xml.includes('<i>'));
-  assert.deepEqual([tableOf(market[6]!).body[0]![0], tableOf(market[6]!).body[0]![2], tableOf(market[6]!).head[1]], [cellEvil, `${cellEvil}|Ug`, cellEvil]);
+  assert.deepEqual([tableOf(shown).body[0]![0], tableOf(shown).body[0]![2], tableOf(shown).head[1]], [cellEvil, `${cellEvil}|Ug`, cellEvil]);
 });
 
 test('5. section 8 shows both slides last: every cell, arrow control (named), bullet with its bold and raised runs, source line and the note', async () => {
@@ -325,18 +354,67 @@ test('6. fitting: every text half as long again fits at or above the floor; far 
 test('7. where the slides go: section download, a pick, slide 7 left out alone, every slide left out', async () => {
   const { store } = reviewedStore();
   const own = await screenDeck(store, { scope: 'section', sectionId: 'market-update' });
-  assert.deepEqual(own.out.slideIds, ['C-04', 'C-05'], 'the section download: the eight slides and the disclaimer');
-  assert.equal(own.market.length, 8);
+  assert.deepEqual(own.out.slideIds, ['C-04', 'C-05'], 'the section download: the month\'s eight slides and the disclaimer');
+  assert.equal(own.market.length, 6, 'on six deck slides (CR-0065)');
   const picked = await screenDeck(store, { scope: 'picked', ids: ['C-04'] });
-  assert.equal(picked.market.length, 8, 'a pick of the Market update carries all eight');
+  assert.equal(picked.market.length, 6, 'a pick of the Market update carries all eight, on six');
   store.dispatch({ type: 'market-exclude', index: 6, on: true });
   const seven = await screenDeck(store);
-  assert.deepEqual(seven.market.map(titleOf).slice(5), ['OVERALL MARKET UPDATE', TITLE], 'slide 7 alone left out: slide 8 stays');
-  assert.equal(seven.market[6]!.tables.length, 0, 'the one left is the bullet slide');
+  assert.deepEqual(seven.market.map(titleOf).slice(4), ['OVERALL MARKET UPDATE', TITLE], 'slide 7 alone left out: slide 8 stays');
+  assert.equal(seven.market[5]!.tables.length, 0, 'the one left is the bullet slide');
+  // and it stands alone as it did before the two shared a slide: the same box and the same type as in a deck of slide 8 only
+  const alone = (await renderDeck({ label: D0.label, slides: [S8()], numbers: [8] })).inv.slides[0]!;
+  const [left, lone] = [furtherBox(seven.market[5]!), furtherBox(alone)];
+  assert.deepEqual([left.x, left.y, left.w, left.h, [...new Set(left.runs.map((r) => r.size))]], [lone.x, lone.y, lone.w, lone.h, [...new Set(lone.runs.map((r) => r.size))]]);
+  assert.ok(left.runs.every((r) => r.size! >= 16 * 0.7) && left.y < 90 && left.h > 400, 'the whole slide is its own');
   const deck = marketDeckOf(D0, store.get().market) as MarketDeck;
   assert.deepEqual(deck.numbers, [1, 2, 3, 4, 5, 6, 8], 'a refusal names the slide by its number in section 8');
   for (const i of [0, 1, 2, 3, 4, 5, 7]) store.dispatch({ type: 'market-exclude', index: i, on: true });
   const plan = deckPlanOf(deckInputsOf(store.get())!);
   assert.equal(plan.manifest.slides.find((s) => s.id === 'C-04')!.reason, 'Every Market Update slide is left out of the deck in section 8', 'all eight out: C-04 unavailable');
   assert.equal(marketDeckOf(D0, NO_MARKET) && (marketDeckOf(D0, NO_MARKET) as MarketDeck).slides.length, 8);
+});
+
+test('8. CR-0065: on the shared slide all the bullets have ONE size wherever one holds; each keeps its own size only where no share holds one; the same months share a slide as before', () => {
+  const words = 'and the further course of prices will be watched in the coming weeks'.split(' ');
+  const longer = (x: MarketRich, k: number): MarketRich => [...runsOf(x), { text: ` ${Array.from({ length: k }, (_y, i) => words[i % words.length]).join(' ')}` }];
+  /** The month with made-up words added to each of the table's bullets and to each of the further bullets. */
+  const grown = (first: number, second: number) => {
+    const a = copy(S7()), b = copy(S8());
+    a.bullets = a.bullets.map((x) => longer(x, first));
+    b.bullets = b.bullets.map((x) => longer(x, second));
+    return recentPairPlan(a, b, cambria);
+  };
+  const sizes = (p: ReturnType<typeof recentPairPlan>): number[] | null => (p === null ? null : [p.table, p.first.size, p.second.size]);
+  const own = (z: number, share: number): number => Math.max(C04_PAIR_FLOOR_PT, Math.floor(z * share * 2) / 2);
+  assert.equal(C04_PAIR_ONE_LEAST, own(16, 0.7), 'no one size under the least of the further bullets on a shared slide');
+  assert.equal(C04_PAIR_ONE_LEAST, 11);
+  // the month: one size at the share its own sizes hold at; with further bullets a little longer no one size holds there, and the next share has one
+  assert.deepEqual(sizes(grown(0, 0)), [12, 11, 11]);
+  assert.deepEqual(sizes(grown(0, 4)), [11, 11, 11]);
+  // the table's two bullets much longer: they hold only smaller than the further ones, so each keeps its own size, as before
+  assert.deepEqual(sizes(grown(30, 0)), [11, 9, 11]);
+  // longer still: the two keep a slide each, as before
+  assert.equal(grown(0, 16), null);
+  assert.equal(grown(96, 0), null);
+  // every month of a sweep: one size and one gap, or the own sizes of one share; never under the floors; all of it over the source lines
+  const room = (6.58 - 1.01) * 72; // from the top of the table to the source lines
+  const seen = { one: 0, own: 0, none: 0 };
+  const sweep: Array<[number, number]> = [...Array.from({ length: 17 }, (_x, i): [number, number] => [i * 6, 0]), ...Array.from({ length: 11 }, (_x, i): [number, number] => [0, i * 2])];
+  for (const [f, s] of sweep) {
+    const p = grown(f, s);
+    if (p === null) { seen.none++; continue; }
+    const what = `${f} and ${s} words more: ${JSON.stringify(sizes(p))}`;
+    if (p.first.size === p.second.size) {
+      seen.one++;
+      assert.ok(p.first.size >= C04_PAIR_ONE_LEAST && p.first.gap === p.second.gap, what);
+    } else {
+      seen.own++;
+      const share = C04_PAIR_SCALES.find((x) => own(16, x) === p.table)!;
+      assert.deepEqual([p.first.size, p.second.size], [own(13, share), own(16, share)], what);
+    }
+    assert.ok(p.table >= own(16, 0.7) && p.first.size >= C04_PAIR_FLOOR_PT && p.second.size >= own(16, 0.7), what);
+    assert.ok(p.tableH + 2 * 4 + p.first.h + p.second.h <= room + 0.01, `${what}: ${(p.tableH + 8 + p.first.h + p.second.h).toFixed(1)} pt of ${room.toFixed(1)}`);
+  }
+  assert.ok(seen.one > 0 && seen.own > 0 && seen.none > 0, `the sweep has each outcome: ${JSON.stringify(seen)}`);
 });

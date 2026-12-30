@@ -32,6 +32,7 @@ import { RENDERED_COMPONENTS } from '../../app/src/exports/pptx/manifest.ts';
 import { MARKET_NONE } from '../../app/src/views/market-update.ts';
 import { buildScreenDeck, DECK_STALE, scanMarker, screenLookthroughOptions, screenRenderers } from '../../app/src/exports/pptx/screen-deck.ts';
 import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT_DECK } from '../../app/src/views/lookthrough.ts';
+import { ipsVMOf } from '../../app/src/views/ips-vm.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
 import { renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
@@ -1213,7 +1214,14 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
       assert.ok(!/not computed|could not be assessed|no finding|\u2014/i.test(slideText(s!)), `${key}: ${slideText(s!)}`);
       const lt = st.lookthrough.result!.scopes.find((x) => x.basis.key === key)!;
       const eq = equityVM(lt, screenLookthroughOptions({ ...deckInputsOf(st)!, irrReturns: st.irr.returns }));
-      for (const r of eq.marketCap.rows.filter((x) => /^(?:Large|Mid|Small) Cap$/i.test(x.label) && x.pct.value.kind === 'value' && x.pct.value.v >= 0.005)) assert.ok(box.includes(r.pct.display.text), `${key} ${r.label} ${r.pct.display.text}: ${box}`);
+      // CR-0061 (section 14, 5): a cap share outside the profile's range is no "What is working", so there is no card of the three shares; the
+      // largest sector, within its limit, has the card. The profile's table is the family's: in family-a the large caps are 3.48 points below their range and the small caps 6.18 above; a client or an adviser has none
+      const caps = ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: null, profile: st.ipsProfile! }).rows.filter((x) => ['lgCap', 'mdCap', 'smCap'].includes(x.key));
+      assert.equal(caps.length, 3);
+      const capsOut = key === 'family' && caps.some((x) => x.state === 'breach');
+      if (key === 'family') assert.deepEqual(caps.map((x) => x.status), ['-3.48%', 'Within', '+6.18%']);
+      assert.equal(/of the equity is in .{3,40}, the largest sector: within the limit of 35% for one sector\./.test(box), capsOut, `${key}: ${caps.map((x) => x.status).join(' ')}: ${box}`);
+      if (!capsOut) for (const r of eq.marketCap.rows.filter((x) => /^(?:Large|Mid|Small) Cap$/i.test(x.label) && x.pct.value.kind === 'value' && x.pct.value.v >= 0.005)) assert.ok(box.includes(r.pct.display.text), `${key} ${r.label} ${r.pct.display.text}: ${box}`);
       const pct = (d: { text: string }) => d.text.replace('%', '');
       if (key === 'family') {
         const k = (id: string) => st.vm!.kpis.find((x) => x.id === id)!.figure.display;

@@ -86,14 +86,16 @@ function crossed(values: readonly number[], labels: readonly Label[], w: number,
 test('Gold and Brent: the line runs over none of its figures, at any height of the axis', async () => {
   const lines = month().filter((s) => s.layout === 'line');
   assert.equal(lines.length, 2);
-  const slides = await drawn(lines);
+  // CR-0065: the two share one slide, each chart as wide as on a slide of its own and 2.97 in high; one of them alone (the other
+  // left out in section 8) has the whole slide, 6.05 in high, as before
+  const alone = [...await drawn([lines[0]!]), ...await drawn([lines[1]!])], shared = await drawn(lines);
+  assert.deepEqual([alone.map((s) => s.charts.length), shared.map((s) => s.charts.length)], [[1, 1], [2]]);
   let seeded = 0;
-  for (const s of slides) {
-    const c = s.charts[0]!;
+  for (const [charts, h] of [[alone.flatMap((s) => s.charts), 6.05 * 72], [shared[0]!.charts, 2.97 * 72]] as const) for (const c of charts) {
     const { values, labels } = labelsOf(c.xml);
     assert.ok(values.length >= 12 && labels.length === values.length, `${labels.length} labels for ${values.length} points`);
-    for (const top of [1, 1.1, 1.25, 1.5]) assert.deepEqual(crossed(values, labels, 12.2 * 72, 6.05 * 72, Math.max(...values) * top), [], `the axis ends at ${top} of the highest point`);
-    seeded += crossed(values, values.map(() => ({ position: 't', x: 0 })), 12.2 * 72, 6.05 * 72, Math.max(...values) * 1.2).length;
+    for (const top of [1, 1.1, 1.25, 1.5]) assert.deepEqual(crossed(values, labels, 12.2 * 72, h, Math.max(...values) * top), [], `the axis ends at ${top} of the highest point, the chart ${h} pt high`);
+    seeded += crossed(values, values.map(() => ({ position: 't', x: 0 })), 12.2 * 72, h, Math.max(...values) * 1.2).length;
   }
   assert.ok(seeded > 0, 'every figure straight above its point is found crossed');
   // steps, flats, peaks and dips of any size

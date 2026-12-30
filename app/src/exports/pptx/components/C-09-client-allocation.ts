@@ -12,6 +12,7 @@
 import type { EntityMatrixVM, Figure, MatrixRow, OverviewVM } from '../../../views/overview-vm.ts';
 import { entityMixOf, type EntityMixColumn } from '../../../views/entity-mix.ts';
 import { categoryColour } from '../../../views/colours.ts';
+import { ASSET_LABEL } from '../../../model/review.ts';
 import { isNotGivenColumn } from '../../../ui/matrix-text.ts';
 import type { PptxCellMargin, PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration, type TextBoxBudget } from '../chrome.ts';
@@ -269,7 +270,7 @@ export function renderEntityAllocation(
         charts.push(addNativeChart(slide, {
           // One name per chart (the post-processor finds a chart by its name): the block's number after it.
           kind: 'stacked100', objectName: `${names.chart} ${pg.block + 1}`, altText: spec.heading, box, categories, labelSize,
-          series: mix.assets.map((a, k) => ({ name: a, values: drawn.map((c) => (c.shares as number[])[k] as number) })),
+          series: mix.assets.map((a, k) => ({ name: ASSET_LABEL[a], values: drawn.map((c) => (c.shares as number[])[k] as number) })),
           partColours: mix.assets.map(categoryColour), labelMinPct,
         }));
       }

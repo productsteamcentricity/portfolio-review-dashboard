@@ -118,7 +118,8 @@ const FAMILIES = Object.keys(RUNS) as FamilyId[];
 
 // ---- the Review Snapshot (C-07) and the findings (C-44), read by their shape names -----------------------------------
 // CR-0050 (the owner's design): the Snapshot is cards, rows and a strip of measures; a fact whose figure is not known is left out, and
-// the largest sectors stand on Equity Analytics: on the Snapshot only when one is above its limit.
+// the largest sectors stand on Equity Analytics. CR-0061: the Snapshot says the largest one: within its limit in the card of the
+// market-cap shares, with its share; above its limit as a row.
 type Snap = { line(label: string): string | null; lines: string[]; footnote: string; findings: string[]; count: number; /** The share of the largest fund house, a measure of the strip. */ houses: string | null };
 function snapshotOf(r: FamilyRun): Snap {
   const slides = r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'C-07 view'));
@@ -159,7 +160,7 @@ function factTable(r: FamilyRun): FactRow[] {
     line('unrealised G/L', '(?:gain on the money invested|a gain of|below the money invested)', PORTFOLIO_DATE, /₹/),
     line('asset allocation', '(?:share of the value|Equity(?:,| and)|hybrid and debt)', PORTFOLIO_DATE),
     line('market-cap exposure', 'cap share of the equity', EQUITY_DATE),
-    line('sector exposure', 'One sector above its limit', EQUITY_DATE),
+    line('sector exposure', '(?:One sector above its limit|The largest sector is )', EQUITY_DATE),
     line('performance against benchmarks (basis named)', '\\(XIRR\\)', PORTFOLIO_DATE),
     line('risk-adjusted metrics (or INSUFFICIENT EVIDENCE)', '^3Y Sharpe ratio \\(weighted\\)', /risk data as on/),
     line('concentration', '(?:[Ff]und houses? above the cap|Largest fund house)', PORTFOLIO_DATE),
@@ -173,11 +174,12 @@ function factTable(r: FamilyRun): FactRow[] {
 /** The expected verdicts, fact by fact (the order of factTable), per family. Every EXPECTED GAP is in the report. */
 const V = { v: 'value with date', o: 'left out', g: 'EXPECTED GAP' } as const;
 const EXPECTED: Record<FamilyId, Verdict[]> = {
-  // the sectors stand here only above their limit, and these funds have no risk data: both facts have slides of their own
+  // CR-0061: the largest sector is within its limit on each of these books, and the card of the market-cap shares says it with its
+  // share. These funds have no risk data: that fact has slides of its own
   //            value inv. gain assets caps sect. return risk houses overlap | conc. overlap quality
-  'family-a': [V.v, V.v, V.v, V.v, V.v, V.o, V.o, V.o, V.v, V.v, V.v, V.o, V.o],
-  'family-a-no-irr': [V.v, V.v, V.v, V.v, V.v, V.o, V.o, V.o, V.v, V.v, V.v, V.o, V.o],
-  'family-single-fund': [V.v, V.v, V.v, V.v, V.v, V.o, V.o, V.o, V.v, V.o, V.v, V.o, V.o],
+  'family-a': [V.v, V.v, V.v, V.v, V.v, V.v, V.o, V.o, V.v, V.v, V.v, V.o, V.o],
+  'family-a-no-irr': [V.v, V.v, V.v, V.v, V.v, V.v, V.o, V.o, V.v, V.v, V.v, V.o, V.o],
+  'family-single-fund': [V.v, V.v, V.v, V.v, V.v, V.v, V.o, V.o, V.v, V.o, V.v, V.o, V.o],
 };
 
 // ---- the workbook -----------------------------------------------------------------------------------------------------
@@ -234,7 +236,12 @@ for (const id of FAMILIES) {
       const scope = r.state.lookthrough.result!.scopes.find((s) => s.key === 'family') ?? r.state.lookthrough.result!.scopes[0]!;
       const unit = r.state.review!.displayUnit;
       const eq = equityVM(scope, { unit, holdingLabel: (h: string) => r.state.review!.holdings.find((x) => x.id === h)?.instrumentName ?? '' } as never);
-      assert.deepEqual(figures('cap share of the equity'), eq.marketCap.rows.filter((x) => /^(?:Large|Mid|Small) Cap$/i.test(x.label)).map((x) => shown(x.pct)).filter((x) => x !== '0.00%'));
+      // CR-0061: the card's figure is the market-cap shares; its text may say the largest sector with its share, the screen's own too
+      const caps = snap.line('cap share of the equity')!, words = caps.indexOf(' cap share of the equity');
+      assert.deepEqual(caps.slice(0, words).match(/\d+\.\d\d%/g) ?? [], eq.marketCap.rows.filter((x) => /^(?:Large|Mid|Small) Cap$/i.test(x.label)).map((x) => shown(x.pct)).filter((x) => x !== '0.00%'));
+      const sector = /The largest sector is (.+?): (\d+\.\d\d%) of the equity/.exec(caps.slice(words));
+      assert.deepEqual(caps.slice(words).match(/\d+\.\d\d%/g) ?? [], sector ? [sector[2]] : [], 'no other share in the words of the card');
+      if (sector) assert.equal(sector[2], shown(eq.sectors.rows.find((x) => x.label.toLowerCase() === sector[1]!.toLowerCase())?.pct ?? { display: { text: `no sector "${sector[1]}" on the screen` } }), sector[1]);
       const amc = buildAmcVM({ amc: scope.amc, holdings: r.state.review!.holdings, unit });
       assert.equal(snap.houses, shown(amc.rows.find((x) => x.kind === 'house')!.pct));
       const overlap = (r.screen['s4Overlap'] as OverlapVM[])[0]!;

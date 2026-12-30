@@ -187,16 +187,13 @@ describe('the slides of a deck', () => {
     held('opens with ');
   });
 
-  test('a slide the observations send the reader to is in the deck', async () => {
+  test('CR-0061: the observations send the reader to no other slide: a paragraph is its text alone', async () => {
     let n = 0;
-    for (const d of (await ALL()).decks) {
-      const titles = d.inv.slides.map(titleOf);
-      for (const m of wordsOf(d, 'C-44').matchAll(/ Refer to ([^.]+)\./g)) for (const name of m[1]!.split(/, and |, /).flatMap((x) => (/^Fund Quality and Risk$/.test(x) ? [x] : x.split(' and ')))) {
-        n++;
-        assert.ok(titles.some((t) => t.toUpperCase().startsWith(name.toUpperCase())), `${d.name}: Refer to ${name}`);
-      }
+    for (const d of (await ALL()).decks) for (const p of wordsOf(d, 'C-44').split('\n')) {
+      n++;
+      assert.doesNotMatch(p, /\bRefer to\b|\bSee [A-Z]/, `${d.name}: ${p}`);
     }
-    assert.ok(n > 40, `${n} places`);
+    assert.ok(n > 40, `${n} paragraphs`);
   });
 
   test('no advice on the fund houses against the plan of the same deck', async () => {
@@ -475,6 +472,7 @@ describe('the checks themselves: a deck doctored for each', () => {
     const [, large, family, plan] = decks.slice(4) as [Deck, Deck, Deck, Deck];
     const opening = decks[1]!; // the large book as it opens: its observations are others than with every slide ticked
     const flexi = (r: string[]): boolean => /^360 ONE Flexicap/.test(r[0]!);
+    const worth = pagesOf(large, 'C-07')[0]!.s.shapes.find((x) => /^C-07 card \d+$/.test(x.name) && /\nThe value of the portfolio today\./.test(x.text));
     const seeds: ReadonlyArray<readonly [Deck, string]> = [
       [cellBy(plan, 'C-27', /C-27 table/, (r) => /^360 ONE Flexicap/.test(r[4]!), 5), 'plan buys 360 one flexicap'],
       [cellBy(plan, 'C-27', /C-27 table/, (r) => /^360 ONE Multi Asset/.test(r[1]!), 2), 'plan sells 360 one multi asset allocation'],
@@ -485,7 +483,9 @@ describe('the checks themselves: a deck doctored for each', () => {
       [cellBy(family, 'C-18', /kpi strip/, () => true, 4), 'categories of the equity funds'],
       [cellBy(family, 'C-21', /C-21 table/, (r) => r[0] === 'Equity', 6), 'share of Equity of sample member two'],
       [textBy(large, 'C-07', 'C-07 card 1', /(on \u20B9)[\d.]+/), 'invested'],
-      [textBy(large, 'C-07', 'C-07 card 1', /(now worth \u20B9)[\d.]+/), 'portfolio value'],
+      // the value is on a card of its own where fewer than four others are printed. CR-0061 (D484): one issuer above the limit has a
+      // row on the large book, so no card praises the debt beside it; in the first card otherwise
+      [worth ? textBy(large, 'C-07', worth.name, /(^\u20B9)[\d.]+/) : textBy(large, 'C-07', 'C-07 card 1', /(now worth \u20B9)[\d.]+/), 'portfolio value'],
       [textBy(opening, 'C-07', 'C-07 card 2', /()^[\d.]+/), 'share of Equity'],
       // with a profile chosen its equity is outside the range: the mix is at the foot (CR-0058)
       [textBy(large, 'C-07', 'C-07 measure 1', /(\n)[\d.]+/), 'share of Equity'],
@@ -495,7 +495,7 @@ describe('the checks themselves: a deck doctored for each', () => {
       [textBy(opening, 'C-44', 'C-44 text', /(by approximately \u20B9)[\d.]+/), 'a tenth of the equity'],
       [textBy(opening, 'C-44', 'C-44 text', /(together account for )[\d.]+(?=% of the mutual fund book)/), 'the two largest fund houses'],
       [textBy(opening, 'C-44', 'C-44 text', /(It is also )[\d.]+/), 'issuer bajaj finance'],
-      [textBy(opening, 'C-44', 'C-44 text', /(resolve to )[\d,]+/), 'companies'],
+      [textBy(opening, 'C-44', 'C-44 text', /(but only )[\d,]+/), 'companies'],
       [textBy(opening, 'C-44', 'C-44 text', /(of the direct shares, \u20B9)[\d.]+/), 'value of Equity / Direct Equity'],
       [textBy(large, 'C-44', 'C-44 text', /(It is )\d+(?= bps a year above)/), 'cost above the ceiling'],
       [textBy(large, 'C-44', 'C-44 text', /(%, on the \u20B9)[\d.]+/), 'value with a known fee'],

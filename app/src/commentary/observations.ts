@@ -7,7 +7,7 @@
 
 import type { DisplayUnit } from '../model/review.ts';
 import type { InsightFinding } from '../insights/finding.ts';
-import type { FundRiskFacts, PortfolioFacts } from '../insights/facts.ts';
+import type { FundRiskFacts, HoldingFact, PortfolioFacts } from '../insights/facts.ts';
 import type { Value } from '../model/value.ts';
 import type { PlanOutcome } from './plan-outcome.ts';
 import type { A1Figures } from '../insights/tests/cio-a1.ts';
@@ -37,13 +37,14 @@ import { categoryName } from '../insights/language/format.ts';
 import { isEquityFund } from '../insights/shared.ts';
 import { deckPct } from '../exports/pptx/deck-format.ts';
 import { plainReading } from '../exports/pptx/deck-notes.ts';
+import { schemeKeyOfName } from '../engine/match/scheme-key.ts';
 import { displayRounded } from '../views/format.ts';
 import { PART2_DEFAULTS } from '../insights/defaults.ts';
 import { readingOf } from '../insights/readings.ts';
 import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
 import { beforeHedges, hedges, splitHybrids, type Hedge } from './net-equity.ts';
 import { companyName, joinList, type Said } from './say.ts';
-import { advise, classGrows, classIsCut, closingAt, companyTarget, FEW_STAY, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, mixMoves, NOT_ADDED_TO, oneOfEach, partOf, shareFalls, shareGrows, shareTargets, SOME_LEAVE, type Agrees, type Naming, type PlanOnDeck, type Target } from './plan.ts';
+import { advise, classGrows, classIsCut, closingAt, companyTarget, FEW_STAY, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, mixMoves, NOT_ADDED_TO, oneOfEach, partOf, shareFalls, shareGrows, shareTargets, SOME_LEAVE, type Agrees, type Naming, type PlanOnDeck, type Shift, type Target } from './plan.ts';
 
 export type Tenor = '1Y' | '3Y' | '5Y';
 const TENOR_WORD: Readonly<Record<Tenor, string>> = { '1Y': 'one', '3Y': 'three', '5Y': 'five' };
@@ -60,6 +61,8 @@ export type Extras = {
   risk: Readonly<Record<string, Value<FundRiskFacts>>>;
   /** What the adviser's plan does (plan-outcome.ts); null without one. */
   outcome: PlanOutcome | null;
+  /** CR-0064: the one key of each holding's scheme (engine/match/scheme-key.ts), by holding id; absent: by its name. */
+  schemes?: ReadonlyMap<string, string>;
 };
 export const NO_EXTRAS: Extras = { headline: null, pool: () => null, risk: {}, outcome: null };
 
@@ -156,6 +159,15 @@ const FALL = 10;
 const EQUITY_LED = 60, EQUITY_LIGHT = 30;
 /** Equity's fall of the illustration would take more than the debt held. */
 export const noCushion = (s: Pick<Scene, 'facts' | 'onPage'>): boolean => thinCushion(s.facts, s.onPage.has('CIO-E2'));
+/** CR-0064 (D475), as the sentences of the Snapshot and of the Observations read it: nothing stays invested after the plan. Money is taken
+ * out, and no asset class holds a share of what stays (plan.ts shiftOf: every share after the plan is zero). No finding is then said to be
+ * open, and no step is advised on money that does not stay invested. CR-0064 marks such a shift itself (`none`, set in shiftOf where less
+ * than a rupee stays); the mark is read where a shift has it. */
+export const nothingStays = (s: Shift | undefined): boolean => s !== undefined && ((s as { none?: boolean }).none === true || (s.takenOut === true && s.classes.size > 0 && [...s.classes.values()].every((c) => !(c.to > 0))));
+export const NOTHING_STAYS = 'Nothing stays invested; the money is held as cash.';
+/** A line of cash in a table of sectors or of market caps (an arbitrage fund's shares and cash count as cash in the equity analytics): no
+ * sentence of the Snapshot or of the Observations calls it a sector or a cap. */
+export const CASH_LINE = /\bcash\b/i;
 /** Debt that covers less than this many of the illustrated falls is a thin cushion. */
 const THIN = 1;
 
@@ -210,8 +222,8 @@ export function mayTakeMoney(keys: readonly string[], s: Scene): string[] {
     const f = facts.funds.find((x) => x.key === k);
     if (!f || (f.fundHouse !== null && over.has(f.fundHouse))) return false;
     const own = facts.holdings.filter((h) => f.holdingIds.includes(h.id));
-    const schemes = new Set(own.map((h) => h.schemeKey));
-    const scheme = facts.holdings.filter((h) => schemes.has(h.schemeKey));
+    const schemes = new Set(own.map((h) => schemeOf(s, h)));
+    const scheme = facts.holdings.filter((h) => schemes.has(schemeOf(s, h)));
     if (scheme.length === 0 || scheme.some((h) => val(h.valueCr) === null || s.reduced.has(h.id) || (h.fundHouse !== null && over.has(h.fundHouse)))) return false;
     if ((scheme.reduce((t, h) => t + val<number>(h.valueCr)!, 0) / total) * 100 >= limit) return false;
     if (TENORS.filter((t) => (s.regularGap(k, t) ?? 0) > 0).length > 1 || (/small ?cap/i.test(f.category ?? '') && isYoung(s, k))) return false;
@@ -263,8 +275,10 @@ export const newMoneyFor = (r: Pick<E2Row, 'side' | 'pct' | 'minPct' | 'maxPct'>
 
 type Rule = (f: InsightFinding, all: readonly InsightFinding[], s: Scene) => string | null | typeof LEFT_OFF;
 
+/** CR-0064: the scheme of a mutual fund holding by the one key every slide counts by; the facts' own key, which the findings use, parts two options of a scheme. */
+const schemeOf = (s: Scene, h: HoldingFact): string => (val<string>(h.product) === 'MF' ? s.extras.schemes?.get(h.id) ?? schemeKeyOfName(h.name) : h.schemeKey);
 /** How many schemes of the scope a fund house runs. */
-const schemesOf = (facts: PortfolioFacts, house: string): number => new Set(facts.holdings.filter((h) => h.fundHouse === house && val<string>(h.product) === 'MF').map((h) => h.schemeKey)).size;
+const schemesOf = (s: Scene, house: string): number => new Set(s.facts.holdings.filter((h) => h.fundHouse === house && val<string>(h.product) === 'MF').map((h) => schemeOf(s, h))).size;
 
 const houseRule: Rule = (f, _all, s) => {
   const { said, facts } = s;
@@ -283,7 +297,7 @@ const houseRule: Rule = (f, _all, s) => {
   said.tag('house');
   const cap = said.limit(x.capPct, 'limit');
   if (x.over.length <= 1) {
-    const n = schemesOf(facts, x.house);
+    const n = schemesOf(s, x.house);
     return `Fund-house concentration exceeds the policy limit. ${said.name(x.house)} manages ${said.money(x.cr, 'house value')}${n > 1 ? ` in ${said.count(n, 'count')} schemes` : ''}, above the single-AMC cap of ${cap} of the mutual fund book. ${n > 1 ? 'Schemes of one AMC share its research and risk controls, so weak performance can affect them together. ' : ''}${orPlan(s, 'We recommend directing new investments to other AMCs and reducing this exposure in stages, taking tax and exit load into account.', LOWERED, [houseTarget(facts, x.house, x.over[0]?.key ?? '')])}`;
   }
   const total = x.over.reduce((t, h) => t + asPrinted(h.pctOfMfBook), 0);
@@ -365,6 +379,29 @@ export function timesHeld(said: Said, positions: number, unique: number): string
   return `${n * unique === positions ? '' : 'more than '}${said.count(n, 'funds for each company')} different holdings`;
 }
 
+/** CR-0061: the two counts of the equity look-through in words that say what they count and why they differ. Both are of one set of
+ * holdings (engine/lookthrough/equity.ts: every holding with a list of companies, each company line once a holding), so the words name
+ * that set: the equity funds alone, or with the hybrid funds, the shares held directly and any other holding that lists its companies.
+ * `row`: the sentence of the Review Snapshot's row, which says the same in other words.
+ * `equityFunds`: CIO-A1's count of the equity funds, said only where each of them has a list and nothing else is counted. */
+export function positionsText(facts: PortfolioFacts, said: Said, x: { equityFunds: number; positions: number; distinctCompanies: number }, row = false): string {
+  const listed = facts.funds.filter((f) => (val<unknown[]>(f.companies)?.length ?? 0) > 0);
+  const eq = listed.filter(isEquityFund), hybrid = listed.filter((f) => !isEquityFund(f) && (f.hybrid || f.assetClass === 'Hybrid')), other = listed.length - eq.length - hybrid.length;
+  const direct = facts.holdings.some((h) => h.fundKey === null && facts.detail?.holdings[h.id]?.company?.kind === 'value');
+  // a scheme in two accounts is counted once for each
+  const twice = listed.some((f) => f.holdingIds.length > 1);
+  const funds = other > 0 ? 'The funds and portfolios looked through' : hybrid.length > 0 ? 'The equity and hybrid funds' : eq.length === x.equityFunds && !direct ? `The ${said.count(x.equityFunds, 'count')} equity funds` : 'The equity funds';
+  const why = direct ? (twice ? 'the same company is held more than once, through several funds, accounts or directly' : 'the same company is held by several funds, or by a fund and directly')
+    : twice ? 'the same company is held by several funds, and a fund held in more than one account is counted for each' : 'the same company is held by several funds';
+  const whose = `${funds}${direct ? ' and the shares held directly' : ''}`;
+  // the Review Snapshot says it in its own sentence, and in fewer words: no sentence of the deck is printed twice, and a row has two lines
+  if (row) {
+    const held = other > 0 ? (direct ? 'the funds, portfolios and shares held' : 'the funds and portfolios held') : whose.replace(/^The/, () => 'the');
+    return `Only ${said.digits(x.distinctCompanies, 'stock counts')} different companies stand behind the ${said.digits(x.positions, 'stock counts')} stock positions of ${held}: ${direct || twice ? 'the same company is held more than once' : why}.`;
+  }
+  return `${whose} hold ${said.digits(x.positions, 'stock counts')} stock positions between them, but only ${said.digits(x.distinctCompanies, 'stock counts')} different companies: ${why}.`;
+}
+
 /** One item for the funds that do the same job (A1, with A2, A3 and H1 where they are merged into it). */
 const sameJobRule: Rule = (_f, all, s) => {
   const { said } = s;
@@ -398,7 +435,7 @@ const sameJobRule: Rule = (_f, all, s) => {
   if (a1) {
     const x = figures<A1Figures>(a1);
     const held = timesHeld(said, x.positions, x.distinctCompanies);
-    const counts = `${said.count(x.equityFunds, 'count', true)} equity funds and ${said.digits(x.positions, 'stock counts')} stock positions resolve to ${said.digits(x.distinctCompanies, 'stock counts')} unique companies${held ? `, so the average company is held through ${held}` : ''}.`;
+    const counts = text(positionsText(s.facts, said, x), held ? `The average company is held through ${held}.` : null);
     const closest = pair && pair.pct >= 50 ? `The highest overlap is between ${said.fund(pair.a)} and ${said.fund(pair.b)}, which have most of their holdings in common.` : null;
     if (pair) said.rests('closest pair');
     return text(OVERSTATED, counts, closest, jobs(), plan(), others(), orPlan(s, 'We recommend retaining one fund per role and exiting the rest in a tax- and exit-load-efficient manner.', oneOfEach(roles(a1.subjects)), lines(s, a1.subjects), { of: x.equityFunds, what: 'equity funds' }));
@@ -485,7 +522,9 @@ const RULES: Readonly<Record<string, Rule>> = {
   'CIO-B3': (f, _all, s) => {
     const { said, deck } = s;
     const x = figures<B3Figures>(f);
-    const next = x.next[0];
+    // a line of cash is no sector: nothing is said of it, and the next largest is the next line that is a sector
+    if (CASH_LINE.test(x.sector)) return LEFT_OFF;
+    const next = x.next.find((n) => !CASH_LINE.test(n.sector));
     const lent = x.debtCr > 0.005 ? said.money(x.debtCr, 'sector debt') : null;
     const limit = said.limit(x.limitPct, 'limit');
     said.rests('sector');

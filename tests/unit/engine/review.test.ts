@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import type { BuildStamp, LoadedBaseFile, Review, ReviewRequest } from '../../../app/src/model/review.ts';
+import { ASSET_LABEL, type BuildStamp, type LoadedBaseFile, type Review, type ReviewRequest } from '../../../app/src/model/review.ts';
 import type { Value } from '../../../app/src/model/value.ts';
 import type { Cell, Workbook } from '../../../app/src/ingest/workbook.ts';
 import { isLoaded, loadBaseFile } from '../../../app/src/ingest/load-base.ts';
@@ -212,7 +212,9 @@ describe('the known answers (tests/fixtures/overview-answers.ts)', () => {
       assert.deepEqual(r.holdings.filter((h) => h.inclusion.status === 'excluded').map((h) => h.instrumentName), ans.excluded, id);
       assert.deepEqual(r.liquidity.lines.map((l) => l.label), ans.liquidity.map((l) => l.label), id);
       ans.liquidity.forEach((l, i) => { close(v(r.liquidity.lines[i]!.cmv), l.cmv); close(v(r.liquidity.lines[i]!.pct), l.pct); });
-      assert.deepEqual(r.assets.assets.map((a) => a.asset), ans.chartLabels.map((c) => c.category), id);
+      // CR-0068 (D375): the engine keeps the class's key ("Unknown"); the chart and the tables print its word ("Not classified")
+      assert.deepEqual(r.assets.assets.map((a) => a.asset), ans.rows.filter((x) => x.kind === 'asset').map((x) => x.asset), id);
+      assert.deepEqual(r.assets.assets.map((a) => ASSET_LABEL[a.asset]), ans.chartLabels.map((c) => c.category), id);
       assert.equal(r.gate.blocking, 0, id);
     }
   });

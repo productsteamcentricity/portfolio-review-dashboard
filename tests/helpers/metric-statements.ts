@@ -23,10 +23,10 @@ const STATED: Readonly<Record<MetricId, readonly RegExp[]>> = {
   largestFundHouse: [/Single AMC exposure \| [^|]*\| ([\d.]+)%/g, new RegExp(`the largest fund house is [^,.]*(?:\\.[^,]*)?, ${N}% of the mutual fund book`, 'g')],
   portfolioCost: [
     new RegExp(`costs ${N} basis points a year on (?:its|the)`, 'g'), new RegExp(`the portfolio's ${N} basis points a year`, 'g'), /Portfolio Cost \| Portfolio Cost \| [^|]*\| ([\d.]+) bps/g,
-    /(?:PORTFOLIO|TOTAL) WEIGHTED AVG COST \|[^|]*\|[^|]*\|(?:[^|]*\|)* ?([\d.]+)(?: bps)?$/g, /^Weighted Avg Cost(?: \(bps\))? \| ([\d.]+)/g, /^([\d.]+) bps$/g, /Cost of the portfolio \(IPS table, Portfolio Cost row\) \|(?:[^|]*\|)*? ([\d.]+) \|/g,
+    /(?:PORTFOLIO|TOTAL) WEIGHTED AVG COST(?: \(COVERS [\d.]+% OF THE VALUE\))? \|[^|]*\|[^|]*\|(?:[^|]*\|)* ?([\d.]+)(?: bps)?$/g, /^Weighted Avg Cost(?: \(bps\))? \| ([\d.]+)/g, /^([\d.]+) bps$/g, /Cost of the portfolio \(IPS table, Portfolio Cost row\) \|(?:[^|]*\|)*? ([\d.]+) \|/g,
   ],
   stockPositions: [new RegExp(`${N} stock positions`, 'g'), new RegExp(`(?:Total Number of Stocks|^Stock positions[^|]*?) ?[|:] ${N}`, 'g'), new RegExp(`counts twice\\): ${N};`, 'g'), /Stock positions in the equity looked through \|(?:[^|]*\|)*? (\d+) \|/g],
-  distinctCompanies: [new RegExp(`(?:resolve to|come to|come down to|are in) ${N} compan`, 'g'), /Different companies in the equity looked through \|(?:[^|]*\|)*? (\d+) \|/g, new RegExp(`(?:Total Unique Number of Stocks|Different companies|Unique companies)(?: \\||:) ${N}`, 'gi')],
+  distinctCompanies: [new RegExp(`(?:resolve to|come to|come down to|are in|but only|Only) ${N} (?:different )?compan`, 'g'), /Different companies in the equity looked through \|(?:[^|]*\|)*? (\d+) \|/g, new RegExp(`(?:Total Unique Number of Stocks|Different companies|Unique companies)(?: \\||:) ${N}`, 'gi')],
   fundPairs: [new RegExp(`funds form ${COUNT} pairs?`, 'g'), new RegExp(`of (?:the|their) ${COUNT} (?:fund )?pairs`, 'gi'), new RegExp(`of ${COUNT} pairs among the \\d+ selected`, 'g')],
   debtDuration: [new RegExp(`modified duration of ${N} years`, 'g'), new RegExp(`^Modified duration in years \\([^)]*\\) \\| ${N}`, 'g'), /Modified duration \(years\) \| [^|]*\| ([\d.]+) yrs/g],
   equityShare: [new RegExp(`(?:holds|with) ${N}%(?: in)? equity`, 'g'), new RegExp(`^Equity is ${N}% of the portfolio`, 'g'), new RegExp(`^\\d+\\. Equity is ${N}% of the portfolio`, 'g')],
@@ -125,7 +125,7 @@ export function costStated(lines: readonly Line[]): Array<Keyed & { unit: 'bps' 
     const bps = (key: string, s: string | undefined): void => { const x = Number((s ?? '').replace(/ bps$/, '').replace(/,/g, '')); out.push({ unit: 'bps', key, value: s && /\d/.test(s) && Number.isFinite(x) ? String(Math.round(x)) : 'NA', place }); };
     const ips = c.findIndex((x, i) => x === 'Portfolio Cost' && c[i + 1] === 'Portfolio Cost');
     if (ips >= 0 && /^Max/.test(c[ips + 2] ?? '')) bps('IPS Portfolio Cost', c[ips + 3]);
-    if (/^(?:PORTFOLIO|TOTAL) WEIGHTED AVG COST$/.test(c[0]!)) bps('TOTAL WEIGHTED AVG COST', c.filter((x) => x !== '').at(-1));
+    if (/^(?:PORTFOLIO|TOTAL) WEIGHTED AVG COST(?: \(COVERS [\d.]+% OF THE VALUE\))?$/.test(c[0]!)) bps('TOTAL WEIGHTED AVG COST', c.filter((x) => x !== '').at(-1));
     const spent = /costs ([\d.,]+) basis points a year on (?:its|the)/.exec(text);
     if (spent) bps('the sentence', spent[1]);
     // the disclosed cost of the funds is the portfolio cost where no PMS or AIF fee is assumed

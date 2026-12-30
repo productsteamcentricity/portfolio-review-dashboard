@@ -10,6 +10,18 @@
 // its section dividers (the logo on the white ground with no plate, the thin line from under it); where it is built with a logo, by the logo
 // page before the cover; and where tables now share a slide at the floor for a table (Holdings, Performance Sheet), by those slides and the
 // page numbers after them. A workbook moves by its Audit Log line on the deck (its size, digest and slides).
+// CR-0068 (W-295): the deck and workbook digests below that moved are re-taken once from this head, in both zones, the same values in both, each deck compared
+// slide by slide with main 88af98b7. A deck moves by its Portfolio Cost slides: each line under its own class, "Not given" for a fee that is not on
+// record, and the share of the value the total covers. The 20 deck-scan families: see w153-total-zero-by-rounding.
+// A workbook moves by its Audit Log line on the deck (its size, digest and slides).
+// The join of the deck's pieces (W-305: CR-0061, CR-0064, CR-0065, CR-0068, CR-0077): the deck and workbook digests below that moved are re-taken once
+// from the joined head, in both zones, the same values in both. A deck moves by its Review Snapshot and Portfolio Observations (CR-0061: the points of the
+// Snapshot, no "Refer to" after an observation; CR-0064: a sentence names a fund without its plan and option, and a fund of funds keeps its name); by the
+// Market Update's last slide, Portfolio Analytics and the tables whose header keeps room at the end of its lines (CR-0065); by the lines CR-0068
+// reworded ("Not classified" and the notes its record lists); where it has a plan, by the one line of a scheme held in two plans and the fund houses
+// after the plan (CR-0064) and by the returns of a Direct plan the plan buys (CR-0077); and by the page numbers after a slide that is no longer there.
+// A workbook moves by its Audit Log line on the deck (its size, digest and slides) and by the sheets that carry the same words and lines. The decks
+// were not compared part by part with the base: the causes are the ones the five records name. No section 4 (vm) digest was changed by hand.
 
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
@@ -117,10 +129,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const BEFORE_DECKS = '4a33effa91f78fb2d8b5fe84cb03d783f14c0f736f05a28252cdee8f480174d5';
+const BEFORE_DECKS = '1a86ccecb06023030e3d227cd57ea8564151a5003cd8a57a08f6a647f059d9bc';
 const BEFORE_TWO = [
-  'pptx 87c63d4cff703f044f0c88e448d9dfbdf71485ae2d5b0bfce1463a1be75b2efc xlsx 1bd498b852f114f58953c84ad78a19d1cb28acc468ae47ca6b37f972252991a3',
-  'pptx 93b1ed5457441895a8149554c0ebf2d6438952b467e30cb87a1c959d8bff468d xlsx 4c72bcb0fd79a652cdc1d9a2910c64f5ca989ee1765d27755bacf83a706791ea',
+  'pptx c1e20dbba6bfd71c8c7ae916b42aa9288bdea8979beddd1aec935f57a2ed3a76 xlsx 6b704b6a1c37327510a533017bcec3af85159b7187f364db87b7f62f368098e2',
+  'pptx 7802d8ae77c4ca9f514571cbfe1ec2e70e509b34fa247ce41dc85a5e9f18c36f xlsx c521a7668448ee7935983b5ed78632290fac15b8961778a448463f2148683a34',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

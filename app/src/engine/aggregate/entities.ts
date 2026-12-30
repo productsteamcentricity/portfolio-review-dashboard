@@ -11,7 +11,7 @@
 import type { Holding } from '../../model/holding.ts';
 import type { Provenance, Value } from '../../model/value.ts';
 import type { EntityColumn, EntityMatrix, EntityRow, Totals } from '../../model/review.ts';
-import { ASSET_ORDER } from '../../model/review.ts';
+import { ASSET_LABEL, ASSET_ORDER } from '../../model/review.ts';
 import { present } from '../value.ts';
 import { isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
@@ -79,7 +79,7 @@ export function computeEntityMatrix(
   for (const asset of ASSET_ORDER) {
     const members = inc.filter((h) => assetKeyOf(h) === asset);
     if (members.length === 0) continue;
-    rows.push({ kind: 'asset', asset, product: null, label: asset, cells: cellsOf(members), total: cmvSum(members) });
+    rows.push({ kind: 'asset', asset, product: null, label: ASSET_LABEL[asset], cells: cellsOf(members), total: cmvSum(members) });
     const products = new Map<string, Holding[]>();
     for (const h of members) {
       const g = products.get(h.product);

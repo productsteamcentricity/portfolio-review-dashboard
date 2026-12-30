@@ -9,7 +9,7 @@ import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { chartDetail, slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
 import { orderFaults } from '../../helpers/bar-chart-checks.ts';
-import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, addNativeScatter, CHART_OTHERS, CHART_PALETTE, insightLineHeight, niceAxis, paletteColour, placeNumbers, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
+import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, addNativeScatter, CHART_OTHERS, CHART_PALETTE, insightLineHeight, KPI_STRIP_LAYOUT, kpiStripNeed, niceAxis, paletteColour, placeNumbers, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
 import { labelsOnOneLine, postprocessDeck, type PostprocessSpec } from '../../../app/src/exports/pptx/postprocess.ts';
 import { colour, contrastRatio, FONT } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -224,11 +224,55 @@ test('KPI strip: one table of one row; each cell holds the figure and, on its ow
   assert.equal(gap!.borders.T, null);
 });
 
+test('CR-0065: a strip without a figure draws nothing, and stops nothing', async () => {
+  const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 13, y: 76, w: 480, h: 47.5 }, [], 'T-01', true); return []; });
+  assert.deepEqual([slide.tables.length, slide.shapes.length], [0, 0]);
+});
+
 test('KPI strip, CR-0052: a second line under the label, in italics, for the card that has one', async () => {
   const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 13, y: 76, w: 480, h: 57 }, [{ value: '0.82', label: 'Weighted Sharpe', sub: 'Before: 0.71' }, { value: '9', label: 'Funds' }], 'T-01', true); return []; });
   const [a, , b] = slide.tables[0]!.rows[0]!.cells;
   assert.deepEqual([a!.paragraphs, b!.paragraphs], [3, 2]);
   assert.deepEqual(a!.runs.map((r) => [r.text, r.size]), [['0.82', 13.5], ['Weighted Sharpe', 7.5], ['Before: 0.71', 7.5]]);
+});
+
+test('KPI strip, CR-0065: the height a strip with second lines needs in a width: its usual height while each line is one line, a line of the small type more for each line a narrow card adds', () => {
+  const items = [{ value: '0.82', label: 'Weighted Sharpe', sub: 'Before the plan: 0.71' }, { value: '12.40%', label: 'Weighted three-year return', sub: 'Before the plan: 10.85%' }, { value: '9', label: 'Funds' }];
+  assert.equal(kpiStripNeed(items, 480, cambria), KPI_STRIP_LAYOUT.hSub, 'wide cards: one line each, the usual height');
+  assert.equal(kpiStripNeed([], 480, cambria), KPI_STRIP_LAYOUT.hSub);
+  // narrow cards: the room of a card's text is its width less the margins; the longest label and its second line decide
+  const w = 200, room = (w - KPI_STRIP_LAYOUT.gap * 2) / 3 - 2 * 7.2 - 0.75;
+  const lines = Math.max(...items.map((k) => cambria.lines(k.label, 7.5, false, room) + (k.sub ? cambria.lines(k.sub, 7.5, false, room) : 0)));
+  assert.ok(lines > 2, `${lines} lines in a card of ${room.toFixed(1)} pt`);
+  assert.equal(kpiStripNeed(items, w, cambria), KPI_STRIP_LAYOUT.hSub + (lines - 2) * 7.5 * 1.2);
+  // six cards with second lines have the narrower margins addKpiStrip gives them
+  const six = Array.from({ length: 6 }, (_x, i) => ({ value: String(i), label: 'Weighted three-year return', sub: 'Before the plan: 10.85%' }));
+  const room6 = (300 - KPI_STRIP_LAYOUT.gap * 5) / 6 - 2 * 4 - 0.75;
+  assert.equal(kpiStripNeed(six, 300, cambria), KPI_STRIP_LAYOUT.hSub + (cambria.lines(six[0]!.label, 7.5, false, room6) + cambria.lines(six[0]!.sub, 7.5, false, room6) - 2) * 7.5 * 1.2);
+});
+
+test('KPI strip, CR-0065: `level`: in a strip made taller every tile\'s text starts at the top, where the fullest tile\'s stands when centred, so the figures stand level; not asked for: each tile centred, as before', async () => {
+  const items = [{ value: '14', label: 'Mutual funds held', sub: 'Before: 12' }, { value: '13.15%', label: 'Three-year return (weighted)', sub: 'over 96.50% (before: not available)' }];
+  const w = 190, h = kpiStripNeed(items, w, cambria);
+  const room = (w - KPI_STRIP_LAYOUT.gap) / 2 - 2 * 7.2 - 0.75;
+  const lines = items.map((k) => cambria.lines(k.label, 7.5, false, room) + cambria.lines(k.sub, 7.5, false, room));
+  assert.ok(lines[0] === 2 && lines[1]! > 2 && h > KPI_STRIP_LAYOUT.hSub, `one tile of two lines under its figure, one of ${lines[1]}: the strip is ${h} pt tall`);
+  const drawn = async (level?: boolean) => {
+    const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 20, y: 80, w, h }, items, 'T-01', true, level); return []; });
+    const anchors = [...slide.xml.matchAll(/<a:tcPr\b([^>]*?)\/?>/g)].map((m) => /anchor="(\w+)"/.exec(m[1]!)?.[1] ?? null);
+    const cells = slide.tables[0]!.rows[0]!.cells;
+    assert.equal(anchors.length, cells.length);
+    return [0, 2].map((i) => ({ anchor: anchors[i], top: Math.round(cells[i]!.margins[0] * 100) / 100, bottom: cells[i]!.margins[2], words: cells[i]!.runs.map((r) => r.text) }));
+  };
+  const [level, centred, usual] = [await drawn(true), await drawn(false), await drawn()];
+  // the room over a figure and two lines centred in the usual height
+  const top = Math.round((3.6 + (KPI_STRIP_LAYOUT.hSub - (13.5 + 2 * 7.5) * 1.2 - 7.2) / 2) * 100) / 100;
+  assert.deepEqual(level.map((t) => [t.anchor, t.top, t.bottom]), [['t', top, 3.6], ['t', top, 3.6]], 'both tiles start at one height');
+  assert.deepEqual(centred.map((t) => [t.anchor, t.top, t.bottom]), [['ctr', 3.6, 3.6], ['ctr', 3.6, 3.6]]);
+  assert.deepEqual(usual, centred, 'not asked for: as before');
+  assert.deepEqual(level.map((t) => t.words), centred.map((t) => t.words), 'the same words');
+  // the fullest tile stands where it stood centred: the same room over its text as half of what its lines leave of the height
+  assert.ok(Math.abs(top - (3.6 + (h - 7.2 - (13.5 + Math.max(...lines) * 7.5) * 1.2) / 2)) < 0.01, `${top} pt over the text of the fullest tile`);
 });
 
 test('insight line: one text box holding the word and the sentence, tall enough for its lines', async () => {

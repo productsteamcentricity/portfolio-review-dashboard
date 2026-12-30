@@ -14,6 +14,7 @@ import { comparable, NOT_GIVEN, type AnalyticsRow, type AnalyticsSide, type Weig
 import type { EquityNet } from './net-equity.ts';
 import { leavesLess, partOf } from './plan.ts';
 import { checked, joinList, Said } from './say.ts';
+import type { SwitchMarks } from './scheme-switch.ts';
 
 export type Paragraph = { id: string; lead: string; text: string };
 
@@ -27,6 +28,8 @@ export const SHARPE_GAP = 0.25;
 export const ALPHA_LEAST = 0.5;
 /** A category is judged by its alpha only when the funds that have one hold at least this part of its value. */
 export const JUDGED_LEAST = 0.5;
+/** CR-0077 (review V-270): said beside the weighted return of a plan that moves a scheme to its own Direct plan: the rise is that plan's cost, not a better fund. */
+export const SAME_FUND = 'A scheme moved to its own Direct plan is the same fund: its return differs only by the plan\'s cost.';
 
 const two = (v: number): string => formatIndian(v);
 const value = (r: AnalyticsRow, k: WeightedMetric): number | null => r.m[k]?.v ?? null;
@@ -99,10 +102,14 @@ export function currentParagraphs(x: AnalyticsSide, unit: DisplayUnit): Paragrap
     };
   });
   if (out.length < 3) add('mix', (s) => {
-    const top = [...x.a.rows].filter((r) => r.level === 'asset').sort((a, b) => b.pct - a.pct)[0], f = [...x.a.funds].sort((a, b) => b.cr - a.cr)[0];
-    return !top || !f || !(top.pct > 0) ? null : {
-      lead: `${s.name(top.label)} leads the portfolio with ${s.pct(top.pct, 'share')} of the value.`,
-      text: `The largest single holding is ${s.fund(f.name)}, at ${s.pct(f.pct, 'share')}.`,
+    const [top, next] = x.a.rows.filter((r) => r.level === 'asset').sort((a, b) => b.pct - a.pct), f = [...x.a.funds].sort((a, b) => b.cr - a.cr)[0];
+    if (!top || !f || !(top.pct > 0)) return null;
+    const holding = `The largest single holding is ${s.fund(f.name)}, at ${s.pct(f.pct, 'share')}.`;
+    if (top.asset !== 'Unknown') return { lead: `${s.name(top.label)} leads the portfolio with ${s.pct(top.pct, 'share')} of the value.`, text: holding };
+    // CR-0068: what is not classified is no class, so it leads nothing: the classes are ranked without it
+    return {
+      lead: `The largest part of the value, ${s.pct(top.pct, 'share')}, is not classified.`,
+      text: `${next && next.pct > 0 ? `${s.name(next.label)} is the largest class, with ${s.pct(next.pct, 'share')}. ` : ''}${holding}`,
     };
   });
   return out.slice(0, 3);
@@ -151,7 +158,7 @@ const capital = (t: string): string => t.replace(/^./, (c) => c.toUpperCase());
 /** The equity row of the profile, now and after the plan, percent (views/rebalancing-analytics-vm.ts equityLooked): before hedges. */
 export type EquityLooked = { now: number; then: number };
 /** "What changes after rebalancing": the breadth, the record of the funds, and what the change costs in risk. `net`: net-equity.ts; null, not known. */
-export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: DisplayUnit, net: EquityNet | null): Paragraph[] {
+export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: DisplayUnit, net: EquityNet | null, /** CR-0077: the plan's switches of plan (scheme-switch.ts switchMarks); none: as before. */ switched: SwitchMarks | null = null): Paragraph[] {
   const { out, add } = writer(unit);
   const [n0, n1] = [now.a.total.funds, then.a.total.funds];
   add('breadth', (s) => {
@@ -169,7 +176,11 @@ export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: 
     if (c.parts.length === 0) return missing === '' ? null : { lead: 'The weighted figures before and after the plan cannot be compared.', text: missing };
     const who = subject(c, 'The weighted figures'), way = direction(c, who.one);
     const lead = way === null ? `${who.text} move both ways.` : `${who.text} ${way}${/change/.test(way) ? '' : ' after the plan'}.`;
-    return { lead, text: `${capital(joinList(c.parts))}. ${missing === '' ? '' : `${missing} `}${c.parts.length === 1 ? 'This average of past records moves with the mix as well as with the funds, and is' : 'These averages of past records move with the mix as well as with the funds, and are'} not a forecast.` };
+    // CR-0077: a scheme moved to its own Direct plan is the same fund, said beside the weighted return where that is compared; and where
+    // the plan is nothing but switches of plan the mix does not move, so the averages are not said to move with it
+    const same = switched?.toDirect && c.names.includes('three-year return') ? ` ${SAME_FUND}` : '';
+    const [is, are] = switched?.only ? ['is', 'are'] : ['moves with the mix as well as with the funds, and is', 'move with the mix as well as with the funds, and are'];
+    return { lead, text: `${capital(joinList(c.parts))}.${same} ${missing === '' ? '' : `${missing} `}${c.parts.length === 1 ? `This average of past records ${is}` : `These averages of past records ${are}`} not a forecast.` };
   });
   add('risk', (s) => {
     const c = compared(s, now, then, [['sd', 'standard deviation', pct], ['dc', 'downside capture', pct], ['beta', 'beta', two]]);

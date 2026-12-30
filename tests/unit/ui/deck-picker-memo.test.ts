@@ -5,7 +5,8 @@
 // holds the state path of every input the plan reads (the MF Monitor date is read by the C-16 slide only, at download time,
 // never by the plan); (2) a memo run as preact runs it (the dependencies compared one by one, the plan rebuilt only when
 // one changed), on family-a: untick section 4's overlap to one fund, and the picker's C-17 state and its count change at
-// once, and the full download holds exactly the slides the screen offered; tick three again and both come back.
+// once, and the full download holds exactly the slides the screen offered; tick three again and both come back. CR-0062: a logo
+// chosen in a build that started with none is a run too: the memo's `state.logo !== null` is read as what it says.
 // CR-0066 (V-259): the plan is an input too. The memo names its fingerprint, what follows from it (the store's afterPlan) and the AI
 // Analyst's draft; on a book with a plan, taking the plan's rows away and putting them back moves the With Rebalancing rows at once.
 
@@ -14,7 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO } from '../../helpers/sheetjs.ts';
-import { createStore, deckInputsOf, exportGateOf, type AppState } from '../../../app/src/ui/store.ts';
+import { createStore, deckInputsOf, exportGateOf, UPLOADED_LOGO_ID, type AppState } from '../../../app/src/ui/store.ts';
 import { deckPickerScreen, deckPlanOf, R_C17_SELECTION, R_C56_NO_LOGO, type DeckPlan } from '../../../app/src/views/deck-picker-vm.ts';
 import { withTaxNote } from '../../../app/src/exports/pptx/screen-deck.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
@@ -27,6 +28,7 @@ import { fixtureById, nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
+import { pngDataUri } from '../../exports/pptx/sample-vm.ts';
 
 const src = (p: string): string => fs.readFileSync(path.join(REPO, p), 'utf8');
 const picker = src('app/src/ui/components/deck-picker.tsx');
@@ -34,9 +36,16 @@ const picker = src('app/src/ui/components/deck-picker.tsx');
 const memo = /useMemo\(\(\) => \(inputs \? withTaxNote\(deckPlanOf\(inputs\), inputs\) : null\),[^\n]*\s*\[([^\]]*)\]\)/.exec(picker);
 const deps = (memo?.[1] ?? '').replace(/\/\/[^\n]*/g, () => '').split(',').map((x) => x.trim()).filter((x) => x !== '');
 const PLAN_DEPS = ['inputs?.scenario?.fingerprint ?? null', 'state.afterPlan', 'state.aiAnalyst'];
+// A dependency is a path into the state, alone or with "?? null" or "!== null" after it (whether a logo is chosen): it is read as
+// what it says. Any other form fails here, so that a new one is never read as a path that names nothing.
+const at = (state: AppState, dep: string): unknown => {
+  const m = /^state\.([\w.]+)(?: (\?\? null|!== null))?$/.exec(dep);
+  assert.ok(m, `a dependency this stand-in cannot read: ${dep}`);
+  const v = m[1]!.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | null | undefined)?.[k], state);
+  return m[2] === '!== null' ? v !== null : m[2] === '?? null' ? v ?? null : v;
+};
 /** A memo run as preact runs it: the dependencies of the source compared one by one, the plan rebuilt only when one changed. */
 function memoOf(): (state: AppState) => DeckPlan {
-  const at = (state: AppState, dep: string): unknown => dep.replace(/^state\./, '').split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], state);
   let last: { values: unknown[]; plan: DeckPlan } | null = null;
   return (state) => {
     const inputs = deckInputsOf(state, 'compute')!; // CR-0020: the open picker computes the CIO run (deck-picker.tsx)
@@ -108,6 +117,25 @@ test('a memo run as preact runs it: an overlap tick changes the C-17 state and t
   const again = screen().downloads.find((d) => d.id === 'full')!.selection.ids;
   assert.ok(again.includes('C-17:current'));
   assert.deepEqual(await full(), again);
+
+  // CR-0062, after its review: a logo is chosen in this build that started with none. Of the memo's dependencies in the state the
+  // logo's alone moves; the plan is made again; the picker offers the logo page, ticked, and the deck opens with it.
+  const inState = deps.filter((d) => d.startsWith('state.'));
+  const logoDep = inState.indexOf('state.logo !== null');
+  assert.ok(logoDep >= 0, 'the memo depends on whether a logo is chosen');
+  const valuesOf = (s: AppState): unknown[] => inState.map((d) => at(s, d));
+  const planBefore = planOf(store.get()), valuesBefore = valuesOf(store.get()), countBefore = screen().selectedText;
+  assert.equal(valuesBefore[logoDep], false, 'no logo: the dependency reads false, not undefined');
+  store.dispatch({ type: 'logo', logo: { id: UPLOADED_LOGO_ID, label: 'Uploaded logo', dataUri: pngDataUri(80, 20), widthPx: 80, heightPx: 20 } });
+  const moved = valuesOf(store.get()).flatMap((v, i) => (Object.is(v, valuesBefore[i]) ? [] : [inState[i]]));
+  assert.deepEqual(moved, ['state.logo !== null']);
+  assert.notEqual(planOf(store.get()), planBefore, 'the plan is made again');
+  const logoPage = screen().sections.flatMap((x) => x.rows).find((r) => r.id === 'C-56')!;
+  assert.deepEqual([logoPage.stateText, logoPage.checked], ['Can be picked', true]);
+  assert.notEqual(screen().selectedText, countBefore, 'one slide more can be picked, and is');
+  const withLogo = await full();
+  assert.equal(withLogo[0], 'C-56', 'the deck opens with the logo page');
+  assert.deepEqual(withLogo, screen().downloads.find((d) => d.id === 'full')!.selection.ids);
 });
 
 test('CR-0066 (V-259): the plan is an input of the picker: its rows taken away, the With Rebalancing rows say why at once and the download holds what the screen offers; put back, they return', async () => {

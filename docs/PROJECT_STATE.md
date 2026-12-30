@@ -1,8 +1,28 @@
 # Project state
 
-**Last updated:** 23 Dec 2026 (PRs #267 to #283; the rest as at 16 Dec 2026, records round 27, registers-27; PRs #265, #266
-and #261).
+**Last updated:** 30 Dec 2026 (PRs #284 to #310, main `88af98b7`; before them 23 Dec 2026, PRs #267 to #283; the rest as at
+16 Dec 2026, records round 27, registers-27; PRs #265, #266 and #261).
 
+- **Merged on 28 to 30 Dec 2026 (times IST):** the client-ready deck of the new dashboard, CR-0048 to CR-0059 and CR-0062, and one
+  change of both dashboards, CR-0056.
+
+  | PR | Merged | Main | What | Current page (`index.html`) |
+  |---|---|---|---|---|
+  | #304 | 28 Dec 19:02 | `992e97d8` | CR-0048: the four CIO detail slides drawn again (C-46 to C-49) | unchanged |
+  | #305 | 28 Dec 22:26 | `81f38afe` | CR-0049, CR-0053: text pages that use their page; where the money of an exit goes | unchanged |
+  | #307 | 29 Dec 05:20 | `f3f1cc31` | CR-0057: the owner's deck points of 28 Dec joined into one deck, with CR-0050, CR-0051, CR-0052, CR-0054 and CR-0055 | unchanged |
+  | #306 | 29 Dec 12:28 | `1d081ed2` | CR-0056: the XIRR of every fund when only the base file is uploaded, both dashboards | 15,964,843 bytes, MD5 `6e3f2d2e4b9bb6835962e9817fbc9051` |
+  | #308 | 29 Dec 15:04 | `c3c359fe` | CR-0058: follow-ups to the joined deck | unchanged |
+  | #309 | 30 Dec 00:54 | `1e78da04` | CR-0059: what the deck says after a plan | unchanged |
+  | #310 | 30 Dec 05:30 | `88af98b7` | CR-0062: a logo page, the logo on the section pages, and tables that share a slide | unchanged |
+
+- **Merged on 24 to 28 Dec 2026 (times IST; details in CHANGELOG):** 24 Dec: #284 records to 23 Dec (15:25, `460275e1`), #285 the test suite
+  in CI as six jobs (18:42, `352eabec`). 25 Dec: #286 CR-0028 (02:34, `39657d02`), #287 the cost ceiling rule, KI-555 (04:08, `9892c9cf`), #288 CR-0033 (19:30,
+  `28ecd9a7`). 26 Dec: #289 CR-0034 (03:13, `63b723c7`), #290 CR-0035 (15:03, `7dd01c71`), #291 CR-0037 (18:49, `9a90ecfa`), #292 CR-0038 (21:32,
+  `feb5b168`). 27 Dec: #293 CR-0036 (04:54, `c2a2d665`), #294 CR-0039 (06:44, `2a0e2939`), #295 CR-0042 (08:33, `5ffadab0`), #296 CR-0040 (18:14,
+  `d95c44eb`), #297 CR-0041 (21:54, `ff544ad5`). 28 Dec: #298 CR-0044 (00:57, `f6eef73a`), #299 CR-0043 (03:18, `2afa1139`), #300 and #301 CR-0045
+  (06:03, `1aa6687d`; 08:00, `be8f9a49`), #302 CR-0046 (12:48, `5360630e`), #303 CR-0047 (15:16, `f78edef7`). The current page changed with #286 to #289, #293,
+  #296, #298 and #302; after #302 it was 15,950,370 bytes, MD5 `389d4a2554f9d9e2939e98193bb07fb1`.
 - **Published on 23 Dec 2026, on the owner's word for each (times IST):**
 
   | PR | Merged | Main | What | Current page (`index.html`) | `/next/` |
@@ -13,13 +33,13 @@ and #261).
 
   After each merge both pages were read back equal to the tested files. Open follow-ups: KI-541, KI-542, KI-554, KI-561, KI-563,
   KI-564; KI-555 (W-256) and KI-550 (W-257, CR-0033) are fixed and merged, 25 Dec 2026 (PR #287, PR #288); KI-545 and KI-562
-  (W-258, CR-0034) are fixed and merged, 25 Dec 2026 (PR #289). CR-0036, the figure corrections of the owner's brief of 26 Dec
-  2026 (W-260), is in review: KI-353 closes with it, KI-565 to KI-574 are open.
-  CR-0040, the debt look-through's ratings and issuers on both dashboards (W-264), is in review: KI-129, KI-542 and KI-576 close
+  (W-258, CR-0034) are fixed and merged, 26 Dec 2026 (PR #289). CR-0036, the figure corrections of the owner's brief of 26 Dec
+  2026 (W-260), is merged (PR #293): KI-353 closes with it; the state of KI-565 to KI-574 is in KNOWN_ISSUES.
+  CR-0040, the debt look-through's ratings and issuers on both dashboards (W-264), is merged (PR #296): KI-129, KI-542 and KI-576 close
   with it, KI-577 and KI-578 by the owner's rulings of 27 Dec 2026.
-  CR-0044, the owner's two rulings of 27 Dec 2026 on index funds (W-268), is in review: KI-575 closes with it.
-  CR-0046, the follow-ups on debt on both dashboards (W-270), is in review: KI-585 and KI-587 to KI-589 close with it.
-  CR-0056, the XIRR of a fund on several base-file rows on both dashboards (W-282), is in review: KI-005 closes in part.
+  CR-0044, the owner's two rulings of 27 Dec 2026 on index funds (W-268), is merged (PR #298): KI-575 closes with it.
+  CR-0046, the follow-ups on debt on both dashboards (W-270), is merged (PR #302): KI-585 and KI-587 to KI-589 close with it.
+  CR-0056, the XIRR of a fund on several base-file rows on both dashboards (W-282), is merged (PR #306): KI-005 closes in part.
   CR-0080, each holding's XIRR from its own transactions on the current dashboard (W-310), is in review: KI-593 and KI-595 close with it, KI-594
   there; KI-596 is open.
 - **Published on 21 Dec 2026:** PR #278 (`feat/live-batch-3`, main `3904cfe`): CR-0023 (the current dashboard's look-through

@@ -22,7 +22,7 @@ import { readMarketData, marketDeckOf, formatMarketValue, formatCode, parseChart
   marketSlidesOf, NO_MARKET, MARKET_ALL_EXCLUDED, MARKET_NONE, type MarketData, type MarketDeck, type MarketSlide } from '../../../app/src/views/market-update.ts';
 import { pageMarketUpdate } from '../../../app/src/data/market-update-source.ts';
 import { blockId } from '../../../app/src/data/refdata.ts';
-import { C04_FLOOR_PT, renderC04 } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
+import { C04_FLOOR_PT, C04_LINE_PAIR, c04Sheets, renderC04 } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { pngDataUri } from './sample-vm.ts';
 import { nodeWiring, fixtureById } from '../../helpers/node-wiring.ts';
@@ -169,10 +169,12 @@ test('2. the full screen deck builds the six slides natively after the cover, wi
   const { out, slides, market } = await screenDeck(store);
   assert.deepEqual(out.slideIds.slice(0, 3), ['C-01', 'C-03:market-update', 'C-04'], 'first section after the cover, with its divider');
   assert.equal(slides[1]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market Update');
-  assert.equal(market.length, 8, '2a: the six and the two Recent Market Updates slides (W-196)');
-  assert.deepEqual(slides.slice(2, 10).map((s) => s.index), market.map((s) => s.index), 'the eight slides follow the divider');
+  // CR-0065: the two Commodity charts share a slide, and so do the two Recent Market Updates slides: eight slides of the month on six
+  assert.equal(market.length, 6, '2a: the six and the two Recent Market Updates slides (W-196), on six deck slides');
+  assert.deepEqual(market.map((s) => textOf(s.xml)[0]), ['EQUITY UPDATE', 'EQUITY UPDATE', 'DEBT UPDATE', 'COMMODITY UPDATE', 'OVERALL MARKET UPDATE', 'RECENT MARKET UPDATES']);
+  assert.deepEqual(slides.slice(2, 8).map((s) => s.index), market.map((s) => s.index), 'the six slides follow the divider');
   // CR-0035: the ground of the owner's dark slides (institutional activity, gold, crude), #161616, apart from the black bars
-  assert.deepEqual(market.map((s) => /<p:bg>[\s\S]*?srgbClr val="([0-9A-F]{6})"/.exec(s.xml)?.[1] ?? null).map((c) => c === '161616'), [false, true, false, true, true, false, false, false]);
+  assert.deepEqual(market.map((s) => /<p:bg>[\s\S]*?srgbClr val="([0-9A-F]{6})"/.exec(s.xml)?.[1] ?? null).map((c) => c === '161616'), [false, true, false, true, false, false]);
   const all = market.flatMap((s) => textOf(s.xml));
   const chartWords = new Set(['Global Indices Performance', 'Nifty 50', '04-Dec-26', '04-Apr-26', 'Gold', 'Brent Crude', 'Residual Maturity in year', 'Prices (hundred USD)', 'Prices (USD/bbl)']);
   const missing = KT.flat().map(asPrinted).filter((t) => !all.includes(t) && !all.includes(t.trim()) && !chartWords.has(t));
@@ -200,20 +202,59 @@ test('2. the full screen deck builds the six slides natively after the cover, wi
 test('CR-0037: every chart and the table of the market slides stand at the client deck\'s measured places (inches, within 0.02)', async () => {
   const { market } = await screenDeck(storeOf());
   // x, y, w, h as measured, slide by slide; the table's height follows its text, so it is held by x, y and width
+  // CR-0065: the two Commodity charts stand one above the other on one slide, each as wide as the client deck has it
   const CHARTS = [[[0.21, 1.05, 5.81, 3.68], [6.2, 1.05, 6.98, 2.6], [6.2, 4.3, 6.98, 2.86]], [[1.35, 1.4, 11.8, 5.25]], [[0.16, 3.23, 8.19, 3.9]],
-    [[0.9, 1.05, 12.2, 6.05]], [[0.9, 1.05, 12.2, 6.05]], []];
-  const TABLES = [[], [], [], [], [], [], [[0.1, 1.01, 13.13]]];
+    [[0.9, 1.05, 12.2, 2.97], [0.9, 4.13, 12.2, 2.97]], []];
+  const TABLES = [[], [], [], [], [], [[0.1, 1.01, 13.13]]];
   const near = (what: string, have: number[], want: number[]): void => want.forEach((v, i) =>
     assert.ok(Math.abs(have[i]! / 72 - v) <= 0.02, `${what}: ${have.map((x) => (x / 72).toFixed(3)).join(', ')} is not ${want.join(', ')}`));
-  assert.ok(market.length >= 7);
-  market.forEach((s, i) => {
+  const held = (deck: Slide[], C: number[][][], T: number[][][]): void => deck.forEach((s, i) => {
     const charts = s.shapes.filter((o) => o.kind === 'chart');
     const tables = s.shapes.filter((o) => o.kind === 'table');
-    const [c, t] = [CHARTS[i] ?? [], TABLES[i] ?? []];
+    const [c, t] = [C[i] ?? [], T[i] ?? []];
     assert.deepEqual([charts.length, tables.length], [c.length, t.length], `market slide ${i + 1}`);
     c.forEach((want, k) => near(`market slide ${i + 1}, chart ${k + 1}`, [charts[k]!.x, charts[k]!.y, charts[k]!.w, charts[k]!.h], want));
     t.forEach((want, k) => near(`market slide ${i + 1}, table ${k + 1}`, [tables[k]!.x, tables[k]!.y, tables[k]!.w], want));
   });
+  assert.equal(market.length, 6);
+  held(market, CHARTS, TABLES);
+  // a slide whose partner is left out in section 8 stands alone, at the client deck's measured place as before
+  const store = storeOf();
+  store.dispatch({ type: 'market-exclude', index: 4, on: true });
+  store.dispatch({ type: 'market-exclude', index: 7, on: true });
+  const alone = (await screenDeck(store)).market;
+  assert.equal(alone.length, 6);
+  held(alone, [...CHARTS.slice(0, 3), [[0.9, 1.05, 12.2, 6.05]], []], TABLES);
+});
+
+test('CR-0065: two slides of one title share a deck slide: the two Commodity charts, the two Recent Market Updates slides; Equity Update keeps two', async () => {
+  const all = marketDeckOf(D0, NO_MARKET) as MarketDeck;
+  assert.deepEqual(c04Sheets(all, cambria), [[0], [1], [2], [3, 4], [5], [6, 7]], 'which of the month\'s slides each deck slide holds');
+  const deck = (d: MarketDeck) => deckOf((pptx) => renderC04(pptx, d, { logo: null, previewMarker: MARKER, measure: cambria }));
+  const { inv, result } = await deck(all);
+  assert.deepEqual([result.pages, inv.slides.length], [6, 6]);
+  // Commodity Update: one dark slide, the two charts one above the other, alike in size and as wide as on a slide of their own
+  const com = inv.slides[3]!, charts = com.shapes.filter((o) => o.kind === 'chart');
+  assert.equal(/<p:bg>[\s\S]*?srgbClr val="([0-9A-F]{6})"/.exec(com.xml)?.[1], '161616');
+  assert.equal(charts.length, 2);
+  charts.forEach((o, k) => [o.x, o.y, o.w, o.h].forEach((v, i) => assert.ok(Math.abs(v - [C04_LINE_PAIR[k]!.x, C04_LINE_PAIR[k]!.y, C04_LINE_PAIR[k]!.w, C04_LINE_PAIR[k]!.h][i]!) < 0.5, 'chart ' + (k + 1) + ' at its place')));
+  assert.ok(charts[0]!.y + charts[0]!.h <= charts[1]!.y + 0.5 && Math.abs(charts[0]!.h - charts[1]!.h) < 0.5 && Math.abs(charts[0]!.w - 12.2 * 72) < 0.5, 'no overlap, one size, the width of a slide of its own');
+  assert.deepEqual(com.charts.map((c) => seriesOf(c.xml)[0]!.name), ['Gold', 'Brent Crude'], 'in the month\'s order');
+  assert.deepEqual(com.charts.map((c) => seriesOf(c.xml)[0]!.cats.length), [13, 13], 'every month of both');
+  // the figures of the charts, the months and the value axis keep their type: 9 pt, as on a slide of their own
+  const one = (await deck({ ...all, slides: [all.slides[3]!], numbers: [4] })).inv.slides[0]!.charts[0]!.xml;
+  const sizesOf = (xml: string): string[] => [...new Set((xml.match(/\bsz="\d+"/g) ?? []).map((x) => x.slice(4, -1)))].sort();
+  for (const c of com.charts) assert.deepEqual(sizesOf(c.xml).filter((z) => z !== '1800'), sizesOf(one).filter((z) => z !== '2400'), 'the same type sizes, the title apart (18 pt beside 24 pt)');
+  assert.ok(sizesOf(com.charts[0]!.xml).includes('900'), '9 pt');
+  // their labels are moved chart by chart: two names, each once in the deck
+  assert.equal(new Set(result.charts.map((c) => c.objectName)).size, result.charts.length);
+  assert.deepEqual(result.charts.filter((c) => / of slide [45]$/.test(c.objectName)).map((c) => c.objectName).sort(), ['C-04 chart 1 of slide 4', 'C-04 chart 2 of slide 5']);
+  // two charts of two titles, or one of them alone, keep a slide each
+  const renamed = { ...all, slides: all.slides.map((s, i) => (i === 4 ? { ...s, title: 'CRUDE OIL UPDATE' } : s)) };
+  assert.deepEqual(c04Sheets(renamed, cambria), [[0], [1], [2], [3], [4], [5], [6, 7]], 'another title: a slide of its own');
+  assert.deepEqual(c04Sheets({ slides: all.slides.filter((_s, i) => i !== 3) }, cambria), [[0], [1], [2], [3], [4], [5, 6]], 'Gold left out: Brent Crude alone');
+  // Equity Update: the charts slide and Institutional Activity are no pair, whatever their texts
+  assert.deepEqual(c04Sheets({ slides: all.slides.slice(0, 2) }, cambria), [[0], [1]]);
 });
 
 test('3. an edited bullet and an edited number reach the deck; HTML typed stays text (CR-0017 3a to 3e)', async () => {
@@ -266,16 +307,17 @@ test('5. where the slides go: full deck, the section download alone, a pick; lef
   const store = storeOf();
   const own = await screenDeck(store, { scope: 'section', sectionId: 'market-update' });
   assert.deepEqual(own.out.slideIds, ['C-04', 'C-05'], '5c the section download: the eight slides and the disclaimer');
-  assert.equal(own.market.length, 8);
+  assert.equal(own.market.length, 6, 'the eight on six deck slides (CR-0065)');
   const other = await screenDeck(store, { scope: 'section', sectionId: 'portfolio-overview' });
   assert.equal(other.market.length, 0, '5b another section does not carry them');
   const picked = await screenDeck(store, { scope: 'picked', ids: ['C-04', 'C-08'] });
-  assert.equal(picked.market.length, 8, '5a a pick carries them');
+  assert.equal(picked.market.length, 6, '5a a pick carries them');
   // left out of the deck, slide by slide; every slide out: C-04 unavailable with its reason
   store.dispatch({ type: 'market-exclude', index: 1, on: true });
   store.dispatch({ type: 'market-exclude', index: 4, on: true });
   const five = await screenDeck(store);
-  assert.deepEqual(five.market.map((s) => textOf(s.xml)[0]), ['EQUITY UPDATE', 'DEBT UPDATE', 'COMMODITY UPDATE', 'OVERALL MARKET UPDATE', 'RECENT MARKET UPDATES', 'RECENT MARKET UPDATES']);
+  assert.deepEqual(five.market.map((s) => textOf(s.xml)[0]), ['EQUITY UPDATE', 'DEBT UPDATE', 'COMMODITY UPDATE', 'OVERALL MARKET UPDATE', 'RECENT MARKET UPDATES']);
+  assert.deepEqual(five.market.map((s) => s.charts.length), [3, 1, 1, 0, 0], 'Brent Crude left out: Gold alone on its slide');
   for (const i of [0, 2, 3, 5, 6, 7]) store.dispatch({ type: 'market-exclude', index: i, on: true });
   const plan = deckPlanOf(deckInputsOf(store.get())!);
   const c04 = plan.manifest.slides.find((s) => s.id === 'C-04')!;
@@ -300,7 +342,7 @@ test('6. layout: every shape on the slide; a text half as long again still fits;
   const deck = (d: MarketDeck) => deckOf((pptx) => renderC04(pptx, d, { logo: LOGO, previewMarker: MARKER, measure: cambria }));
   const all = marketDeckOf(D0, NO_MARKET) as MarketDeck;
   const base = await deck(all);
-  assert.deepEqual(base.inv.slides.map((s) => s.shapes.filter((o) => o.kind === 'picture').length), [1, 1, 1, 1, 1, 1, 1, 1], '6a one logo per slide (eight slides, W-196)');
+  assert.deepEqual(base.inv.slides.map((s) => s.shapes.filter((o) => o.kind === 'picture').length), [1, 1, 1, 1, 1, 1], '6a one logo per slide (the eight slides of W-196 on six, CR-0065)');
   for (const s of base.inv.slides) assertContentArea(s, MARKET_AREA);
   const long = copy(all);
   const grow = (o: Record<string, unknown>): void => {
@@ -372,7 +414,7 @@ const valueAtPath = (s: MarketSlide, p: ReadonlyArray<string | number>): unknown
 
 test('F2 (CR-0037; it replaces D201): no Market Update slide carries a footnote, whatever the block\'s label, as the client deck', async () => {
   const { market } = await screenDeck(storeOf());
-  assert.equal(market.length, 8);
+  assert.equal(market.length, 6);
   for (const s of market) {
     assert.deepEqual(s.shapes.filter((o) => o.name === 'chrome footnote'), [], `slide ${s.index}`);
     assert.ok(!textOf(s.xml).some((t) => /Market update as of/i.test(t)), `slide ${s.index}`);

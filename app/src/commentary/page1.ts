@@ -201,7 +201,10 @@ export function openingOf(r: CioRun, state: CioState, plans: readonly PlanOnDeck
   const own = deckRun(r, plans), said = saidOf(own);
   const items = inDeckOrder(('why' in own ? [] : cioPage1VM(own, state)?.sections ?? []).flatMap((s) => s.items).filter((i) => i.inDeck), said);
   const i = leadItem(items, said) ?? items.find((x) => x.kind === 'attention');
-  return i ? leadOf(asLead(i, said)) : null;
+  if (!i) return null;
+  // CR-0061: with what it is about, where one finding of the run is of its kind
+  const lead = leadOf(asLead(i, said)), of = 'why' in own ? [] : [...own.run.selection.ranked, ...own.run.selection.supporting].filter((f) => f.testId === lead.id);
+  return of.length === 1 ? { ...lead, subjects: of[0]!.subjects } : lead;
 }
 
 /** The items no rule worded (a figure missing, a sentence `checked` refused, a sentence said already): the engine's own sentence stays

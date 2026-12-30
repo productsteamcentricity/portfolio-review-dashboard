@@ -98,7 +98,7 @@ export function projectReview(r: Review): AggProjection {
   };
   return {
     totals: { cmv: v(r.totals.cmv), invested: v(r.totals.invested), gain: v(r.totals.gain), withoutInvested: r.totals.counts.withoutInvested },
-    assets: r.assets.assets.map((a) => line(a.line)),
+    assets: r.assets.assets.map((a) => ({ ...line(a.line), label: a.asset })), // the class itself: Unknown prints "Not classified" (CR-0068)
     products: r.assets.assets.flatMap((a) => a.products.map((p) => ({ ...line(p), asset: a.asset }))),
     grand: line(r.assets.total),
     liquidity: r.liquidity.lines.map((l) => ({ label: l.label, pct: v(l.pct) })),

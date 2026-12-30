@@ -10,7 +10,7 @@
 
 import type { Holding } from '../../model/holding.ts';
 import type { AllocationLine, AssetAllocation, AssetBlock, AssetKey, LiquidityAllocation, Totals } from '../../model/review.ts';
-import { ASSET_ORDER } from '../../model/review.ts';
+import { ASSET_LABEL, ASSET_ORDER } from '../../model/review.ts';
 import { groupFigures, isIncluded, pctOf } from './totals.ts';
 import { liquidityLabel } from '../classify/liquidity.ts';
 
@@ -65,8 +65,8 @@ export function computeAssetAllocation(holdings: readonly Holding[], totals: Tot
     const members = byAsset.get(asset);
     if (!members) continue;
     const products = [...groupBy(members, (h) => h.product).entries()]
-      .map(([p, ms]) => makeLine(`product:${asset}:${p}`, p, ms, totals, `${asset}, ${p}`));
-    assets.push({ asset, line: makeLine(`asset:${asset}`, asset, members, totals, asset), products: byCmvDescending(products) });
+      .map(([p, ms]) => makeLine(`product:${asset}:${p}`, p, ms, totals, `${ASSET_LABEL[asset]}, ${p}`));
+    assets.push({ asset, line: makeLine(`asset:${asset}`, ASSET_LABEL[asset], members, totals, ASSET_LABEL[asset]), products: byCmvDescending(products) });
   }
   const unknownLabels: string[] = [];
   for (const h of byAsset.get('Unknown') ?? []) {

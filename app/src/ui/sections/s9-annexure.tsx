@@ -6,8 +6,7 @@ import { useMemo } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
 import { readBlock } from '../../data/refdata.ts';
 import { portfolioCost } from '../../engine/cost.ts';
-import { ALL_DISTRIBUTORS, buildCostVM, COST_COLS, COST_TITLE, EDIT_HINT, REBASED, type CostVM } from '../../views/cost-vm.ts';
-import { MISSING_MARKER } from '../../config/formats.ts';
+import { ALL_DISTRIBUTORS, buildCostVM, COST_COLS, COST_TITLE, EDIT_HINT, FEE_NOT_GIVEN, REBASED, type CostVM } from '../../views/cost-vm.ts';
 import { Group } from '../components/group.tsx';
 import { NotesFold } from '../components/notes-fold.tsx';
 import { CioReadingFor } from '../components/cio-reading.tsx'; // W-211
@@ -69,7 +68,7 @@ export function CostBlock({ vm, on }: { vm: CostVM; on: CostHandlers }) {
                 <td class="num">{r.weight}</td>
                 <td class="num">
                   <input type="number" step="0.1" min="0" class="cost-er" aria-label={`Expense ratio of ${r.name} in bps`}
-                    value={r.missing ? '' : r.erBps} placeholder={MISSING_MARKER} data-edited={r.edited ? 'true' : undefined}
+                    value={r.missing ? '' : r.erBps} placeholder={FEE_NOT_GIVEN} data-edited={r.edited ? 'true' : undefined}
                     title="Enter the ratio in bps. Double-click to reset."
                     onChange={(e) => commit(r.name, (e.currentTarget as HTMLInputElement).value)}
                     onDblClick={() => on.er(r.name, null)} />

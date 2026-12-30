@@ -1,5 +1,5 @@
 {
- "note": "W-246 round 6 (CR-0028; the owner's ruling of 23 Dec 2026, \"Keep the Grand Total as it is today\"): `grand` is each client's Grand Total [XIRR, BMXIRR] at main 0d8bef7c, `assets` the asset class rows [XIRR, BMXIRR] at the sleeve rule's head 2c39c37f, on the synthetic books of the side-by-side kit and of tools/sleeve-xirr-book.js, with and without the transactions file. Percent, six decimals; a blank is null on the current dashboard and its status on the new one.",
+ "note": "W-246 round 6 (CR-0028; the owner's ruling of 23 Dec 2026, \"Keep the Grand Total as it is today\"): `grand` is each client's Grand Total [XIRR, BMXIRR] at main 0d8bef7c, `assets` the asset class rows [XIRR, BMXIRR] at the sleeve rule's head 2c39c37f, on the synthetic books of the side-by-side kit and of tools/sleeve-xirr-book.js, with and without the transactions file. Percent, six decimals; a blank is null on the current dashboard and its status on the new one. CR-0068: the row of no known class is keyed by the word the new dashboard prints, \"Not classified\"; its figures are as pinned.",
  "books": {
   "matching-probe": {
    "live": [
@@ -7,7 +7,7 @@
     {"client":"Sample Client M","grand":[10,9],"assets":{"Equity":[null,null],"Debt":[null,null],"Commodity":[null,null]}}
    ],
    "next": [
-    {"client":"Sample Client N","grand":[10,9],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Hybrid":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Unknown":[10,9]}},
+    {"client":"Sample Client N","grand":[10,9],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Hybrid":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Not classified":[10,9]}},
     {"client":"Sample Client M","grand":[10,9],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Commodity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}}
    ]
   },

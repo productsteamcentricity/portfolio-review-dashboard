@@ -4,7 +4,7 @@
 // Each reads what is printed, so that a test can show it failing on a changed text.
 
 import type { BookDeck } from './deck-books-run.ts';
-import { advisingOf, analyticsTexts, claimFaults, ctxOf, factsOfLine, isPart, planFaults, shapeText, slidesOf, standingFaults, type Said1 } from './commentary-checks.ts';
+import { activeFunds, advisingOf, analyticsTexts, claimFaults, ctxOf, factsOfLine, isPart, planFaults, shapeText, slidesOf, standingFaults, type Said1 } from './commentary-checks.ts';
 import { designOf, readSnapshot } from './snapshot-checks.ts';
 import { cioPage1VM } from '../../app/src/views/cio-pages-vm.ts';
 import { deckRun } from '../../app/src/commentary/page1.ts';
@@ -33,10 +33,23 @@ const HAS_ROW = ['CIO-E2', 'CIO-B4', 'CIO-B5', 'CIO-B1', 'CIO-B3', 'CIO-F1', 'CI
 /** Our view against the first paragraph of the Observations. `other`: another opening, for the test of the check itself. `by`: how it was read. */
 export function leadFaults(d: BookDeck, verdict: string = readSnapshot(d).view.verdict, first = openingLine(d)): { id: string; by: 'words' | 'row' | 'none'; bad: string[] } {
   if (!first) return { id: '', by: 'none', bad: [] };
-  const rows = designOf(d).rows.filter((r) => r.kind !== 'overall'), row = rows.find((r) => r.kind === first.id);
-  const words = SAYS[first.id] ?? (first.id === 'CIO-A1' && ctxOf(d).findings.some((f) => f.testId === 'CIO-A2' && f.severity !== 'positive') ? REPEATED : undefined);
+  // CR-0061: the weak funds of one category open the Observations, and the first row leads with ANOTHER category (the one that holds the
+  // most money): our view is then of that row, by its own words
+  const sleeve = first.id === 'OBS-SLEEVE' ? /Duplication within (.+?) funds comes with weak results\./.exec(first.text)?.[1] : undefined;
+  const elsewhere = sleeve !== undefined && designOf(d).rows.filter((r) => r.kind !== 'overall')[0]?.kind === 'CIO-A3' && designOf(d).rows.filter((r) => r.kind !== 'overall')[0]!.caption !== `${sleeve} funds`;
+  const rows = designOf(d).rows.filter((r) => r.kind !== 'overall'), own = rows.find((r) => r.kind === (elsewhere ? 'CIO-A3' : first.id));
+  // CR-0061, the review's delta: one company is one row. Where the Observations open with a company whose debt is above the limit for one
+  // issuer, the row on the company gives way to the row of that issuer, and our view is of the issuer's row
+  const row = own ?? (first.id === 'CIO-B1' ? rows.find((r) => r.kind === 'CIO-F1' && first.text.includes(r.sentences[0]!.split(' is ')[0]!)) : undefined);
+  // D484: the active fees are a row of the Snapshot and are said in its words, which follow the return; where the return is too far ahead
+  // for that row, our view is of the first row, and of none of the words above
+  const words = elsewhere || first.id === 'OBS-FEES' ? undefined : SAYS[first.id] ?? (first.id === 'CIO-A1' && ctxOf(d).findings.some((f) => f.testId === 'CIO-A2' && f.severity !== 'positive') ? REPEATED : undefined);
   const want = words ?? row?.issue;
+  // the active fees open the Observations on the pooled return of the active funds' own cash flows (combined.ts activeResult), and on
+  // nothing else: where the review has no such return, the page has another opening, whatever our view says
+  const c = ctxOf(d), unread = first.id === 'OBS-FEES' && c.pool(activeFunds(c).map((f) => f.key)) === null;
   const bad = first.id === '' ? [`the opening paragraph is no item of the page: ${first.text}`]
+    : unread ? [`the Observations are said to open with ${first.id}, and the active funds have no return on their own cash flows`]
     : words === undefined && !row && HAS_ROW.includes(first.id) ? [`the Observations open with ${first.id}, which has no row, and our view is "${verdict}"`]
     : want !== undefined ? (verdict.includes(want) ? [] : [`the Observations open with ${first.id} and our view is "${verdict}"`])
       // a neutral overall view, or a combined insight this slide has no row for: our view takes its first row, and none of the words above

@@ -16,6 +16,7 @@ import type { OverviewVM } from '../views/overview-vm.ts';
 import type { Prefs } from '../services/storage.ts';
 import type { LogoAsset, Wiring } from './wiring.ts';
 import type { MatchReport } from '../engine/match/resolve-holdings.ts';
+import { schemeKey } from '../engine/match/scheme-key.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { MonitorUploads } from '../data/performance-sources.ts';
 import type { LoadedMonitor, MonitorBlocks, MonitorLoadError, MonitorUploadKind } from '../ingest/load-monitor.ts';
@@ -73,7 +74,7 @@ import type { CioPagesExport, LookthroughExport, ObservationsExport, WorkbookSco
 import { workbookObservationsOf } from '../exports/xlsx/sheets/observations.ts';
 import type { ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
-import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, withToggles, type DeckInputs } from '../views/deck-picker-vm.ts';
+import { deckPlanOf, deckScopeOf, effectivePicks, pickedRequest, togglePicks, withToggles, type DeckInputs } from '../views/deck-picker-vm.ts';
 import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
 import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: section 8 and deckInputsOf
 import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type MarketDeck, type MarketPictureAction, type MarketSlide, type MarketState } from '../views/market-update.ts';
@@ -82,6 +83,8 @@ import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type AifTable, type TaxChoi
 import { planTaxOfReview, type PlanTaxVM } from '../views/plan-tax-vm.ts'; // CR-0063
 import type { PlanTaxSheetInput } from '../exports/xlsx/sheets/plan-tax.ts'; // CR-0066
 import { planStagesOfReview } from '../views/plan-stages-vm.ts'; // CR-0067
+import { weightedBeforeAfter } from '../views/weighted-analytics.ts'; // CR-0065
+import { c54Empty } from '../exports/pptx/components/C-54-weighted-analytics.ts';
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { performanceSourcesFrom, returnDataDay } from '../data/performance-sources.ts';
@@ -402,6 +405,7 @@ function cioExtrasOf(s: AppState, r: Extract<CioRun, { run: unknown }>): ExtrasO
           return p.fund.kind === 'value' && p.bench.kind === 'value' && p.coverage === 1 && p.benchCoverage === 1 ? { fund: p.fund.v, bench: p.bench.v } : null;
         },
         risk: risk?.kind === 'value' ? risk.v.funds : {},
+        schemes: new Map(review.holdings.map((x) => [x.id as string, schemeKey(x)])),
         outcome: key === 'family' ? planOutcomeOf(plan, review.holdings, s.lookthrough.result?.holdings, equityLooked({ review, lookthrough: s.lookthrough.result }, plan ?? null)) : null,
       };
     },
@@ -633,7 +637,21 @@ export function deckInputsOf(s: AppState, cio: 'peek' | 'compute' = 'peek'): Dec
   const run = cioWordedRunOfState(s, pageCioRefs(), cio === 'peek');
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, deckNames: s.deckNames, mfa: mfaSources(mfaAsOn(s.review)), fundScores: s.fundScores ?? null, hasLogo: s.logo !== null, cio: { state: cioShownStateOf(s, run), run, stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek'), refs: pageCioRefs() } };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, deckNames: s.deckNames, mfa: mfaSources(mfaAsOn(s.review)), fundScores: s.fundScores ?? null, hasLogo: s.logo !== null, cio: { state: cioShownStateOf(s, run), run, stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek'), refs: pageCioRefs() }, ...(analyticsNowNoneOf(s) ? { analyticsNowNone: true } : {}) };
+}
+
+/** CR-0065 (review V-258): the Portfolio Analytics of the portfolio as it is would be a page of dashes: no mutual fund held and no
+ * figure known (C-54's c54Empty of the side now), so the picker leaves it out, before a plan and without one. Worked once for a
+ * review and its sources, not at every reading of the picker. */
+const nowNoneMemo = new WeakMap<Review, { performance: unknown; lookthrough: unknown; scores: unknown; none: boolean }>();
+function analyticsNowNoneOf(s: AppState): boolean {
+  const review = s.review;
+  if (!review || !review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0)) return false;
+  const scores = s.fundScores ?? null, m = nowNoneMemo.get(review);
+  if (m && m.performance === s.performance && m.lookthrough === s.lookthrough.result && m.scores === scores) return m.none;
+  const none = c54Empty(weightedBeforeAfter({ review, performance: s.performance, lookthrough: s.lookthrough.result, indexProxies: pageIndexProxies(), mfa: mfaSources(mfaAsOn(review)), fundScores: scores }, null).before);
+  nowNoneMemo.set(review, { performance: s.performance, lookthrough: s.lookthrough.result, scores, none });
+  return none;
 }
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
@@ -700,7 +718,9 @@ function scenarioOfFile(s: AppState): DeckScenario | null {
   // CR-0067: the same sales in stages, each unit once it is long term, on the same transactions file, day and entries
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
   const planStages = after && planTax ? planStagesOfReview(planTax, s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, s.scenario.plan.rows, undefined, aifUploadedOf(s.monitors)) : null;
-  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}), ...(planStages ? { planStages } : {}) };
+  // CR-0065: after a plan into a fund typed in by name nothing of Portfolio Analytics may be known: the picker then leaves that slide out
+  const analyticsNone = !!after && !!s.review && c54Empty(weightedBeforeAfter({ review: s.review, performance: s.performance, lookthrough: s.lookthrough.result, indexProxies: pageIndexProxies(), mfa: mfaSources(mfaAsOn(s.review)), fundScores: s.fundScores ?? null }, after).after!);
+  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}), ...(planStages ? { planStages } : {}), ...(analyticsNone ? { analyticsNone } : {}) };
 }
 
 /**
@@ -946,6 +966,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   ipsProfile: WHOLE, // W-180: section 2's IPS profile
   deckNames: WHOLE, // CR-0037: the name on the cover and in the titles that carry one
   hasLogo: WHOLE, // CR-0062: with no logo the deck has no logo page
+  analyticsNowNone: WHOLE, // CR-0065: Portfolio Analytics of the portfolio as it is has nothing to show
   ipsOverrides: WHOLE, // CR-0025: the analyst's own numbers over it (replaced, never changed in place)
   fundScores: (m) => (m ? m.size : null), // CR-0052: the pack's scores (the pack itself is among the uploads in use)
   cio: (c) => c?.state ?? null, // CR-0020: the CIO pages' edits and ticks (their run follows the inputs above and the pack)
@@ -972,7 +993,7 @@ export function deckSourceOf(s: AppState, download: DeckDownload, packSha: strin
   const toggles = s.deckPicks === null || download.kind === 'picked' ? {} : withToggles(deckPlanOf(inputs), s.deckPicks);
   const req: SelectionRequest = download.kind === 'full' ? { scope: 'full', ...toggles }
     : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId, ...toggles }
-      : { scope: 'picked', ids: effectivePicks(deckPlanOf(inputs), s.deckPicks) };
+      : pickedRequest(deckPlanOf(inputs), s.deckPicks); // CR-0065: with the dividers the analyst unticked
   // The files carry the engine's audit and every export of this review so far, numbered audit:n.
   const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...ipsAuditOf(s), ...s.exportLog]) };
   return { input: { ...inputs, review, irrReturns: s.irr.returns }, req, logo: s.logo, uploads: uploadsInUseOf(s, packSha) };

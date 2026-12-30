@@ -15,7 +15,7 @@
 
 import type { CellDisplay } from '../../../views/format.ts';
 import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../../../views/performance.ts';
-import { DIRECT_HOLDING_MARKER } from '../../../views/performance.ts';
+import { DIRECT_HOLDING_MARKER, singlePlanNote } from '../../../views/performance.ts';
 import { plural } from '../../../views/format.ts';
 import type { Tenor } from '../../../engine/returns/performance.ts';
 import type { HoldingId } from '../../../model/ids.ts';
@@ -57,6 +57,8 @@ export const C22_LAYOUT = {
   indent: { group: 7.2, fund: 14, bench: 14 } as Record<PerformanceRowVM['kind'], number>,
   /** The brief's widths, in inches: the name, a scheme's facts before its returns, any other figure. */
   shares: { name: 2.94, lead: 0.96, figure: 0.75 },
+  /** CR-0062, after its review: the most the smallest type of a slide's tables gives way, in points, so that their first columns line up (`lined`). */
+  lineLoss: 1,
   /** Title, footnote, preview marker; a slide with no table has the notes box too. */
   textBoxes: { table: 3, noTable: 4 },
   textBoxBudget: 4,
@@ -88,6 +90,9 @@ export type C22Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null; title?: string;
   /** CR-0039: C-23's proposed funds with no table (c23Absent); absent: C-22's holdings with none, counted. */
   proposed?: readonly string[];
+  /** CR-0062, after its review: the most the smallest type of a slide's tables gives way, in points, for the one width of their first
+   * columns (`lined`); absent: C22_LAYOUT.lineLoss. Under zero no width is asked, and each table stands as sized on its own. */
+  lineLoss?: number;
   /** CR-0043: the holdings the adviser's plan sells whole (soldWhole of C-27). A row is tinted, and the footnote says so, only when
    * every holding it stands for is sold whole: a fund one member sells and another keeps is not. */
   exited?: ReadonlySet<HoldingId>;
@@ -136,13 +141,16 @@ export function c22NoTable(vm: Pick<PerformanceVM, 'buckets' | 'noTable'>): stri
 
 type Placed = { b: PerformanceBucketVM; rows: PerformanceRowVM[]; table: FitTable<PerformanceRowVM>; page: FitTablePage<PerformanceRowVM> };
 
-/** How a table of a group is fitted into a box. */
-function specOf(g: Group, b: PerformanceBucketVM, box: Box, marks: ReadonlySet<string>, measure: Measure, keep = 0): FitTableSpec<PerformanceRowVM> {
+/** How a table of a group is fitted into a box. `name0`: the width its first column is to have, in points (the tables of a slide in
+ * line, `lined`): its least width and its share of the box, the other columns sharing the rest as before. */
+function specOf(g: Group, b: PerformanceBucketVM, box: Box, marks: ReadonlySet<string>, measure: Measure, keep = 0, name0?: number): FitTableSpec<PerformanceRowVM> {
   const S = C22_LAYOUT.shares;
   const end = b.rows[b.rows.length - 1];
+  const others = [...b.leadHeads.map(() => S.lead), ...b.cols.map(() => S.figure), ...b.tailHeads.map(() => S.figure)], all = others.reduce((a, s) => a + s, 0);
   return {
+    ...(name0 === undefined ? {} : { least: { 0: name0 } }),
     joined: true, box, header: [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)], rows: b.rows, wrap: [0], rowMax: C22_LAYOUT.rowMax, dense: true, measure,
-    shares: [S.name, ...b.leadHeads.map(() => S.lead), ...b.cols.map(() => S.figure), ...b.tailHeads.map(() => S.figure)],
+    shares: name0 === undefined || all === 0 ? [S.name, ...others] : [name0, ...others.map((s) => (Math.max(0, box.w - name0) * s) / all)],
     cells: (r) => ({ texts: [deckText(r.name) + markOf(r, marks), ...rowTexts(r, b)], bold: r.kind === 'group', indent: C22_LAYOUT.indent[r.kind] }),
     // A continuation page repeats its group row above its first fund or benchmark row (review F4).
     kinds: { isTotal: () => false, isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0 },
@@ -157,14 +165,14 @@ const FLOORS: ReadonlyArray<number | undefined> = [undefined, ...FIT.onePagePads
  * CR-0062: a group's tables on ONE slide, or null when they do not fit on it at the floor (9 pt type, a point above and below a line).
  * Each table has the height it needs at the widest margins that hold them all, and its share of the room that is left.
  */
-function layOne(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[][] | null {
+function layOne(g: Group, marks: ReadonlySet<string>, measure: Measure, name0?: number): Placed[][] | null {
   const room = CONTENT_AREA.h - (g.tables.length - 1) * C22_LAYOUT.gap;
   for (const pad of FLOORS) {
-    const needs = g.tables.map((b) => leastTableHeight(specOf(g, b, CONTENT_AREA, marks, measure), pad));
+    const needs = g.tables.map((b) => leastTableHeight(specOf(g, b, CONTENT_AREA, marks, measure, 0, name0), pad));
     const all = needs.reduce<number>((a, h) => a + (h ?? Infinity), 0);
     if (all > room + 1e-9) continue;
     const placed = g.tables.map((b, i): Placed => {
-      const table = fitTable<PerformanceRowVM>({ ...specOf(g, b, { ...CONTENT_AREA, h: ((needs[i] as number) * room) / all }, marks, measure), onePage: true });
+      const table = fitTable<PerformanceRowVM>({ ...specOf(g, b, { ...CONTENT_AREA, h: ((needs[i] as number) * room) / all }, marks, measure, 0, name0), onePage: true });
       return { b, rows: (table.pages[0] as FitTablePage<PerformanceRowVM>).rows, table, page: table.pages[0] as FitTablePage<PerformanceRowVM> };
     });
     return placed.every((p) => p.table.pages.length === 1 && p.table.fits) ? [placed] : null;
@@ -173,9 +181,9 @@ function layOne(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[
 }
 
 /** A group's tables over its slides: the first table runs over the slides it needs, the others stand under its last rows. */
-function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[][] {
+function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure, name0?: number): Placed[][] {
   const [first, ...rest] = g.tables as [PerformanceBucketVM, ...PerformanceBucketVM[]];
-  const fit = (b: PerformanceBucketVM, box: Box, keep = 0): FitTable<PerformanceRowVM> => fitTable<PerformanceRowVM>(specOf(g, b, box, marks, measure, keep));
+  const fit = (b: PerformanceBucketVM, box: Box, keep = 0): FitTable<PerformanceRowVM> => fitTable<PerformanceRowVM>(specOf(g, b, box, marks, measure, keep, name0));
   // The tables under the first take their rows' share of the slides' height, so the rows of a slide are about as high.
   const all = g.tables.reduce((a, b) => a + rowsOf(b), 0);
   const pages = Math.max(1, Math.ceil((all * FIT.table.rowMin) / CONTENT_AREA.h));
@@ -190,16 +198,83 @@ function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[
   return slides;
 }
 
+/** The width of the first column of each table of a layout. */
+const firstWidths = (slides: readonly Placed[][]): number[] => [...new Set(slides.flat().map((p) => p.table))].map((t) => t.widths[0] as number);
+
+/**
+ * CR-0062, after its review: the tables of a group have ONE width for their first column, so that the names of tables that share a
+ * slide start and end in line. Each table is sized on its own first (`own`); then all are laid again (`lay`) with one width for
+ * the first column, one of their own widths. A table of many columns has no room beside the wide first column of a table of few, and
+ * a table of few columns in a large type has names too long for the first column of a table of many: it then comes down in type
+ * towards the others. Of the widths that serve all, the one that leaves the smallest type of the tables largest is taken, then the
+ * one with the larger types overall, then the wider. No table stands on more slides for it, none has one more name on two lines,
+ * and none falls more than `most` points under the smallest type the tables had on their own (never under the floor: the fit holds
+ * that). Where no width serves all so, each table keeps its own.
+ */
+function lined(own: Placed[][], lay: (name0: number) => Placed[][] | null, most: number): Placed[][] {
+  const even = (slides: readonly Placed[][]): boolean => { const ws = firstWidths(slides); return Math.max(...ws) - Math.min(...ws) < 0.05; };
+  if (most < 0 || firstWidths(own).length < 2 || even(own)) return own;
+  const of = (slides: readonly Placed[][]): Map<PerformanceBucketVM, FitTable<PerformanceRowVM>> => new Map(slides.flat().map((p) => [p.b, p.table]));
+  const before = of(own);
+  const least = Math.min(...[...before.values()].map((t) => t.size)) - most;
+  type Tried = { slides: Placed[][]; /** The smallest type of the tables. */ small: number; /** Their types added up. */ sum: number; /** No table is smaller than on its own. */ free: boolean };
+  const attempt = (w: number): Tried | null => {
+    let next: Placed[][] | null;
+    try { next = lay(w); } catch (e) { if (e instanceof RangeError) return null; throw e; } // the other columns have no room beside so wide a first one
+    if (next === null || next.length > own.length || next.flat().some((p) => !p.table.fits)) return null;
+    const now = [...of(next)];
+    if (now.some(([b, t]) => { const was = before.get(b); return was === undefined || t.wrapped > was.wrapped || t.size < least - 1e-9; })) return null;
+    const sizes = now.map(([, t]) => t.size);
+    return { slides: next, small: Math.min(...sizes), sum: sizes.reduce((a, z) => a + z, 0), free: now.every(([b, t]) => t.size >= (before.get(b)?.size ?? Infinity) - 1e-9) };
+  };
+  let best: Tried | null = null;
+  for (const w of [...new Set(firstWidths(own))].sort((a, b) => b - a)) {
+    let next = attempt(w);
+    // a name of one table needs more than this width: the width that table takes, when every table can take it
+    if (next !== null && !even(next.slides)) next = attempt(Math.max(...firstWidths(next.slides)));
+    if (next === null || !even(next.slides)) continue;
+    if (best === null || next.small > best.small + 1e-9 || (Math.abs(next.small - best.small) <= 1e-9 && next.sum > best.sum + 1e-9)) best = next;
+    if (best.free) break; // no table gives anything: the widest such width
+  }
+  return best?.slides ?? own;
+}
+
 /** The names of a slide's tables in its title: "Equity MF and Hybrid MF". */
 const names = (bs: readonly PerformanceBucketVM[]): string => bs.map((b) => deckText(b.key)).join(', ').replace(/, ([^,]*)$/, (_all, x: string) => ` and ${x}`);
+
+/** The plan and date of a slide's tables, a sentence for each; `short`: one for those that share them ("Equity MF and Debt MF, Regular plans, as on 15 Dec 2026."). */
+function titleLine(tables: readonly PerformanceBucketVM[]): Line {
+  const tail = (b: PerformanceBucketVM): string => (b.title.startsWith(b.key) ? b.title.slice(b.key.length) : b.title);
+  const same = [...new Set(tables.map(tail))].map((t) => ({ t, of: tables.filter((b) => tail(b) === t) }));
+  return { text: tables.map((b) => `${b.title}.`).join(' '), short: same.map(({ t, of }) => (t === of[0]?.title ? `${t}.` : `${names(of)}${t}.`)).join(' '), rank: 0 };
+}
 
 /** The view-model's sentence on the benchmarks' own date starts so (views/performance.ts). */
 const BENCH_DATE = 'Benchmarks as on ';
 
-/** A sentence of a footnote. `rank` 0 is printed first when room is short (what the figures are and the holdings with none), 1 next (a
- * table's own holdings with no returns, by their `short` count), 2 last; the sentences stand in their own order whatever their rank. */
-type Line = { text: string; rank: 0 | 1 | 2; short?: string };
-/** The sentences two footnote lines hold: by rank, then each short form made whole and the others in order, while they fit. */
+/** ", as for every fund of this table" of a held Direct plan's note: not said of a slide on which another table's note leaves it out. */
+const AS_ALL = ', as for every fund of this table';
+/** The two notes on a full slide, so that no holding without a row loses its name for them. */
+export const C22_SHORT_NOTES = { held: `${DIRECT_HOLDING_MARKER} Direct plan held: the Regular plan's figures.`, single: '\u2020 Only a Direct plan: that plan\'s figures.' } as const;
+/** One sentence for each mark of a slide's tables, with the number of rows of them all, and its short form (CR-0077, D531). */
+function markLines(tables: readonly PerformanceBucketVM[], marked: readonly string[], marks: readonly string[]): Line[] {
+  const countOf = (x: string): number => { const k = Number(/\d+/.exec(x)?.[0]); return x === singlePlanNote(k) ? k : 0; };
+  const single = tables.reduce((a, b) => a + b.notes.reduce((k, x) => k + countOf(x), 0), 0);
+  const every = markerNotes(marked, [DIRECT_HOLDING_MARKER]).every((x) => x.includes(AS_ALL));
+  const bought = marked.some((x) => /^\S In the Direct plan: /.test(x)); // true of a scheme with only a Direct plan too
+  const one = (x: string): Line => {
+    if (countOf(x) > 0) return bought ? { text: '', rank: 1 } : { text: singlePlanNote(single), short: C22_SHORT_NOTES.single, rank: 1 };
+    if (!x.startsWith(`${DIRECT_HOLDING_MARKER} `)) return { text: x, rank: 1 };
+    const cut = x.replace(AS_ALL, () => '');
+    return { text: every ? x : cut, middle: cut, short: C22_SHORT_NOTES.held, rank: 1 };
+  };
+  return markerNotes(marked, marks).map(one).filter((l, i, ls) => l.text !== '' && ls.findIndex((k) => k.text === l.text) === i);
+}
+
+/** A sentence of a footnote. When room is short, `rank` 0 is printed first (what the figures are, the holdings with none, by their `short` count, and the benchmarks' date: they
+ * never fall for a mark's note), 1 next (the notes of the marks, by their `short` form, and the basis of the returns), 2 last; the sentences stand in their own order whatever their rank. */
+type Line = { text: string; rank: 0 | 1 | 2; short?: string; middle?: string; names?: true };
+/** The sentences two footnote lines hold: by rank, then the holdings with no returns by name, then each other short form made whole and the others in order, while they fit. */
 function fill(lines: readonly Line[], measure: Measure): string[] {
   let at: string[] = lines.map(() => '');
   const printed = (xs: readonly string[]): string[] => [...new Set(xs.filter((x) => x !== ''))];
@@ -208,7 +283,7 @@ function fill(lines: readonly Line[], measure: Measure): string[] {
     if (footnoteFits(printed(next).join(' '), measure)) at = next;
   };
   for (const rank of [0, 1]) lines.forEach((l, i) => { if (l.rank === rank) put(i, l.short ?? l.text); });
-  lines.forEach((l, i) => put(i, l.text));
+  for (const named of [true, false]) for (const rank of [1, 2, 0]) lines.forEach((l, i) => { if ((l.names === true) === named && l.rank === rank) { if (l.middle) put(i, l.middle); put(i, l.text); } });
   return printed(at);
 }
 
@@ -229,20 +304,22 @@ function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Mea
   const counts = new Map(g.tables.flatMap((b) => (b.notShown ?? []).map((x): [string, string] => [x.note, `${plural(x.names.length, 'holding', 'holdings')}${g.tables.length > 1 ? ` (${deckText(b.key)})` : ''} ${x.why}.`])));
   const plain = g.notes.filter((x) => !marked.includes(x)).map((x, i): Line => {
     const short = counts.get(x);
-    return short !== undefined ? { text: x, short, rank: 1 } : { text: whose(x), rank: i === 0 || dated(x) ? 0 : 2 };
+    return short !== undefined ? { text: x, short, rank: 0, names: true } : { text: whose(x), rank: dated(x) ? 0 : i === 0 ? 1 : 2 };
   });
   const hasNA = (b: PerformanceBucketVM, rows: readonly PerformanceRowVM[]): boolean => rows.some((r) => rowTexts(r, b).includes(DECK_EMPTY.unknown));
   const first = (text: string): Line => ({ text, rank: 0 });
-  const marksOf = markerNotes(marked, mine).map((text): Line => ({ text, rank: 2 }));
+  const second = (text: string): Line => ({ text, rank: 1 }), marksOf = markLines(g.tables, marked, mine);
   const linesOf = (list: readonly string[]): Line[] => [
-    ...g.tables.map((b) => first(`${b.title}.`)), first(c22UnitNote(g.tables)), ...list.map(first), ...plain.slice(0, 1), ...marksOf,
-    first(g.tables.some((b) => b.rows.some(isExit)) ? C22_EXIT_NOTE : ''), first(g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : ''), ...plain.slice(1),
+    titleLine(g.tables), first(c22UnitNote(g.tables)), ...list.map(first), ...plain.slice(0, 1), ...marksOf,
+    first(g.tables.some((b) => b.rows.some(isExit)) ? C22_EXIT_NOTE : ''), second(g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : ''), ...plain.slice(1),
   ];
   const last = absent[absent.length - 1] ?? [];
   const least = fill(linesOf(last), measure);
-  const figures = [...linesOf([]).filter((l) => l.rank === 0), ...marksOf].map((l) => deckText(l.text)).filter((x) => least.includes(x));
+  // each sentence on the figures, in one form or the other, that the shortest list leaves room for
+  const says = (xs: readonly string[], l: Line): boolean => [l.text, l.middle ?? l.text, l.short ?? l.text].some((x) => xs.includes(deckText(x)));
+  const figures = linesOf([]).filter((l) => l.rank < 2 && says(least, l));
   const kept = absent.slice(0, -1).map((list) => ({ list, kept: fill(linesOf(list), measure) }))
-    .find((x) => [...figures, ...x.list.map(deckText)].every((s) => x.kept.includes(s)))?.kept ?? least;
+    .find((x) => figures.every((l) => says(x.kept, l)) && x.list.every((s) => x.kept.includes(deckText(s))))?.kept ?? least;
   const marks = new Set(mine.filter((m) => markerNotes(kept, [m]).length > 0));
   return {
     marks,
@@ -281,13 +358,20 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
     laid.push({ g, foot: footFor(g, last), slides: null });
   });
   const groups = laid.map((x) => x.g);
-  for (const { g, foot, slides: one } of laid) {
+  const drawn = laid.map(({ g, foot, slides: one }) => {
     // and a group that runs over several slides stands on one when it fits there at the floor
     const usual = one ?? layOut(g, foot.marks, measure);
-    const slides = usual.length > 1 ? layOne(g, foot.marks, measure) ?? usual : usual;
+    const packed = usual.length > 1 ? layOne(g, foot.marks, measure) : null;
+    const onOne = packed !== null || one !== null;
+    return { g, foot, slides: lined(packed ?? usual, (w) => (onOne ? layOne(g, foot.marks, measure, w) : layOut(g, foot.marks, measure, w)), opts.lineLoss ?? C22_LAYOUT.lineLoss) };
+  });
+  // C-23 has one title for all its tables, so its slides are counted together: "(1/2)", "(2/2)" (CR-0062, after its review). C-22
+  // names the tables of a slide in its title: each run of slides is counted on its own, as before.
+  const together = opts.title !== undefined, total = drawn.reduce((a, x) => a + x.slides.length, 0);
+  for (const { g, foot, slides } of drawn) {
     slides.forEach((placed, p) => {
       slideNo += 1;
-      const slide = chromeSlide(pptx, { title: titled(g.tables), page: p + 1, pages: slides.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.of(placed) });
+      const slide = chromeSlide(pptx, { title: titled(g.tables), page: together ? slideNo : p + 1, pages: together ? total : slides.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.of(placed) });
       let y = CONTENT_AREA.y;
       placed.forEach(({ b, table, page }, i) => {
         const header = [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)];

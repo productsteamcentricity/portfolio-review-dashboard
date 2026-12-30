@@ -68,6 +68,31 @@ describe('a sentence beside a plan', () => {
     const glance = 'Trimming House X back toward the 20% cap and redeploying into other quality houses already held (House Y) would reduce house-level concentration.';
     assert.equal(glanceOnHouses(glance, [house('House X', 'A'), house('House Z', 'C')], '20%', [open], new Said('crore')), glance);
   });
+  test('a scheme that changes its plan is not exited: it moves to the Direct plan, and its house is kept (CR-0064, D462)', () => {
+    const raw = adviserPlan([{ action: 'Exit', holdingIds: ['A'] as never }, { action: 'Partial Rebalance', holdingIds: ['B'] as never }], ['A', 'B', 'C'], new Map(), new Set(['A']));
+    const stays = { less: false, more: false, out: false, to: 'direct' } as const, own: PlanOnDeck = { ...raw, switches: new Map([['A', { key: 'a', move: stays }], ['B', { key: 'b', move: stays }]]) };
+    assert.equal(say([own], LOWERED, [T('A')]), "The adviser's plan moves it to the Direct plan.");
+    assert.equal(say([own], LOWERED, [T('A'), T('B')]), "The adviser's plan moves both to the Direct plan.");
+    assert.equal(say([own], LOWERED, [T('A'), T('C')]), "The adviser's plan moves Sample A to the Direct plan and keeps the other.");
+    assert.equal(say([own], LOWERED, [T('A')], { what: 'fund behind' }), "The adviser's plan moves Sample A to the Direct plan.");
+    assert.equal(say([own], LEFT_ALONE, [T('A')]), "The adviser's plan moves it to the Direct plan.", 'it is not left alone');
+    // money of it stays in the plan it leaves: a part moves
+    const half = { ...stays, part: true } as const, some: PlanOnDeck = { ...raw, switches: new Map([['A', { key: 'a', move: half }], ['B', { key: 'b', move: stays }]]) };
+    assert.equal(say([some], LOWERED, [T('A')]), "The adviser's plan moves part of it to the Direct plan.");
+    assert.equal(say([some], LOWERED, [T('A'), T('C')]), "The adviser's plan moves part of Sample A to the Direct plan and keeps the other.");
+    assert.equal(say([some], LOWERED, [T('A'), T('B')]), "The adviser's plan moves Sample B to the Direct plan and moves part of Sample A to the Direct plan.");
+    assert.equal(say([own], LOWERED, [{ label: 'Sample category', ids: ['A', 'C'] }]), "The adviser's plan moves part of it to the Direct plan.", 'one of its two funds');
+    assert.equal(say([own], NOT_ADDED_TO, [T('A')]), 'ADVICE');
+    assert.equal(say([own], LOWERED, [{ label: 'House X', ids: ['A'], houses: ['House X'] }]), "The adviser's plan keeps it as it is.");
+    // part of the money leaves the scheme: it is reduced, never exited
+    const less: PlanOnDeck = { ...raw, switches: new Map([['A', { key: 'a', move: { less: true, more: false, out: false } }]]) };
+    assert.equal(say([less], KEPT, [T('A')]), 'ADVICE');
+    assert.equal(say([less], LEFT_ALONE, [T('A')]), "The adviser's plan reduces it.");
+    // the two plans of one scheme side by side: there the one that is sold leaves
+    const two: PlanOnDeck = { ...raw, switches: new Map([['A', { key: 'a', move: stays }], ['C', { key: 'a', move: stays }]]) };
+    assert.equal(everyPlan([two], ONE_STAYS, [T('A'), T('C')]), true);
+    assert.equal(everyPlan([own], ONE_STAYS, [T('A'), T('C')]), false);
+  });
   test('a folded finding goes in before the closing sentence, whichever it is', () => {
     const at = (t: string): string => t.slice(closingAt(t) + 2);
     assert.match(at('One. Two. We recommend waiting.'), /^We recommend waiting/);
