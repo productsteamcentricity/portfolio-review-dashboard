@@ -12,6 +12,30 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   REIT or an InvIT held by a fund counts with the fund, and that the credit ratings leave out bonds held directly.
 - **Debt Analytics** says why the issuer shares and the shares by rating of one issuer can differ. Record: [CR-0068](docs/change-requests/CR-0068-small-truths.md).
 
+### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
+- **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
+  file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption
+  applied, the gains at the slab rate (not in the tax), the tax before surcharge and cess, and the tax with them. Under the table: how the
+  estimate is made (oldest units first, the date of the values, the rates, the exemption taken as used, the slab rate) and what it leaves out
+  (holdings named with their sale value, exit load, gains already booked, marginal relief; every investor a resident individual).
+- **Surcharge** is the rate of the band the gains of the plan reach on their own, other income counted as nil, never above the 15% cap on
+  capital gains; cess 4%. The bands are in the tax rule file with their source.
+- **Portfolio Actions** prints the estimate in its footnote in place of "Tax and exit load: not assessed."; without the transactions file it
+  says that the file is not loaded; a plan that sells nothing says that no tax arises. **Rebalance and Why** no longer says that the tax is
+  not assessed in a deck that gives it. Exit load stays "not assessed".
+- **Worked on the number of units** (the owner's rule of 30 Dec 2026): the plan's amount of each sale is read as units at the value of one unit
+  (to 0.001 unit, never more than held; `engine/plan-units.ts`) and the units are taken from the oldest lots first. The slide and Portfolio
+  Actions say so. A holding whose lots are kept in rupees is worked on value and named under its reason: no units on file, or a purchase
+  without a price in the transactions file (a switch-in, as a rule); with the slide left out the short basis counts such holdings.
+- **No paragraph of the slide's text is ever left off:** the text stands under the table while it has room there, at a smaller type
+  (down to 9 pt) before a slide is added; where it has none, the table keeps its slide whole and the text follows on a slide of its own.
+  "Not included" is said first. A test holds it for families of 1 to 16 investors with the text at its longest.
+- **The figure never stands without its basis:** with the slide left out, Portfolio Actions prints the basis in short beside the figure, or
+  no figure where it has no room. Everything the estimate leaves out is named in both places. Lots bought before 1 Feb 2018: the slide says
+  that the tax on them may be overstated. A valuation date from 1 Apr 2027, whose rules are not confirmed, has no tax of a plan.
+- Not done: a staged plan over two tax years, a harvest with a buy-back, gains already realised, the figure on the Review Snapshot, the
+  screen and the workbook. The current dashboard and its bundle are unchanged. Record: [CR-0063](docs/change-requests/CR-0063-deck-tax-impact.md).
+
 ### Changed (W-288, CR-0062, new dashboard's deck and logo chooser; in review)
 - **Every deck opens with a logo page:** the logo chosen in section 1, alone, centred on a white page, before the cover. It can be unticked in the
   slide picker; a preview build's marker is on every slide but that one; a deck without a logo has no such page.

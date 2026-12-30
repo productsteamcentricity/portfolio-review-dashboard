@@ -881,6 +881,32 @@ export function surchargeCapFor(table: TaxRuleTable, fyStart: number, category: 
   return capped ? { status: 'capped', cap: table.surcharge.capRate } : { status: 'not-capped' };
 }
 
+/**
+ * CR-0063 (D457): the surcharge bands of an individual, by total income: the rate of a band holds for income ABOVE its
+ * amount, in rupees. Source: design §10.7 (docs/new-build/capital-gains-upload.md, the surcharge table), its rows
+ * "FY 2023-24 to FY 2025-26" and "FY 2026-27 (tax year, 2025 Act)": nil up to Rs 50 lakh, 10% above Rs 50 lakh, 15% above
+ * Rs 1 crore, 25% above Rs 2 crore, and above Rs 5 crore 37% (old regime) or 25% (default regime); those rows name their
+ * own sources (Reckoner TY2026-27, Tax Slabs & Surcharge!A31, B33 to E37; the budget memoranda). The bands above 15% are
+ * tested on income without the capped gains and differ by regime: a reader of them for a capital gain takes the cap
+ * first (surchargeCapFor). Marginal relief at a threshold is not applied (§10.7). Kept beside the table and not in
+ * data/owner/tax-rules.json, which the maximum rates and the cap stay in; a year outside these rows has no band here
+ * until its own row is added.
+ */
+export interface SurchargeBand { above: number; rate: number }
+export const SURCHARGE_BANDS: ReadonlyArray<{ fyFrom: number; fyTo: number; bands: readonly SurchargeBand[] }> = [
+  { fyFrom: 2023, fyTo: 2026, bands: [{ above: 5_000_000, rate: 0.1 }, { above: 10_000_000, rate: 0.15 }, { above: 20_000_000, rate: 0.25 }, { above: 50_000_000, rate: 0.37 }] },
+];
+
+export type SurchargeBandLookup = { status: 'ok'; rate: number; above: number | null } | { status: 'outside-table' };
+
+/** The surcharge rate of the band a total income reaches in a financial year: 0 at or under the first band's amount. */
+export function surchargeBandFor(fyStart: number, totalIncome: number, bands: typeof SURCHARGE_BANDS = SURCHARGE_BANDS): SurchargeBandLookup {
+  const year = bands.find((y) => fyStart >= y.fyFrom && fyStart <= y.fyTo);
+  if (year === undefined) return { status: 'outside-table' };
+  const reached = [...year.bands].sort((a, b) => b.above - a.above).find((b) => totalIncome > b.above);
+  return reached ? { status: 'ok', rate: reached.rate, above: reached.above } : { status: 'ok', rate: 0, above: null };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Category map (§10.5a)
 
