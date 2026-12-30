@@ -4,6 +4,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-300, CR-0072, new dashboard: slides, workbook and screen; in review)
+- **Portfolio Holdings: "Total Gain/Loss" is headed "Unrealised Gain/Loss"** on the slide, the screen and in the workbook's client sheets. The figure is as it was:
+  market value less the amount invested in the units still held. The foot says that the file's XIRR also counts units sold earlier, so the two can differ in sign.
+- **A fund's folios stand together,** at two distributors or in two plans too: the funds of a product are in the order of their whole value, a fund's holdings
+  next to each other, and a page of the slide does not end inside a fund of up to eight rows unless that takes a slide more.
+- **Contributors and Laggards: one line for a fund** across its folios and plans. Where they have one XIRR together, the contribution is the allocation times
+  that XIRR, as the row prints it, no longer the sum of the folios at their own.
+- **Every laggard is ranked on one basis,** named in the title, the last column and the foot: XIRR less benchmark XIRR, both since purchase; over three years
+  only where the lines with both hold less than half of the value that can be ranked. A one-year return ranks nothing. Folios with no one XIRR are
+  ranked by their own gaps, weighted by market value.
+- **A laggard that is a contributor too says why** under its name; a line that adds nothing, or takes away, is no contributor.
+- **The download panel says what a transactions file would add** while the review has none: one quiet line; no download waits for it.
+- Not done: a total gain that counts units sold. The current dashboard and its bundle are unchanged. Record: [CR-0072](docs/change-requests/CR-0072-holdings-one-basis.md).
+
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
   file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption
