@@ -54,6 +54,7 @@ function Draft({ vm, applied, status, onApply }: { vm: Extract<AiaScreenVM, { ki
           </li>
         ))}
       </ul>
+      {vm.noUnits ? <p class="muted" id="aia-no-unit">{vm.noUnits}</p> : null}
       <div class="aia-apply">
         <button type="button" class="btn btn-primary" id="aia-apply" onClick={onApply}>{AIA.apply}</button>
         {applied ? <span class={applied.warn ? 'field-error' : 'aia-applied'} id="aia-applied">{applied.text}</span> : null}

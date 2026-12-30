@@ -33,6 +33,9 @@ export type TaxChoice = {
   slab: Readonly<Record<string, number>>;
   /** The Sec 198 exemption already used this tax year (rupees) by client key; absent: the default, 0 (D204). */
   used: Readonly<Record<string, number>>;
+  /** D469 (CR-0066): the surcharge rate of the person for the tax year (percent) by client key, read by the tax of the rebalancing
+   * plan alone (views/plan-tax-vm.ts); absent: the surcharge follows the plan's own gains. No figure of this tab reads it. */
+  surcharge?: Readonly<Record<string, number>>;
 };
 export const NO_TAX: TaxChoice = Object.freeze({ slab: Object.freeze({}), used: Object.freeze({}) });
 /** D204 (17 Dec 2026, the Moderator under the owner's delegation; he can overturn it): the harvest starts as on the live

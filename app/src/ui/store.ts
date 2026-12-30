@@ -43,7 +43,7 @@ import type { ProposedFundsSheetInput } from '../exports/xlsx/sheets/proposed-fu
 import type { RebalancingAnalyticsInput } from '../exports/xlsx/sheets/rebalancing-analytics.ts'; // CR-0052
 import { rebalancingAnalytics, type RebalancingAnalytics } from '../views/rebalancing-analytics-vm.ts'; // CR-0052
 import { proposedDeckVM } from '../views/rebalancing-after-screen.ts'; // W-191
-import { worksheetVM } from '../views/worksheet-vm.ts';
+import { refusalText, withoutAmount, worksheetVM } from '../views/worksheet-vm.ts';
 import { auditModeSwitch, auditObservationEdit, auditPlanEdit } from '../services/audit-log.ts';
 // W-132: the analyst's rebalancing plan (the worksheet's model and engine, W-130).
 import type { FundChoice, FundListName, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRow, ScenarioRowId } from '../model/scenario.ts';
@@ -79,7 +79,9 @@ import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: se
 import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type MarketDeck, type MarketPictureAction, type MarketSlide, type MarketState } from '../views/market-update.ts';
 // W-176: section 7, Taxation: the analyst's scope and harvest assumptions, and the tab's view-model for the deck
 import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type AifTable, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
-import { planTaxOfReview } from '../views/plan-tax-vm.ts'; // CR-0063
+import { planTaxOfReview, type PlanTaxVM } from '../views/plan-tax-vm.ts'; // CR-0063
+import type { PlanTaxSheetInput } from '../exports/xlsx/sheets/plan-tax.ts'; // CR-0066
+import { planStagesOfReview } from '../views/plan-stages-vm.ts'; // CR-0067
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { performanceSourcesFrom, returnDataDay } from '../data/performance-sources.ts';
@@ -678,16 +680,27 @@ export function planFingerprint(plan: ScenarioPlan): string {
 /** The mark of the AI Analyst's applied draft: the plan's rows. The tick "keep as cash" moves no amount, so the draft stays applied (V-185 F4). */
 export const aiaPlanMark = (plan: ScenarioPlan): string => planFingerprint({ ...plan, keepUnallocatedAsCash: false });
 
+/** CR-0066: the tax of the plan as the state has it, for the files and for section 6's block: one reading, on section 7's lots (the
+ * transactions file once accepted, as taxOfDeck); null while no plan is worked. The last result is kept (views/plan-tax-vm.ts). */
+export function planTaxOfState(s: AppState): PlanTaxVM | null {
+  const after = s.afterPlan ?? null;
+  if (!after) return null;
+  const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
+  return planTaxOfReview(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, undefined, aifUploadedOf(s.monitors));
+}
+
 /** W-132: the plan as a file holds it: in the With Rebalancing mode only; null in Review Only (AC-03). */
 function scenarioOfFile(s: AppState): DeckScenario | null {
   if (s.observations.mode !== 'RB') return null;
   // W-177 (D68 M10, the W-177 brief): an invalid plan keeps the mode; the files then say why the plan is not in them
   const failing = rbChecksOf(s);
   const after = failing.length === 0 ? s.afterPlan ?? null : null;
-  // CR-0063: the tax of the plan's sales, on section 7's lots (the transactions file once accepted, as taxOfDeck)
+  // CR-0063: the tax of the plan's sales (planTaxOfState)
+  const planTax = after ? planTaxOfState(s) : null;
+  // CR-0067: the same sales in stages, each unit once it is long term, on the same transactions file, day and entries
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  const planTax = after ? planTaxOfReview(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, undefined, aifUploadedOf(s.monitors)) : null;
-  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}) };
+  const planStages = after && planTax ? planStagesOfReview(planTax, s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, s.scenario.plan.rows, undefined, aifUploadedOf(s.monitors)) : null;
+  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}), ...(planStages ? { planStages } : {}) };
 }
 
 /**
@@ -700,7 +713,7 @@ export function rbChecksOf(s: AppState): { check: string; reason: string }[] {
   const after = s.afterPlan ?? null;
   // the store's own reading (against the fund list in use) when it applied the plan; else the plan as stored
   const status: ScenarioStatus = after ? { kind: 'outcome', outcome: after.outcome } : scenarioStatusOf(s, null);
-  return rebalancingRefusal(status, after, s.scenario.plan.keepUnallocatedAsCash, s.review?.displayUnit ?? 'crore');
+  return rebalancingRefusal(status, after, s.scenario.plan.keepUnallocatedAsCash, s.review?.displayUnit ?? 'crore', withoutAmount(s.scenario.plan, s.review?.holdings ?? []));
 }
 
 const outcomeMemo = new WeakMap<ScenarioPlan, { review: Review; list: readonly FundListEntry[] | null; out: ScenarioOutcome }>();
@@ -772,8 +785,8 @@ function fundOf(x: unknown): FundChoice | null {
  * Rebalance is empty), or null: the action is then ignored and the row never reaches the plan or the engine. Null for a
  * row that is not an object (the engine throws on a null row), an action not of the five, a holding row without its
  * holding list or client, a Partial Rebalance without its redeem amount or percent, a Top-Up or New Addition without its
- * amount, a New Addition without its fund, and a destination without its fund or share. No money is checked here: the
- * engine refuses amounts at read time, in its own words.
+ * amount or percent, a New Addition without its fund, and a destination without its fund or share. No money is checked here:
+ * the engine refuses amounts at read time, in its own words.
  */
 export function planRowOf(x: unknown, id: ScenarioRowId): ScenarioRow | null {
   if (!isObj(x)) return null;
@@ -781,7 +794,7 @@ export function planRowOf(x: unknown, id: ScenarioRowId): ScenarioRow | null {
   if (x.action === 'New Addition') {
     const fund = fundOf(x.fund);
     const add = quantityOf(x.add);
-    if (!fund || !add || add.basis !== 'amount' || typeof x.client !== 'string' || x.client === 'combined') return null;
+    if (!fund || !add || typeof x.client !== 'string' || x.client === 'combined') return null;
     return { id, action: 'New Addition', fund, client: x.client as never, add, rationale };
   }
   if (!isIdList(x.holdingIds) || typeof x.client !== 'string') return null;
@@ -801,9 +814,11 @@ export function planRowOf(x: unknown, id: ScenarioRowId): ScenarioRow | null {
     if (!fund || !share) return null;
     destinations.push({ fund, share });
   }
-  if (x.action === 'Exit') return { ...base, action: 'Exit', destinations };
+  // CR-0070: "When to sell", one of its three words; anything else is the row without it (each unit once it is long term)
+  const when = x.when === 'now' || x.when === 'march' || x.when === 'later' ? { when: x.when } as const : {};
+  if (x.action === 'Exit') return { ...base, action: 'Exit', destinations, ...when };
   const redeem = quantityOf(x.redeem);
-  return redeem ? { ...base, action: 'Partial Rebalance', redeem, destinations } : null;
+  return redeem ? { ...base, action: 'Partial Rebalance', redeem, destinations, ...when } : null;
 }
 
 type PlanAction = Extract<Action, { type: 'plan-row-add' | 'plan-row-change' | 'plan-row-remove' | 'plan-cash' | 'plan-replace' }>;
@@ -906,7 +921,12 @@ function checkOf<T extends object>(ids: IdentityOf<T>, clicked: T): (now: T) => 
  * nothing moves. */
 const auditContent = (audit: readonly AuditEntry[]): unknown => audit.map(({ at: _at, ...e }) => e);
 
-const SCENARIO_IDENTITY = (sc: DeckScenario | null): unknown => (sc ? [sc.plan, sc.fingerprint, sc.failing] : null);
+/** CR-0066: the plan's tax as its readers print it (the table, the words, the sales, each investor's set-off and surcharge step): an
+ * entry of section 7 or a surcharge rate moves it while the plan stays the same, and a file made before is then not saved. */
+const planTaxIdentity = (t: DeckScenario['planTax']): unknown => (!t ? null : t.kind !== 'tax' ? t.line
+  : [t.rows, t.paragraphs, t.foot, t.actionsAlone, t.engine.sales.map((s) => [s.holdingId, s.value, s.units, s.leftOut, s.lots.length]),
+    t.engine.clients.map((c) => [c.step, c.setOff?.pools.map((p) => [p.cls, p.term, p.gross, p.left, p.rate]) ?? null])]);
+const SCENARIO_IDENTITY = (sc: DeckScenario | null): unknown => (sc ? [sc.plan, sc.fingerprint, sc.failing, planTaxIdentity(sc.planTax)] : null);
 /** The picker's deck input. The review's audit is left out: no deck reader reads it (exports/pptx, views), and it holds the
  * analyst's acknowledgements and every export, which change no slide. The overlap choice's chips are not read either. */
 const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
@@ -1014,7 +1034,7 @@ function planAuditOf(s: AppState): readonly AuditEntry[] {
 }
 /** W-177: the Portfolio Rebalancing sheet of a With Rebalancing workbook: the plan (the worksheet's own rows), or why it is not
  * in the file; nothing in Review Only (scenario null). */
-function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput; proposedFunds?: ProposedFundsSheetInput; rebalancingAnalytics?: RebalancingAnalyticsInput } {
+function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput; proposedFunds?: ProposedFundsSheetInput; rebalancingAnalytics?: RebalancingAnalyticsInput; planTax?: PlanTaxSheetInput } {
   const sc = book.scenario;
   if (!sc) return {};
   if (book.scope.kind !== 'family') return { rebalancing: { kind: 'not-in-file', why: 'the rebalancing plan is the family\'s; it is in a workbook of the family scope only' } }; // V-183: as the deck (R_RB_SCOPE)
@@ -1025,7 +1045,9 @@ function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingShe
     const proposed = proposedDeckVM(sc.after, book.review.displayUnit);
     const pf = proposed.empty === null ? { proposedFunds: { proposed, unit: book.review.displayUnit } } : {};
     const ra = book.rebalancingAnalytics ? { rebalancingAnalytics: { x: book.rebalancingAnalytics, unit: book.review.displayUnit, asOnText: book.vm.meta.asOnText } } : {}; // CR-0052
-    return { ...ai, ...pf, ...ra, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
+    // CR-0066: the sheet "Tax of the plan", when the plan sells something (with no figure: no sheet, and the Read Me says why)
+    const pt = sc.planTax && (sc.planTax.kind === 'tax' || sc.planTax.sells) ? { planTax: { vm: sc.planTax } } : {};
+    return { ...ai, ...pf, ...ra, ...pt, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
   }
   return { ...ai, rebalancing: { kind: 'not-in-file', why: sc.failing.map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ') } };
 }
@@ -1880,7 +1902,10 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       dispatch({ type: 'plan-replace', rows });
       set({ ...state, aiaApplied: aiaPlanMark(state.scenario.plan) });
       const out = scenarioOutcomeOf(state, fundList());
-      return { rows: rows.length, releasing: rows.filter((r) => r.action !== 'Retain').length, refused: out && out.kind === 'refused' ? out.refusals.map((x) => `row ${x.row}: ${x.reason}`) : [] };
+      return {
+        rows: rows.length, releasing: rows.filter((r) => r.action !== 'Retain').length,
+        refused: out && out.kind === 'refused' ? out.refusals.map((x) => `row ${x.row}: ${refusalText(x)}`) : [],
+      };
     },
     exportFrameDeck: runDeck,
     subscribe(fn) {

@@ -27,7 +27,7 @@ import { MISSING_MARKER } from '../config/formats.ts';
 import { formatDay } from '../engine/dates.ts';
 import { isN, mfaFundOf, type MfaResult } from '../engine/mf-analysis.ts';
 import { excelFixed, plainText, unitName } from './format.ts';
-import { fundingLine, moneyText, notAllocatedLine, WS } from './worksheet-vm.ts';
+import { balanceLine, moneySaid, moneyText, notAllocatedLine, WS } from './worksheet-vm.ts';
 
 export type AppliedOutcome = Extract<ScenarioOutcome, { kind: 'applied' }>;
 export type RbReview = Pick<Review, 'holdings' | 'clients' | 'displayUnit' | 'assets'>;
@@ -83,7 +83,7 @@ export const RB = {
 
 /** D70: the sentence every "after" total and allocation carries while money is kept as cash. Default wording awaiting the owner. */
 export const cashNote = (paise: Paise, unit: DisplayUnit): string =>
-  `The figures after the plan exclude the ${moneyText(paise, unit)} ${unitName(unit)} kept as cash.`;
+  `The figures after the plan exclude the ${moneySaid(paise, unit)} kept as cash.`;
 /** The live rbMissNote, with the unit's name. */
 export const missNote = (n: number, paise: Paise, unit: DisplayUnit): string =>
   `${n} proposed fund${n === 1 ? '' : 's'} (${moneyText(paise, unit)} ${unitName(unit)}) ${n === 1 ? 'has' : 'have'} no look-through data and ${n === 1 ? 'is' : 'are'} excluded from these mixes.`;
@@ -240,11 +240,8 @@ export function holdSheetVM(review: RbReview, plan: ScenarioPlan, outcome: Appli
   }
   push('grand', '', 'Grand Total', grand, null);
   const t = outcome.totals;
-  const note = t.unallocated === 0 ? WS.reconciled
-    : t.unallocated > 0 ? (t.keptAsCash > 0 ? cashNote(t.keptAsCash, unit) : notAllocatedLine(moneyText(t.unallocated, unit), unit))
-      : fundingLine(moneyText(-t.unallocated, unit), unit);
+  const note = balanceLine(outcome, (p) => (t.keptAsCash > 0 ? cashNote(p, unit) : notAllocatedLine(p, unit)), unit) ?? WS.reconciled;
   const notes: string[] = [];
-  if (t.keptAsCash > 0 && t.unallocated !== 0 && note !== cashNote(t.keptAsCash, unit)) notes.push(cashNote(t.keptAsCash, unit));
   if (invMissing > 0) notes.push(`Invested Value totals only the holdings that have one; ${invMissing} holding${invMissing > 1 ? 's' : ''} without an invested value ${invMissing > 1 ? 'show' : 'shows'} ${MISSING_MARKER}.`);
   return { unit, heads: RB.sheetHeads, rows, note, warn: t.unallocated < 0, notes };
 }

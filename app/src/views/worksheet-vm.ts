@@ -20,19 +20,34 @@
 // (c) the "+ Add fund" mark sits on the fund only when every offered client's part of it is in the plan, otherwise on the
 // client's option), D116, D117, D115, SET 33 (D100 K3, L1, L2 and their singulars), the ticket check TC-18 C1 to C8, SET 32
 // (D96 L3, the plain list of buttons).
+//
+// CR-0070 (the owner, 30 Dec 2026: "I should also be able to enter the percentage, it should be either or, I can either enter
+// percentage or amount"): every quantity of a plan has two boxes, an amount and a percent. Either one is typed; the other
+// shows what it comes to while it is typed (otherBox); the one typed last is the plan's, and is marked as such (D481). Each percent box
+// says in plain words what it is of (D467, the Moderator's decision; the owner can overturn it). A box keeps what was typed; the money worked
+// from it (the released and unallocated amounts, the boxes, the strip) is that of the units sold (engine/scenario.ts saleOf), and
+// the units stand under it, small and read only ("the back calculation ... should show the units accordingly"): never typed. What trades
+// on an exchange reads "7 whole units" (D487), sold or bought (D510), with their money in rupees where it is another sum than typed, and what
+// a sale brings less than its proposed funds take: such a difference is never silent (D493); the plan's one line (balanceLine) says it for the
+// screen, the deck and the workbook, that of the purchases in a sentence of its own.
 
 import type { Holding } from '../model/holding.ts';
 import type { ClientId, HoldingId } from '../model/ids.ts';
 import type { DisplayUnit } from '../model/review.ts';
-import type { Destination, FundChoice, Paise, Quantity, ScenarioAction, ScenarioPlan, ScenarioRow } from '../model/scenario.ts';
+import type { Destination, FundChoice, Moved, Paise, Quantity, ScenarioAction, ScenarioOutcome, ScenarioPlan, ScenarioRefusal, ScenarioRow } from '../model/scenario.ts';
+import type { SaleWhen } from '../model/scenario.ts';
 import type { AppState, ScenarioRowInput, ScenarioStatus } from '../ui/store.ts';
 import type { FundListEntry, HeldBy } from './worksheet-fund-list.ts';
 import { heldChoice, NOT_CLASSIFIED_LABEL, NOT_CLASSIFIED_REASON, typedChoice } from './worksheet-fund-list.ts';
-import { amountOf, destinationAmounts, holdsListedFund, NOT_CLASSIFIED, paiseOfCrore, pctOf, REASON } from '../engine/scenario.ts';
+import {
+  amountOf, boughtOf, bringsOf, CARRIED_PAISE, destinationAmounts, holdsListedFund, IN_RUPEES, inWholeUnits, isTyped, NOT_CLASSIFIED, paiseOfCrore, pctOf, portfolioPaise,
+  REASON, saleOf, together, UNITS_AT_PURCHASE,
+} from '../engine/scenario.ts';
+import { rupeesWhy, unitStep, valuePerUnit } from '../engine/plan-units.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
 import { nameKey } from '../engine/match/normalize.ts';
 import { MISSING_MARKER } from '../config/formats.ts';
-import { excelFixed, plainText, unitName } from './format.ts';
+import { excelFixed, formatIndian, plainText, unitName } from './format.ts';
 
 // ---------- the words ----------
 
@@ -77,8 +92,6 @@ export const WS = {
   cancel: 'Cancel',
   /** SET 32 X2 (D100 keeps it). */
   x2: 'Type a percent with at most two decimals, for example 33.33.',
-  /** Default awaiting the Moderator (WORDING NEEDED): both an amount and a percent typed in the add form. */
-  both: 'Type an amount or a percent, not both.',
   /** Default awaiting the Moderator (WORDING NEEDED): the heading of the row-number column (B6). */
   rowHeading: 'Row',
   // ---- part 2 (W-139) ----
@@ -107,8 +120,24 @@ export const WS = {
   existing: 'Existing',
   /** The live remove control of a proposed fund (its title, :10190); its label names the fund. */
   destRemove: 'Remove',
-  /** The live title of a proposed fund's share (:10194), shown as the field's visible label (the ticket's item 1). */
-  destShare: '% of the amount released from this row',
+  // ---- CR-0070 (D467): what each percent box is of, its visible label ----
+  /** A sale or a Top-Up: of the market value of the row's holdings (a Top-Up's as on the live page, D478). */
+  ofHolding: '% of this holding',
+  /** A proposed fund (live :10194 "% of the amount released from this row"). */
+  destShare: '% of the money released',
+  /** A New Addition, which has no holding of its own (portfolioShare below says whose). */
+  ofPortfolio: '% of the portfolio',
+  /** D481: a box's description, which of the two counts; and the add form with nothing typed. */
+  typed: 'typed',
+  workedOut: 'worked out',
+  typeEither: 'Type an amount or a percentage.',
+  // ---- CR-0070: the units behind the amounts; each sentence once, under the table, where it applies ----
+  units: 'Units are worked from the amounts at the market value per unit of the portfolio file, to three decimals.',
+  /** D487: whole units, and a holding whose unit is too large to be worked in. */
+  unitsWhole: 'What trades on an exchange (ETFs, shares, bonds, REITs and InvITs) is bought and sold in whole units: a sale is the nearest whole unit, a purchase the whole units its amount pays for.',
+  unitsNone: 'A holding without units in the file, such as a PMS, an AIF or a deposit, is worked in rupees.',
+  unitsLarge: 'A holding of a few large units, such as a PMS given as one unit, is worked in rupees: 0.001 of its unit is worth more than ₹100.',
+  unitsNew: 'A fund not held yet has its units at the NAV of the day of purchase.',
   /** The add form's label (D115). */
   client: 'Client',
   /** The ticket's label of the picker's search box (item 3). */
@@ -137,12 +166,28 @@ export const WS = {
 export const DEST_COLUMNS = ['Proposed Funds', 'Category', 'Product Class', 'Asset Class', 'Amount / %'] as const;
 /** The live title of a proposed fund's amount (:10193, "Amount (<unit>)"), with the unit's name (B1). */
 export const destAmountLabel = (unit: DisplayUnit): string => `Amount (${unitName(unit)})`;
+/** D467: the percent label of a New Addition: of the portfolio of the client the row names; a review of one client needs no word on whose. */
+export const portfolioShare = (clients: number): string => (clients < 2 ? WS.ofPortfolio : `${WS.ofPortfolio} (this client)`);
+/** CR-0070: units as read under an amount, "32,400.123 units"; whole ones of what trades on an exchange say so (D487), "7 whole units". */
+export const unitsLine = (units: number): string => `${formatIndian(units, 3)} units`;
+export const wholeUnitsLine = (units: number): string => `${formatIndian(units, 0)} whole unit${units === 1 ? '' : 's'}`;
+/** D487: money in rupees, for a sum the display unit does not show or that must be read exactly: whole rupees, under one rupee its paise. */
+export const rupeesText = (paise: Paise): string => `₹${formatIndian(paise / 100, Math.abs(paise) < 100 ? 2 : 0)}`;
+/** D487: a sum in rupees where two decimals of the display unit would be more than a twentieth off, else null: what whole units leave is often
+ * less than 0.10 Crore, and a sentence about it says how much it is. */
+export const smallSum = (paise: Paise, unit: DisplayUnit): string | null =>
+  Math.abs(Number(moneyText(paise, unit).replace(/,/g, '')) * Number(PAISE_PER_UNIT[unit]) - paise) * 20 > Math.abs(paise) ? rupeesText(paise) : null;
+/** An amount in a sentence: in the display unit, or as smallSum has it. */
+export const moneySaid = (paise: Paise, unit: DisplayUnit): string => smallSum(paise, unit) ?? `${moneyText(paise, unit)} ${unitName(unit)}`;
 /** The live row line (:10231, "Unallocated <amount>"), with the unit's name (B1, D100). */
-export const unallocatedRowLine = (amount: string, unit: DisplayUnit): string => `Unallocated ${amount} ${unitName(unit)}`;
+export const unallocatedRowLine = (paise: Paise, unit: DisplayUnit): string => `Unallocated ${moneySaid(paise, unit)}`;
 /** W-276: the money a redeemed row releases, beside "Reinvest in". */
-export const releasedText = (amount: string, unit: DisplayUnit): string => `${amount} ${unitName(unit)} released`;
+export const releasedText = (paise: Paise, unit: DisplayUnit): string => `${moneySaid(paise, unit)} released`;
 /** W-276: the control that gives a proposed fund all of the row's money that has no fund yet. */
-export const restLabel = (amount: string, unit: DisplayUnit): string => `Allocate the remaining ${amount} ${unitName(unit)}`;
+export const restLabel = (paise: Paise, unit: DisplayUnit): string => `Allocate the remaining ${moneySaid(paise, unit)}`;
+/** D487: the same control where the proposed funds take more than the units bring, and after the row's units what they bring less. */
+export const overLabel = (paise: Paise, unit: DisplayUnit): string => `Reduce by ${moneySaid(paise, unit)}`;
+export const lessThanFunds = (paise: Paise): string => `${rupeesText(paise)} less than the proposed funds take`;
 /** W-276: the offer beside a separate Top-Up or New Addition (nothing is linked until the button is pressed). */
 export const linkQuestion = (name: string): string => `Fund this from the exit of ${name}?`;
 /** W-276: under the exit after a link that moved the amount: the two read the same in the display unit, so the exact rupees are given. */
@@ -163,13 +208,67 @@ export const PICK_MAX = 50;
 /** SET 32 X1 with the display unit's name (D100, B1). */
 export const x1 = (unit: DisplayUnit): string => `Type an amount in ${unitName(unit)}, for example 1.25.`;
 /** The live page's unallocated note above zero (:10674, kept by D69 W4), with the unit's name (B1). */
-export const notAllocatedLine = (amount: string, unit: DisplayUnit): string =>
-  `${amount} ${unitName(unit)} of released proceeds are not yet allocated to a proposed fund.`;
+export const notAllocatedLine = (paise: Paise, unit: DisplayUnit): string =>
+  `${moneySaid(paise, unit)} of released proceeds are not yet allocated to a proposed fund.`;
 /** The live page's note below zero (:10675, kept by D69 W4), with the unit's name (B1). */
-export const fundingLine = (amount: string, unit: DisplayUnit): string =>
-  `More is being invested (${amount} ${unitName(unit)}) than is being released. The plan needs a funding source.`;
+export const fundingLine = (paise: Paise, unit: DisplayUnit): string =>
+  `More is being invested (${moneySaid(paise, unit)}) than is being released. The plan needs a funding source.`;
+/** D487: why a plan's sales and purchases differ by more than its amounts say: what the whole units of its sales leave more, or less. */
+export const wholeUnitsWhy = (paise: Paise): string =>
+  `Listed holdings trade in whole units, which leaves ${rupeesText(Math.abs(paise))} ${paise > 0 ? 'more' : 'less'} to invest than planned.`;
+/** D510, D516: the money of the plan's purchases that buys no whole unit, and where it is: cash, as far as the plan leaves any; in no holding and in no cash;
+ * or part of a sum kept as cash that is said beside it, so that no page gives cash twice. */
+export const unspentLine = (paise: Paise, is: 'cash' | 'not there' | 'said'): string =>
+  `${rupeesText(paise)} of the purchases buys no whole unit${is === 'cash' ? ' and stays as cash' : is === 'said' ? '' : ' and is not invested'}.`;
+type Balance = Pick<Extract<ScenarioOutcome, { kind: 'applied' }>, 'totals' | 'wholeUnits' | 'unspent'>;
+/**
+ * The plan's one line on its balance (released less deployed), for the screen, the deck and the workbook: that it nets to zero, `left` (the
+ * sentence for money without a fund, given what that comes to, or with the cash tick on all that is kept; null: none) or the funding it
+ * needs. Then why (D487), where the whole units of its sales are the reason: they move the balance by more than a rupee, and by more than a
+ * twentieth of it or so that a sale brings less than its proposed funds take. Then, on its own, past Rs 100, what its purchases leave
+ * (D510): no more of it is cash than the plan leaves in all (D516). Null: nothing to say.
+ */
+export function balanceLine(o: Balance & Pick<Extract<ScenarioOutcome, { kind: 'applied' }>, 'rows'>, left: ((paise: Paise) => string) | null, unit: DisplayUnit): string | null {
+  const { unallocated: all, keptAsCash: kept } = o.totals, planned = all - o.unspent, whole = Math.abs(o.wholeUnits), over = all > 0 ? Math.min(o.unspent, all) : o.unspent;
+  const rest = over > CARRIED_PAISE ? unspentLine(over, all <= 0 ? 'not there' : planned > 0 && kept > 0 ? 'said' : 'cash') : null;
+  const says = all < 0 ? fundingLine(-all, unit) : planned > 0 ? left && left(kept > 0 ? kept : planned) : rest === null || all === 0 ? WS.reconciled : null;
+  const short = o.rows.some((r) => r.destinations.reduce((sum, d) => sum + d.paise, 0) > r.paise);
+  const why = planned !== 0 && whole > 100 && (short || whole * 20 > Math.abs(planned)) ? wholeUnitsWhy(o.wholeUnits) : null;
+  return [says, why, rest].filter((x) => x !== null).join(' ') || null;
+}
+/** D510: the money the analyst has left without a fund, as the plan has it; 0 where whole units alone, of its sales or its purchases, leave it. */
+export function leftOpen(o: Balance): Paise {
+  const planned = o.totals.unallocated - o.unspent;
+  return planned > Math.max(0, o.wholeUnits) ? planned : 0;
+}
+/** D511: what has no amount yet, by name: the holdings of a Partial Rebalance, and the proposed funds, each with the holding sold. Nothing moves there and the row
+ * is not refused, but no output may carry it. */
+export type NoAmount = { sales: string[]; funds: { of: string; fund: string }[] };
+export function withoutAmount(plan: ScenarioPlan, holdings: readonly Holding[]): NoAmount {
+  const byId = new Map(holdings.map((h) => [h.id, h] as const));
+  const sales = new Set<string>(), funds = new Map<string, { of: string; fund: string }>();
+  for (const r of plan.rows) if (r.action === 'Exit' || r.action === 'Partial Rebalance') {
+    const of = describeHoldings(r.holdingIds, byId).name;
+    if (r.action === 'Partial Rebalance' && !isTyped(r.redeem)) sales.add(of);
+    for (const d of r.destinations) if (!isTyped(d.share)) { const { name: fund } = choiceInfo(d.fund, byId, null); funds.set(`${of}|${fund}`, { of, fund }); }
+  }
+  return { sales: [...sales], funds: [...funds.values()] };
+}
+/** Names in a sentence: three, and how many more. */
+const namesText = (names: readonly string[]): string => {
+  const said = names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+  return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0] ?? '';
+};
+export const noAmountLine = (sales: readonly string[]): string => `${namesText(sales)} ${sales.length > 1 ? 'have' : 'has'} no amount yet. Enter an amount or a percentage, or choose Retain.`;
+export const noFundAmountLine = (funds: NoAmount['funds']): string => (funds.length === 1
+  ? `${funds[0]!.of}: the proposed fund ${funds[0]!.fund} has no amount yet. Enter one, or remove the fund.`
+  : `The proposed funds ${namesText(funds.map((x) => `${x.fund} (from ${x.of})`))} have no amount yet. Enter one for each, or remove the fund.`);
 /** D99, B6: a refusal beside its row. */
 export const refusalLine = (n: number, reason: string): string => `Row ${n}: ${reason}.`;
+/** A refusal's reason in full. D507: where an amount comes to no unit, what one is worth: "nothing would be sold: one unit is worth ₹1,30,337"; of a
+ * proposed fund, "nothing would be bought of Sierra Index ETF: one unit is worth ₹250". */
+export const refusalText = ({ reason, unit }: Pick<ScenarioRefusal, 'reason' | 'unit'>): string =>
+  (unit ? `${reason}${unit.fund ? ` of ${plainText(unit.fund.name)}` : ''}: ${unit.step === 1 ? 'one' : unit.step} unit is worth ${rupeesText(unit.paise)}` : reason);
 /** The live box line (:10096). */
 export const instrumentsText = (n: number): string => `${n} instrument${n === 1 ? '' : 's'}`;
 /** D100: a client option. */
@@ -220,6 +319,9 @@ export function bpText(bp: number): string {
   return `${bp < 0 ? '-' : ''}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
 }
 
+/** An amount worked from a percent, as an amount box shows it: two decimals, no grouping, so that it can be typed back. */
+const boxText = (paise: Paise, unit: DisplayUnit): string => moneyText(paise, unit).replace(/,/g, '');
+
 /** The percent `paise` is of `base` with two decimals, or null when the base is zero (pctOf's missing value). */
 function pctNumber(paise: Paise, base: Paise): string | null {
   const v = pctOf(paise, base);
@@ -254,11 +356,12 @@ export function parseAmount(text: string, unit: DisplayUnit): Parsed<Paise> {
   return { ok: true, value: Number(paise) };
 }
 
-/** A percent with at most two decimals, to whole basis points (D82 (7)); anything else gives X2. No upper bound here: the
- * engine refuses a redemption above 100 % in its own words; a Top-Up may add more than 100 % of a holding. */
+/** A percent with at most two decimals, its sign after it or not ("25", "25%", "25 %"; D481), to whole basis points (D82 (7)); anything
+ * else gives X2. No upper bound here: the engine refuses a redemption above 100 % in its own words; a Top-Up may add more than 100 % of
+ * a holding. */
 export function parsePercent(text: string): Parsed<number> {
   const bad = { ok: false as const, message: WS.x2 };
-  const m = PCT_RE.exec(text.replace(/^\s+|\s+$/g, ''));
+  const m = PCT_RE.exec(text.replace(/^\s+|\s*%?\s*$/g, ''));
   if (!m) return bad;
   const int = m[1] ?? '0';
   const frac = (m[2] ?? m[3] ?? '').padEnd(2, '0');
@@ -267,27 +370,54 @@ export function parsePercent(text: string): Parsed<number> {
   return { ok: true, value: Number(bp) };
 }
 
+/** One of the two boxes of a quantity. */
+export type BoxField = LinkedBoxes['basis'];
 /**
- * A row's typed field committed (the native change event): the text shown typed back changes nothing ('same'; the linked
- * figure is never stored by being retyped); text that is not a number is refused with its message and the stored value is
- * kept ('error'); otherwise the typed field becomes the row's quantity ('change').
+ * A box typed in, and left: the figure typed becomes the row's quantity ('change'), also where it is the very figure the box showed, worked
+ * out from the other one (D481: a box typed in counts; one only passed through is never committed); the counting box's own figure typed back
+ * changes nothing ('same'); text that is not a number is refused with its message and the stored value is kept ('error').
  */
 export type Commit = { kind: 'same' } | { kind: 'error'; message: string } | { kind: 'change'; q: Quantity };
-export function commitField(cell: AmountCell, field: 'amount' | 'pct', text: string, unit: DisplayUnit): Commit {
-  if (cell.kind === 'add') {
-    // W-139: a New Addition holds an amount only (the model's); the same parser
-    if (field !== 'amount' || text === cell.amount) return { kind: 'same' };
-    const p = parseAmount(text, unit);
-    return p.ok ? { kind: 'change', q: { basis: 'amount', paise: p.value } } : { kind: 'error', message: p.message };
-  }
-  if (cell.kind !== 'qty') return { kind: 'same' };
-  if (text === (field === 'amount' ? cell.amount : cell.pct)) return { kind: 'same' };
+export function commitField(cell: AmountCell, field: BoxField, text: string, unit: DisplayUnit): Commit {
+  if (cell.kind !== 'qty' && cell.kind !== 'add') return { kind: 'same' };
+  if (text === cell[field] && (cell.basis === field || text === '')) return { kind: 'same' };
   if (field === 'amount') {
     const p = parseAmount(text, unit);
     return p.ok ? { kind: 'change', q: { basis: 'amount', paise: p.value } } : { kind: 'error', message: p.message };
   }
   const p = parsePercent(text);
   return p.ok ? { kind: 'change', q: { basis: 'pct', bp: p.value } } : { kind: 'error', message: p.message };
+}
+
+/** CR-0070: the quantity of the "+ Add fund" form, that of the box typed in last; else the refused box with its text and why. */
+export function formQuantity(form: { amount: string; pct: string; typed: BoxField }, unit: DisplayUnit): { q: Quantity } | { field: BoxField; text: string; message: string } {
+  if (form.amount.trim() === '' && form.pct.trim() === '') return { field: 'amount', text: '', message: WS.typeEither };
+  const p = form.typed === 'pct' ? parsePercent(form.pct) : parseAmount(form.amount, unit);
+  if (!p.ok) return { field: form.typed, text: form[form.typed], message: p.message };
+  return { q: form.typed === 'pct' ? { basis: 'pct', bp: p.value } : { basis: 'amount', paise: p.value } };
+}
+
+/** The two boxes for a quantity: the typed one with all its digits, the other worked from it. `base`: what the percent is of, in paise;
+ * null while that is not known (a New Addition without its client), and the other box is then empty. `money`: what a percent comes to
+ * in the plan (a sale in units); not given, the percent of the base. */
+function linkedBoxes(q: Quantity, base: Paise | null, unit: DisplayUnit, money: Paise | null = base === null ? null : amountOf(q, base)): LinkedBoxes {
+  return q.basis === 'amount'
+    ? { basis: 'amount', amount: fullText(q.paise, unit), pct: (base === null ? null : pctNumber(q.paise, base)) ?? '' }
+    : { basis: 'pct', amount: base === null || money === null ? '' : boxText(money, unit), pct: bpText(q.bp) };
+}
+
+/** The two boxes of the "+ Add fund" form before anything is typed. */
+const EMPTY_BOXES: LinkedBoxes = { basis: 'amount', amount: '', pct: '' };
+
+/**
+ * CR-0070: what the OTHER box of a pair shows while `field` is typed in, before the change is committed: worked from the text as it stands;
+ * the figure it showed before while that text is unchanged, empty or no number. The plan itself changes on commit only (commitField).
+ */
+export function otherBox(boxes: LinkedBoxes | null, base: Paise | null, field: BoxField, text: string, unit: DisplayUnit): string {
+  const now = boxes ?? EMPTY_BOXES;
+  const c = commitField({ kind: 'qty', ...now }, field, text, unit);
+  const next = c.kind === 'change' ? linkedBoxes(c.q, base, unit) : now;
+  return field === 'amount' ? next.pct : next.amount;
 }
 
 /** V-142a F1 (D116): the section's field messages without those of one row (`ws-row-<key>-amount` and `-pct`, and W-139 its
@@ -406,6 +536,12 @@ export function clientChoices(e: FundEntry, unit: DisplayUnit, plan: ScenarioPla
   })];
 }
 
+/** What the percent box of the "+ Add fund" form is of, in paise: what the client chosen holds of the fund, or all clients together (CR-0070). */
+export function addFormBase(e: FundEntry, choice: string): Paise {
+  const { client } = holdingsFor(e, choice);
+  return e.clients.reduce((sum, c) => sum + (client === 'combined' || c.client === client ? c.paise : 0), 0);
+}
+
 /** The row the "+ Add fund" form gives the store (the store gives the id). Partial Rebalance and Top-Up need a quantity. */
 export function addRowInput(e: FundEntry, choice: string, action: HeldAction, q: Quantity | null): ScenarioRowInput | null {
   const { holdingIds, client } = holdingsFor(e, choice);
@@ -421,30 +557,45 @@ export function addRowInput(e: FundEntry, choice: string, action: HeldAction, q:
  * D99 (B4): a held row with another action. Exit to Partial Rebalance starts at 100.00 %; Partial Rebalance and Top-Up carry
  * the figure typed, as it is; a change to Top-Up with no figure typed adds 0 and a change to Partial Rebalance with none
  * redeems 0 (the engine refuses or shows them beside the row); to Exit or Retain the figure is dropped; Retain and Top-Up
- * keep no proposed funds; the rationale, the holdings and the client are kept. Null: the same action, or a New Addition.
+ * keep no proposed funds and no "When to sell"; the rationale, the holdings and the client are kept. Null: the same action, or a New Addition.
  */
 export function changeAction(row: ScenarioRow, to: HeldAction): ScenarioRowInput | null {
   if (row.action === 'New Addition' || row.action === to) return null;
   const { holdingIds, client, rationale } = row;
   const typed: Quantity | null = row.action === 'Partial Rebalance' ? row.redeem : row.action === 'Top-Up' ? row.add : null;
   const dests = row.action === 'Exit' || row.action === 'Partial Rebalance' ? row.destinations : [];
+  const when = (row.action === 'Exit' || row.action === 'Partial Rebalance') && row.when ? { when: row.when } : {};
   switch (to) {
-    case 'Exit': return { action: 'Exit', holdingIds, client, destinations: dests, rationale };
+    case 'Exit': return { action: 'Exit', holdingIds, client, destinations: dests, rationale, ...when };
     case 'Retain': return { action: 'Retain', holdingIds, client, rationale };
     case 'Partial Rebalance': {
       const redeem: Quantity = row.action === 'Exit' ? { basis: 'pct', bp: 10000 } : typed ?? { basis: 'amount', paise: 0 };
-      return { action: 'Partial Rebalance', holdingIds, client, redeem, destinations: dests, rationale };
+      return { action: 'Partial Rebalance', holdingIds, client, redeem, destinations: dests, rationale, ...when };
     }
     case 'Top-Up': return { action: 'Top-Up', holdingIds, client, add: typed ?? { basis: 'amount', paise: 0 }, rationale };
   }
+}
+
+/** CR-0070: when a sale is carried out, one small choice in the row's own line; it moves no figure of the plan (the plan in stages reads it). */
+export const WHEN_LABEL = 'When to sell';
+export const WHEN_OPTIONS: readonly { value: SaleWhen | ''; label: string }[] = [
+  { value: '', label: 'As soon as long term' }, { value: 'now', label: 'Now' }, { value: 'march', label: 'In March, once long term' }, { value: 'later', label: 'Next financial year' },
+];
+
+/** A sale with another "When to sell" ('' for the rule: each unit once it is long term), or null for any other row, any other word, or no change. */
+export function withWhen(row: ScenarioRow, value: string): ScenarioRowInput | null {
+  if ((row.action !== 'Exit' && row.action !== 'Partial Rebalance') || value === (row.when ?? '')) return null;
+  const to = WHEN_OPTIONS.find((o) => o.value === value);
+  if (!to) return null;
+  const { id: _id, when: _was, ...rest } = row;
+  return to.value === '' ? rest : { ...rest, when: to.value };
 }
 
 /** A row with its quantity replaced (the typed field is the plan's quantity), or null for a row that has none. */
 export function withQuantity(row: ScenarioRow, q: Quantity): ScenarioRowInput | null {
   const { id: _id, ...rest } = row;
   if (rest.action === 'Partial Rebalance') return { ...rest, redeem: q };
-  if (rest.action === 'Top-Up') return { ...rest, add: q };
-  if (rest.action === 'New Addition' && q.basis === 'amount') return { ...rest, add: q }; // W-139: an amount only (the model's)
+  if (rest.action === 'Top-Up' || rest.action === 'New Addition') return { ...rest, add: q };
   return null;
 }
 
@@ -471,8 +622,9 @@ export function withDestinationShare(row: ScenarioRow, j: number, share: Quantit
 }
 
 /**
- * W-276: proposed fund `j` with all of the row's money that the other proposed funds leave (`release`: the row's money, rowAmount).
- * The only fund of the row takes 100 % of the release; beside others it takes the amount left, to the paisa. Null when nothing is left.
+ * W-276: proposed fund `j` with all of the row's money that the other proposed funds leave (`release`: what the row's share boxes are of,
+ * DestVM.release). The only fund of the row takes 100 % of the release; beside others it takes the amount left, to the paisa: more than it
+ * has, or less where the funds take more than the units bring (D487). Null when nothing is left.
  */
 export function withDestinationRest(row: ScenarioRow, j: number, release: Paise): ScenarioRowInput | null {
   if ((row.action !== 'Exit' && row.action !== 'Partial Rebalance') || !row.destinations[j] || release <= 0) return null;
@@ -750,17 +902,27 @@ export function withRationale(row: ScenarioRow, text: string): ScenarioRowInput 
 // ---------- the view-model ----------
 
 export type BoxVM = { action: ScenarioAction; slug: string; count: number; countText: string; amountText: string; pctText: string; addable: boolean };
+/** A quantity in its two boxes: `basis` is the one typed, the plan's; the other is worked from it. */
+export type LinkedBoxes = { basis: 'amount' | 'pct'; amount: string; pct: string };
 export type AmountCell =
   | { kind: 'exit'; text: string; pct: string }
-  | { kind: 'qty'; basis: 'amount' | 'pct'; amount: string; pct: string }
+  | ({ kind: 'qty' } & LinkedBoxes)
   | { kind: 'retain' }
-  /** W-139: a New Addition, an amount only; its "% Allocation" shows the dash (live :10174). */
-  | { kind: 'add'; amount: string };
+  /** A New Addition's two boxes (CR-0070; an amount alone before, W-139). */
+  | ({ kind: 'add' } & LinkedBoxes);
+/** CR-0070 (D467): what a row's percent box is of: its label, its base in paise, and the base as "of <amount>" where the row shows it nowhere else. */
+export type PctOfVM = { label: string; base: Paise | null; text: string | null };
 /** W-139: one proposed fund of a redeemed row; `cell` is its linked amount and share (the typed one stored, the other shown
  * from the engine's destinationAmounts and pctOf of the row's release). */
-export type DestVM = ChoiceInfo & { j: number; cell: Extract<AmountCell, { kind: 'qty' }> };
+export type DestVM = ChoiceInfo & {
+  j: number; cell: Extract<AmountCell, { kind: 'qty' }>;
+  /** What the share is of, in paise: the row's release as typed, or what its units come to where that is another sum (bringsOf). */
+  release: Paise;
+  /** As RowVM.worked, .share (of the row's money) and .units. */ worked: string; share: string; units: string | null;
+  /** ReinvestVM.rest is offered at this fund: it can take, or give up, the whole of it. */ rest: boolean;
+};
 /** W-276: what "Reinvest in" says under a redeemed row: the money released and the money without a fund (both null while the plan is
- * refused), and the sentence shown while no fund is chosen (null once one is). */
+ * refused), and the sentence shown while no fund is chosen (null once one is); `rest`: the one click for what is left, or too much (D487). */
 export type ReinvestVM = { released: string | null; empty: string | null; rest: string | null };
 export type RowVM = {
   rowId: string;
@@ -775,8 +937,20 @@ export type RowVM = {
   asset: string;
   action: ScenarioAction;
   amount: AmountCell;
+  /** CR-0070: the money the plan moves for the row, with all its digits, as the exports print it: a sale's units at their value, and those of
+   * a purchase in whole units (D510), so that the rows add up to the totals; a box keeps what was typed. '' for a Retain. */
+  worked: string;
+  /** The percent that money is, to two decimals, of what the row's percent is of: the one the exports print beside it (a percent typed can
+   * come to another in whole units: D487). '' for a Retain, and where what it is of is not known. */
+  share: string;
+  /** CR-0070: the units the row sells, or buys at the review's value per unit ("32,400.123 units"; D487: "7 whole units"), with their money
+   * in rupees where that is another sum than typed, and what a sale brings less than its proposed funds take; null: nothing moves, or
+   * the amount as typed is worked in rupees or buys a holding new to its client that does not go in whole units. */
+  units: string | null;
   /** "of <base>" (:10171); null for a row whose holdings are gone. */
   ofText: string | null;
+  /** CR-0070: what the percent box is of; null for a row without one (Exit, Retain). */
+  pctOf: PctOfVM | null;
   rationale: string;
   refusal: string | null;
   /** W-139: the proposed funds of an Exit or Partial Rebalance row; null for the other actions. */
@@ -790,10 +964,16 @@ export type RowVM = {
   /** W-139: a New Addition's "Not classified: <reason>" (typed, K3, or the list's reason), else null. */
   note: string | null;
   /** W-192: the row's money in paise as the Amount column shows it, for the screen's sort only; null where the column is blank
-   * (Retain, a New Addition without an amount). */
+   * (Retain, a New Addition whose percent has no client yet). */
   sortAmount: number | null;
+  /** CR-0070: a sale's "When to sell" ('' for the rule); null for the other actions. */
+  when: SaleWhen | '' | null;
 };
-export type StripItem = { id: string; label: string; text: string; negative: boolean };
+/** CR-0070: one holding an applied plan changes, in units, for the workbook: its units on file, the value of one in rupees, sold, bought and
+ * left, and that they are whole ones (D487); nothing but the note for one worked in rupees and for one bought at the NAV of the day. */
+export type UnitMoveVM = { client: string; name: string; folio: string; held: number | null; perUnit: number | null; sold: number | null; bought: number | null; left: number | null; note: string | null };
+/** `full`: the text with all its digits, for a cell of the workbook that others add up to. */
+export type StripItem = { id: string; label: string; text: string; full: string; negative: boolean };
 export type KeptRowVM = { key: string; n: number; clientText: string; name: string; category: string; product: string; asset: string; action: ScenarioAction; rationale: string };
 export type WorksheetVM =
   | { kind: 'none'; lead: string }
@@ -801,6 +981,8 @@ export type WorksheetVM =
   | {
       kind: 'review'; unit: DisplayUnit; boxes: BoxVM[]; entries: FundEntry[]; plan: ScenarioPlan; refused: boolean;
       rows: RowVM[]; strip: StripItem[]; line: string | null; cash: boolean;
+      /** CR-0070: what the units under the amounts are (a sentence or more, once), or null; each holding the applied plan changes, in units. */
+      unitsNote: string | null; moves: UnitMoveVM[];
       /** W-139: the fund list in use now (the store's) and what the picker names clients from. */
       list: readonly FundListEntry[] | null; pick: PickContext;
       /** W-139: the New Addition client choice: the review's clients (no "All clients (combined)", D68 M3). */
@@ -814,24 +996,23 @@ export type WsRead = { status: ScenarioStatus; list: readonly FundListEntry[] | 
 export const slugOf = (a: string): string => a.toLowerCase().replace(/[^a-z]+/g, '-');
 const rowKey = (id: string): string => id.replace(/[^A-Za-z0-9]+/g, '-').replace(/^row-/, '');
 
-/** The market value of a held row's holdings, in paise (0 for a New Addition). */
+/** What a row's percent is of, in paise: the market value of its holdings; a New Addition, the portfolio of the client it names (CR-0070). */
 export function rowBase(row: ScenarioRow, byId: ReadonlyMap<HoldingId, Holding>): Paise {
-  if (row.action === 'New Addition') return 0;
+  if (row.action === 'New Addition') return portfolioPaise(byId.values(), row.client);
   return row.holdingIds.reduce((s, id) => {
     const h = byId.get(id);
     return s + (h ? paiseOfHolding(h) ?? 0 : 0);
   }, 0);
 }
 
-/** A row's money as the engine reads it: Exit and Partial Rebalance the release, Top-Up the addition, Retain the value of
- * its holdings (it moves nothing), New Addition its amount (W-139). The same arithmetic as applyScenario (amountOf of the
- * row's holdings in paise). */
+/** A row's money as typed, from what its percent is of (rowBase): Exit and Partial Rebalance the release, Top-Up and New
+ * Addition what is added, Retain the value of its holdings (it moves nothing). The engine reads it the same way (amountOf),
+ * then works a sale in units (saleOf). */
 export function rowAmount(row: ScenarioRow, base: Paise): Paise {
   switch (row.action) {
     case 'Exit': case 'Retain': return base;
     case 'Partial Rebalance': return amountOf(row.redeem, base);
-    case 'Top-Up': return amountOf(row.add, base);
-    case 'New Addition': return row.add.basis === 'amount' ? row.add.paise : 0;
+    case 'Top-Up': case 'New Addition': return amountOf(row.add, base);
   }
 }
 
@@ -845,6 +1026,32 @@ function describeHoldings(ids: readonly HoldingId[], byId: ReadonlyMap<HoldingId
     product: h ? plainText(h.product ?? '') : '',
     asset: h ? plainText(h.assetClass ?? h.assetLabel ?? '') : '',
   };
+}
+
+/**
+ * What the plan moves for an amount, read only under its box: the units (whole ones say so), and the money in rupees where it is another sum
+ * than `typed` by more than Rs 100. `of`: the holdings sold, bought into, or that give a new one its value per unit. Null: nothing to say.
+ */
+function movedText(m: Moved, typed: Paise, of: readonly Holding[]): string | null {
+  return [
+    ...(m.units ? [inWholeUnits(of) && Number.isInteger(m.units) ? wholeUnitsLine(m.units) : unitsLine(m.units)] : []),
+    ...(Math.abs(m.paise - typed) > CARRIED_PAISE ? [rupeesText(m.paise)] : []),
+  ].join(', ') || null;
+}
+
+/** The note of a holding the plan moves in whole units. */
+export const WHOLE_UNITS = 'whole units';
+/** Each holding an applied plan changes, in units, in the order of its changes: the review's holdings, then the new ones. */
+function unitMoves(o: Extract<ScenarioOutcome, { kind: 'applied' }>, byId: ReadonlyMap<HoldingId, Holding>, names: ClientNames): UnitMoveVM[] {
+  const after = new Map(o.after.map((h) => [h.id, h] as const));
+  const plain = (u: number): number => Math.round(u * 1e6) / 1e6; // a difference without the last digits a computer adds
+  return o.changes.map(({ holdingId, units: u }): UnitMoveVM => {
+    const h = byId.get(holdingId) ?? after.get(holdingId)!;
+    const row = { client: names(h.clientId, h), name: plainText(h.instrumentName), folio: h.folios.join(', ') };
+    if (!u) return { ...row, held: null, perUnit: null, sold: null, bought: null, left: null, note: byId.has(holdingId) ? IN_RUPEES[rupeesWhy(h) ?? 'no-value'] : UNITS_AT_PURCHASE };
+    const [sold, bought] = u.after < u.before ? [plain(u.before - u.after), null] : [null, plain(u.after - u.before)];
+    return { ...row, held: u.before, perUnit: (valuePerUnit(h) ?? 0) / 100, sold, bought, left: u.after, note: unitStep(h) === 1 && Number.isInteger(sold ?? bought) ? WHOLE_UNITS : null };
+  });
 }
 
 /** The worksheet of section 6 for the state and what the store reads (D120 (a): `read` is Store.scenarioStatus() and
@@ -884,34 +1091,47 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
   // D125 (1): an EMPTY client of a New Addition reads "choose the client"; the engine's sentence stays for a client id that
   // really is not in the review
   const emptyClient = new Set(plan.rows.filter((r) => r.action === 'New Addition' && r.client === '').map((r) => r.id as string));
-  const refusalOf = new Map((outcome?.kind === 'refused' ? outcome.refusals : []).map((r) => [r.rowId as string,
-    refusalLine(r.row, r.reason === REASON.clientGone && emptyClient.has(r.rowId) ? WS.chooseClient : r.reason)] as const));
+  const refusalOf = new Map((outcome?.kind === 'refused' ? outcome.refusals : []).map((r) => [r.rowId as string, r] as const));
   const portfolio = review.holdings.reduce((sum, h) => sum + (paiseOfHolding(h) ?? 0), 0);
+  const movedBy = new Map((outcome?.kind === 'applied' ? outcome.rows : []).map((r) => [r.rowId as string, r] as const));
 
   // the boxes: each action's rows, their money and its share of the portfolio
   const perAction = new Map<ScenarioAction, { count: number; paise: Paise }>(ACTIONS.map((a) => [a, { count: 0, paise: 0 }]));
   // W-276: an offer only between two rows the engine accepts
   const linksOf = (row: ScenarioRow): LinkOffer[] => (refusalOf.has(row.id) ? [] : linkOffers(row, plan, byId, unit).filter((o) => !refusalOf.has(o.exitRowId)));
+  /** The holdings a proposed fund's money goes into, where its clients hold it. */
+  const holdersOf = (f: FundChoice): Holding[] => review.holdings.filter((h) => (f.kind === 'held' ? f.holdingIds.includes(h.id) : f.kind === 'listed' && holdsListedFund(h, f)));
   const rows: RowVM[] = plan.rows.map((row, i) => {
     const n = i + 1;
     const base = rowBase(row, byId);
-    const money = rowAmount(row, base);
+    const asked = rowAmount(row, base);
+    const no = refusalOf.get(row.id);
+    const refusal = no ? refusalLine(no.row, no.reason === REASON.clientGone && emptyClient.has(row.id) ? WS.chooseClient : refusalText(no)) : null;
+    // CR-0070: a sale and a Top-Up in units, also while another row is refused; else what is added is as the applied plan has it
+    const moved = movedBy.get(row.id) ?? null;
+    const own = row.action === 'New Addition' ? holdersOf(row.fund) : review.holdings.filter((h) => row.holdingIds.includes(h.id));
+    const works: Moved | null = refusal !== null || row.action === 'Retain' ? null
+      : row.action === 'Exit' || row.action === 'Partial Rebalance' ? together(saleOf(own, row.action === 'Exit' ? 'whole' : asked))
+        : moved ?? (row.action === 'Top-Up' ? boughtOf(own, asked) : null);
+    const money = works?.paise ?? asked, units = works && movedText(works, asked, own);
     const b = perAction.get(row.action)!;
     b.count += 1;
     b.paise += money;
-    const refusal = refusalOf.get(row.id) ?? null;
     if (row.action === 'New Addition') {
       // W-139 item 2: named by its fund; the client chosen from the review's clients (an unknown or empty client keeps an
-      // empty choice, refused by the engine beside the row); an amount only, the "% Allocation" dash (live :10174)
+      // empty choice, refused by the engine beside the row)
       const c = choiceInfo(row.fund, byId, list);
       const known = clients.some((x) => x.value === row.client);
       const select = clients.length > 1 || !known ? { options: known ? clients : [{ value: '', label: WS.chooseClientOption }, ...clients], value: known ? row.client : '' } : null;
+      // CR-0070: an amount or a percent of that client's portfolio; neither shows in the other until the client is chosen
+      const ofClient = known ? base : null;
       return {
         rowId: row.id, key: rowKey(row.id), n, name: c.name, clientText: known ? names(row.client, null) : '', clientSelect: select,
         category: c.category, product: c.product, asset: c.asset, action: row.action,
-        amount: { kind: 'add', amount: row.add.basis === 'amount' ? fullText(row.add.paise, unit) : '' },
-        ofText: null, rationale: row.rationale, refusal, dests: null, unallocated: null, reinvest: null, links: linksOf(row), note: c.note,
-        sortAmount: row.add.basis === 'amount' ? row.add.paise : null,
+        amount: { kind: 'add', ...linkedBoxes(row.add, ofClient, unit, money) }, worked: fullText(money, unit), share: ofClient === null ? '' : pctNumber(money, ofClient) ?? '', units,
+        ofText: null, pctOf: { label: portfolioShare(clients.length), base: ofClient, text: ofClient === null ? null : `of ${moneyText(ofClient, unit)}` }, rationale: row.rationale, refusal, dests: null, unallocated: null, reinvest: null,
+        links: linksOf(row), note: c.note, sortAmount: known || row.add.basis === 'amount' ? money : null,
+        when: null,
       };
     }
     const d = describeHoldings(row.holdingIds, byId);
@@ -923,45 +1143,53 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
     let amount: AmountCell;
     if (row.action === 'Exit') amount = { kind: 'exit', text: moneyText(base, unit), pct: '100.00' };
     else if (row.action === 'Partial Rebalance' || row.action === 'Top-Up') {
-      const q = row.action === 'Partial Rebalance' ? row.redeem : row.add;
-      amount = q.basis === 'amount'
-        ? { kind: 'qty', basis: 'amount', amount: fullText(q.paise, unit), pct: pctNumber(q.paise, base) ?? '' }
-        : { kind: 'qty', basis: 'pct', amount: moneyText(amountOf(q, base), unit).replace(/,/g, ''), pct: bpText(q.bp) };
+      amount = { kind: 'qty', ...linkedBoxes(row.action === 'Top-Up' ? row.add : row.redeem, base, unit, money) };
     } else amount = { kind: 'retain' };
     // W-139 item 1: the proposed funds of a redeemed row, by amount or by share of the row's release (the engine's
     // destinationAmounts: the shown amounts add up exactly); "Unallocated <x> <unit>" under it while the plan is applied
     let dests: DestVM[] | null = null;
     let unallocated: string | null = null;
     let reinvest: ReinvestVM | null = null;
+    /** D487: what the sale brings less than its proposed funds take. */
+    let short: Paise = 0;
     if (row.action === 'Exit' || row.action === 'Partial Rebalance') {
-      const release = money;
+      const release = money, brings = refusal === null ? bringsOf(asked, release) : asked;
       const whole = release >= 0 && row.destinations.every((x) => (x.share.basis === 'amount' ? x.share.paise : x.share.bp) >= 0);
-      const amounts = whole ? destinationAmounts(row.destinations, release) : row.destinations.map(() => 0);
-      dests = row.destinations.map((dst, j): DestVM => {
-        const q = dst.share;
-        const cell: DestVM['cell'] = q.basis === 'amount'
-          ? { kind: 'qty', basis: 'amount', amount: fullText(q.paise, unit), pct: pctNumber(q.paise, release) ?? '' }
-          : { kind: 'qty', basis: 'pct', amount: moneyText(amounts[j]!, unit).replace(/,/g, ''), pct: bpText(q.bp) };
-        return { ...choiceInfo(dst.fund, byId, list, [...new Set(d.hs.map((h) => h.clientId))], names), j, cell };
-      });
+      const amounts = whole ? destinationAmounts(row.destinations, release, asked) : row.destinations.map(() => 0);
       const left = release - amounts.reduce((sum, x) => sum + x, 0);
+      if (refusal === null && left < 0) short = -left;
+      dests = row.destinations.map((dst, j): DestVM => {
+        // several shares are split to the paisa as one total, so an amount shown is the engine's; a typed amount's share is of the sale as
+        // typed, or, where the units come to another sum, what the plan gives the fund is a share of that
+        const put: Moved = moved?.destinations[j] ?? { paise: amounts[j]!, units: null }, typed = dst.share.basis === 'amount' ? dst.share.paise : amounts[j]!;
+        const boxes = linkedBoxes(dst.share, brings, unit, put.paise);
+        const cell: DestVM['cell'] = { kind: 'qty', ...boxes, ...(dst.share.basis === 'amount' && brings !== asked ? { pct: pctNumber(amounts[j]!, release) ?? '' } : {}) };
+        return {
+          ...choiceInfo(dst.fund, byId, list, [...new Set(d.hs.map((h) => h.clientId))], names), j, cell, release: brings, worked: fullText(put.paise, unit), share: pctNumber(put.paise, release) ?? '',
+          units: refusal === null ? movedText(put, typed, holdersOf(dst.fund)) : null,
+          rest: withDestinationRest(row, j, brings) !== null,
+        };
+      });
       const applied = outcome?.kind === 'applied';
-      if (applied && left > 0) unallocated = unallocatedRowLine(moneyText(left, unit), unit);
+      if (applied && left > 0) unallocated = unallocatedRowLine(left, unit);
       // the row's own money: it stands while another row is refused, and only this row's refusal hides it
       const known = outcome !== null && refusal === null;
       reinvest = {
-        released: known && release > 0 ? releasedText(moneyText(release, unit), unit) : null,
-        empty: dests.length > 0 ? null : known && release === 0 ? WS.nothingReleased : plan.keepUnallocatedAsCash ? WS.emptyCash : WS.emptyOpen,
-        rest: applied && left > 0 && dests.length > 0 ? restLabel(moneyText(left, unit), unit) : null,
+        released: known && release > 0 ? releasedText(release, unit) : null,
+        empty: dests.length > 0 ? null : (known && release === 0) || no?.reason === REASON.nothingSold ? WS.nothingReleased : plan.keepUnallocatedAsCash ? WS.emptyCash : WS.emptyOpen,
+        rest: !applied || dests.length === 0 || left === 0 ? null : left > 0 ? restLabel(left, unit) : overLabel(-left, unit),
       };
     }
     return {
       rowId: row.id, key: rowKey(row.id), n, name: d.name, clientText,
       clientSelect: choices ? { options: choices, value: row.client } : null,
-      category: d.category, product: d.product, asset: d.asset, action: row.action, amount,
-      ofText: d.hs.length > 0 ? `of ${moneyText(base, unit)}` : null,
+      category: d.category, product: d.product, asset: d.asset, action: row.action, amount, worked: row.action === 'Retain' ? '' : fullText(money, unit),
+      share: row.action === 'Retain' ? '' : row.action === 'Exit' ? '100.00' : pctNumber(money, base) ?? '',
+      units: short > 0 ? [units, lessThanFunds(short)].filter((x) => x !== null).join(': ') : units,
+      ofText: d.hs.length > 0 ? `of ${moneyText(base, unit)}` : null, pctOf: amount.kind === 'qty' ? { label: WS.ofHolding, base, text: null } : null,
       rationale: row.rationale, refusal, dests, unallocated, reinvest, links: linksOf(row), note: null,
       sortAmount: row.action === 'Retain' ? null : money,
+      when: row.action === 'Exit' || row.action === 'Partial Rebalance' ? row.when ?? '' : null,
     };
   });
 
@@ -984,17 +1212,22 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
   const applied = outcome === null ? (plan.rows.length === 0 ? { released: 0, deployed: 0, unallocated: 0 } : null)
     : outcome.kind === 'applied' ? outcome.totals : null;
   const cashLabel = plan.keepUnallocatedAsCash && applied !== null && applied.unallocated > 0 ? KEPT_AS_CASH : STRIP[4];
+  const stripMoney = (id: string, label: string, paise: Paise | null): StripItem =>
+    (paise === null ? { id, label, text: MISSING_MARKER, full: MISSING_MARKER, negative: false } : { id, label, text: moneyText(paise, unit), full: fullText(paise, unit), negative: paise < 0 });
+  const rebalanced = applied ? pctOfPortfolio(applied.released) : MISSING_MARKER;
   const strip: StripItem[] = [
-    { id: 'ws-strip-total', label: STRIP[0], text: moneyText(portfolio, unit), negative: portfolio < 0 },
-    { id: 'ws-strip-released', label: STRIP[1], text: applied ? moneyText(applied.released, unit) : MISSING_MARKER, negative: false },
-    { id: 'ws-strip-pct', label: STRIP[2], text: applied ? pctOfPortfolio(applied.released) : MISSING_MARKER, negative: false },
-    { id: 'ws-strip-deployed', label: STRIP[3], text: applied ? moneyText(applied.deployed, unit) : MISSING_MARKER, negative: false },
-    { id: 'ws-strip-unallocated', label: cashLabel, text: applied ? moneyText(applied.unallocated, unit) : MISSING_MARKER, negative: applied !== null && applied.unallocated < 0 },
+    stripMoney('ws-strip-total', STRIP[0], portfolio), stripMoney('ws-strip-released', STRIP[1], applied?.released ?? null),
+    { id: 'ws-strip-pct', label: STRIP[2], text: rebalanced, full: rebalanced, negative: false },
+    stripMoney('ws-strip-deployed', STRIP[3], applied?.deployed ?? null), stripMoney('ws-strip-unallocated', cashLabel, applied?.unallocated ?? null),
   ];
-  const line = applied === null ? null
-    : applied.unallocated === 0 ? WS.reconciled
-      // D116 (TC F3): with the cash tick on, the strip already reads "Unallocated Balance kept as cash": no "not yet allocated"
-      : applied.unallocated > 0 ? (plan.keepUnallocatedAsCash ? null : notAllocatedLine(moneyText(applied.unallocated, unit), unit))
-        : fundingLine(moneyText(-applied.unallocated, unit), unit);
-  return { kind: 'review', unit, boxes, entries, plan, refused, rows, strip, line, cash: plan.keepUnallocatedAsCash, list, pick: { holdings: review.holdings, clients: review.clients }, clients };
+  // D116 (TC F3): with the cash tick on, the strip already reads "Unallocated Balance kept as cash": no "not yet allocated"
+  const line = outcome?.kind === 'applied' ? balanceLine(outcome, plan.keepUnallocatedAsCash ? null : (p) => notAllocatedLine(p, unit), unit)
+    : applied === null ? null : WS.reconciled;
+  const moves = outcome?.kind === 'applied' ? unitMoves(outcome, byId, names) : [];
+  const noted = (...notes: string[]): boolean => moves.some((m) => m.note !== null && notes.includes(m.note));
+  const unitsNote = [
+    ...(moves.some((m) => m.held !== null) ? [WS.units] : []), ...(noted(WHOLE_UNITS) ? [WS.unitsWhole] : []), ...(noted(IN_RUPEES['no-units'], IN_RUPEES['no-value']) ? [WS.unitsNone] : []),
+    ...(noted(IN_RUPEES['large-unit']) ? [WS.unitsLarge] : []), ...(noted(UNITS_AT_PURCHASE) ? [WS.unitsNew] : []),
+  ].join(' ') || null;
+  return { kind: 'review', unit, boxes, entries, plan, refused, rows, strip, line, unitsNote, moves, cash: plan.keepUnallocatedAsCash, list, pick: { holdings: review.holdings, clients: review.clients }, clients };
 }

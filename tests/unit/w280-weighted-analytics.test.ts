@@ -178,7 +178,8 @@ describe('the sentences', () => {
     assert.equal(last({ where: 'slide', part: false }), '70.00% of the value is not sold. The tax on the sales is estimated on the slide Cost and Tax Impact; the exit load is not assessed and is to be confirmed before an order is placed.');
     assert.equal(last({ where: 'slide', part: true }), '70.00% of the value is not sold. The tax is estimated for the sales that could be assessed, on the slide Cost and Tax Impact; the exit load is not assessed and is to be confirmed before an order is placed.');
     assert.equal(last({ where: 'actions', part: false }), '70.00% of the value is not sold. The tax on the sales is estimated under Portfolio Actions; the exit load is not assessed and is to be confirmed before an order is placed.');
-    assert.deepEqual(WHY_TAX_WHERE, { slide: `on the slide ${PLAN_TAX.title}`, actions: `under ${C27_TITLE}` }, 'the slides\' own titles');
+    assert.equal(last({ where: 'stages', part: false }), '70.00% of the value is not sold. The tax on the sales is estimated on the slide with the date of each sale; the exit load is not assessed and is to be confirmed before an order is placed.');
+    assert.deepEqual(WHY_TAX_WHERE, { slide: `on the slide ${PLAN_TAX.title}`, actions: `under ${C27_TITLE}`, stages: 'on the slide with the date of each sale' }, 'the slides\' own titles; the third by what it shows, for its title has a word the commentary refuses');
     // a plan that makes the weak category no better does not claim it, and a change of allocation is called one
     const worse = side([asset('Equity', 5, 7, 70), cat('Mid Cap', 3, 5, 50, { alpha: -1.4 }), asset('Debt', 1, 3, 30)], total(6, {}), []);
     const q = whyParagraphs({ equityKnown: true, now: NOW, then: worse, totals: T(), averageOverlap: null, unit: 'crore' });
