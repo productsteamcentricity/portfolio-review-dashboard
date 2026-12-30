@@ -10,7 +10,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **"Not classified"** is the word for a holding of no known class wherever a class is printed; the asset allocation said "Unknown". Where it is the largest part, the sentences rank
   the classes without it.
 - **IPS Compliance** (C-12 and section 2) says how to read government paper above the limit for one issuer (the figure and the breach stay), that a REIT or an InvIT held by a
-  fund counts with the fund, and that the credit ratings leave out the bonds held directly that have no rating on file. On the slide the amounts that are on no row stand before them.
+  fund counts with the fund, and that the credit ratings leave out the bonds held directly that have no rating on file. On the slide the amounts that are on no row stand before them, and the note on
+  the bands the analyst changed names these bands alone: the title already says "adjusted by the analyst".
 - **Debt Analytics** says why the issuer shares and the shares by rating of one issuer can differ. Record: [CR-0068](docs/change-requests/CR-0068-small-truths.md).
 
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)

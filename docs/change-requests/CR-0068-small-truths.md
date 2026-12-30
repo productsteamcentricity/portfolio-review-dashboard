@@ -60,10 +60,11 @@ Government bonds and Treasury Bills count toward the limit for one issuer: the o
 to read it. The figure and the breach stay. Where the row's issuer is the Government of India or Treasury Bills, and only there, the footnote of C-12 and the notes of the
 screen's table add:
 
-> The Single Issuer is government paper, state loans included: a limit to note, not the credit risk of a company.
+> The Single Issuer is government paper, funds' state loans included: a limit to note, not the credit risk of a company.
 
-The source gives the state loans that a fund holds under "Government of India", so the line names the paper and not one issuer (D496). Treasury Bills are a line of their own and
-hold no state loan: where they are the breach the line says "government paper" alone.
+The source gives the state loans that a fund holds under "Government of India", so the line names the paper and not one issuer (D496). A state loan held directly is an issuer of its
+own, by its name, and is not in that share ([KI-592](../KNOWN_ISSUES.md)): hence "funds' state loans". Treasury Bills are a line of their own and hold no state loan: where they are
+the breach the line says "government paper" alone.
 
 | The debt (15% for one issuer) | The row | The line |
 | --- | --- | --- |
@@ -104,14 +105,30 @@ The analyst's bonds file can give some of the bonds a rating: the ratings then c
 
 It holds two lines; a sentence that does not fit after those before it is left out of the slide and stays on the screen, by the deck's own rule. The order is by what the table cannot do without:
 
-1. the mark of a limit the analyst changed;
+1. the mark of a limit the analyst changed, in shorter words (below);
 2. the amounts that are on no row (a hybrid fund with no split on file, holdings of no class) or on another class's (arbitrage funds), without which the rows do not add up to the
    portfolio ([CR-0027](CR-0027-ips-market-value.md), D268);
 3. the line on government paper;
 4. how hybrid funds are counted, how a range is checked, what "NA" is, the credit ratings, the REITs.
 
-All 512 combinations were set and measured (`tests/exports/pptx/c12-government-note.test.ts`): the first three are never left out. A book without a changed limit whose only amount is that of its arbitrage
-funds has room for every sentence.
+The mark: "A band marked a is the analyst's own: Single Scheme exposure 0-10% to 0-15%." It was "Balanced profile, adjusted by the analyst. A band marked a is the analyst's own.
+Changed by the analyst: Single Scheme exposure 0-10% to 0-15%."; the slide's title already says "adjusted by the analyst". It names the bands of the table; a changed category target
+is on no row of the slide and is not named there. The screen's note and the Audit Log list every change, in the words they had.
+
+With no limit changed, one, two or three, the first three are never left out; with four the line on government paper can be, where all three amounts stand; with five an amount can be
+too, less often than on main. Measured with the 256 combinations of these sentences for each number of changed limits, for small and large amounts and for both lines on government
+paper (review V-261's measure). How many of the 256 leave out:
+
+| Limits the analyst changed | the mark or an amount (on main) | the line on government paper (before the shorter mark) | how hybrid funds are counted (before the shorter mark) |
+| --- | --- | --- | --- |
+| none | 0 (0) | 0 (0) | 0 (0) |
+| one, of a usual name | 0 (16) | 0 (0) | 8 (8 to 24) |
+| one, of the longest name; two; three | 0 (32 to 80) | 0 (0 to 16) | 8 to 32 (40) |
+| four | 0 (152 to 160) | 16 (64) | 40 to 56 (88) |
+| five | 32 (176 to 184) | 64 (96 to 112) | 88 (120) |
+
+`tests/exports/pptx/c12-government-note.test.ts` holds the first three rows of the table. A book without a changed limit whose only amount is that of its arbitrage funds has room for
+every sentence.
 
 ## Decisions
 
@@ -122,12 +139,12 @@ The Moderator's, listed for the owner to overturn.
 | D466 | a holding is under its own class whether its fee is known or not; the fee says "not given"; the total says how much of the value the cost covers |
 | D375 | "Not classified" is the word everywhere |
 | D474 | the explanation of the government's share stands where the breach is shown; no change in the Observations or the Snapshot |
-| D496 | the line says "government paper, state loans included": the source gives the state loans held by funds under one name |
+| D496 | the line says "government paper, funds' state loans included": the source gives the state loans held by funds under one name |
 
 ## Not done
 
 - Current vs Sample has two return rates for shares held directly, one for the current and one for the sample portfolio: for the owner to answer.
 - Cost Efficiency (C-47) says that a fee is assumed where none is disclosed, while a PMS outside the reference data has none: its words are not touched here.
 - The Single Issuer row reads the largest issuer only, as before.
-- A state loan held directly above the limit gets no line on how to read it ([KI-592](../KNOWN_ISSUES.md)).
+- A state loan held directly gets no line on how to read it, above the limit or beside the government's breach ([KI-592](../KNOWN_ISSUES.md)).
 - PowerPoint itself was not opened: the slides were looked at as LibreOffice draws them.

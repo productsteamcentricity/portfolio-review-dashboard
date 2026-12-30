@@ -8,9 +8,10 @@
 //
 // CR-0025: the bands come from the one resolved profile (engine/ips-profiles.ts resolveIps: the profile of
 // data/owner/model-portfolios.json with the analyst's overrides on top). A band the analyst overwrote is marked as the
-// analyst's own with the profile's band beside it; the header, the slide's title and its footnote then say
-// "<profile> profile, adjusted by the analyst" and list each change. Beside the table, the category allocation against the
-// profile's model: shown only when a target is set (the profile's model loaded, or the analyst's own targets); else one line.
+// analyst's own with the profile's band beside it; the header and the slide's title then say
+// "<profile> profile, adjusted by the analyst"; the screen's note lists each change, the slide's footnote each changed band.
+// Beside the table, the category allocation against the profile's model: shown only when a target is set (the profile's model
+// loaded, or the analyst's own targets); else one line.
 
 import { MISSING_MARKER } from '../config/formats.ts';
 import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
@@ -19,7 +20,7 @@ import { assetKeyOf } from '../engine/aggregate/allocation.ts';
 import { isIncluded } from '../engine/aggregate/totals.ts';
 import { bookCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
-  CATEGORY_NOT_MEASURED, categoryActuals, categoryText, NO_IPS_OVERRIDES, resolveIps,
+  CATEGORY_NOT_MEASURED, categoryActuals, categoryText, IPS_PARTICULARS, NO_IPS_OVERRIDES, resolveIps,
   type CategoryActuals, type CategoryId, type IpsOverrides, type ResolvedIps,
 } from '../engine/ips-profiles.ts';
 import { fromCrore } from '../engine/units.ts';
@@ -105,17 +106,17 @@ export type AllocationVM = {
   notes: string[];
 };
 
-/** The "adjusted" sentence of the notes and the slide's footnote: what the analyst changed, row by row. */
+/** The "adjusted" sentence of the screen's notes: what the analyst changed, row by row. */
 export function adjustedSentence(r: ResolvedIps): string | null {
   return r.adjusted ? `${r.label}. Changed by the analyst: ${r.changes.join('; ')}.` : null;
 }
 /** W-220: the mark slide C-12 puts beside a band the analyst changed (superscript, as the deck's other marks), and the
- * footnote's sentence that explains it, before the list of changes. */
+ * footnote's sentence that explains it, with each such band. CR-0068: the slide's title already says "adjusted by the analyst", and
+ * a changed category target is on no row of the slide, so neither is here (the screen's note and the Audit Log list every change). */
 export const IPS_OWN_MARKER = 'a';
 export function adjustedSlideSentence(r: ResolvedIps): string | null {
-  if (!r.adjusted) return null;
-  const marked = IPS_KEYS_ORDER.some((k) => r.limits[k].own) ? ` A band marked ${IPS_OWN_MARKER} is the analyst's own.` : '';
-  return `${r.label}.${marked} Changed by the analyst: ${r.changes.join('; ')}.`;
+  const bands = IPS_KEYS_ORDER.map((k) => r.limits[k]).filter((x) => x.own).map((x) => `${IPS_PARTICULARS[x.key]} ${x.profileBand} to ${x.band}`);
+  return bands.length > 0 ? `A band marked ${IPS_OWN_MARKER} is the analyst's own: ${bands.join('; ')}.` : null;
 }
 
 const NOT_LOADED = (name: string): string => `Model allocation not loaded for the ${name} profile: the owner's model portfolio has not been entered yet.`;
@@ -349,9 +350,10 @@ export const namesReit = (issuer: string): boolean => REIT_NAME.test(issuer);
 export const RATING_NOTE = 'The credit ratings leave out the bonds held directly that have no rating on file.';
 /** CR-0068 (D474): government paper counts toward the limit for one issuer (the owner's ruling of 27 Dec 2026, KI-577), so it can be the breach of the
  * Single Issuer row; the words stand where the breach does. Only where the row's own figure is the government's: beside a company's they would excuse it.
- * D496: the source gives the state loans a fund holds under "Government of India", so the line names the paper, not one issuer; Treasury Bills are a
- * line of their own (KI-577). No word of a rule: the deck prints none (tests/helpers/deck-engine-text-scan.ts). */
-const GOVERNMENT_PAPER: Readonly<Record<string, string>> = { 'Government of India': 'government paper, state loans included', 'Treasury Bills': 'government paper' };
+ * D496: the source gives the state loans a fund holds under "Government of India", so the line names the paper, not one issuer; a state loan held
+ * directly is an issuer of its own, not in that share (KI-592); Treasury Bills are a line of their own (KI-577). No word of a rule: the deck prints
+ * none (tests/helpers/deck-engine-text-scan.ts). */
+const GOVERNMENT_PAPER: Readonly<Record<string, string>> = { 'Government of India': "government paper, funds' state loans included", 'Treasury Bills': 'government paper' };
 export const governmentNote = (issuer: string): string | null => (Object.hasOwn(GOVERNMENT_PAPER, issuer)
   ? `The Single Issuer is ${GOVERNMENT_PAPER[issuer]}: a limit to note, not the credit risk of a company.` : null);
 /** Whether a hybrid fund is counted by its parts: its portfolio is on file, and it is no arbitrage fund (which counts as debt). */

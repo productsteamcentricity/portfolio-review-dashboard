@@ -14,7 +14,7 @@ import { IPS_PROFILES } from '../../../app/src/engine/ips.ts';
 import { NO_IPS_OVERRIDES, type IpsOverrides } from '../../../app/src/engine/ips-profiles.ts';
 import { arbitrageSentence, governmentNote, HYBRID_SPLIT_NOTE, ipsVMOf, RATING_NOTE, REIT_NOTE, unclassedSentence, unsplitSentence, type IpsVM } from '../../../app/src/views/ips-vm.ts';
 import { C12_RANGE_NOTE, c12Sentences, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
-import { clientFootnote, NA_NOTE } from '../../../app/src/exports/pptx/client-table.ts';
+import { clientFootnote, deckText, NA_NOTE } from '../../../app/src/exports/pptx/client-table.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { smallBook } from '../../fixtures/deck-books.ts';
 import { storeOf } from '../../helpers/deck-books-run.ts';
@@ -33,7 +33,7 @@ const vmOf = (issuers: ReadonlyArray<readonly [string, number]>, overrides: IpsO
 };
 const row = (vm: IpsVM): [string, string] => { const r = vm.rows.find((x) => x.key === 'snIssuer')!; return [r.actual, r.status]; };
 const draw = (vm: IpsVM) => deckOf((pptx) => renderC12(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
-const GOI = 'The Single Issuer is government paper, state loans included: a limit to note, not the credit risk of a company.';
+const GOI = 'The Single Issuer is government paper, funds\' state loans included: a limit to note, not the credit risk of a company.';
 const BILLS = 'The Single Issuer is government paper: a limit to note, not the credit risk of a company.';
 
 describe('CR-0068 (D474): the government above the limit for one issuer', () => {
@@ -79,7 +79,7 @@ describe('CR-0068: what the two lines of the footnote hold', () => {
   const mark = c12Sentences(own)[0]!;
 
   test('the analyst\'s mark, an amount on no row and the government\'s line, on the slide', async () => {
-    assert.match(mark, /^Balanced profile, adjusted by the analyst\. A band marked a is the analyst's own\. Changed by the analyst: Single Issuer/);
+    assert.equal(mark, 'A band marked a is the analyst\'s own: Single Issuer (in debt) 0-15% to 0-20%.');
     const vm: IpsVM = { ...own, unsplit: amounts.unsplit, hybridSplit: true, ratingNote: RATING_NOTE, reitNote: REIT_NOTE };
     const { inv, result: r } = await draw(vm);
     const foot = r.footnotes[0]!;
@@ -94,17 +94,20 @@ describe('CR-0068: what the two lines of the footnote hold', () => {
     for (const s of [rupee(amounts.arbitrage), GOI, HYBRID_SPLIT_NOTE, C12_RANGE_NOTE, NA_NOTE, RATING_NOTE, REIT_NOTE]) assert.ok(foot.includes(s), `${s} | ${foot}`);
   });
 
-  test('whatever a book has to say, 512 ways: the mark, the amounts and the government\'s line are never left out', () => {
-    const plain = vmOf([['Government of India', 32]]), full = { hybridSplit: true, ...amounts, ratingNote: RATING_NOTE, reitNote: REIT_NOTE, governmentNote: GOI } as const, keys = Object.keys(full) as Array<keyof typeof full>;
+  test('whatever a book has to say, 256 ways, with no limit changed, one, the one of the longest name, two or three: the mark, the amounts and the government\'s line are never left out', () => {
+    const issuer = { snIssuer: { min: 0, max: 20 } }, scheme = { snScheme: { min: 0, max: 35 } };
+    const books = [vmOf([['Government of India', 32]]), own, changed({ closedEnded: { min: 0, max: 30 } }), changed({ ...issuer, ...scheme }), changed({ ...issuer, ...scheme, effEq: { min: 30, max: 50 } })];
+    assert.deepEqual(books.map((b) => b.rows.filter((r) => r.own).length), [0, 1, 1, 2, 3]);
+    const full = { hybridSplit: true, ...amounts, ratingNote: RATING_NOTE, reitNote: REIT_NOTE, governmentNote: GOI } as const, keys = Object.keys(full) as Array<keyof typeof full>;
     const known = (vm: IpsVM): IpsVM => ({ ...vm, rows: vm.rows.map((r) => ({ ...r, actual: r.actual === '\u2014' ? '0.00%' : r.actual, status: r.status === '\u2014' ? 'Within' : r.status })) });
     let least = 9;
-    for (let ways = 0; ways < 512; ways++) {
-      const base = ways & 256 ? own : plain, has = keys.filter((_k, i) => ways & (1 << i));
+    for (const base of books) for (let ways = 0; ways < 256; ways++) {
+      const marks = base.rows.some((r) => r.own) ? [deckText(c12Sentences(base)[0]!)] : [], has = keys.filter((_k, i) => ways & (1 << i));
       const off: IpsVM = { ...base, hybridSplit: false, unsplit: null, unclassed: null, arbitrage: null, governmentNote: undefined, ratingNote: undefined, reitNote: undefined };
       const vm = { ...(ways & 128 ? off : known(off)), ...Object.fromEntries(has.map((k) => [k, full[k]])) } as IpsVM;
-      const said = c12Sentences(vm), { kept } = clientFootnote(said, cambria), firm = [...(ways & 256 ? [mark] : []), ...has.flatMap((k) => (k in amounts ? [rupee(amounts[k as keyof typeof amounts])] : k === 'governmentNote' ? [GOI] : []))];
-      assert.equal(said.length, has.length + 1 + (ways & 256 ? 1 : 0) + (ways & 128 ? 1 : 0), `every sentence is there once: ${said.join(' ')}`);
-      for (const s of firm) assert.ok(kept.includes(s), `${has.join(', ')}: left out: ${s}`);
+      const said = c12Sentences(vm), { kept } = clientFootnote(said, cambria), firm = [...marks, ...has.flatMap((k) => (k in amounts ? [rupee(amounts[k as keyof typeof amounts])] : k === 'governmentNote' ? [GOI] : []))];
+      assert.equal(said.length, has.length + 1 + marks.length + (ways & 128 ? 1 : 0), `every sentence is there once: ${said.join(' ')}`);
+      for (const s of firm) assert.ok(kept.includes(s), `${marks.join('')} ${has.join(', ')}: left out: ${s}`);
       least = Math.min(least, kept.length - firm.length);
     }
     assert.equal(least, 0, 'and there are books where nothing else has room');
