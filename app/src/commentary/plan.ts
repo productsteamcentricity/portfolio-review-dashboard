@@ -39,6 +39,8 @@ export type Shift = {
   unknown?: boolean;
   /** CR-0059 (D443): the portfolio is worth less after the plan than before: money is taken out, and a share after it is of what stays. */
   takenOut?: boolean;
+  /** CR-0064 (D475): nothing stays invested after the plan: there is no share of it, of a class or of anything else. */
+  none?: boolean;
   /** Whether the equity holds more of the sector after the plan, or the plan adds to a holding with more of it than the equity has. */
   leansTo: (sector: string) => boolean;
 };
@@ -87,7 +89,7 @@ export function shiftOf(lines: ReadonlyArray<{ cls: string | null; before: numbe
   const sum = (f: (l: (typeof lines)[number]) => number, of = lines): number => of.reduce((t, l) => t + f(l), 0);
   const [now, then] = [sum((l) => l.before), sum((l) => l.after)];
   const share = (x: number, whole: number): number => (whole > 0 ? (x / whole) * 100 : 0);
-  return { leansTo, takenOut: leavesLess(now, then), classes: new Map([...new Set(lines.map((l) => l.cls ?? ''))].map((c) => {
+  return { leansTo, takenOut: leavesLess(now, then), ...(then <= NOTHING ? { none: true, unknown: true } : {}), classes: new Map([...new Set(lines.map((l) => l.cls ?? ''))].map((c) => {
     const own = lines.filter((l) => (l.cls ?? '') === c), a = sum((l) => l.before, own), b = sum((l) => l.after, own);
     return [c.toLowerCase(), { from: share(a, now), to: share(b, then), cr: b - a }];
   })) };
@@ -109,6 +111,7 @@ export const shareFalls = (p: PlanOnDeck, c: string): boolean => { const x = p.s
  * equityLooked); the plan's shift does not count them, so it speaks only where the two are one figure. */
 export function classAfter(shift: Shift | undefined, looked: { now: number; then: number } | null, key: string, pct: number): number | null {
   const same = (a: number): boolean => a.toFixed(2) === pct.toFixed(2);
+  if (shift?.none) return null;
   if (key === 'equity' && looked && same(looked.now)) return looked.then;
   const own = shift?.classes.get(key), hybrid = shift?.classes.get('hybrid');
   return !own || shift!.unknown || !same(own.from) || (hybrid !== undefined && hybrid.cr > 0) ? null : own.to;

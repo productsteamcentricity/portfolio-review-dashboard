@@ -43,7 +43,7 @@ export function storeOf(b: DeckBook, w: NodeWiring, opts: { screener?: ScreenerP
 }
 
 /** `ofSlide`: the plan id of every slide of the file, in file order. */
-export type BookDeck = { book: DeckBook; bytes: Uint8Array; inv: SlideInventory; slideIds: string[]; ofSlide: string[]; plan: DeckPlan; store: Store };
+export type BookDeck = { book: DeckBook; bytes: Uint8Array; inv: SlideInventory; slideIds: string[]; ofSlide: string[]; plan: DeckPlan; store: Store; wiring: NodeWiring };
 
 const wiringOf = (channel: 'preview' | 'release'): NodeWiring => nodeWiring({ ...NODE_BUILD, channel } as typeof NODE_BUILD);
 
@@ -58,7 +58,7 @@ async function deckOfStore(book: DeckBook, store: Store, w: NodeWiring, opts: De
   if (out.kind !== 'deck') throw new Error(`${book.id}: no deck (${JSON.stringify(out)})`);
   const bytes = w.last.pptx!.bytes;
   const ofSlide = w.last.pptx!.numbering!.flatMap((n) => Array<string>(n.pages).fill(n.id));
-  return { book, bytes, inv: await slideInventory(bytes, loadPptxGenJS().JSZip as never), slideIds: out.slideIds, ofSlide, plan: deckPlanOf(deckInputsOf(store.get(), 'compute')!), store };
+  return { book, bytes, inv: await slideInventory(bytes, loadPptxGenJS().JSZip as never), slideIds: out.slideIds, ofSlide, plan: deckPlanOf(deckInputsOf(store.get(), 'compute')!), store, wiring: w };
 }
 
 /** The default client deck of a book, on the preview channel or (`channel: 'release'`) the release channel; `toggles`: every
@@ -145,6 +145,14 @@ export const exitWhole = (name: string) => (store: Store): void => {
   const e = vm.kind === 'review' ? vm.entries.find((x) => x.name === name) : undefined;
   if (!e) throw new Error(`${name} is not held`);
   for (const c of e.clients) store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });
+  store.dispatch({ type: 'plan-cash', on: true });
+};
+/** CR-0064 (D475): every holding sold whole for each client and the money kept as cash, or all of them but `stays`. */
+export const sellAll = (stays: string | null = null) => (store: Store): void => {
+  const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
+  if (vm.kind !== 'review') throw new Error('no review');
+  if (stays !== null && !vm.entries.some((e) => e.name === stays)) throw new Error(`${stays} is not held`);
+  for (const e of vm.entries) if (e.name !== stays) for (const c of e.clients) store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });
   store.dispatch({ type: 'plan-cash', on: true });
 };
 /** CR-0058 (D425): one held fund sold whole, for each client, into another held one, or (D436) into a fund of the app's lists, or (D442,

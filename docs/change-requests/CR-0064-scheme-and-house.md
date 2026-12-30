@@ -158,7 +158,18 @@ names give no house.
 Where the house of a fund after the plan is not known, a plan is said to add to a house if its known lines gain (D451). Not any more where the plan also sells a held fund whose house is
 blank: that fund may be of the same house.
 
-## 5. Not done here
+## 5. A plan that leaves nothing invested (D475)
+
+A plan that sells every holding and keeps the money as cash made the whole deck fail: the shares after the plan were divided by a total of nothing. Where nothing stays
+invested, no share after the plan is worked or said: not of equity and debt, of a class, of a scheme or of a house. The deck, the workbook and the screen are built. Of the
+other divisions by a total after a plan in `commentary`, `views` and the writers each already asks for a total above zero (`scopeShareAfter`, `shiftOf`, `companiesAfter`,
+`weightedAnalytics`, the shares of `snapshotOf`), and the analytics slides after the plan are left out with their reason (CR-0052). `tests/acceptance/deck-plan-all-sold.test.ts`
+has two books sold whole and one with a single fund left.
+
+## 6. Not done here
+
+- With everything sold, no sentence of the Observations says "nothing stays invested; the money is held as cash": the summary of the plan (`commentary/combined.ts`, OBS-PLAN)
+  counts the findings whose effect is not measured.
 
 - The Review Snapshot has no words of its own for a switch ("Moves this scheme to the Direct plan"): the point stays a next step.
 - The Snapshot's next step on Regular plans ("Weigh the cost against the service") does not say that the plan moves a scheme to its Direct plan.

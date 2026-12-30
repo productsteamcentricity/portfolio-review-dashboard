@@ -58,15 +58,16 @@ export function planOutcomeOf(after: AfterPlan | null | undefined, holdings: rea
   const cls = (hs: readonly Holding[], c: string): number => hs.reduce((n, h) => n + (h.assetClass === c ? cmv(h) : 0), 0);
   const whole = (hs: readonly Holding[]): number => hs.reduce((n, h) => n + cmv(h), 0);
   const both = (c: string): Sides<number> => ({ now: cls(holdings, c), after: cls(then, c) });
-  const debtCr = both('Debt'), equityCr = both('Equity'), share = (x: Sides<number>): Sides<number> => ({ now: (x.now / whole(holdings)) * 100, after: (x.after / whole(then)) * 100 });
+  const debtCr = both('Debt'), equityCr = both('Equity'), share = (x: Sides<number>): Sides<number> => ({ now: (x.now / whole(holdings)) * 100, after: whole(then) > 0 ? (x.after / whole(then)) * 100 : 0 });
   const [f0, f1, a0, a1] = [fundsHeld(after.curScope, holdings), fundsHeld(after.postScope, then), above(after.curScope?.amc), above(after.postScope?.amc)];
   const known = fundBookKnownOf(then), was = new Map(holdings.map((h) => [h.id as string, h])), is = new Map(then.map((h) => [h.id as string, h]));
-  const equityKnown = equityKnownOf(holdings, records) && equityKnownOf(then, after.postHoldings);
-  const shift = { ...shiftOf([...new Set([...was.keys(), ...is.keys()])].map((id) => ({ cls: (is.get(id) ?? was.get(id))!.assetClass, before: was.has(id) ? cmv(was.get(id)!) : 0, after: is.has(id) ? cmv(is.get(id)!) : 0 })), () => false), unknown: !equityKnown };
+  const moved = shiftOf([...new Set([...was.keys(), ...is.keys()])].map((id) => ({ cls: (is.get(id) ?? was.get(id))!.assetClass, before: was.has(id) ? cmv(was.get(id)!) : 0, after: is.has(id) ? cmv(is.get(id)!) : 0 })), () => false);
+  // D475: where nothing stays invested no share after the plan is worked or said: the equity's is then not known, as where a line has no split
+  const equityKnown = !moved.none && equityKnownOf(holdings, records) && equityKnownOf(then, after.postHoldings), shift: Shift = { ...moved, unknown: !equityKnown };
   const hybrid = hybridHeld([...holdings, ...then]), switched = switchesOf(holdings, after.outcome);
   return {
     movedCr: t.released / PAISE_IN_CRORE, movedPct: (t.released / t.portfolio) * 100,
-    funds: f0 === null || f1 === null || !known.funds ? null : { now: f0, after: f1 }, above: a0 === null || a1 === null || !known.houses ? null : { now: a0, after: a1 },
+    funds: f0 === null || f1 === null || !known.funds ? null : { now: f0, after: f1 }, above: a0 === null || a1 === null || !known.houses || moved.none ? null : { now: a0, after: a1 },
     equityKnown, hybrid, shift, looked, share: shareAfter(holdings, then), debtCr, equityCr, equityPct: share(equityCr), debtPct: share(debtCr),
     moves: new Map(after.outcome.changes.filter((c) => c.after !== c.before).map((c) => [c.holdingId as string, switched.get(c.holdingId)?.move ?? { less: c.after < c.before, more: c.after > c.before, out: c.after === 0 }])),
   };
