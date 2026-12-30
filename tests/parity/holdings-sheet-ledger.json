@@ -7,7 +7,7 @@
   "notes": "Every difference here follows from a decision the base-file and aggregation ledgers already record; each entry names it. The sheets themselves add no difference of their own. CR-0028 (KI-535): both dashboards give an asset or product row of several holdings by one sleeve rule (the pooled transactions of its holdings that have them, at least 90% of its value); CR-0036: the Grand Total row by the same rule, so HS-05 (its average with market values of both signs) is closed.",
   "entries": [
     {
-      "id": "HS-01", "kind": "row", "field": ["xirr", "bmXirr", "xirrCoverage", "bmXirrCoverage"],
+      "id": "HS-01", "kind": "row", "field": ["xirr", "bmXirr", "xirrCoverage", "bmXirrCoverage", "xirrAverage", "bmXirrAverage"],
       "fixtures": ["syn-pct-xirr", "family-a-pct-xirr", "syn-ambiguous-xirr", "family-a-ambiguous-xirr", "syn-ambiguous-xirr-answered", "family-a-ambiguous-xirr-answered"],
       "class": "correction", "reference": "OD-3; KI-005; BF-05 to BF-10",
       "description": "The holdings' XIRR and BMXIRR follow the base file's unit rules: percent-formatted cells are fractions read once (the legacy divided by 100 again), and an ambiguous unformatted column waits for the analyst's answer (blank until then, so the subtotals' coverage is 0). Every subtotal built on them differs in the same proportion."

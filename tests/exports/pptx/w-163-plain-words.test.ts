@@ -28,7 +28,7 @@ import { CAP_SENTENCE, CAP_SENTENCE_DECK, deckCapSentence } from '../../../app/s
 import { overlapCountSentence } from '../../../app/src/views/overlap.ts';
 import { LT_DEBT_AVERAGE_BASIS, LT_DEBT_AVERAGE_BASIS_DECK, LT_DECK_REASONS, topThreeLabel } from '../../../app/src/views/lookthrough.ts';
 import { deckOverviewNotes } from '../../../app/src/views/notes.ts';
-import { buildHoldingsVM, XIRR_CAPTION, XIRR_CAPTION_DECK } from '../../../app/src/views/holdings.ts';
+import { buildHoldingsVM, xirrCaption } from '../../../app/src/views/holdings.ts';
 import { applyHoldingReturns } from '../../../app/src/engine/returns/holding-returns.ts';
 import { holdingsWithoutFlowsText, refusedJoinsText } from '../../../app/src/views/returns.ts';
 import { fundWeightsLine } from '../../../app/src/observations/rules/div-03.ts';
@@ -152,9 +152,10 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
   });
 
   test('U5, U7: the holdings table\'s caption and blank notes; the note on what is not classified (deck form by id)', () => {
-    /* CR-0036 (CR-0028, KI-535): the rule for rows of several holdings, the Grand Total among them, in the deck's form */
-    assert.equal(XIRR_CAPTION_DECK.base, "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; rows of several holdings pool their transactions (90% cover, else NA).");
-    for (const [k, s] of Object.entries(XIRR_CAPTION_DECK)) assert.deepEqual(formsOf(s), [], k);
+    /* CR-0036, CR-0085: the rule for rows of several holdings, the Grand Total among them, in the deck's form */
+    assert.equal(xirrCaption('base', true), "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; a row of several holdings, the Grand Total included, is their average weighted by market value (w).");
+    assert.equal(xirrCaption('all', true), "XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; rows of several holdings pool their transactions (90% cover, else their average weighted by market value (w)).");
+    for (const k of ['base', 'all', 'rows'] as const) assert.deepEqual(formsOf(xirrCaption(k, true)), [], k);
     const w = nodeWiring();
     const run = reviewOf(w, fixtureById('syn-standard'));
     const loaded = w.loadIrrFile!(irrFixtures().find((x) => x.id === 'irr-standard')!.bytes, 'irr.xlsx');
@@ -163,10 +164,11 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     const returns = returnsForReview(applied, loaded.irr);
     const screen = buildHoldingsVM(applied, { returns }).clients[0]!;
     const deck = buildHoldingsVM(applied, { returns, deck: true }).clients[0]!;
-    assert.equal(screen.caption, XIRR_CAPTION.rows);
-    assert.equal(deck.caption, XIRR_CAPTION_DECK.rows);
-    assert.equal(deck.notes[0], 'Equity, Equity / Mutual Funds: XIRR and benchmark XIRR are NA. Its holdings with transactions hold 58% of its value, under 90%.');
-    assert.equal(screen.notes[0], 'Equity, Equity / Mutual Funds: XIRR and BMXIRR are NA. Its holdings with transactions hold 58% of its value, under 90%.');
+    assert.equal(screen.caption, xirrCaption('rows'));
+    assert.equal(deck.caption, xirrCaption('rows', true));
+    const w1 = (file: string, bm: string) => `w: weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the ${file} file's XIRR; a holding whose transactions give none is left out; ${bm} the same way.`;
+    assert.equal(deck.notes[0], w1('portfolio', 'benchmark XIRR'));
+    assert.equal(screen.notes[0], w1('base', 'BMXIRR'));
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
     assert.deepEqual(JSON.stringify(deck.rows), JSON.stringify(screen.rows), 'the figures are the same');
     const review = sampleReview('standard');
@@ -209,14 +211,12 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     assert.match(equityVM(part, { unit: 'crore' }).mix.text, /not of the scope's whole equity/);
   });
 
-  test('U5: the sleeve rule\'s reason in its deck words (CR-0028; was the holdings hook\'s own reason)', () => {
+  test('U5: with no transactions file, the averages\' caption and note in their deck words (CR-0085)', () => {
     const w = nodeWiring();
     const review = reviewOf(w, fixtureById('syn-standard')).review;
-    /* CR-0036: the reason with no transactions file is the same for every such row, so the slide's caption gives it, once */
     const deck = buildHoldingsVM(review, { deck: true }).clients[0]!;
-    assert.deepEqual(deck.notes, []);
-    assert.equal(deck.caption, XIRR_CAPTION_DECK.none);
-    assert.match(deck.caption, /a row of several holdings is NA, as no transactions file is loaded\.$/);
+    assert.deepEqual(deck.notes, ["w: weighted by market value, from the portfolio file's XIRR; benchmark XIRR the same way."]);
+    assert.equal(deck.caption, xirrCaption('base', true));
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
   });
 });

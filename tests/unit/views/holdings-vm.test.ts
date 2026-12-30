@@ -2,15 +2,17 @@
 // Section 5's holdings view-model (app/src/views/holdings.ts) on the sample reviews (tests/helpers/sample-review.ts):
 // the CZHOLD columns in the review's unit, one table per client by CMV with the analyst's label as title, the display
 // of the engine's figures, the double dagger and its note where a holding has no invested value (KI-007), and (CR-0028,
-// KI-535) the rows of several holdings by the sleeve rule: blank with the reason, the rows of one reason in one note, the
+// KI-535) the rows of several holdings by the sleeve rule, else their average marked (w) (CR-0085), the reason in one note, the
 // dagger and the share where a figure rests on part of the value, the per-client XIRR caption (KI-121).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Holding } from '../../../app/src/model/holding.ts';
+import type { Value } from '../../../app/src/model/value.ts';
 import type { Review } from '../../../app/src/model/review.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
-import { buildHoldingsVM, XIRR_CAPTION } from '../../../app/src/views/holdings.ts';
+import { buildHoldingsVM, xirrCaption } from '../../../app/src/views/holdings.ts';
 import { applyHoldingReturns } from '../../../app/src/engine/returns/holding-returns.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../../app/src/exports/xlsx/overview-workbook.ts';
@@ -24,6 +26,9 @@ import { loadSheetJS } from '../../helpers/sheetjs.ts';
 const SECTION = String.fromCharCode(0x00a7);
 const DAGGER = String.fromCharCode(0x2020);
 const DOUBLE_DAGGER = String.fromCharCode(0x2021);
+/** CR-0085: the notes on what (w) means, with the base file alone and with the client's transactions. */
+const W_BASE = "w: weighted by market value, from the base file's XIRR; BMXIRR the same way.";
+const W_IRR = "w: weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way.";
 const DASHES = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
 
 describe('buildHoldingsVM on syn-standard', () => {
@@ -59,22 +64,22 @@ describe('buildHoldingsVM on syn-standard', () => {
     });
     const grand = a.rows[a.rows.length - 1]!;
     assert.equal(grand.distributor, '');
-    /* CR-0036: with no IRR file there are no transactions to pool, so the Grand Total too is NA (the average by value was 10.49%) */
+    /* CR-0085: with no IRR file the average by value: (0.625 x 14.25 + 0.452 x 11.8 + 0.896 x 7.2) / 1.973 */
     assert.deepEqual([grand.cells.cmv.text, grand.cells.gain.text, grand.cells.allocation.text], ['1.97', '0.27', '100.00%']);
-    assert.equal(grand.cells.xirr.text, 'NA');
+    assert.deepEqual([grand.cells.xirr, grand.cells.bmXirr].map((d) => [d.text, d.marker]), [['10.49% (w)', null], ['9.87% (w)', null]]);
     assert.ok(vm.clients.every((c) => c.rows.every((r) => r.markers.length === 0)));
     assert.deepEqual(vm.clients.map((c) => c.notes), [
-      ['Equity, Equity / Mutual Funds, Grand Total: XIRR and BMXIRR are NA. No IRR file is loaded, so there are no transactions to pool.'],
-      ['Grand Total: XIRR and BMXIRR are NA. No IRR file is loaded, so there are no transactions to pool.'],
+      [W_BASE],
+      [W_BASE],
     ]);
     /* a row of one holding is that holding's figure */
     assert.equal(a.rows.find((r) => r.level === 'asset' && r.name === 'Debt')!.cells.xirr.text, a.rows.find((r) => r.name === 'Sample Corporate Bond Fund - Regular Plan - Growth')!.cells.xirr.text);
   });
 
   test('the XIRR caption per client (KI-121): the base file\'s rows, and the sleeve rule named (CR-0028)', () => {
-    assert.ok(vm.clients.every((c) => c.caption === XIRR_CAPTION.base));
-    assert.match(XIRR_CAPTION.base, /a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is NA below that\.$/);
-    assert.match(XIRR_CAPTION.rows, /a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is NA below that\.$/);
+    assert.ok(vm.clients.every((c) => c.caption === xirrCaption('base')));
+    assert.match(xirrCaption('base'), /a row of several holdings, the Grand Total included, is their average weighted by market value \(w\)\.$/);
+    for (const k of ['all', 'rows'] as const) assert.match(xirrCaption(k), /a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is an average \(w\) below that\.$/);
   });
 
   test('the analyst\'s client label is the title', () => {
@@ -99,7 +104,7 @@ describe('markers and notes', () => {
     /* N5: the legacy's share of CMV (07_engine.js:1284): Bluechip 0.625 and Corporate Bond 0.896 of 1.973 Cr. = 77.09% */
     assert.deepEqual(a.notes, [
       `${DOUBLE_DAGGER} Invested value, gain/loss and absolute return count only the holdings that have an invested value: 2 holdings without one (77.09% of CMV).`,
-      'Equity, Equity / Mutual Funds, Grand Total: XIRR and BMXIRR are NA. No IRR file is loaded, so there are no transactions to pool.',
+      W_BASE,
       'A figure marked p counts only part of its row\'s holdings; the ‡ note above gives the counts.',
     ]);
   });
@@ -122,28 +127,32 @@ describe('CR-0028: syn-standard with the irr-standard transactions file', () => 
   const vm = buildHoldingsVM(review, { returns: returns });
   const [a, b] = vm.clients;
 
-  test('a row whose holdings with transactions hold under 90% of its value is NA with that share; the rows of one reason in one note', () => {
+  test('a row whose holdings with transactions hold under 90% of its value is the average, marked, with that share as the reason; the rows of one reason together; the BMXIRR\'s own reason apart', () => {
     const eq = a!.rows.find((r) => r.level === 'asset' && r.name === 'Equity')!;
-    assert.doesNotMatch(eq.cells.xirr.text + eq.cells.bmXirr.text, /[0-9]/);
+    /* the Bluechip's transactions 7.7633% on 0.625 Cr, the Flexi Cap's base-file 11.80% on 0.452: 9.4575%; 5.8657 and 12.10: 8.4821% */
+    assert.deepEqual([eq.cells.xirr.text, eq.cells.bmXirr.text], ['9.46% (w)', '8.48% (w)']);
+    assert.ok(!eq.markers.includes(SECTION) && !eq.markers.includes(DAGGER));
     assert.equal(a!.rows.find((r) => r.level === 'asset' && r.name === 'Debt')!.cells.xirr.text, '9.97%', 'one holding: its own figure');
     assert.ok(a!.rows.find((r) => r.level === 'asset' && r.name === 'Debt')!.markers.includes(SECTION));
-    assert.equal(a!.caption, XIRR_CAPTION.rows);
+    assert.equal(a!.caption, xirrCaption('rows'));
     assert.deepEqual(a!.notes, [
-      'Equity, Equity / Mutual Funds: XIRR and BMXIRR are NA. Its holdings with transactions hold 58% of its value, under 90%.',
+      W_IRR,
+      'Not calculated from transactions for Equity, Equity / Mutual Funds: its holdings with transactions hold 58% of its value, under 90%; Grand Total: its holdings with transactions hold 77% of its value, under 90%; Grand Total (BMXIRR): its holdings with benchmark flows hold 31% of its value, under 90%.',
+      `${DAGGER} w averages only what has a figure: Grand Total BMXIRR on 54% of its value.`,
       'Sample Corporate Bond Fund - Regular Plan - Growth: BMXIRR from the IRR file is blank. There are no benchmark flows for this holding\'s instrument.',
-      'Grand Total: XIRR is NA. Its holdings with transactions hold 77% of its value, under 90%.',
-      'Grand Total: BMXIRR is NA. Its holdings with benchmark flows hold 31% of its value, under 90%.',
     ]);
-    assert.deepEqual(b!.notes, ['Grand Total: XIRR and BMXIRR are NA. Its holdings with transactions hold 24% of its value, under 90%.']);
+    assert.deepEqual(b!.notes, [W_IRR, 'Not calculated from transactions for Grand Total: its holdings with transactions hold 24% of its value, under 90%.']);
   });
 
-  test('the client sheet: the blank cell\'s status and the reason among its notes (the same rows as the screen)', () => {
+  test('the client sheet: the average, its mark, its basis and the reason among its notes (the same rows as the screen)', () => {
     const t = sheetTable(sheetByName(readXlsx(buildOverviewWorkbook({ ...workbookInputFrom(review, buildOverviewVM(review)), clientHoldings: vm })), 'Sample Client A'));
     const head = t[0]!;
     const eq = t.find((r) => r[0] === 'Asset class' && r[1] === 'Equity')!;
-    assert.equal(eq[head.indexOf('XIRR (%)')], null);
-    assert.equal(eq[head.indexOf('XIRR Status')], STATUS.NOT_AVAILABLE);
-    assert.ok(t.some((r) => r[0] === 'Note' && r[1] === a!.notes[0]));
+    assert.ok(Math.abs((eq[head.indexOf('XIRR (%)')] as number) - 9.457461) < 1e-6);
+    assert.deepEqual(['Marker', 'XIRR Status', 'XIRR Basis'].map((k) => eq[head.indexOf(k)]), ['(w)', null, 'Average by market value (w)']);
+    const total = t.find((r) => r[0] === 'Grand Total')!;
+    assert.deepEqual(['Marker', 'XIRR Status', 'BMXIRR Status'].map((k) => total[head.indexOf(k)]), [`(w) ${DAGGER}`, null, STATUS.PARTIAL]);
+    for (const x of a!.notes) assert.ok(t.some((r) => r[0] === 'Note' && r[1] === x), x);
   });
 
   test('at 90% or more the figure of the covered part carries p and the dagger, and the dagger note gives the share', () => {
@@ -207,19 +216,19 @@ describe('the follow-up\'s financial review (27 Nov 2026): S1 to S4', () => {
     assert.equal(buildHoldingsVM({ ...review, holdings: withZero } as unknown as Review).clients[0]!.notes.find((x) => x.startsWith(DOUBLE_DAGGER)), `${head}4 holdings without one (100.00% of CMV).`);
   });
 
-  test('a market value below zero: a row of several holdings is blank, NOT COMPARABLE, with its reason (CR-0028)', () => {
+  test('a market value below zero has no weight in the average; its note gives no share, and says why (V-277, F2 and F5)', () => {
     const holdings = review.holdings.map((h) => (h.instrumentName === 'Sample Flexi Cap Fund - Regular Plan - Growth' && h.cmv.kind === 'value'
       ? { ...h, cmv: { ...h.cmv, v: -h.cmv.v } } : h));
     const a = buildHoldingsVM({ ...review, holdings } as Review).clients.find((c) => c.title === 'Sample Client A')!;
     const eq = a.sheet.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
-    assert.ok(eq.xirr.kind === 'missing' && eq.xirr.status === STATUS.NOT_COMPARABLE);
-    assert.ok(a.notes.some((x) => /^Equity, Equity \/ Mutual Funds, Grand Total: XIRR and BMXIRR are NA\. A holding on the row has a negative market value/.test(x)), JSON.stringify(a.notes));
+    assert.ok(eq.xirr.kind === 'value' && Math.abs(eq.xirr.v - 14.25) < 1e-9, 'the Bluechip\'s own');
+    assert.deepEqual(a.notes, [W_BASE, `${DAGGER} w averages only what has a figure and a market value above zero: Equity, Equity / Mutual Funds, Grand Total (no share is given, as a market value is negative).`]);
   });
 
   test('M1, restored for the sleeve rule (CR-0028 round 2, V-217): a holding whose own flows give no rate is never pooled into a figure', () => {
     /* client A: the Bluechip (0.625 Cr) has a purchase and a Closing row (10% a year), the Flexi Cap (0.452 Cr) a
        purchase and no Closing row (no rate of its own), the bond none. Round 1 pooled the Flexi Cap's purchase and showed
-       Equity at 100% coverage with a figure; now the Flexi Cap is not covered: 0.625 / 1.077 = 58%, a dash with the reason */
+       Equity at 100% coverage with a figure; now the Flexi Cap is not covered: 0.625 / 1.077 = 58%, the average with the reason */
     const byName = (n: string) => review.holdings.find((h) => h.instrumentName === n)!.id as string;
     const BLUE = byName('Sample Bluechip Fund - Regular Plan - Growth'), FLEXI = byName('Sample Flexi Cap Fund - Regular Plan - Growth');
     const flows = {
@@ -227,12 +236,15 @@ describe('the follow-up\'s financial review (27 Nov 2026): S1 to S4', () => {
       fund: { blue: [{ day: 0 as never, amount: -1e7 }, { day: 365 as never, amount: 1.1e7 }], flexi: [{ day: 100 as never, amount: -5e6 }] },
       bench: { blue: [{ day: 0 as never, amount: -1e7 }, { day: 365 as never, amount: 1.08e7 }], flexi: [{ day: 100 as never, amount: -5e6 }] },
     };
+    /* as applyHoldingReturns leaves the two: their transactions' figures, none for the Flexi Cap */
+    const own = (id: string, x: Value<number>) => (h: Holding): Holding => (h.id === id ? { ...h, returnsAsLoaded: { xirr: h.xirr, bmXirr: h.bmXirr }, xirr: x, bmXirr: x } : h);
+    const applied = { ...review, holdings: review.holdings.map(own(BLUE, present(10, 'pct', { sources: [], method: 't' }))).map(own(FLEXI, missing(STATUS.NOT_AVAILABLE, 'no rate'))) } as Review;
     for (const deck of [false, true]) {
-      const a = buildHoldingsVM(review, { returns: { scopes: [], holdingFlows: flows } as never, deck }).clients.find((c) => c.title === 'Sample Client A')!;
+      const a = buildHoldingsVM(applied, { returns: { scopes: [], holdingFlows: flows } as never, deck }).clients.find((c) => c.title === 'Sample Client A')!;
       const eq = a.rows.find((r) => r.level === 'asset' && r.name === 'Equity')!;
-      assert.doesNotMatch(eq.cells.xirr.text + eq.cells.bmXirr.text, /[0-9]/, 'a dash, never a figure');
-      const bm = deck ? 'benchmark XIRR' : 'BMXIRR';
-      assert.ok(a.notes.includes(`Equity, Equity / Mutual Funds: XIRR and ${bm} are NA. Its holdings with transactions hold 58% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count.`), JSON.stringify(a.notes));
+      assert.deepEqual([eq.cells.xirr.text, eq.cells.xirr.marker], ['10.00% (w)', DAGGER], 'the Bluechip\'s alone; the base file\'s figure of the Flexi Cap does not stand in');
+      assert.ok(a.notes.some((x) => x.startsWith('Not calculated from transactions for Equity, Equity / Mutual Funds: its holdings with transactions hold 58% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count;')), JSON.stringify(a.notes));
+      assert.ok(a.notes.some((x) => x.startsWith(`${DAGGER} w averages only what has a figure: Equity on 58%; Equity / Mutual Funds on 58%; Grand Total on 77% of its value.`)), JSON.stringify(a.notes));
     }
     /* with the Flexi Cap at a residual 0.05 Cr the Bluechip holds 92.6%: the figure is the Bluechip's own 10%, marked */
     const small = review.holdings.map((h) => (h.id === FLEXI && h.cmv.kind === 'value' ? { ...h, cmv: { ...h.cmv, v: 0.05 } } : h));

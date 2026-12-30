@@ -50,11 +50,11 @@ test('the rows, in the unit, with the statuses beside the values', () => {
   const grand = t[8]!;
   assert.ok(Math.abs((grand[7] as number) - 1.973) < 1e-9);
   assert.ok(Math.abs((grand[11] as number) - 100) < 1e-9);
-  assert.equal(grand[17], 'Pooled transactions (IRR file)', 'CR-0036: the Grand Total by the rule of every row of several holdings');
-  assert.equal(grand[13], null, 'no IRR file: no figure (the average by market value was 10.49)');
-  assert.equal(grand[14], STATUS.NOT_AVAILABLE);
-  assert.equal(t[1]![17], 'Pooled transactions (IRR file)', 'CR-0028: an asset row of several holdings, blank with no IRR file');
-  assert.equal(t[1]![13], null);
+  assert.equal(grand[17], 'Average by market value (w)', 'CR-0085: the Grand Total by the rule of every row of several holdings');
+  assert.ok(Math.abs((grand[13] as number) - (0.625 * 14.25 + 0.452 * 11.8 + 0.896 * 7.2) / 1.973) < 1e-9, `CR-0085: no IRR file, the average by market value: ${String(grand[13])}`);
+  assert.deepEqual([grand[2], grand[14]], ['(w)', null]);
+  assert.equal(t[1]![17], 'Average by market value (w)', 'CR-0085: an asset row of several holdings with no IRR file');
+  assert.ok(Math.abs((t[1]![13] as number) - (0.625 * 14.25 + 0.452 * 11.8) / 1.077) < 1e-9);
   assert.ok(t[9]!.every((c) => c === null), 'one blank row below the Grand Total');
   assert.equal(t[10]![0], 'Note');
   const lakh = sheetTable(sheetByName(readXlsx(workbook(sampleReview('lakh'))), 'Sample Client A'));

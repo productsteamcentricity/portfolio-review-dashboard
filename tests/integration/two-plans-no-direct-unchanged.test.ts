@@ -184,7 +184,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const W115A_DECKS = 'e97691ba9aef9728e81a2ec2a615689a7db92e841dac20d4e435e259e0cce0ba';
+// CR-0085 (W-318): the deck and workbook digests below that moved are re-taken once from this head, in both zones. Compared part by part with 714be1e7 on the 20
+// deck-scan families and the two-families fixture: each deck moves by its Portfolio Holdings slides alone (the total rows that were NA are averages marked (w), and
+// the caption says so; F04-one-holding by the caption only), each workbook by its client sheets and the Audit Log line on the deck. No section 4 (vm) digest moves.
+const W115A_DECKS = '718ad4794f791698d0446bd844b0a3f067f719273aca9ef9f5d245b0ab0ad825';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -221,8 +224,8 @@ const W115A_DECKS = 'e97691ba9aef9728e81a2ec2a615689a7db92e841dac20d4e435e259e0c
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 // CR-0042 (W-265): re-pinned for the reasons given at W115A_DECKS.
 const TWO_FAMILIES = [
-  'pptx c1e20dbba6bfd71c8c7ae916b42aa9288bdea8979beddd1aec935f57a2ed3a76 xlsx f86275f8a7dcb6d3bacbfcccfa14da58faa1d1cf8bab6b61d4700a997f7666ae',
-  'pptx 7802d8ae77c4ca9f514571cbfe1ec2e70e509b34fa247ce41dc85a5e9f18c36f xlsx 0d9152d929aebc19217aa495bf075329e416525729b310a5a51d2e3309b43083',
+  'pptx cea42785028b625e93fa1a8e3049cf65d249d6ad60696b4503740e5b7c21ec4b xlsx 804ea4264286c412901f1ae02af93707dcd77170a3a77c0447ee256229c8afed',
+  'pptx d2d883cfbfdfa9317dbe4ed88d191b5a9f8eb605db279a939a1c5eee5db9aa38 xlsx 1fe58ff8605e273377ce17103d2c2c43bffafaa95e74fc42e7679b7d160a444f',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

@@ -3,9 +3,9 @@
 - **Request (the owner, 31 Dec 2026):** "if no cashflow statement is shared, then do a sumproduct average of Xirr and Bmxirr mentioned in the
   base file and if cashflow statement is shared then calculate using the base file on each product, category, asset class wise, entity wise and
   grand total. This existed earlier".
-- **Status:** in review (W-316, 31 Dec 2026).
-- **Scope:** the current dashboard (`index.html`): the asset class, product and Grand Total rows of each client's holdings, on the screen, the slide
-  and the workbook. The new dashboard follows in a later piece.
+- **Status:** in review (W-316, current dashboard; W-318, new dashboard; 31 Dec 2026).
+- **Scope:** both dashboards (`index.html`, `app/src`): the asset class, product and Grand Total rows of each client's holdings, on the screen, the
+  slide and the workbook.
 - **It replaces**, for these rows only, "never an average, else NA" of CR-0028 and CR-0036, and brings back the page's rule before CR-0028.
 
 ## The rule
@@ -50,7 +50,20 @@ CIO pages): they still need the transactions.
   one without a BMXIRR, a report for one client only, a report under 90% cover, the report removed, the slide and the workbook.
 - `tests/fixtures/weighted-totals.cjs` works the average from the rows printed under a total, apart from the page; the parity tests and the older
   regressions compare every total row that was NA with it. Every total row that had a figure keeps it.
-- **Expected differences between the dashboards** until the new one follows, each named in its test: `sleeve-xirr`, `grand-total`, `holdings-sheet` and
-  `figure-rules` (parity): the current one shows the average where the new one shows NA.
+- **The two dashboards are equal** (W-318): `tests/parity/weighted-base-xirr.parity.test.ts` runs the same invented book on both, against the hand answers;
+  `sleeve-xirr`, `grand-total`, `holdings-sheet` and `figure-rules` (parity) compare figures, marks and shares again and name no expected difference.
 - Patches: `tools/patches/2026-12-31-w316-weighted-base-xirr.js`; `tools/patches/2026-12-31-w316-w2-two-notes.js` (two notes corrected after the
   financial review; no figure moves).
+
+## The new dashboard (W-318)
+
+- **The rule** is `totalXirr` (`app/src/engine/returns/sleeve-xirr.ts`), read by `engine/aggregate/holdings-sheet.ts` only. The SWOT, the observations, the CIO
+  pages, the AI Analyst and the Fund IRR pages keep `sleeveXirr`.
+- **Screen:** "11.00% (w)", with the dagger where the average stands on part of the value; the notes on the averages are the current page's, word for word.
+- **Slide:** the same figures and marks. The footnote has two lines: the caption says that (w) is the average weighted by market value, and the dagger has its own
+  sentence; the shares row by row are printed where they fit. A dagger is never printed without its sentence.
+- **Workbook:** the client's sheet has the mark in its Marker column ("(w)", "(XIRR: w)", "(BMXIRR: w)", with the dagger) and "Average by market value (w)" as the basis.
+- **Two notes say more than the current page's**, and only these two (follow-ups F1, F2 and F5 of the financial review V-277): where both sides are averages for different
+  reasons, the BMXIRR's own reason is printed beside the XIRR's; and where a market value is negative, the note reads "w averages only what has a figure and a market
+  value above zero" and gives no share. The current page prints the XIRR's reason only, and a share. No figure differs.
+- **Where the XIRR column's unit waits for the analyst's answer** (OD-3), a total row is NA with that reason, not "no holding has an XIRR".

@@ -13,7 +13,7 @@
 import type { CellDisplay } from '../../../views/format.ts';
 import { STATUS_PHRASE } from '../../../views/format.ts';
 import type { HoldingsColumnId, HoldingsRowVM, HoldingsVM } from '../../../views/holdings.ts';
-import { CLIENT_NEGATIVE_TOTAL_NOTE } from '../../../views/holdings.ts';
+import { AVERAGE_PART_LEAD, CLIENT_NEGATIVE_TOTAL_NOTE, DAGGER } from '../../../views/holdings.ts';
 import { ZERO_TOTAL_NOTE } from '../../../views/notes.ts';
 import type { MissingStatus } from '../../../model/status.ts';
 import { STATUS } from '../../../model/status.ts';
@@ -248,18 +248,21 @@ export function distributorSpans(rows: readonly HoldingsRowVM[]): number[] {
 
 const KIND = { asset: 'assetClass', product: 'product', item: 'body', grand: 'grandTotal' } as const satisfies Record<HoldingsRowVM['level'], TableRowKind>;
 
+/** A figure as the slide prints it: an average keeps its dagger (CR-0085: "10.57% (w)" on part of the value), any other figure its text. */
+const cellText = (d: CellDisplay, partMark: boolean): string => figureText(d) + (partMark && d.marker === DAGGER ? DAGGER : '');
+
 /** A row's texts as the client deck prints them, column by column; `marks` are the name markers whose note the slide prints. */
-function deckTexts(r: HoldingsRowVM, cols: readonly Col[], marks: ReadonlySet<string>): string[] {
+function deckTexts(r: HoldingsRowVM, cols: readonly Col[], marks: ReadonlySet<string>, partMark: boolean): string[] {
   const item = r.level === 'item';
   return cols.map((c) => {
     if (c.id === 'name') return deckText(r.name) + r.markers.filter((m) => marks.has(m)).join('');
     if (c.id === 'purchaseDate' || c.id === 'distributor') return deckText(r[c.id]) || (item ? DECK_EMPTY.unknown : '');
-    return figureText(r.cells[c.id]);
+    return cellText(r.cells[c.id], partMark);
   });
 }
 
-function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, table: Pick<FitTable<unknown>, 'size' | 'widths' | 'margin'>, marks: ReadonlySet<string>): PptxTableCell[] {
-  const texts = deckTexts(r, cols, marks);
+function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, table: Pick<FitTable<unknown>, 'size' | 'widths' | 'margin'>, marks: ReadonlySet<string>, partMark: boolean): PptxTableCell[] {
+  const texts = deckTexts(r, cols, marks, partMark);
   const out: PptxTableCell[] = [];
   cols.forEach((c, i) => {
     if (c.id === 'distributor' && span === 0) return; // covered by the merged cell above
@@ -353,15 +356,26 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     // CR-0056: what the figure is (annualised or absolute) stands ahead of the other notes, so its mark is never left out for room
     const computed = markerNotes(client.notes, nameMarks.filter((m) => m === 'a' || m === 'c'));
     const missing = (rows: readonly HoldingsRowVM[]): boolean => rows.some((r) => numeric.some((id) => [MISSING_MARKER, DECK_EMPTY.unknown].includes(r.cells[id].text)) || (r.level === 'item' && (r.purchaseDate === '' || r.distributor === '')));
-    const foot = clientFootnote([
-      opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, ...computed, client.caption, missing(client.rows) ? NA_NOTE : '', ...markerNotes(client.notes, nameMarks),
-    ], measure);
-    const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept, [m]).length > 0));
+    // CR-0085: what (w) means (the caption says it too) and what its dagger means, with the rows' shares where they fit; the dagger is
+    // printed beside its note only, as the marks after a name are
+    const averaged = client.notes.filter((x) => x.startsWith('w: '));
+    const parts = client.notes.filter((x) => x.startsWith(AVERAGE_PART_LEAD));
+    const partRule = parts.length === 0 ? [] : [parts.some((x) => x.startsWith(`${AVERAGE_PART_LEAD} and`)) ? `${AVERAGE_PART_LEAD} and a market value above zero.` : `${AVERAGE_PART_LEAD}.`];
+    const others = markerNotes(client.notes, nameMarks).filter((x) => !parts.includes(x));
+    const reasons = client.notes.filter((x) => x.startsWith('Not calculated from transactions for '));
+    const naNote = missing(client.rows) ? [NA_NOTE] : [];
+    const footnotes = ([[...averaged, ...parts, ...naNote], [...averaged, ...partRule, ...naNote], [...partRule, ...naNote, ...averaged]]).map((own) => clientFootnote([
+      opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, ...computed, client.caption, ...own, ...others, ...reasons,
+    ], measure));
+    const saysPart = (f: { kept: string[] }): boolean => f.kept.some((x) => x.startsWith(AVERAGE_PART_LEAD));
+    const foot = parts.length === 0 ? footnotes[0]! : footnotes.find((f, k) => (k === 0 ? parts.every((x) => f.kept.includes(x)) : saysPart(f)) && naNote.every((x) => f.kept.includes(x))) ?? footnotes[2]!;
+    const partMark = saysPart(foot);
+    const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept.filter((x) => !x.startsWith(AVERAGE_PART_LEAD)), [m]).length > 0));
     const table = fitTable<HoldingsRowVM>({
       // CR-0062: a client's table of two pages stands on one when it fits there at the deck's floor for a table (9 pt, a point above and below a line)
       joined: true, box: CONTENT_AREA, header, rows: client.rows, dense: true, onePage: true, measure,
       shares: cols.map((c) => c.width), wrap: cols.flatMap((c, i) => (c.id === 'name' || c.id === 'distributor' ? [i] : [])),
-      cells: (r) => ({ texts: deckTexts(r, cols, marks), bold: r.level !== 'item', indent: C21_LAYOUT.table.indent[r.level] }),
+      cells: (r) => ({ texts: deckTexts(r, cols, marks, partMark), bold: r.level !== 'item', indent: C21_LAYOUT.table.indent[r.level] }),
       kinds: { isTotal: (r) => r.level === 'grand', isGroupHeader: (r) => r.level === 'asset' || r.level === 'product' },
     });
     const title = opts.name === undefined ? c21Title(client.title, table.pages.length, measure) : chosenTitle(opts.name === null ? null : xmlSafe(opts.name), table.pages.length, measure);
@@ -371,13 +385,13 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       const spans = cols.some((c) => c.id === 'distributor') ? distributorSpans(page.rows) : page.rows.map(() => 1);
       const slide = chromeSlide(pptx, { title, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.kept.filter((s) => s !== NA_NOTE || missing(page.rows)).join(' ') });
       addFittedTable(slide, table, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, name: C21_NAMES.table }, [
-        header.map((h) => fittedCell(table, 'header', h)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number, table, marks)),
+        header.map((h) => fittedCell(table, 'header', h)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number, table, marks, partMark)),
       ], pageHeights(page));
       page.rows.forEach((r, i) => {
         const vmRow = client.rows.indexOf(r);
         cols.forEach((c, ci) => {
           if (c.id === 'name' || c.id === 'purchaseDate' || c.id === 'distributor') return;
-          figures.push({ page: slideNo, client: client.key, row: vmRow, column: c.id, cell: `table:${i + 1}:${ci}`, text: figureText(r.cells[c.id]) });
+          figures.push({ page: slideNo, client: client.key, row: vmRow, column: c.id, cell: `table:${i + 1}:${ci}`, text: cellText(r.cells[c.id], partMark) });
         });
         if ((spans[i] as number) > 1) merges.push({ page: slideNo, client: client.key, row: i + 1, span: spans[i] as number, label: r.distributor });
       });

@@ -17,7 +17,8 @@
 //   - a sleeve of one holding is that holding's own XIRR and benchmark XIRR;
 //   - pooled flows with no rate (one sign, one day, no solution) give no figure, with the solver's reason.
 // Flows of an instrument no holding is joined to are in no sleeve (the Fund IRR outputs keep them, since inception).
-// Never a CMV-weighted average of the holdings' figures. Pure: no globals.
+// Never a CMV-weighted average of the holdings' figures: that is totalXirr's (CR-0085), for the asset, product and Grand Total rows of a
+// client's holdings only; the SWOT, the observations, the CIO pages and the AI Analyst read sleeveXirr. Pure: no globals.
 
 import type { Holding } from '../../model/holding.ts';
 import type { CashFlow } from '../../model/returns.ts';
@@ -138,6 +139,70 @@ export function sleeveXirr(members: readonly Holding[], flows: HoldingFlowIndex 
     ? (() => { const r = one(B, 'bench'); return r.v.kind === 'missing' && r.v.status === f.v.status && /under 90%/.test(r.v.reason) ? { v: f.v, c: r.c } : r; })()
     : one(B, 'bench');
   return { fund: f.v, bench: b.v, coverage: f.c, benchCoverage: b.c, one: false };
+}
+
+export type TotalXirr = SleeveXirr & {
+  /** The side is an average by market value, marked (w); its share is in coverage or benchCoverage. */
+  fundAverage: boolean;
+  benchAverage: boolean;
+  /** Why an averaged side is not the transactions' figure; null where there is nothing to say (one holding, no report). */
+  fundWhy: string | null;
+  benchWhy: string | null;
+};
+
+export const AVERAGE_METHOD = "the XIRR of the row's holdings that have one, averaged by market value (CR-0085)";
+
+/**
+ * CR-0085 (the owner, 31 Dec 2026: "if no cashflow statement is shared, then do a sumproduct average of Xirr and Bmxirr mentioned in
+ * the base file and if cashflow statement is shared then calculate"; both dashboards: index.html totalXirr): an asset, product or Grand
+ * Total row of a client's holdings. The transactions' figure (sleeveXirr) first; a side they give none is sum(XIRR x market value) /
+ * sum(market value) over what has one. A holding joined to transactions counts with the figure they give it, any other with each of its
+ * rows in the base file (D550, D552); a market value of zero or less has no weight. Missing only where nothing with a market value above
+ * zero has a figure (D551).
+ */
+export function totalXirr(members: readonly Holding[], flows: HoldingFlowIndex | null | undefined, opts: { deck?: boolean } = {}): TotalXirr {
+  const s = sleeveXirr(members, flows, opts);
+  const out: TotalXirr = { ...s, fundAverage: false, benchAverage: false, fundWhy: null, benchWhy: null };
+  const f = s.fund;
+  const b = s.bench;
+  if (f.kind === 'value' && b.kind === 'value') return out;
+  const lines: ReadonlyArray<Pick<Holding, 'cmv' | 'xirr' | 'bmXirr'>> = members.flatMap((h) => (h.folioLines && !h.returnsAsLoaded ? [...h.folioLines] : [h]));
+  const worth = (l: { cmv: Value<number> }): number => (l.cmv.kind === 'value' ? paisa(l.cmv.v) : 0);
+  const all = lines.reduce((a, l) => a + Math.abs(worth(l)), 0);
+  const average = (k: 'xirr' | 'bmXirr'): { v: Value<number>; c: number } | null => {
+    let sum = 0; let held = 0;
+    for (const l of lines) { const x = l[k]; const w = worth(l); if (x.kind === 'value' && w > 0) { sum += x.v * w; held += w; } }
+    if (held === 0) return null;
+    return { v: present(sum / held, 'pct', { sources: [...new Set(members.map((h) => h.sourceId))], method: AVERAGE_METHOD }, held < all ? { coverage: held / all } : undefined), c: held / all };
+  };
+  const x = f.kind === 'missing' ? average('xirr') : null;
+  const y = b.kind === 'missing' ? average('bmXirr') : null;
+  if (s.one && !x && !y) return out;
+  /* with no transactions at all the two sides have one reason, the XIRR's */
+  const pooled = !!flows && !s.one;
+  const noFlows = pooled && members.every((h) => (flows.byHolding[h.id as string] ?? []).length === 0);
+  const fWhy = pooled && f.kind === 'missing' ? f.reason : null;
+  const bWhy = pooled && b.kind === 'missing' ? (noFlows ? fWhy : b.reason) : null;
+  if (x) { out.fund = x.v; out.coverage = x.c; out.fundAverage = true; out.fundWhy = fWhy; out.one = false; }
+  if (y) { out.bench = y.v; out.benchCoverage = y.c; out.benchAverage = true; out.benchWhy = bWhy; out.one = false; }
+  /* a column whose unit waits for the analyst's answer (OD-3) has figures: its own reason, not "no holding has one" (a holding the
+     transactions give no rate is no such case) */
+  const waits = (k: 'xirr' | 'bmXirr'): MissingValue | null => {
+    for (const h of members) { const m = h[k]; if (!h.returnsAsLoaded && m.kind === 'missing' && m.status === STATUS.INSUFFICIENT_EVIDENCE && worth(h) > 0) return missing(m.status, m.reason); }
+    return null;
+  };
+  const xWaits = f.kind === 'missing' && !x ? waits('xirr') : null;
+  const yWaits = b.kind === 'missing' && !y ? waits('bmXirr') : null;
+  const none = (m: MissingValue, why: string | null, what: string): MissingValue => {
+    const t = `no holding on it with a market value above zero has ${what}`;
+    return why !== null ? missing(m.status, `${why}, and ${t}`) : missing(STATUS.NOT_AVAILABLE, flows ? t : `${t} in the ${opts.deck === true ? 'portfolio' : 'base'} file`);
+  };
+  const bm = opts.deck === true ? 'a benchmark XIRR' : 'a BMXIRR';
+  if (xWaits || yWaits) { if (xWaits) out.fund = xWaits; if (yWaits) out.bench = yWaits; }
+  if (f.kind === 'missing' && !x && !xWaits && b.kind === 'missing' && !y && !yWaits) out.fund = out.bench = none(f, fWhy, `an XIRR or ${bm}`);
+  else if (f.kind === 'missing' && !x && !xWaits) out.fund = none(f, fWhy, 'an XIRR');
+  else if (b.kind === 'missing' && !y && !yWaits) out.bench = none(b, bWhy, bm);
+  return out;
 }
 
 /** CR-0036 (item 8): why a total taken over flows (the Fund IRR tree and its scope's headline, redeemed schemes included) prints no

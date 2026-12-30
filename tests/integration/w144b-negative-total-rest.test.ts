@@ -186,7 +186,7 @@ test('N7 (family = one client below zero): screen, C-24 and the Fund IRR sheet g
   assert.equal(s.notes.filter((n: any) => /total market value/.test(n.text)).length, 0, 'no dash note for the rows');
   // CR-0036, item 8: a total is NA where the share its transactions cover cannot be measured, as the client sheet's Grand Total is
   assert.deepEqual([s.headline.fund.display.text, s.headline.fund.value.reason?.includes('cannot be measured')], ['—', true], 'the scope XIRR follows the cover rule');
-  assert.ok([...fam.book].some(([, v]) => /^Grand Total: XIRR and BMXIRR are NA\. .*cannot be measured\.$/.test(v)), 'the client sheet says the same');
+  assert.ok([...fam.book].some(([, v]) => /^Not calculated from transactions for .*Grand Total: .*cannot be measured\.$/.test(v)), 'the client sheet says the same: its Grand Total is an average (CR-0085)');
   const cl = scopeVM(fam, 'client');
   assert.equal(cl.coverageText, CLIENT_NEGATIVE_TOTAL_NOTE, 'a client scope takes the client sentence');
   const c24 = fam.deck.filter((x) => x.startsWith('CONTRIBUTORS AND LAGGARDS'));
@@ -419,10 +419,13 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
+// CR-0085 (W-318): the deck and workbook digests below that moved are re-taken once from this head, in both zones. Compared part by part with 714be1e7 on the 20
+// deck-scan families and the two-families fixture: each deck moves by its Portfolio Holdings slides alone (the total rows that were NA are averages marked (w), and
+// the caption says so; F04-one-holding by the caption only), each workbook by its client sheets and the Audit Log line on the deck. No section 4 (vm) digest moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '8521f78680d7074b2866d5dd40b1b2d3727593d23ceb0008fc70cec4b8c7a377', book: 'd08e59662de08e04d4c3a695be1a6e4da22f8bfbd6a0de385adc2aec6bc18bfb', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: 'e1024b34777d3da80668e9c7873d605a7705af0131e489de1a84b7cc30838754', book: 'c5ea5be93b5f2f995d870f0fac0f6dfb0d064bb4f2ac8fb6a4b60273bdb1c66e', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: 'c1e20dbba6bfd71c8c7ae916b42aa9288bdea8979beddd1aec935f57a2ed3a76', book: 'a40cb8bddc2c84b11b2ed145842bc0f7157b0a7a22d50dfbe74d3855f414cfa1', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: 'cea42785028b625e93fa1a8e3049cf65d249d6ad60696b4503740e5b7c21ec4b', book: '4edf534c4dd8b372fcd59f029838bfdba987914345cf7657c6edffb204794917', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

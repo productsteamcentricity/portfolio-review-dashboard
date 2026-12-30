@@ -54,8 +54,8 @@ describe(`holding sheets parity (TZ=${process.env.TZ ?? 'system'})`, () => {
     assert.deepEqual(ledger.entries.map((e) => e.id).filter((id) => !used.has(id)), [], 'unused ledger entries');
   });
 
-  test('CR-0085: the totals the current dashboard averages are the averages of the figures under them, each with its share', () => {
-    assert.ok(averaged.right > 300 && averaged.fileRows < averaged.right / 10, JSON.stringify(averaged));
+  test('CR-0085: the totals the two dashboards average are the averages of the figures under them, each with its share', () => {
+    assert.ok(averaged.right > 300 && averaged.wrong === 0 && averaged.fileRows < averaged.right / 10, JSON.stringify(averaged));
   });
 
   test('most fixtures agree exactly', () => {

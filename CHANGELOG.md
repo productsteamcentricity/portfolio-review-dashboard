@@ -74,6 +74,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   No figure, row or sentence of a slide changes; the line under a fund table that goes on is the one new line of words. Record, with the
   measures and what is not done: [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md).
 
+### Changed (W-318, CR-0085, new dashboard; in review)
+- **The new dashboard follows the current one:** with only the base file loaded, the asset class, product and Grand Total rows of each client's holdings show the
+  file's XIRR and BMXIRR averaged by market value, marked (w), on the screen, the slide and the workbook, where they were NA. With a cash flow report they stay
+  calculated from the transactions; the average stands, marked and with the reason, only where these give no figure. The two dashboards agree on every
+  figure, mark and share.
+- Unchanged: each holding's row, the Fund IRR pages, the AI Analyst and every sentence that ranks asset classes by XIRR. `index.html` and `data/` are
+  untouched. Record: [CR-0085](docs/change-requests/CR-0085-weighted-base-xirr.md).
+
 ### Changed (W-316, CR-0085, current dashboard; in review)
 - **With only the base file loaded, the asset class, product and Grand Total rows show an XIRR and a BMXIRR again,** the base file's own averaged by
   market value, as before CR-0028, marked (w), with a note in plain words and, where a holding has no figure, the share of the value it stands on. NA

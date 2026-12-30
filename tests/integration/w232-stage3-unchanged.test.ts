@@ -129,10 +129,13 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const BEFORE_DECKS = '1a86ccecb06023030e3d227cd57ea8564151a5003cd8a57a08f6a647f059d9bc';
+// CR-0085 (W-318): the deck and workbook digests below that moved are re-taken once from this head, in both zones. Compared part by part with 714be1e7 on the 20
+// deck-scan families and the two-families fixture: each deck moves by its Portfolio Holdings slides alone (the total rows that were NA are averages marked (w), and
+// the caption says so; F04-one-holding by the caption only), each workbook by its client sheets and the Audit Log line on the deck. No section 4 (vm) digest moves.
+const BEFORE_DECKS = '2c3e0333484afb235c67ff100b082e8df7219837b6a5eaaa15902cd308608526';
 const BEFORE_TWO = [
-  'pptx c1e20dbba6bfd71c8c7ae916b42aa9288bdea8979beddd1aec935f57a2ed3a76 xlsx 6b704b6a1c37327510a533017bcec3af85159b7187f364db87b7f62f368098e2',
-  'pptx 7802d8ae77c4ca9f514571cbfe1ec2e70e509b34fa247ce41dc85a5e9f18c36f xlsx c521a7668448ee7935983b5ed78632290fac15b8961778a448463f2148683a34',
+  'pptx cea42785028b625e93fa1a8e3049cf65d249d6ad60696b4503740e5b7c21ec4b xlsx 91087ba4f1b17b96b7927e51bfbc28fc2bb18ed7924e2a6cfcff944e95d058ac',
+  'pptx d2d883cfbfdfa9317dbe4ed88d191b5a9f8eb605db279a939a1c5eee5db9aa38 xlsx b27a78447d4ff81ababd4ab600231a4e1eac4dd7967c92adb558c39eb5bb604e',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

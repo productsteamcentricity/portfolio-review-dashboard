@@ -7,10 +7,11 @@
 //     its value (CR-0028: its holdings with transactions hold 90% or more, under 100%; the figure carries "p"), the Grand
 //     Total included; the note gives each row's share;
 //   - CR-0028 (KI-535): the asset and product rows are the sleeve rule's (engine/returns/sleeve-xirr.ts,
-//     through engine/aggregate/holdings-sheet.ts), never a CMV-weighted average; a row with no figure reads NA, its
-//     reason listed under the table; the Grand Total follows the same rule over the client's holdings (CR-0036, the owner's
-//     brief of 26 Dec 2026, in place of his ruling of 23 Dec), and reads NA where the rule gives none; the caption is per client
-//     (KI-121) and follows the holdings' rows;
+//     through engine/aggregate/holdings-sheet.ts); a row with no figure reads NA, its reason listed under the table;
+//   - CR-0085 (the owner, 31 Dec 2026): where the transactions give one of these rows no figure it is the XIRR of its holdings averaged
+//     by market value, "(w)" beside the figure, with a dagger where it stands on part of the value; the notes say so;
+//   - the Grand Total follows the same rule over the client's holdings (CR-0036, the owner's brief of 26 Dec 2026, in place of his
+//     ruling of 23 Dec); the caption is per client (KI-121) and follows the holdings' rows;
 //   - section 5, the C-21 slide and the workbook's client sheets read the same accepted IRR file's
 //     returns, handed over whole (`returns`), so the rows and the Grand Total never read two files (the cross-output rule).
 // Sentences never contain an en or em dash (D-029).
@@ -49,7 +50,7 @@ export type HoldingsRowVM = {
 export type HoldingsClientVM = { key: string; title: string; caption: string; rows: HoldingsRowVM[]; notes: string[]; sheet: ClientHoldingsSheet };
 export type HoldingsVM = { columns: HoldingsColumn[]; clients: HoldingsClientVM[]; empty: string | null };
 
-const DAGGER = String.fromCharCode(0x2020);
+export const DAGGER = String.fromCharCode(0x2020);
 const DOUBLE_DAGGER = String.fromCharCode(0x2021);
 const SECTION = String.fromCharCode(0x00a7);
 /** The sentence of a client's total below zero, word for word as decided (D124 (3)). */
@@ -77,15 +78,29 @@ const short = (v: Value<number> | undefined): boolean => v !== undefined && v.ki
 /** CR-0036: what a row of several holdings shows for an XIRR its transactions cannot give. The note that names the row gives the
  * reason, so the cell asks for no sentence on a dash (its status is on the value, as in the workbook). */
 export const NA_XIRR = 'NA';
-const rateCell = (level: HoldingsSheetRow['level'], v: Value<number>): CellDisplay => {
+/** CR-0085: beside an XIRR that is an average by market value, on the screen, the slide and the workbook. */
+export const AVERAGE_MARK = '(w)';
+/** How the note on the averages that stand on part of their value opens (the C-21 slide knows it from the other dagger note by this). */
+export const AVERAGE_PART_LEAD = '\u2020 w averages only what has a figure';
+/** The workbook's mark beside a row: which of its two sides is an average; '' for none (the current dashboard's words). */
+export function averageMark(r: HoldingsSheetRow): string {
+  if (!r.xirrAverage && !r.bmXirrAverage) return '';
+  const x = r.xirrAverage || r.xirr.kind === 'missing';
+  const b = r.bmXirrAverage || r.bmXirr.kind === 'missing';
+  return x && b ? AVERAGE_MARK : r.xirrAverage ? '(XIRR: w)' : '(BMXIRR: w)';
+}
+/** An average's share as its note prints it: any share above zero shows, so "under 1%"; never 100% for a part. */
+const averagePct = (v: Value<number>): string => { const p = (v as { v: number }).v; return p < 1 ? 'under 1%' : `${Math.min(99, Math.floor(p + 1e-9))}%`; };
+const rateCell = (level: HoldingsSheetRow['level'], v: Value<number>, average: true | undefined, share: Value<number> | undefined): CellDisplay => {
   const d = displayPct(v);
+  if (average) return { ...d, text: `${d.text} ${AVERAGE_MARK}`, marker: short(share) ? DAGGER : null, footnoteStatus: null };
   return level !== 'item' && v.kind === 'missing' ? { ...d, text: NA_XIRR, footnoteStatus: null } : d;
 };
 
 function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean, rowsKind: RowsKind | null): HoldingsRowVM {
   const markers: string[] = [];
   if (r.level === 'item' && r.invested.kind !== 'value') markers.push(DOUBLE_DAGGER);
-  if (r.level !== 'item' && (short(r.xirrCoveragePct) || short(r.bmXirrCoveragePct))) markers.push(DAGGER);
+  if (r.level !== 'item' && ((!r.xirrAverage && short(r.xirrCoveragePct)) || (!r.bmXirrAverage && short(r.bmXirrCoveragePct)))) markers.push(DAGGER);
   if (mixed && fromIrr(r)) markers.push(SECTION);
   if (rowsKind) markers.push(ROWS_MARK[rowsKind]); // CR-0056
   return {
@@ -98,8 +113,8 @@ function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean,
       cmv: displayMoney(r.cmv, unit),
       gain: displayMoney(r.gain, unit),
       allocation: displayPct(r.allocationPct),
-      xirr: rateCell(r.level, r.xirr),
-      bmXirr: rateCell(r.level, r.bmXirr),
+      xirr: rateCell(r.level, r.xirr, r.xirrAverage, r.xirrCoveragePct),
+      bmXirr: rateCell(r.level, r.bmXirr, r.bmXirrAverage, r.bmXirrCoveragePct),
       absReturn: displayPct(r.absReturnPct),
     },
     markers,
@@ -108,13 +123,13 @@ function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean,
 
 /** W-186 (D213): a row whose XIRR and BMXIRR are the IRR file's: a subtotal from its aggregates, or a holding joined to its
  * transactions (engine/returns/holding-returns.ts). */
-const fromIrr = (r: HoldingsSheetRow): boolean => (r.xirrSource === 'irr' && (r.xirr.kind === 'value' || r.bmXirr.kind === 'value')) || r.holdingSource === 'irr-file';
+const fromIrr = (r: HoldingsSheetRow): boolean => (r.xirrSource === 'irr' && ((r.xirr.kind === 'value' && !r.xirrAverage) || (r.bmXirr.kind === 'value' && !r.bmXirrAverage))) || r.holdingSource === 'irr-file';
 
 /**
  * W-56b F2: where each row's XIRR and BMXIRR come from, by row kind, as the screen and the C-21 slide say it (the caption).
  * A holding's row is the holding's own figure: the IRR file's when the holding is joined to its transactions (W-186, D213:
  * holdingSource 'irr-file'), else the base file's; every row of several holdings, the Grand Total included, is the sleeve
- * rule's (CR-0036). No figure or source changes here: the words follow the sources.
+ * rule's (CR-0036), or an average (CR-0085). No figure or source changes here: the words follow the sources.
  */
 const SLEEVE_WORDS = 'a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is NA below that';
 /* the slide's shorter form: its footnote must leave room for the marker notes (C-21) */
@@ -141,6 +156,21 @@ export const XIRR_CAPTION_DECK = {
   rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`,
 } as const;
 
+
+/**
+ * CR-0085: the caption a table prints: XIRR_CAPTION's (the slide's: XIRR_CAPTION_DECK's), saying what a row of several holdings is
+ * where the transactions give it no figure. `base` (no holding of the table has transactions): always the average.
+ * The two constants above stay as they were because they are part of the current dashboard's insights bundle, whose bytes this file must
+ * not change (scripts/build-insights-legacy.mjs --check); they take these words when that bundle is next built.
+ */
+export function xirrCaption(kind: keyof typeof XIRR_CAPTION, deck = false): string {
+  const was = deck ? SLEEVE_WORDS_DECK : SLEEVE_WORDS;
+  const now = kind === 'base' ? 'a row of several holdings, the Grand Total included, is their average weighted by market value (w)'
+    : deck ? 'rows of several holdings pool their transactions (90% cover, else their average weighted by market value (w))'
+      : 'a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is an average (w) below that';
+  return (deck ? XIRR_CAPTION_DECK : XIRR_CAPTION)[kind].replace(was, () => now);
+}
+
 /** CR-0056: the date an XIRR computed from the file's rows runs to, in the live page's words; null when there is none. */
 export function rowsOnText(review: { rowsOn?: number; rowsOnImplied?: true | 'several'; asOn?: Value<number> }, deck = false): string | null {
   const on = rowsOnOf(review).day;
@@ -148,9 +178,8 @@ export function rowsOnText(review: { rowsOn?: number; rowsOnImplied?: true | 'se
   return on === null ? null : `${formatDay(on)}${review.rowsOnImplied === 'several' ? ` (${file}'s rows imply more than one valuation date)` : review.rowsOnImplied ? `, the valuation date implied by ${file}` : ''}`;
 }
 
-function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false, noFile = false): HoldingsClientVM {
+function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false): HoldingsClientVM {
   // W-163 (D189 U5): the words a client slide prints (`deck`); the screen and the workbook keep theirs
-  const cap = deck ? XIRR_CAPTION_DECK : XIRR_CAPTION;
   const bm = deck ? 'benchmark XIRR' : 'BMXIRR';
   const analyst = s.clientId ? review.labels.clients[s.clientId] : undefined;
   const title = plainText(analyst ?? s.clientLabel ?? NOT_GIVEN.client.label);
@@ -160,8 +189,7 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   const itemIrr = items.filter((r) => r.holdingSource === 'irr-file').length;
   const all = itemIrr > 0 && itemIrr === items.length;
   const mixed = itemIrr > 0 && !all;
-  const once = deck && noFile;
-  const caption = once ? XIRR_CAPTION_DECK.none : cap[itemIrr === 0 ? 'base' : all ? 'all' : 'rows'];
+  const caption = xirrCaption(itemIrr === 0 ? 'base' : all ? 'all' : 'rows', deck);
   /* a share below 100% never reads 100.00% (S4) */
   const f = (v: number): string => { const x = (Math.round(v * 100) / 100).toFixed(2); return v < 100 && x === '100.00' ? '99.99' : x; };
   const notes: string[] = [];
@@ -199,14 +227,15 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
       if (r.level === 'asset') a = r;
       if (r.level === 'item') continue;
       const p = plainText(r.level === 'product' && a ? `${a.label} / ${r.label}` : r.label);
-      const xp = short(r.xirrCoveragePct) ? sleevePct((r.xirrCoveragePct as { v: number }).v / 100, true) : null;
-      const bp = short(r.bmXirrCoveragePct) ? sleevePct((r.bmXirrCoveragePct as { v: number }).v / 100, true) : null;
+      const xp = !r.xirrAverage && short(r.xirrCoveragePct) ? sleevePct((r.xirrCoveragePct as { v: number }).v / 100, true) : null;
+      const bp = !r.bmXirrAverage && short(r.bmXirrCoveragePct) ? sleevePct((r.bmXirrCoveragePct as { v: number }).v / 100, true) : null;
       /* round 2: the benchmark side named apart only when its share differs from the XIRR's */
       if (xp !== null) parts.push(`${p} on ${xp} of its value${bp !== null && bp !== xp ? ` (${bm} on ${bp})` : ''}`);
       else if (bp !== null) parts.push(`${p} ${bm} on ${bp} of its value`);
     }
     if (parts.length > 0) notes.push(`${DAGGER} XIRR and ${bm} of the holdings with transactions only: ${parts.join('; ')}.`);
   }
+  notes.push(...averageNotes(s, itemIrr > 0, deck));
   /* CR-0028 (rule 3: a blank and its reason): a row of several holdings with no figure is listed with the sleeve rule's
      reason, the rows of one reason together; a holding's blank from the IRR file (W-186, D213) is listed the same way */
   type Blank = { paths: string[]; text: string };
@@ -224,8 +253,6 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
     const fx = why(r.xirr);
     const bx = why(r.bmXirr);
     if (fx === null && bx === null) continue;
-    /* the caption has said it: only another reason (a negative market value) is listed */
-    if (once && r.level !== 'item' && [fx, bx].every((x) => x === null || x.startsWith('No transactions file is loaded'))) continue;
     const from = r.level === 'item' ? (deck ? ' from the transactions file' : ' from the IRR file') : '';
     const gone = r.level === 'item' ? 'blank' : NA_XIRR;
     const path = plainText(r.level === 'product' && asset ? `${asset.label} / ${r.label}` : r.label);
@@ -256,6 +283,45 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   return { key: s.clientId ?? `no-client-${index}`, title, caption, rows, notes, sheet: s };
 }
 
+/**
+ * CR-0085: the notes of a table whose total rows show averages, in the current dashboard's words: what (w) means; for a client with
+ * transactions, why those rows are not calculated from them; and the share of the value an average stands on where that is not the whole.
+ */
+function averageNotes(s: ClientHoldingsSheet, withFlows: boolean, deck: boolean): string[] {
+  const bm = deck ? 'benchmark XIRR' : 'BMXIRR';
+  const file = deck ? 'portfolio' : 'base';
+  const shares: string[] = [];
+  const signed: string[] = [];
+  const whys = new Map<string, string[]>();
+  const because = (why: string, path: string): void => { const l = whys.get(why); if (l) l.push(path); else whys.set(why, [path]); };
+  const below = new Set(s.rows.filter((r) => r.level === 'item' && r.cmv.kind === 'value' && r.cmv.v < 0).flatMap((r) => r.holdingIds as string[]));
+  let some = false;
+  let asset = '';
+  for (const r of s.rows) {
+    if (r.level === 'asset') asset = r.label;
+    if (r.level === 'item' || (!r.xirrAverage && !r.bmXirrAverage)) continue;
+    some = true;
+    const path = plainText(r.level === 'product' ? `${asset} / ${r.label}` : r.label);
+    const x = r.xirrAverage && short(r.xirrCoveragePct) ? averagePct(r.xirrCoveragePct!) : null;
+    const b = r.bmXirrAverage && short(r.bmXirrCoveragePct) ? averagePct(r.bmXirrCoveragePct!) : null;
+    /* a share of a value that a negative market value reduces says nothing: the row is named without one */
+    if ((x !== null || b !== null) && r.holdingIds.some((id) => below.has(id))) signed.push(path);
+    else if (x !== null) shares.push(`${path} on ${x}${r.bmXirrAverage && b !== x ? ` (${bm} on ${b ?? '100%'})` : ''}`);
+    else if (b !== null) shares.push(`${path} ${bm} on ${b}`);
+    if (r.xirrAverageWhy !== undefined) because(r.xirrAverageWhy, path);
+    if (r.bmXirrAverageWhy !== undefined && r.bmXirrAverageWhy !== r.xirrAverageWhy) because(r.bmXirrAverageWhy, `${path} (${bm}${r.xirrAverage ? '' : ' only'})`);
+  }
+  if (!some) return [];
+  const from = withFlows
+    ? `the XIRR of each holding: its transactions' where the report has them, else the ${file} file's XIRR; a holding whose transactions give none is left out`
+    : `the ${file} file's XIRR`;
+  const out = [`w: weighted by market value, from ${from}; ${bm} the same way.`];
+  if (withFlows && whys.size > 0) out.push(`Not calculated from transactions for ${[...whys].map(([why, paths]) => `${paths.join(', ')}: ${plainText(why)}`).join('; ')}.`);
+  if (shares.length > 0) out.push(`${AVERAGE_PART_LEAD}: ${shares.join('; ')} of its value.`);
+  if (signed.length > 0) out.push(`${AVERAGE_PART_LEAD} and a market value above zero: ${signed.join(', ')} (no share is given, as a market value is negative).`);
+  return out;
+}
+
 /** A reason as one sentence: capital first, a full stop at the end, no en or em dash. */
 function sentence(reason: string): string {
   const t = plainText(reason);
@@ -271,7 +337,7 @@ export function buildHoldingsVM(review: Review, opts: { returns?: ReviewReturns 
   const sheets = computeHoldingsSheets(review.holdings, { flows: opts.returns?.holdingFlows ?? null, deck });
   return {
     columns: holdingsColumns(review.displayUnit),
-    clients: sheets.map((s, i) => clientVM(s, review, i, deck, !opts.returns?.holdingFlows)),
+    clients: sheets.map((s, i) => clientVM(s, review, i, deck)),
     empty: sheets.length === 0 ? 'No included holding: the holdings appear once a base file with market values is accepted.' : null,
   };
 }

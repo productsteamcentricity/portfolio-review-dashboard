@@ -44,7 +44,7 @@ import { MISSING_MARKER } from '../../app/src/config/formats.ts';
 import { renderC21 } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
-import { buildHoldingsVM, XIRR_CAPTION, XIRR_CAPTION_DECK, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM, xirrCaption, type HoldingsVM } from '../../app/src/views/holdings.ts';
 import { renderC24, C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { buildReturnsVM } from '../../app/src/views/returns.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
@@ -611,12 +611,12 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
       assert.ok(ids.size > 0, 'the store gives joined holdings the IRR file\'s figures');
       for (const r of items) assert.equal(r.holdingSource === 'irr-file', ids.has(r.holdingIds[0] as string), r.label);
       // CR-0028 (KI-535): an asset or product row is its one holding's figure, or the XIRR of its holdings' pooled transactions;
-      // the Grand Total too (CR-0036: never weighted by market value; the caption says the one rule)
+      // the Grand Total too (CR-0036), else the average by market value (CR-0085); the caption says the one rule
       const itemIrr = items.filter((r) => r.holdingSource === 'irr-file').length;
       const grand = subs.find((r) => r.level === 'grand')!;
       assert.equal(grand.xirrSource, 'irr');
       const kind = itemIrr === 0 ? 'base' : itemIrr === items.length ? 'all' : 'rows';
-      const want = XIRR_CAPTION[kind];
+      const want = xirrCaption(kind);
       assert.ok(subs.every((r) => r.level === 'grand' || ((r.xirrSource === 'holding') === (r.holdingIds.length === 1) && r.xirrSource !== 'cmv-weighted')));
       assert.equal(c.caption, want);
     }
@@ -627,7 +627,7 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
   const slides = await inv((w as NodeWiring).last.pptx!.bytes);
   const foots = slides.map((s) => s.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '');
   assert.ok(foots.some((f) => [C24_SOURCE_IRR, C24_SOURCE_BASE, C24_SOURCE_MIXED].some((x) => f.includes(x))), 'C-24 names its XIRR source');
-  assert.ok(foots.some((f) => Object.values(XIRR_CAPTION_DECK).some((x) => f.includes(x))), 'C-21 names its sources'); // W-186: the caption of D213
+  assert.ok(foots.some((f) => (['base', 'all', 'rows'] as const).some((k) => f.includes(xirrCaption(k, true)))), 'C-21 names its sources'); // W-186: the caption of D213
 });
 
 test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the slide', async () => {
@@ -693,7 +693,8 @@ test('F3: a marker note only beside its marker; a missing figure is "NA", explai
     const cells = s.tables[0]!.rows.slice(1).flatMap((r) => r.cells.slice(1).map((c) => c.text));
     const names = s.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text);
     if (/p marks a figure/.test(foot) || /marked p\b/.test(foot)) assert.ok(cells.some((t) => /\dp$/.test(t)), `slide ${s.index}: a p note without a p`);
-    for (const m of [DAGGER, DOUBLE_DAGGER]) if (foot.includes(`${m} `)) assert.ok(names.some((n) => n.includes(m)), `slide ${s.index}: a ${m} note without its marker`);
+    for (const m of [DAGGER, DOUBLE_DAGGER]) if (foot.includes(`${m} `)) assert.ok(names.some((n) => n.includes(m)) || cells.some((t) => t.endsWith(`% (w)${m}`)), // CR-0085: beside an average on part of the value
+      `slide ${s.index}: a ${m} note without its marker`);
     assert.ok(!cells.includes('—'));
     if (cells.includes('NA')) { missing++; assert.ok(foot.includes('NA: not available.'), foot); }
   }
@@ -886,8 +887,8 @@ test('H1: Sample Client A stays on one page (1 page at 09fe9a5), with its figure
   const notes = onSlideNotes(s);
   assert.ok(notes.includes('Portfolio as on 30 Sep 2026.'));
   // W-186 (D213): two of client A's holdings take the transactions file's figures, so the caption of the mixed table
-  assert.ok(notes.includes(XIRR_CAPTION_DECK.rows));
-  assert.ok(!s.notes.includes(XIRR_CAPTION_DECK.rows));
+  assert.ok(notes.includes(xirrCaption('rows', true)));
+  assert.ok(!s.notes.includes(xirrCaption('rows', true)));
   assert.ok(s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith('Sample Bluechip')));
   assertContentArea(s);
 });
