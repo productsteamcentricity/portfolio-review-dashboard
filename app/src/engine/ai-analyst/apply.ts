@@ -26,12 +26,14 @@ function fundOf(d: AiaRec['destinations'][number], list: readonly FundListEntry[
   return e ? e.choice : { kind: 'typed', name: d.name };
 }
 
-/** The destinations of a release, each an amount; parts that round past the release give back the excess from the largest. */
+/** The destinations of a release, each an amount; parts that round past the release give back the excess from the largest; where the draft places the
+ * whole release, what they round short goes to the largest, so that the plan reads money for the whole of the sale (D493) and nets to zero. */
 function destinationsOf(r: AiaCut, releasePaise: number, list: readonly FundListEntry[] | null): Destination[] {
-  const parts = r.destinations.map((d) => paise(d.amount));
+  const parts = r.destinations.map((d) => paise(d.amount)), largest = (): number => parts.indexOf(Math.max(...parts));
   let over = parts.reduce((a, b) => a + b, 0) - releasePaise;
+  if (over < 0 && parts.length > 0 && paise(r.release - r.destinations.reduce((a, d) => a + d.amount, 0)) === 0) parts[largest()]! -= over;
   while (over > 0) {
-    const i = parts.indexOf(Math.max(...parts));
+    const i = largest();
     const cut = Math.min(over, parts[i]!);
     parts[i] = parts[i]! - cut;
     over -= cut;
