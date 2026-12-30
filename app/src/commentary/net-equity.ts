@@ -14,6 +14,12 @@ import { CIO_E1, type E1Figures } from '../insights/tests/cio-e1.ts';
 export type NetEquity = { pct: number; cr: number; hedged: boolean; hybrid: boolean };
 export type EquityNet = { now: NetEquity; then: NetEquity };
 
+/** CR-0076 (D530): the facts of a scope with arbitrage funds (views/cio-pages-vm.ts factsOfScope), those funds by their keys. Their shares and cash are cash, and that cash is
+ * no part of a judgment on a size, a sector or a company: those are shares of the shares held there, and a sentence says so in place of "the equity". */
+export type OnShares = { asCash?: readonly string[] };
+export const onSharesHeld = (facts: PortfolioFacts): boolean => (facts as PortfolioFacts & OnShares).asCash !== undefined;
+export const equityBase = (facts: PortfolioFacts): 'the equity' | 'the shares held' => (onSharesHeld(facts) ? 'the shares held' : 'the equity');
+
 /** What CIO-E1 says of a portfolio whose hybrid funds add little: it lists no finding, and states how far the figure is from the asset class. */
 const LITTLE = /^effective equity is (-?[\d.]+(?:e-?\d+)?) points of the book above the labelled\b/, NONE = /^no hybrid line\b/;
 

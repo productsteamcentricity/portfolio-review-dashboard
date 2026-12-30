@@ -173,7 +173,7 @@ function planNow(a: DesignSources['adviser'], now: Side): PlanNow | null {
   return {
     plan: a.plan, fewer: a.after.funds !== null && fundsNow !== null && a.after.funds < fundsNow,
     houses: amc && now.amc ? { now: housesOf(now.amc), then: housesOf(amc) } : null, company: a.company, equity: a.equity, share: a.share,
-    sector: (label) => num((equity && onShares(equity))?.sectors.rows.find((r) => r.label === label)?.pct.value), // CR-0076 (D530)
+    sector: (label) => num((equity && onShares(equity))?.sectors.rows.find((r) => r.label === label)?.pct.value), sectorOf: [now.equity, equity].some((e) => e?.shares) ? 'the shares held' : 'the equity', // CR-0076 (D530)
   };
 }
 

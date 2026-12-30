@@ -202,9 +202,11 @@ describe('the insight lines', () => {
     assert.deepEqual(most.equity.marketCap.rows.map((r) => r.pct.display.text), ['14.60%', '85.40%']);
     assert.match(deckAssetInsight(overview, caps(most), null)!, / Within the equity, large caps outweigh all other sizes together\.$/);
   });
-  test('the largest sector and the largest stocks are those of the shares; the base holds the cash', () => {
+  test('the largest sector and the largest stocks are those of the shares; the screen gives their part of the shares held (D530), and says so', () => {
     const e = run.family.equity;
-    assert.equal(equityInsight(vm.equity, e.sectorTop3.keys[0]!), 'Bank is the largest sector, at 45.76% of the equity, and the 5 largest stocks are 73.22% of it.');
+    assert.equal(equityInsight(vm.equity, e.sectorTop3.keys[0]!), 'Bank is the largest sector, at 58.70% of the shares held, and the 5 largest stocks are 93.91% of them.');
+    const own = arbRun(BOOK_WITHOUT);
+    assert.equal(equityInsight(views(own).equity, own.family.equity.sectorTop3.keys[0]!), 'Bank is the largest sector, at 58.70% of the equity, and the 5 largest stocks are 93.91% of it.');
     assert.equal(deckEquityInsight(vm.equity, e.sectorTop3.keys[0]!), 'Bank is the largest sector, at least twice the weight of IT, the next.');
     const most = arbRun([arbRow(QUEBEC, 1), arbRow(THETA, 9)]);
     assert.equal(deckEquityInsight(views(most).equity, most.family.equity.sectorTop3.keys[0]!), 'Bank is the largest sector, ahead of IT, the next.');

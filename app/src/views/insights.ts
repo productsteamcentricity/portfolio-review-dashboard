@@ -113,15 +113,17 @@ export function amcInsight(amc: Pick<AmcConcentration, 'notGiven' | 'capPct'>, v
 }
 
 /** C-15 and section 4's equity: the largest ranked sector and the top-10 company share (live INS.equity). `firstSector` is
- * the engine's largest ranked sector key (ScopeLookthrough equity.sectorTop3.keys[0]), null when none is ranked. */
-export function equityInsight(vm: Pick<EquityVM, 'sectors' | 'topTen'>, firstSector: string | null): string | null {
-  const row = firstSector === null ? null : vm.sectors.rows.find((r) => r.key === `lt.equity.sectors.${firstSector}`) ?? null;
-  const sector = row && shown(row.pct.display) !== null ? `${row.label} is the largest sector, at ${shown(row.pct.display)} of the equity` : null;
-  const top = vm.topTen.count > 0 ? shown(vm.topTen.figure.display) : null;
+ * the engine's largest ranked sector key (ScopeLookthrough equity.sectorTop3.keys[0]), null when none is ranked. CR-0076 (D530): where
+ * an arbitrage fund is held both are shares of the shares held, as every finding on them is, and the line says so. */
+export function equityInsight(vm: Pick<EquityVM, 'sectors' | 'topTen' | 'shares'>, firstSector: string | null): string | null {
+  const e = vm.shares ?? vm, [of, ofIt] = vm.shares ? ['the shares held', 'them'] : ['the equity', 'it'];
+  const row = firstSector === null ? null : e.sectors.rows.find((r) => r.key === `lt.equity.sectors.${firstSector}`) ?? null;
+  const sector = row && shown(row.pct.display) !== null ? `${row.label} is the largest sector, at ${shown(row.pct.display)} of ${of}` : null;
+  const top = e.topTen.count > 0 ? shown(e.topTen.figure.display) : null;
   if (top === null) return sector === null ? null : `${sector}.`;
-  const n = vm.topTen.count;
+  const n = e.topTen.count;
   const stocks = n === 1 ? 'the one stock ranked is' : `the ${n >= 10 ? 'ten' : n} largest stocks are`;
-  return sector === null ? `${stocks.charAt(0).toUpperCase()}${stocks.slice(1)} ${top} of the equity.` : `${sector}, and ${stocks} ${top} of it.`;
+  return sector === null ? `${stocks.charAt(0).toUpperCase()}${stocks.slice(1)} ${top} of ${of}.` : `${sector}, and ${stocks} ${top} of ${ofIt}.`;
 }
 
 /** The pair of funds of the matrix that share most, with the figure as the matrix prints it; null when no pair shares anything. */

@@ -2,8 +2,9 @@
 // CR-0076 (D490, D494): the CIO pages and the AI Analyst read an arbitrage fund as Equity and Debt Analytics do, by hand, on the invented book of
 // tests/helpers/arbitrage-world.ts (its head comment has the sums): Theta Arbitrage is 2.0 of 10.0 Crore, 65 of it shares and cash and 35
 // debt. Its shares are in no sector, no company and no equity, before hedges or after; its debt part alone is debt; the economic look-through
-// has the cash on a line of its own, so its shares add up to the equity of Equity Analytics. A fund whose record cannot be split is read as
-// held. The AI Analyst says that the fund is left out of the overlap by rule, never that data is missing.
+// has the cash on a line of its own, so its shares add up to the equity of Equity Analytics. A finding on one sector reads the shares alone,
+// without that cash (D530). A fund whose record cannot be split is read as held. The AI Analyst says that the fund is left out of the overlap by
+// rule, never that data is missing.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +18,8 @@ import { exposures } from '../../../app/src/insights/exposure.ts';
 import { CIO_B3, type B3Figures } from '../../../app/src/insights/tests/cio-b3.ts';
 import { companiesAfter, cioRunOf, equityNet, NO_CIO, type CioInput } from '../../../app/src/views/cio-pages-vm.ts';
 import { cioStage2Of } from '../../../app/src/views/cio-stage2-vm.ts';
-import { cioStage3Of, cioStage3PageVM } from '../../../app/src/views/cio-stage3-vm.ts';
+import { cioStage3Of, cioStage3PageVM, STAGE3_IDS } from '../../../app/src/views/cio-stage3-vm.ts';
+import { AIA_SIGNALS, aiaCards, aiaSheetRows } from '../../../app/src/views/ai-analyst-vm.ts';
 import { ARBITRAGE_WORLD, arbRow, arbRun, BOOK, BOOK_WITHOUT, CHI, DELTA, HOTEL, PAPA, QUEBEC, SIERRA, THETA, type ArbRun } from '../../helpers/arbitrage-world.ts';
 
 const REFS = { erTable: null, fundManagers: null, stocks: ARBITRAGE_WORLD.stocks };
@@ -82,8 +84,8 @@ describe('the economic look-through with an arbitrage fund of 20%', () => {
 });
 
 describe('the sector finding (CIO-B3), whose rule is shared with the current dashboard', () => {
-  test('where the cash is larger than every sector: it is not handed to the rule, so Bank is the largest and IT the next, and no limit is read against it', () => {
-    // 10 of Theta beside 4 of shares: the equity is 10.5, of it 6.5 of cash (61.90%); Bank 1.5 + 0.6 = 2.1 (20%), IT 0.9 + 0.4 = 1.3, Auto 0.6
+  test('where the cash is larger than every sector: the shares alone are handed to the rule, so Bank is 2.1 of the 4.0 of shares, above the limit of 35%', () => {
+    // 10 of Theta beside 4 of shares: the equity is 10.5, of it 6.5 of cash (61.90%); Bank 1.5 + 0.6 = 2.1 (20% of the 10.5), IT 0.9 + 0.4 = 1.3, Auto 0.6
     const r = arbRun([arbRow(PAPA, 3), arbRow(QUEBEC, 1), arbRow(THETA, 10)]), p = pagesOf(r, 0);
     assert.equal(r.family.equity.sectors.lines.at(-1)!.label, 'Cash & Equivalents');
     const eq = p.facts.detail!.equity;
@@ -92,8 +94,14 @@ describe('the sector finding (CIO-B3), whose rule is shared with the current das
     const out = CIO_B3.evaluate(p.facts);
     assert.ok(out.kind === 'findings');
     const x = out.findings[0]!.figures as unknown as B3Figures;
-    near(x.pctOfEquity, 20, 'Bank, of the equity with the cash in it');
-    assert.deepEqual([out.findings.length, out.findings[0]!.severity, x.sector, x.limitPct, x.next.map((n) => n.sector)], [1, 'positive', 'Bank', 35, ['IT', 'Auto']]);
+    near(x.pctOfEquity, 52.5, 'Bank, of the shares held'); near(x.equityLtCr, 4, 'the shares held');
+    x.next.forEach((n, i) => near(n.pctOfEquity, [32.5, 15][i]!, n.sector));
+    assert.deepEqual([out.findings.length, out.findings[0]!.severity === 'positive', x.sector, x.limitPct, x.next.map((n) => n.sector)], [1, false, 'Bank', 35, ['IT', 'Auto']]);
+    // the page's table keeps the cash as its own line of the hundred, and the finding's words name their base
+    assert.deepEqual(table(p, 'lookthrough.sectors').map((r) => r.split(' | ').slice(0, 3).join(' | ')).slice(0, 1), ['Bank | 20.0% | 2.10']);
+    const say = JSON.stringify(p.run.run.text);
+    assert.match(say, /Bank is 52\.5% of the shares the portfolio holds, directly and through its funds, against a 35\.0% limit/);
+    assert.ok(!/52\.5% of the equity|20\.0% of the equity/.test(say), 'one share, on one base');
     assert.ok(!JSON.stringify(p.run.run).includes('Cash & Equivalents'), 'no finding of the engine names the line');
   });
 });
@@ -142,6 +150,31 @@ describe('what is not split, and what is not held', () => {
   });
 });
 
+describe('an arbitrage fund beside a debt fund: no company to read', () => {
+  // Delta 3 (60 Omega Finance, 30 Sigma Power, 10 cash) and Theta 2 (its debt part 0.7: HDFC Bank 0.4, a debt fund 0.3)
+  const p = pagesOf(arbRun([arbRow(DELTA, 3), arbRow(THETA, 2)]), 0);
+  const WHY = 'the only shares of the portfolio are those of arbitrage funds, which are counted as cash';
+  test('no finding on one company and none on one sector: the largest borrower is not called a company of 0.0% of the equity', () => {
+    const kinds = (id: string): string[] => p.run.run.results.filter((r) => r.testId === id).map((r) => r.kind);
+    assert.deepEqual([kinds('CIO-B1'), kinds('CIO-B3')], [['not-evaluated'], ['not-evaluated']]);
+    assert.ok(!/Omega Finance[^.]*of the (?:equity|shares)/.test(JSON.stringify(p.run.run.text)));
+  });
+  test('the pages give the reason, and never say that a look-through or a list is not on file', () => {
+    const own = JSON.stringify(p.page), method = cioStage3PageVM(p.s3, 'methodology');
+    assert.ok(own.includes(`Of the Rs 2.00 Cr in lines that hold equity, none is read company by company: ${WHY}.`), own);
+    assert.deepEqual(table(p, 'lookthrough.sectors').map((r) => r.split(' | ').slice(0, 3).join(' | ')), ['Cash & Equivalents | 100.0% | 1.30', 'All sectors given | 0.0% | 0.00']);
+    assert.ok(!/company list|holdings statement/.test(JSON.stringify([method.sections, method.tables.find((t) => t.id === 'methodology.gaps')])), 'and it is no input that is not on file');
+    assert.deepEqual(table(p, 'lookthrough.notLooked').map((r) => r.split(' | ').at(-1)), ['an arbitrage fund: its shares are counted as cash', 'of Rs 2.00 Cr with an equity route']);
+    const all = [p.run.run.text, ...STAGE3_IDS.map((id) => cioStage3PageVM(p.s3, id))].map((x) => JSON.stringify(x)).join(' ');
+    assert.ok(!/no look-through is on file|no company list(?:s are)? on file|no equity line has a company list|0\.0% is looked through|of the scope/.test(all));
+  });
+  test('after a plan that moves 1.0 of the debt into it the debt of a company is still read', () => {
+    const then = arbRun([arbRow(DELTA, 2), arbRow(THETA, 3)]), after = { outcome: { after: then.review.holdings }, postScope: then.family, postHoldings: then.result.holdings } as unknown as Parameters<typeof companiesAfter>[2];
+    const omega = companiesAfter(p.facts, REFS, after)(p.ex.issuers.find((i) => i.label === 'Omega Finance Ltd.')!.key)!;
+    near(omega.ofDebt.now, (1.8 / 3.7) * 100, 'before'); near(omega.ofDebt.then, (1.2 / 3.05) * 100, 'after');
+  });
+});
+
 describe('the AI Analyst', () => {
   const REF: AiaRefs = {
     FUND_RANKS: {}, FUND_RANKS_META: null as never, FUND_MGR: {}, FUND_MGR_META: null, vintages: { ranks: '', fmgr: '', performance: '', analytics: '', risk: '' },
@@ -152,19 +185,35 @@ describe('the AI Analyst', () => {
     id: id as HoldingId, name, client: 'Synthetic Client', perfKey: key, cmvCr: cmv, invCr: cmv, glCr: 0, xirrFrac: 0.07, bmxirrFrac: 0.06, amcDisplay: 'Theta', amcKey: 'theta', mfBook: true,
     product: 'Mutual Funds', asset: 'Hybrid', category: 'Arbitrage Fund', pcls: 'MF',
   });
-  const overlapSignal = (overlap: AiaInput['overlap']) => {
+  const draftOf = (overlap: AiaInput['overlap']) => {
     const input: AiaInput = { holdings: [hold('t', THETA, 2, 'T'), hold('x', PAPA, 8, null)], totalCMV: 10, mfBook: 10, overlap, tax: null, unit: 'crore', packLoaded: false, amc: { rows: [], notGivenNote: null } };
-    return aiaCompute(input, REF).recs.find((r) => r.name === THETA)!.signals.find((s) => s.id === 'overlap')!;
+    return aiaCompute(input, REF);
   };
+  const overlapSignal = (overlap: AiaInput['overlap']) => draftOf(overlap).recs.find((r) => r.name === THETA)!.signals.find((s) => s.id === 'overlap')!;
+  const others = { eligible: true, funds: ['A', 'B'], fundHoldings: [['a'], ['b']] as unknown as HoldingId[][], matrix: [[null, 40], [40, null]] };
   test('the input names the arbitrage funds the overlap leaves out, and nothing where none is held', () => {
     const theta = run.review.holdings.find((h) => h.instrumentName === THETA)!.id;
     assert.deepEqual(aiaOverlapOf(run.family)!.leftOut, [theta]);
     assert.ok(!('leftOut' in aiaOverlapOf(arbRun(BOOK_WITHOUT).family)!));
   });
   test('the signal has no verdict, and its reason is the rule; a fund without a company list keeps the sentence it had', () => {
-    const others = { eligible: true, funds: ['A', 'B'], fundHoldings: [['a'], ['b']] as unknown as HoldingId[][], matrix: [[null, 40], [40, null]] };
     const s = overlapSignal({ ...others, leftOut: ['t' as HoldingId] });
     assert.deepEqual([s.verdict, s.text], ['na', 'Arbitrage funds are left out of the overlap: their shares are counted as cash.']);
     assert.equal(overlapSignal(others).text, 'Overlap needs look-through for at least two holdings; it is not available here.');
+  });
+  test('it reads "left out" on the chip, on the line and in the workbook; a signal without data keeps "no data", also the same fund\'s', () => {
+    // Theta is 20% of the portfolio, above the 10% cap for one fund: it is acted on, and so has a card
+    const word = (overlap: AiaInput['overlap']): { chips: string[]; line: string[]; sheet: unknown[] } => {
+      const P = draftOf(overlap), card = aiaCards(P, 'crore').find((c) => c.name === THETA)!, rows = aiaSheetRows(P, 'crore'), at = rows[0]!.indexOf('Overlap verdict');
+      assert.equal(at, 17 + 2 * AIA_SIGNALS.findIndex(([id]) => id === 'overlap'));
+      const line = card.evidence.find((e) => e.label === 'Overlap')!;
+      return { chips: card.chips.filter((c) => c.verdict === 'na').map((c) => c.label), line: [line.verdict, line.weight, line.tone], sheet: rows.find((r) => r[0] === THETA)!.slice(at, at + 2) };
+    };
+    const rule = 'Arbitrage funds are left out of the overlap: their shares are counted as cash.';
+    assert.deepEqual(word({ ...others, leftOut: ['t' as HoldingId] }), {
+      chips: ['Fund Score \u2014 no data', 'Risk-reward \u2014 no data', 'Overlap \u2014 left out', 'Manager \u2014 no data', 'Tax \u2014 no data'], line: ['left out', '\u2014', 'na'], sheet: ['left out', rule],
+    });
+    const none = word(others);
+    assert.deepEqual([none.chips[2], none.line, none.sheet[0]], ['Overlap \u2014 no data', ['no data', '\u2014', 'na'], 'no data']);
   });
 });

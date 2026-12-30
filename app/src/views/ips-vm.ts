@@ -15,7 +15,7 @@
 import { MISSING_MARKER } from '../config/formats.ts';
 import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
 import { IPS_PROFILES, IPS_ROWS, isArbitrageFund, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, parseIpsRange, roundBp4, roundShare4, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
-import { ipsActualsOf } from '../engine/ips-arbitrage.ts'; // CR-0076
+import { IPS_SHARES_ROWS, ipsActualsOf } from '../engine/ips-arbitrage.ts'; // CR-0076
 import { assetKeyOf } from '../engine/aggregate/allocation.ts';
 import { isIncluded } from '../engine/aggregate/totals.ts';
 import { bookCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
@@ -78,7 +78,7 @@ export type IpsVM = {
   /** CR-0027 round 4 (the owner's rulings of 22 Dec 2026): the third sentence under the table (and on C-12's footnote, after
    * the other two), the arbitrage funds' value counted on the Debt row; null when no arbitrage fund is held. */
   arbitrage: string | null;
-  /** CR-0076: IPS_ARBITRAGE_PARTS, where the rows on the make-up of the equity count an arbitrage fund as cash; absent when none is held. */
+  /** CR-0076: arbitragePartsSentence, where the rows on the make-up of the equity leave out the cash of an arbitrage fund; absent when none is held. */
   arbitrageParts?: string;
   /** CR-0043: a hybrid fund counts here by its equity and debt parts (C-12 says so, for its shares then differ from the asset allocation's); absent when none does. */
   hybridSplit?: true;
@@ -269,9 +269,14 @@ export function unclassedSentence(u: { cr: number; share: number } | null): stri
 export function arbitrageSentence(u: { cr: number; share: number } | null): string | null {
   return u && u.cr !== 0 ? `Arbitrage funds counted as debt for these rows: Rs ${u.cr.toFixed(2)} Cr (${(u.share * 100).toFixed(2)}% of the portfolio).` : null;
 }
-/** CR-0076 (D494): that is true of the allocation rows. The rows on the make-up of the equity quote Equity Analytics, where the shares and cash of such a
- * fund are a line of cash inside the hundred, so the three market caps do not add up to it: said after the sentence above. */
-export const IPS_ARBITRAGE_PARTS = 'In the market caps, sectors and stocks the shares and cash of arbitrage funds count as cash.';
+/** CR-0076 (D528): the five rows on a size, a sector or a stock are measured on the shares held (engine/ips-arbitrage.ts); Equity Analytics prints its
+ * shares with the cash of such a fund as a line inside the hundred, so the two differ, and the table says why: after the sentence above. */
+export const IPS_ARBITRAGE_PARTS = 'Market caps, sectors and stocks are measured here on the shares alone, without the cash of arbitrage funds.';
+/** The same, with the reason of those rows where nothing but that cash is left, so that they have no figure. */
+export function arbitragePartsSentence(rows: ReadonlyArray<Pick<IpsRowVM, 'key' | 'why'>>): string {
+  const why = rows.filter((r) => IPS_SHARES_ROWS.includes(r.key)).map((r) => r.why);
+  return why[0] && why.every((x) => x === why[0]) ? `${IPS_ARBITRAGE_PARTS} ${why[0][0]!.toUpperCase()}${why[0].slice(1)}.` : IPS_ARBITRAGE_PARTS;
+}
 
 /** W-243 (release/batch-4): CR-0027's two sentences (unsplit, unclassed) and CR-0025's analyst's values and category allocation.
  * CR-0027 round 4: the arbitrage sentence, last. */
@@ -357,6 +362,6 @@ export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'ass
   const overrides = inp.overrides ?? NO_IPS_OVERRIDES;
   const allocation = buildAllocationVM(resolveIps(inp.profile, overrides), categoryActuals(inp.review.holdings, inp.review.totals), inp.review.displayUnit ?? 'crore');
   const vm = buildIpsVM(ipsActualsOf(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
-  if (family?.arbitrage?.asHeld) vm.arbitrageParts = IPS_ARBITRAGE_PARTS; // CR-0076
+  if (family?.arbitrage?.asHeld) vm.arbitrageParts = arbitragePartsSentence(vm.rows); // CR-0076
   return splitsHybrid(ips) ? { ...vm, hybridSplit: true } : vm;
 }

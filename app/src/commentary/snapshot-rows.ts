@@ -32,12 +32,12 @@ import type { KindId } from './kinds.ts';
 import { closestPair, NEW_MONEY_MOST, newMoneyFor, readAgainst, type Scene, type Tenor } from './observations.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
 import { classAfter, companyTarget, everyPlan, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, movesOf, NOT_ADDED_TO, partOf, shareFalls, shareGrows, shareTargets, type Agrees, type CompanyAfter, type PlanOnDeck, type Target } from './plan.ts';
-import { beforeHedges, hedges, splitHybrids } from './net-equity.ts';
+import { beforeHedges, equityBase, hedges, splitHybrids } from './net-equity.ts';
 import { joinList, type Said } from './say.ts';
 
 /** The adviser's plan of this deck, with what the portfolio is after it: shares in percent, null when not known. */
 export type PlanNow = {
-  plan: PlanOnDeck; /** Whether fewer mutual funds are held after it. */ fewer: boolean; sector: (label: string) => number | null;
+  plan: PlanOnDeck; /** Whether fewer mutual funds are held after it. */ fewer: boolean; sector: (label: string) => number | null; /** CR-0076: of what. */ sectorOf: ReturnType<typeof equityBase>;
   /** The fund houses' shares of the fund money now and after it, by name; null when not known. */
   houses: { now: ReadonlyMap<string, number>; then: ReadonlyMap<string, number> } | null;
   company: CompanyAfter; equity: EquityLooked | null;
@@ -234,7 +234,7 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     const own = companyTarget(facts, x.company, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund)));
     return {
       kind: f.testId as KindId, figure: said.pct(x.shareOfBook * 100, 'company'), caption: 'rests on one company', headline: !one ? 'One company in many places' : x.aboveLimit ? 'One company above its limit' : 'Exposure to one company',
-      sentences: [`${said.company(x.company.label)}: ${joinList(routes)}.`, ...(x.aboveLimit && x.limitPct !== null ? [`It is ${said.pct(x.pctOfEquity, 'company')} of the equity, above the limit of ${said.limit(x.limitPct, 'limit')} for one stock.`] : one ? [] : ['No single line of the holdings shows the full amount.'])],
+      sentences: [`${said.company(x.company.label)}: ${joinList(routes)}.`, ...(x.aboveLimit && x.limitPct !== null ? [`It is ${said.pct(x.pctOfEquity, 'company')} of ${equityBase(facts)}, above the limit of ${said.limit(x.limitPct, 'limit')} for one stock.`] : one ? [] : ['No single line of the holdings shows the full amount.'])],
       issue: x.aboveLimit ? 'too much of it rests on one company' : one ? 'it is exposed to one company' : 'one company sits in several of its holdings',
       // CR-0058: held one way it is here from 2% of the portfolio, so "large" and "the whole portfolio" wait for the limit
       why: one ? (x.aboveLimit ? 'The result of one company can move the whole portfolio.' : 'The result of one company reaches the portfolio through this exposure.') : 'A setback there would reach several holdings at once.',
@@ -244,11 +244,11 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
   'CIO-B3': (f, s) => {
     const { said } = s, x = figures<B3Figures>(f);
     return {
-      kind: f.testId as KindId, figure: said.pct(x.pctOfEquity, 'sector'), caption: 'of the equity, one sector', headline: 'One sector above its limit',
-      sentences: [`${said.name(x.sector)} is over the ${said.limit(x.limitPct, 'limit')} of the equity allowed for one sector by ${said.gap(x.pctOfEquity - x.limitPct, 'sector above its limit')}.`, x.debtCr > 0.005 ? `The debt lends ${said.money(x.debtCr, 'sector debt')} to the same sector.` : 'A bad year for that sector would set the result of the equity.'],
+      kind: f.testId as KindId, figure: said.pct(x.pctOfEquity, 'sector'), caption: `of ${equityBase(s.facts)}, one sector`, headline: 'One sector above its limit',
+      sentences: [`${said.name(x.sector)} is over the ${said.limit(x.limitPct, 'limit')} of ${equityBase(s.facts)} allowed for one sector by ${said.gap(x.pctOfEquity - x.limitPct, 'sector above its limit')}.`, x.debtCr > 0.005 ? `The debt lends ${said.money(x.debtCr, 'sector debt')} to the same sector.` : 'A bad year for that sector would set the result of the equity.'],
       issue: 'one sector carries too much of its equity', why: 'One bad year there would set the result of the equity.',
       step: 'Choose the next fund outside this sector', later: 'Check the sector again after the plan', worse: 'Track this sector after the plan', next: `choose the next fund outside ${said.name(x.sector)}`, against: (p) => p.shift?.leansTo(x.sector) === true,
-      answer: (p) => { const to = p.sector(x.sector); return to === null ? null : answered(p, s.facts.holdings.filter((h) => h.assetClass !== 'Debt').map((h) => ({ label: h.name, ids: [h.id] })), movedTo(s, x.pctOfEquity, to, 'the equity', 'Brings it')); },
+      answer: (p) => { const to = p.sector(x.sector); return to === null ? null : answered(p, s.facts.holdings.filter((h) => h.assetClass !== 'Debt').map((h) => ({ label: h.name, ids: [h.id] })), movedTo(s, x.pctOfEquity, to, p.sectorOf, 'Brings it')); },
     };
   },
   'CIO-B4': (f, s) => {

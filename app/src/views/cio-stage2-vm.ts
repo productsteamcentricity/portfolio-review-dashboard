@@ -15,6 +15,7 @@
 // section's own table already prints is left out of the block, which links to that table; a chart needs three points.
 
 import { pageWithoutProfile } from './profile-choice.ts'; // CR-0037
+import { pageOnShares } from './shares-held.ts'; // CR-0076
 import type { InsightFinding, TestResult } from '../insights/finding.ts';
 import type { PortfolioFacts } from '../insights/facts.ts';
 import type { InsightRun } from '../insights/index.ts';
@@ -94,7 +95,7 @@ export function cioStage2Of(r: { run: InsightRun; facts: PortfolioFacts; arbitra
   const p1 = page1TextOf(core, state, facts);
   const p2 = page2PageOf(core, state);
   const onPage1 = printedFindings([p1, p2], core);
-  const made = stage2Pages({ run: core, stage2: s2, facts, onPage1 }, state);
+  const made = pageOnShares(facts, stage2Pages({ run: core, stage2: s2, facts, onPage1 }, state)); // CR-0076
   const pages = profiled(facts) ? made : withoutProfilePages(made);
   const byId = new Map<string, InsightFinding>();
   const add = (f: InsightFinding): void => { byId.set(f.id, f); for (const c of f.children ?? []) add(c); };

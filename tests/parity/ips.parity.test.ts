@@ -10,9 +10,10 @@
 // CR-0027 round 2 (D268): on every scope (the family and each client) of every book here and of the hard books
 // (tests/helpers/ips-hard-books.ts), on both pages, the four allocation rows add up to 100% less the hybrid holdings with no
 // split on file (the amount stated under the table) and less the holdings the IPS has no class row for.
-// CR-0076 (D494): the rows that quote the equity and debt analytics follow the two parts of an arbitrage fund. The rows as the new
-// dashboard prints them are compared (IP-10 names the difference), and, on a book that holds such a fund, the same rows on the funds
-// as held ("<run> as held") are compared too, under the entries they had before: nothing that was compared is compared less.
+// CR-0076 (D494, D528): the rows on the ratings and the largest issuer follow the debt part of an arbitrage fund; the rows on a size, a
+// sector or a stock are measured on the shares alone, without its cash. The rows as the new dashboard prints them are compared (IP-10
+// names the difference), and, on a book that holds such a fund, the same rows on the funds as held ("<run> as held") are compared too,
+// under the entries they had before: nothing that was compared is compared less.
 // CR-0025: the new app has three profiles (data/owner/model-portfolios.json); their bands are the live page's Conservative,
 // Balanced and Aggressive columns (the last named Growth), checked row for row against the live table below.
 
@@ -35,7 +36,7 @@ import { computeAssetAllocation } from '../../app/src/engine/aggregate/allocatio
 import { computeTotals } from '../../app/src/engine/aggregate/totals.ts';
 import { HARD_BOOKS } from '../helpers/ips-hard-books.ts';
 import type { Review } from '../../app/src/model/review.ts';
-import type { HoldingLookthrough } from '../../app/src/model/lookthrough.ts';
+import type { EquityLookthrough, HoldingLookthrough, LookthroughLine } from '../../app/src/model/lookthrough.ts';
 import type { HoldingId } from '../../app/src/model/ids.ts';
 import { buildIpsVM, schemeEvidence } from '../../app/src/views/ips-vm.ts';
 import { isIncluded } from '../../app/src/engine/aggregate/totals.ts';
@@ -62,10 +63,10 @@ const plain = new Map<string, { gap: boolean; differs: string[] }>();
  * holdings in no IPS class, on each page. */
 const identities: Array<{ scope: string; page: 'live' | 'new'; sum4: number; unsplit: number; other: number; stated: number; sentence: string | null }> = [];
 const ALLOC: IpsKey[] = ['effEq', 'effDebt', 'reit', 'commodity'];
-/** CR-0076 (D494): the rows that quote the make-up of the equity and the debt analytics. */
+/** CR-0076 (D494, D528): the rows on the make-up of the equity and of the debt. */
 const COMPOSITION: IpsKey[] = ['lgCap', 'mdCap', 'smCap', 'rtSOV', 'rtAAA', 'rtAAp', 'rtAA', 'rtUR', 'snIssuer', 'snSector', 'snStock'];
-/** CR-0076: each run, its rows printed and its rows on the funds as held; `split` when an arbitrage fund is counted by its parts. */
-const twoWays: Array<{ run: string; split: boolean; printed: Record<IpsKey, IpsActual>; held: Record<IpsKey, IpsActual> }> = [];
+/** CR-0076: each run, its rows printed and its rows on the funds as held; `split` when an arbitrage fund is counted by its parts; the family's equity analytics. */
+const twoWays: Array<{ run: string; split: boolean; printed: Record<IpsKey, IpsActual>; held: Record<IpsKey, IpsActual>; equity: EquityLookthrough | null }> = [];
 const CLASSES = ['Equity', 'Debt', 'Hybrid', 'REITs/InvITs', 'Commodity'];
 
 const CR = 1e7;
@@ -146,7 +147,7 @@ before(() => {
       const N = ipsActualsOf(inp);
       const asHeld = family?.arbitrage?.asHeld ?? null;
       const held = asHeld ? ipsActuals({ ...inp, family: { ...family!, ...asHeld } }) : ipsActuals(inp);
-      twoWays.push({ run, split: asHeld !== null, printed: N, held });
+      twoWays.push({ run, split: asHeld !== null, printed: N, held, equity: family?.equity ?? null });
       const noHybrid = !included.some((h) => /hybrid/i.test(`${h.assetClass} ${h.categoryLabel} ${h.productLabel}`) || (byId.get(h.id)?.equity && byId.get(h.id)?.debt));
       if (noHybrid) plain.set(run, { gap: included.some((h) => (h.assetClass === 'Equity' && !byId.get(h.id)?.equity) || (h.assetClass === 'Debt' && !byId.get(h.id)?.debt)), differs: [] });
       const versions: Array<[string, Record<IpsKey, IpsActual>]> = [[run, N], ...(asHeld ? [[`${run} as held`, held] as [string, Record<IpsKey, IpsActual>]] : [])];
@@ -221,7 +222,7 @@ describe(`IPS profile parity (TZ=${process.env.TZ ?? 'system'})`, () => {
     assert.deepEqual(ledger.entries.map((e) => e.id).filter((id) => !used.has(id)), [], 'unused ledger entries');
   });
 });
-test('CR-0076 (D494): only a book that holds an arbitrage fund counted by its parts prints other rows than on the funds as held, and only the rows that quote the equity and debt analytics; the allocation and the cash row do not move', () => {
+test('CR-0076 (D494, D528): only a book that holds an arbitrage fund counted by its parts prints other rows than on the funds as held, and only the rows on the make-up of the equity and the debt; the allocation and the cash row do not move', () => {
   const split = twoWays.filter((x) => x.split), whole = twoWays.filter((x) => !x.split);
   assert.ok(split.length >= 2 && split.every((x) => /^sweep /.test(x.run)), split.map((x) => x.run).join(', '));
   assert.ok(whole.length >= 18, `${whole.length} runs without one`);
@@ -231,6 +232,13 @@ test('CR-0076 (D494): only a book that holds an arbitrage fund counted by its pa
     assert.deepEqual(moved.filter((k) => !COMPOSITION.includes(k)), [], x.run);
     assert.ok(['lgCap', 'mdCap', 'smCap', 'snSector', 'snStock', 'rtAAA'].every((k) => moved.includes(k as IpsKey)), `${x.run}: ${moved.join(', ')}`);
     for (const k of [...ALLOC, 'cashEq', 'modDur'] as IpsKey[]) assert.deepEqual(x.printed[k], x.held[k], `${x.run} ${k}`);
+    /* D528: the share Equity Analytics prints / (100 less the cash of arbitrage funds it prints) */
+    const { marketCap, sectors } = x.equity!, pct = (l: LookthroughLine): number => { assert.ok(l.pct.kind === 'value'); return l.pct.v; };
+    const cash = pct(marketCap.lines.at(-1)!), of = (l: LookthroughLine): number => pct(l) / (100 - cash);
+    assert.equal(marketCap.lines.at(-1)!.key, 'beside:cash', x.run);
+    for (const [k, label] of [['lgCap', 'Large Cap'], ['mdCap', 'Mid Cap'], ['smCap', 'Small Cap']] as const) assert.ok(near(x.printed[k].v!, of(marketCap.lines.find((l) => l.label === label)!)), `${x.run} ${k}`);
+    const top = Math.max(...sectors.lines.filter((l) => l.kind === 'component').map(of));
+    assert.ok(x.printed.snSector.v! <= top + 1e-9 && sectors.lines.some((l) => near(of(l), x.printed.snSector.v!)), `${x.run} snSector`);
   }
 });
 test('CR-0025: the three profiles carry the live page\'s Conservative, Balanced and Aggressive bands, row for row', () => {

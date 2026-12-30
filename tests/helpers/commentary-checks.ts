@@ -12,7 +12,7 @@
 
 import type { BookDeck } from './deck-books-run.ts';
 import { chartDetail, type Slide } from './slide-inventory.ts';
-import { bookKnown, companyIn, hybridOf, looksThrough, sharesKnown, takenOut } from './snapshot-checks.ts';
+import { bookKnown, companyIn, hybridOf, looksThrough, ofShares, sharesKnown, takenOut } from './snapshot-checks.ts';
 import { cioWordedRunOfState, deckInputsOf } from '../../app/src/ui/store.ts';
 import { deckRun, saidOf } from '../../app/src/commentary/page1.ts';
 import { deckPlans } from '../../app/src/exports/pptx/screen-deck.ts';
@@ -305,7 +305,7 @@ const WORK: Readonly<Record<string, Work>> = {
     const eq = c.facts.funds.filter(isEquityFund), cr = (fs: typeof eq): number => sumCr(c.facts.holdings.filter((h) => fs.some((x) => x.key === h.fundKey)));
     return either(f, cr(eq.filter((x) => (v<string[]>(c.facts.detail?.funds[x.key]?.managers) ?? []).includes(n))), cr(eq));
   },
-  'sector above its limit': (f, _n, c, s) => { const n = /^(.+?) exceeds the limit for one sector/.exec(s)?.[1] ?? '', lim = /over the ([\d.]+)%/.exec(s), row = c.rows.find((r) => r.slide === 'C-15:current' && /%$/.test(r.text) && plain(r.text) === plain(n)); return !!lim && !!row && Math.abs(numbers(f)[0]! / (/ bps$/.test(f) ? 100 : 1) - (numbers(row.text.split(' | ').pop()!)[0]! - Number(lim[1]))) < 0.0101; },
+  'sector above its limit': (f, _n, c, s) => { const n = /^(.+?) exceeds the limit for one sector/.exec(s)?.[1] ?? '', lim = /over the ([\d.]+)%/.exec(s), row = ofShares(c, 'C-15:current', n)[0]; return !!lim && !!row && Math.abs(numbers(f)[0]! / (/ bps$/.test(f) ? 100 : 1) - (row.v - Number(lim[1]))) < 0.0101 - 0.00501 + row.tol; },
   // the two funds named, or every fund of the group
   'cluster value': (f, _n, c, s) => { const two = /\. ([^.]*) and ([^.]*), worth /.exec(s); return two ? near(f, sumCr([...holdingsOf(c, two[1]!), ...holdingsOf(c, two[2]!)]), 'cr') : c.findings.some((x) => x.testId === 'CIO-A2' && near(f, sumCr(c.facts.holdings.filter((h) => x.subjects.includes(h.fundKey!))), 'cr')); },
   'plan value': (f, n, c, s) => { const own = c.facts.holdings.filter((h) => holdingsOf(c, n).some((x) => x.schemeKey === h.schemeKey)), plan = /^\) and in the Direct/.test(s.slice(s.indexOf(f) + f.length)) ? 'regular' : /in the Direct plan \($/.test(s.slice(0, s.lastIndexOf(f))) ? 'direct' : null; return near(f, sumCr(own.filter((h) => plan === null || v<string>(h.plan) === plan)), 'cr'); },
@@ -335,9 +335,9 @@ export const figuresIn = (t: string): string[] => t.match(FIGURE) ?? [];
 const LIMITS: ReadonlyArray<readonly [RegExp, (p: IpsLimits | null) => number]> = [
   [/cap of ([\d.]+)% (?:for one house|of the mutual fund book)|single-AMC cap of ([\d.]+)%/g, (p) => p?.singleAmcPct ?? 20],
   [/no issuer passes the limit of ([\d.]+)%|limit of ([\d.]+)% (?:for one issuer|\(one issuer\))|of the debt against a limit of ([\d.]+)%|within the debt\b.*?against a limit of ([\d.]+)%/g, (p) => p?.singleIssuerDebtPct ?? 15],
-  [/limit of ([\d.]+)% (?:of the equity )?for one stock/g, (p) => p?.singleStockPct ?? 10],
+  [/limit of ([\d.]+)% (?:of the (?:equity|shares held) )?for one stock/g, (p) => p?.singleStockPct ?? 10],
   [/limit for one (?:scheme|holding)\..*?against a limit of ([\d.]+)%|above the ([\d.]+)% limit for one (?:scheme|holding)/g, (p) => p?.singleSchemePct ?? 10],
-  [/(?:limit of|over the) ([\d.]+)%(?: for one sector|, and \u20b9| of the equity permitted)/g, (p) => p?.singleSectorEquityPct ?? 35],
+  [/(?:limit of|over the) ([\d.]+)%(?: for one sector|, and \u20b9| of the (?:equity|shares held) permitted)/g, (p) => p?.singleSectorEquityPct ?? 35],
 ];
 export const limitFaults = (text: string, c: Ctx): string[] => LIMITS.flatMap(([re, of]) => [...text.matchAll(re)].flatMap((m) => {
   const said = Number(m.slice(1).find((x) => x !== undefined)), own = of(v<IpsLimits>(c.facts.detail?.profile));
@@ -630,8 +630,11 @@ export function mixFaults(texts: readonly Said1[], d: BookDeck): string[] {
   const sides = [withHybrids(now, s.lookthrough.result?.holdings ?? []), withHybrids(then, a ? a.postHoldings ?? [] : s.lookthrough.result?.holdings ?? [])];
   const inside = sides[0] === null || sides[1] === null ? null : Math.round(sides[1]! * 1e4) - Math.round(sides[0]! * 1e4);
   const gain = (cls: string): number => cr(then, cls) - cr(now, cls), classes = [...new Set(now.map((h) => (h.assetClass ?? '').toLowerCase()))];
-  const scope = s.lookthrough.result?.scopes.find((x) => x.basis.key === 'family'), share = (x: typeof scope | null | undefined, sector: string): number => v<number>(x?.equity.sectors.lines.find((l) => l.label === sector)?.pct) ?? 0;
-  const heavy = (records: ReadonlyArray<{ holdingId: string; equity: { sectors: ReadonlyArray<{ label: string; pct: number }> } | null }>, ids: readonly string[], sector: string): boolean => records.some((r) => ids.includes(r.holdingId) && (r.equity?.sectors.find((x) => x.label === sector)?.pct ?? 0) > share(scope, sector));
+  const scope = s.lookthrough.result?.scopes.find((x) => x.basis.key === 'family'), pctOf = (x: typeof scope | null | undefined, label: string): number => v<number>(x?.equity.sectors.lines.find((l) => l.label === label)?.pct) ?? 0;
+  // CR-0076 (D527): of the shares held, without the cash of arbitrage funds; such a fund, counted by its parts, brings no share
+  const share = (x: typeof scope | null | undefined, sector: string): number => { const cash = pctOf(x, 'Cash & Equivalents'); return cash < 100 ? (pctOf(x, sector) / (100 - cash)) * 100 : 0; };
+  const asCash = new Set<string>([scope, a?.postScope].flatMap((x) => x?.arbitrage?.funds ?? []).map((f) => f.holdingId));
+  const heavy = (records: ReadonlyArray<{ holdingId: string; equity: { sectors: ReadonlyArray<{ label: string; pct: number }> } | null }>, ids: readonly string[], sector: string): boolean => records.some((r) => ids.includes(r.holdingId) && !asCash.has(r.holdingId) && (r.equity?.sectors.find((x) => x.label === sector)?.pct ?? 0) > share(scope, sector));
   const bad: string[] = [];
   for (const { at, text: whole } of texts) {
     const text = unconnected(whole);
@@ -699,7 +702,7 @@ const HEADLINE = /\(XIRR\), against|yields [\d.]+% to maturity|^Small caps are|^
 /** The first sector's share stands on the Snapshot too: the two are one figure on one basis, the equity. */
 export function sectorShareFaults(texts: readonly Said1[]): string[] {
   return texts.filter((t) => t.at === 'C-44').flatMap((t) => {
-    const m = /(?:^|\. |: )([^.:]+?) is within its sector limit as well, but at ([\d.]+)% of the equity/.exec(t.text);
+    const m = /(?:^|\. |: )([^.:]+?) is within its sector limit as well, but at ([\d.]+)% of the (?:equity|shares held)/.exec(t.text);
     if (!m) return [];
     return texts.filter((q) => q.at === 'C-07').flatMap((q) => [...q.text.matchAll(new RegExp(`\\b${m[1]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[^.%]*?([\\d.]+)%([^.;]*)`, 'gi'))]).flatMap((x) => [
       ...(Number(m[2]).toFixed((x[1]!.split('.')[1] ?? '').length) !== x[1] ? [`${m[1]} is ${m[2]}% here and ${x[1]}% on C-07`] : []), ...(/^ of the (?:portfolio|debt)/.test(x[2]!) ? [`${m[1]} is a share of the equity here, and not on C-07`] : [])]);

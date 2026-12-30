@@ -527,7 +527,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // the coverage of the equity its sentences read (the sectors, the companies): the Snapshot's note
       const x44 = deckLookthroughOf(inp, plan.scope.key);
       const eq44 = x44 ? equityVM(x44, screenLookthroughOptions(inp)) : null;
-      const part = eq44 !== null && eq44.topTen.figure.display.marker !== null && page.bullets.some((b) => /\bequity\b/.test(b.text)) ? PART_KNOWN : null;
+      const part = eq44 !== null && eq44.topTen.figure.display.marker !== null && page.bullets.some((b) => (eq44.shares ? /\b(?:equity|shares held)\b/ : /\bequity\b/).test(b.text)) ? PART_KNOWN : null; // CR-0076 (D530)
       const says = (re: RegExp): boolean => page.bullets.some((b) => re.test(b.text));
       const uncounted = 'why' in r ? [] : leftOutNotes(r.facts, { net: says(/Including the shares held by/), ranges: says(/Counting what the hybrid funds hold|look-through shows debt|% (?:before hedges, )?against a range of/) });
       return c44Renderer(page, asOnText, cambria, cioUpload(), footLabel, [...uncounted, ...(part ? [part] : [])])(pptx, slide, ctx); // W-205 round 3: W-74c's line
