@@ -13,6 +13,8 @@
 // Everything else is the live page's: schemes are the included holdings grouped by instrument name; a weight is the
 // scheme's market value over the book's (or the distributor's) market value; PMS 1.5% and AIF 2.5% (matched, or "AIF" in the name or category); Sovereign Gold
 // Bonds 0; bonds, NCDs, deposits, unlisted shares and listed shares 0; anything else blank.
+//   - CR-0068: a scheme is listed and added up under its own class (`cls`), whether its fee is known or not, so a class's value is the
+//     one the asset allocation gives. `group` stays the rule its ratio is read by: no ratio and no cost depends on the class.
 
 import type { Holding } from '../model/holding.ts';
 import { isDirectKey } from './match/rekey.ts';
@@ -43,7 +45,10 @@ export type CostChoice = {
 export type CostScheme = {
   name: string;
   category: string;
+  /** The rule its ratio is read by: the universe it is matched in, else 'Other'. */
   group: CostGroupKey;
+  /** The class it is listed under (costClassOf). */
+  cls: CostGroupKey;
   /** Crore. */
   cmv: number;
   wt: number;
@@ -57,6 +62,7 @@ export type CostScheme = {
   edited: boolean;
 };
 
+/** The schemes of one class (`cls`). */
 export type CostGroup = { key: CostGroupKey; schemes: CostScheme[]; cmv: number; contrib: number };
 
 export type CostResult = {
@@ -91,6 +97,18 @@ export function costGroupOf(h: Holding): Exclude<CostGroupKey, 'Other'> | null {
   const ref = h.instrument;
   if (!ref || !ref.vendorKey || !CONFIRMED.has(ref.resolution.confidence)) return null;
   return ref.productClass === 'MF' || ref.productClass === 'SIF' || ref.productClass === 'PMS' || ref.productClass === 'AIF' ? ref.productClass : null;
+}
+
+/** A PMS, an AIF or a SIF by the words of its product (the IPS category table reads the same, ips-profiles.ts categoryOf). */
+const VEHICLE_WORDS = [['PMS', /\bpms\b|portfolio management/i], ['AIF', /\baif\b|alternative investment/i], ['SIF', /\bsif\b|specialised investment|specialized investment/i]] as const;
+
+/** CR-0068: the class a holding is listed under: its own, by the class it was matched in or its product, whether its fee is known or
+ * not. 'Other': shares, bonds, deposits and what names none of the four. */
+export function costClassOf(h: Holding): CostGroupKey {
+  if (costGroupOf(h) === 'MF') return 'MF';
+  const product = h.productLabel ?? h.product;
+  const vehicle = VEHICLE_WORDS.find(([key, words]) => h.instrument?.productClass === key || words.test(product));
+  return vehicle ? vehicle[0] : isMutualFundHolding(h) ? 'MF' : 'Other';
 }
 
 /** Each scheme's ratio is looked up in the Expense Ratio file as the live page does (_ertRowFor, _ertLookup, _ertByRaw).
@@ -157,7 +175,7 @@ export function planRatios(row: ErRow | null, key: string | null | undefined): {
   return { r: row?.r ?? null, d: (key && isDirectKey(key) ? row?.r ?? row?.d : row?.d) ?? null };
 }
 
-type Raw = { name: string; cmv: number; category: string; group: CostGroupKey; key: string | null; directEq: boolean; /** a mutual fund by its product (classify/mutual-fund.ts) */ mf: boolean };
+type Raw = { name: string; cmv: number; category: string; group: CostGroupKey; cls: CostGroupKey; key: string | null; directEq: boolean; /** a mutual fund by its product (classify/mutual-fund.ts) */ mf: boolean };
 
 function ratioOf(sc: Raw, overrides: CostChoice['overrides'], er: ReturnType<typeof erLookup> | null): { er: number | null; source: ErSource; edited: boolean } {
   if (/sovereign gold bond|\bsgb/i.test(sc.name.toLowerCase())) return { er: 0, source: 'sgb', edited: false };
@@ -188,7 +206,7 @@ function schemesOf(holdings: readonly Holding[], tcmv: number, overrides: CostCh
     let sc = map.get(k);
     if (!sc) {
       const group = costGroupOf(h);
-      sc = { name: k, cmv: 0, category: h.categoryLabel ?? '', group: group ?? 'Other', key: group ? (h.instrument?.vendorKey ?? null) : null, directEq: h.instrument?.productClass === 'EQUITY', mf: isMutualFundHolding(h) };
+      sc = { name: k, cmv: 0, category: h.categoryLabel ?? '', group: group ?? 'Other', cls: costClassOf(h), key: group ? (h.instrument?.vendorKey ?? null) : null, directEq: h.instrument?.productClass === 'EQUITY', mf: isMutualFundHolding(h) };
       map.set(k, sc);
     }
     sc.cmv += cmvOf(h);
@@ -197,7 +215,7 @@ function schemesOf(holdings: readonly Holding[], tcmv: number, overrides: CostCh
   const covered = priced.reduce((t, x) => t + (x.r.er != null ? x.sc.cmv : 0), 0);
   const list: CostScheme[] = priced.map(({ sc, r }) => {
     const wt = sc.cmv / tcmv;
-    return { name: sc.name, category: sc.category, group: sc.group, cmv: sc.cmv, wt, er: r.er, source: r.source, contrib: r.er != null ? (covered > 0 ? (r.er * sc.cmv) / covered : 0) : null,
+    return { name: sc.name, category: sc.category, group: sc.group, cls: sc.cls, cmv: sc.cmv, wt, er: r.er, source: r.source, contrib: r.er != null ? (covered > 0 ? (r.er * sc.cmv) / covered : 0) : null,
       plan: sc.group === 'MF' || sc.group === 'SIF' ? heldPlanOf(sc.name) : null, edited: r.edited };
   }).sort((a, b) => b.cmv - a.cmv);
   let wsum = 0;
@@ -224,7 +242,7 @@ export function portfolioCost(holdings: readonly Holding[], choice: CostChoice, 
   const v = schemesOf(view, totalCmv, choice.overrides, er);
   const full = distributor ? schemesOf(included, fullCmv, choice.overrides, er) : v;
   const groups: CostGroup[] = GROUP_ORDER.map((key) => {
-    const schemes = v.schemes.filter((s) => s.group === key);
+    const schemes = v.schemes.filter((s) => s.cls === key);
     return {
       key, schemes,
       cmv: schemes.reduce((t, s) => t + s.cmv, 0),

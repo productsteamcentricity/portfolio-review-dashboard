@@ -5,7 +5,7 @@
 //   A Aditya Birla SL Large Cap Fund-Reg(G)  0.6 Cr  North  r 0.0134  d 0.0079
 //   B 360 ONE Liquid Fund-Reg(G)             0.3 Cr  South  r 0.0030  d 0.0020
 //   C Sovereign Gold Bond 2.50% 2031         0.1 Cr  North  0 (no expense ratio)
-//   D Sample Unknown Opportunities Fund      0.1 Cr  South  unmatched: blank (OD-9)
+//   D Sample Unknown Opportunities Fund      0.1 Cr  South  unmatched: not given (OD-9), under MF (CR-0068)
 // CR-0036 (item 7): D has no ratio, so it is left out of the average and the coverage says so: all, (0.0134 x 0.6 +
 // 0.003 x 0.3) / 1.0 = 89.40 bps on 1.0 of 1.1 Cr, 90.9%. With A held in the Direct plan (0.0079): 0.00564 / 1.0 = 56.40 bps.
 // North: 0.0134 x 0.6 / 0.7 = 114.86 bps, coverage 100%. A at 350 bps: 0.0219 / 1.0 = 219.00 bps. Invented names.
@@ -68,8 +68,8 @@ describe('W-175: the Portfolio Cost controls', () => {
     assert.equal(kpi(vm, 'annual'), 'Rs 0.01 Cr');
     assert.equal(kpi(vm, 'coverage'), '90.9%');
     const d = vm.rows.find((r) => r.kind === 'scheme' && r.name === 'Sample Unknown Opportunities Fund');
-    assert.ok(d && d.kind === 'scheme' && d.missing && d.erBps === 'NA' && d.contribution === 'NA', 'OD-9: NA, never an estimate');
-    assert.ok(vm.notes.some((n) => /One scheme has no expense ratio/.test(n)));
+    assert.ok(d && d.kind === 'scheme' && d.missing && d.group === 'MF' && d.erBps === 'Not given' && d.contribution === 'NA', 'OD-9: not given, never an estimate; a mutual fund all the same (CR-0068)');
+    assert.ok(vm.notes.some((n) => /^One instrument has no fee on record: its ratio is "Not given"/.test(n)));
     s.dispatch({ type: 'cost-plan', plan: 'direct' });
     assert.equal(kpi(vmOf(s), 'cost-bps'), '89.4 bps', 'the Performance section\'s plan moves no cost');
     const DIRECT = 'Aditya Birla SL Large Cap Fund(G)-Direct Plan';
@@ -126,6 +126,8 @@ describe('W-175: the Portfolio Cost controls', () => {
     const r = render(CostBlock({ vm, on: { distributor: () => {}, er: () => {} } }));
     for (const w of ['Each fund at the plan held', 'All Distributors', 'Vela Adviser North', 'PORTFOLIO WEIGHTED AVG COST', 'MF Subtotal', 'Other Subtotal', ...vm.notes]) assert.ok(r.text.includes(w), w);
     assert.equal(find(CostBlock({ vm, on: { distributor: () => {}, er: () => {} } }), (p) => 'aria-pressed' in p).length, 0);
+    const typed = (name: string): V => find(CostBlock({ vm, on: { distributor: () => {}, er: () => {} } }), (p) => p['aria-label'] === `Expense ratio of ${name} in bps`)[0]!;
+    assert.deepEqual([typed('Sample Unknown Opportunities Fund').props['value'], typed('Sample Unknown Opportunities Fund').props['placeholder']], ['', 'Not given'], 'the empty cell says why it is empty');
   });
 
   test('OD-10: the choices belong to the family; a new base file starts on Regular, every distributor, no analyst ratio', () => {
