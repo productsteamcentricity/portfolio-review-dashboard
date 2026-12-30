@@ -32,7 +32,7 @@ import type { FundFact, PortfolioFacts } from '../insights/facts.ts';
 import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
 import { displayRounded } from '../views/format.ts';
 import type { KindId } from './kinds.ts';
-import { classShares, closestPair, NEW_MONEY_MOST, newMoneyFor, positionsText, readAgainst, type Scene, type Tenor } from './observations.ts';
+import { classShares, closestPair, NEW_MONEY_MOST, newMoneyFor, noCushion, positionsText, readAgainst, type Scene, type Tenor } from './observations.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
 import { classAfter, classIsCut, companyTarget, everyPlan, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, movesOf, NOT_ADDED_TO, partOf, shareFalls, shareGrows, shareTargets, type Agrees, type CompanyAfter, type PlanOnDeck, type Target } from './plan.ts';
 import { beforeHedges, hedges, splitHybrids } from './net-equity.ts';
@@ -183,6 +183,11 @@ export function crowded(facts: PortfolioFacts): Array<{ category: string; funds:
   return top === null ? [] : [top, ...rows.filter((r) => r !== top).sort((a, b) => b.funds.length - a.funds.length || (a.category < b.category ? -1 : 1))];
 }
 
+/** D484: the row on the funds of one category has a seat before the findings that breach no limit where the category with the most money
+ * holds this share of the equity fund money or more, percent as printed. */
+export const CROWD_SEAT = 20;
+export const crowdSeat = (c: { share: number } | undefined): boolean => c !== undefined && asPrinted(c.share * 100) >= CROWD_SEAT;
+
 /** The fund of CIO-D1 furthest behind its benchmark, on the period it is furthest behind, as the Performance slide prints it. */
 function widestGap(x: D1Figures, s: RowScene): { fund: string; t: Tenor; g: number } | undefined {
   return x.laggards.flatMap((l) => {
@@ -221,17 +226,19 @@ export const INDEX_RETURN = 1;
 /** CR-0061 (D455): most equity funds are active (combined.ts mostlyActive, the test of the Observations' own lead on the fees), and the
  * portfolio's return since purchase is within INDEX_RETURN of the same cash flows in its benchmarks, or behind them. `fund`, `bench`:
  * the two returns of the Returns view (engine/returns/scope.ts, one set of cash flows); `gap`: their difference as printed, the
- * portfolio's less the benchmarks'; `close`: within the band the Observations call close. Nothing is worked out here. */
+ * portfolio's less the benchmarks'; `close`: within the band the Observations call close. Nothing is worked out here. D484: a return
+ * more than INDEX_RETURN behind is no index return: the headline and "Our view" then say that the fees were not earned back. */
 /** "13 of the 14 equity funds are active": the count of mostlyActive, as both rows on the fees open. */
 const activeClause = (said: Said, a: number, all: number): string => (a === all ? `${all === 2 ? 'Both' : `All ${said.count(all, 'count')}`} equity funds are active` : `${said.count(a, 'count', true)} of the ${said.count(all, 'count')} equity funds are active`);
 export function feesRow(s: RowScene, x: { fund: number; bench: number; gap: number; close: boolean; active: readonly FundFact[]; all: number }): Draft {
   const { said } = s, a = x.active.length;
   const funds = activeClause(said, a, x.all);
   const stands = x.close ? 'level with' : `${x.gap > 0 ? 'only ' : ''}${said.gap(x.gap, 'gap to the benchmark xirr')} a year ${x.gap > 0 ? 'ahead of' : 'behind'}`;
+  const far = x.gap < -INDEX_RETURN;
   return {
-    kind: 'OBS-FEES', figure: said.pct(x.fund, 'xirr'), versus: `vs ${said.pct(x.bench, 'benchmark xirr')}`, negative: x.fund < 0, caption: 'a year, and the benchmark', headline: 'Active fees, index returns',
+    kind: 'OBS-FEES', figure: said.pct(x.fund, 'xirr'), versus: `vs ${said.pct(x.bench, 'benchmark xirr')}`, negative: x.fund < 0, caption: 'a year, and the benchmark', headline: far ? 'Active fees, no better than the index' : 'Active fees, index returns',
     sentences: [`${funds}, and since purchase (XIRR) the portfolio is ${stands} the same money placed in the benchmarks.`, 'An index fund follows its benchmark at a lower cost.'],
-    issue: 'active fees have added little or nothing to its return', why: 'A fee for active management has to be earned back every year.',
+    issue: far ? 'its active fees have not been earned back' : 'active fees have added little or nothing to its return', why: 'A fee for active management has to be earned back every year.',
     step: 'Test each active fund against its index', later: 'Check the return again after the plan', next: 'test each active fund against an index fund of its category', agrees: LEFT_ALONE,
     ...out((t) => lines(t, x.active.map((f) => f.key)), s, FUNDS),
   };
@@ -260,6 +267,7 @@ export const FLOWS_COVER = 90;
  * by number, or hold at least half of the value of those funds; and the equity funds read so,
  * active or not, hold FLOWS_COVER percent or more of the equity fund money. Funds are counted and their values added: nothing is pooled,
  * and no XIRR is averaged. An index fund behind its index by its cost is no evidence on active fees, so only active funds are counted.
+ * D484: the headline says what is counted, funds behind, and no more: the funds ahead may outweigh them, and nothing here weighs them.
  * `told`: the holdings the row on a large holding that trails speaks of; where the active Large Cap funds are behind by the rule of D453
  * and that row does not say it of each of them, the second sentence names them (their own row then says their alpha only). Null: the
  * rule does not hold. */
@@ -281,7 +289,7 @@ export function feesByFundsRow(s: RowScene, x: { active: readonly FundFact[]; al
   const among = k > 0 && !late.every((f) => f.holdingIds.every((id) => told.has(id))) && late.reduce((t, f) => t + crOf(f), 0) > lc.reduce((t, f) => t + crOf(f), 0) / 2;
   const large = k === lc.length ? (k === 1 ? 'The one Large Cap fund is' : k === 2 ? 'Both Large Cap funds are' : `All ${said.count(k, 'count')} Large Cap funds are`) : `${said.count(k, 'count', true)} of the ${said.count(lc.length, 'count')} Large Cap funds ${k === 1 ? 'is' : 'are'}`;
   return {
-    kind: 'SNAP-FEES', figure: `${said.digits(n, 'count')} of ${said.digits(m, 'count')}`, caption: 'active funds behind their benchmark', headline: 'Active fees, no better than the index',
+    kind: 'SNAP-FEES', figure: `${said.digits(n, 'count')} of ${said.digits(m, 'count')}`, caption: m === 1 ? 'active fund behind' : 'active funds behind', headline: n === 1 ? 'An active fund behind its benchmark' : 'Active funds behind their benchmark',
     sentences: [`${activeClause(said, a, x.all)}, yet ${whom}, ${said.pct((worth(behind) / money) * 100, 'active behind share')} of the equity fund money, ${n === 1 ? 'is behind its benchmark' : 'trail their benchmarks'} since purchase (XIRR).`,
       among ? `${large} among them.` : 'An index fund follows its benchmark at a lower cost.'],
     issue, why: 'A fee for active management has to be earned back every year.',
@@ -307,13 +315,15 @@ export function largeCapRow(s: RowScene, alphaOf: ((holdingIds: readonly string[
   if (alpha === null && !flows) return null;
   const name = n === 1 ? said.fund(funds[0]!.label) : '', who = n === 1 ? upper(name) : `The ${said.count(n, 'count')} active Large Cap funds`;
   const some = (of: string): string => (k === n ? (n === 2 ? `Both ${of}` : `All ${said.count(n, 'count')} ${of}`) : `${said.count(k, 'count', true)} of the ${said.count(n, 'count')} ${of}`).replace(/ $/, () => '');
-  const trails = (also: boolean): string => `${n === 1 ? (also ? 'It' : upper(name)) : also ? (k === n ? (n === 2 ? 'Both' : `All ${said.count(n, 'count')}`) : `${said.count(k, 'count', true)} of them`) : some('active Large Cap funds')}${also ? ' also' : ''} ${k === 1 ? 'trails its benchmark' : 'trail their benchmarks'} on the client's own cash flows (XIRR)`;
+  // one fund "is behind its benchmark": on this slide "trails its benchmark" is said of the portfolio's own return only
+  const trails = (also: boolean): string => `${n === 1 ? (also ? 'It' : upper(name)) : also ? (k === n ? (n === 2 ? 'Both' : `All ${said.count(n, 'count')}`) : `${said.count(k, 'count', true)} of them`) : some('active Large Cap funds')} ${k === 1 ? `is${also ? ' also' : ''} behind its benchmark` : `${also ? 'also ' : ''}trail their benchmarks`} on the client's own cash flows (XIRR)`;
   const one = n === 1 && alpha === null ? trail[0]!.xs.length === 1 ? trail[0]!.xs[0]! : null : null;
   const figure = alpha !== null ? { figure: said.pct(alpha, 'large cap alpha'), negative: true, caption: n === 1 ? 'three-year alpha, one fund' : `three-year alpha, ${said.count(n, 'count')} funds` }
     : one ? { figure: said.pct(one.x!, 'fund return'), versus: `vs ${said.pct(one.b!, 'fund return')}`, caption: 'a year, and its benchmark' }
       : { figure: `${said.digits(k, 'count')} of ${said.digits(n, 'count')}`, caption: n === 1 ? 'large cap fund behind' : 'large cap funds behind' };
   const sentences = alpha !== null
-    ? [`${who} ${n === 1 ? 'holds' : 'hold'} ${said.money(cr, 'large cap value')} and ${n === 1 ? 'has' : 'have, weighted by value,'} a three-year alpha of ${said.pct(alpha, 'large cap alpha')}.`, ...(k > 0 ? [`${trails(true)}.`] : [])]
+    // D484: the alpha is the row's figure, and is not printed a second time in its text
+    ? [`${who} ${n === 1 ? 'holds' : 'hold'} ${said.money(cr, 'large cap value')}, and ${n === 1 ? 'its alpha is' : 'their alpha, weighted by value, is'} below zero.`, ...(k > 0 ? [`${trails(true)}.`] : [])]
     : [`${trails(false)}.`, `${n === 1 ? 'It holds' : `The ${said.count(n, 'count')} together hold`} ${said.money(cr, 'large cap value')}.`];
   return {
     kind: 'SNAP-LARGE', ...figure, headline: 'Active fees for index-like large caps', sentences,
@@ -326,10 +336,12 @@ export function largeCapRow(s: RowScene, alphaOf: ((holdingIds: readonly string[
 /** Debt held directly under this share of the portfolio is almost none (D454). */
 export const DEBT_LEAST = 5;
 /** CR-0061 (D454): what is missing from the mix: `direct`, the debt held directly, percent of the portfolio as the Asset Allocation slide
- * has it, and whether it is under DEBT_LEAST; `through`: debt with what the hybrid funds hold (the profile's own row), where that is more;
- * `absent`: the classes of the profile that are not held at all (equity, commodities, REITs and InvITs: the app has no other class).
- * Null: nothing is missing, or a share is not known. */
-export type Gaps = { direct: number; low: boolean; through: number | null; absent: string[] };
+ * has it, and whether it is under DEBT_LEAST; `hybrids`: a hybrid fund of value is held; `through`: debt with what the hybrid funds hold,
+ * the figure of the profile's own row (engine/ips.ts allocationShares), null where the review has no such row: it is then not known;
+ * `absent`: the classes of the profile that are not held directly (equity, commodities, REITs and InvITs: the app has no other class). A
+ * hybrid fund may hold some of them inside it, so every sentence says "held directly" (D484). Null: nothing is missing, or a share is
+ * not known. */
+export type Gaps = { direct: number; low: boolean; hybrids: boolean; through: number | null; absent: string[] };
 export function gapsOf(facts: PortfolioFacts): Gaps | null {
   const c = classShares(facts);
   if (!c) return null;
@@ -340,32 +352,48 @@ export function gapsOf(facts: PortfolioFacts): Gaps | null {
   if (!low && absent.length === 0) return null;
   const eff = rows.find((r) => r.key === 'effDebt')?.actual ?? null;
   const hybrids = facts.holdings.some((h) => h.assetClass === 'Hybrid' && (val<number>(h.valueCr) ?? 0) > 0);
-  return { direct, low, through: low && hybrids && eff !== null && asPrinted(eff) > asPrinted(direct) ? eff : null, absent };
+  return { direct, low, hybrids, through: low && hybrids ? eff : null, absent };
 }
-const notHeld = (g: Gaps): string => `no ${or(g.absent)} ${g.absent.length === 1 && !/s$/.test(g.absent[0]!) ? 'is' : 'are'} held`;
-/** The same in the row on a class outside its range (CIO-E2): one row says the range and what is missing, in its first sentence. */
-export function withGaps(d: Draft, g: Gaps, said: Said): Draft {
-  const debt = !g.low ? null : asPrinted(g.direct) === 0 ? 'No debt is held directly' : `Debt held directly is only ${said.pct(g.direct, 'allocation')}`;
-  const clause = debt === null ? `${upper(notHeld(g))}.` : `${debt}${g.absent.length === 0 ? '' : `, and ${notHeld(g)}`}.`;
-  // the range of the debt is said by the row where the debt is its second class: once
-  return { ...d, sentences: [`${d.sentences[0]!} ${clause}`, ...d.sentences.slice(1).filter((t) => !(g.low && /^Debt is below the range as well\.$/.test(t)))] };
+const notHeld = (g: Gaps): string => `no ${or(g.absent)} ${g.absent.length === 1 && !/s$/.test(g.absent[0]!) ? 'is' : 'are'} held directly`;
+/** The same in the row on a class outside its range (CIO-E2): one row says the range and what is missing, in its first sentence. `outside`:
+ * the classes outside their range, the row's own first. D484: debt as a later class outside its range is said with its range again,
+ * beside the share held directly; and the share is not said where it is the row's own figure. */
+export function withGaps(d: Draft, g: Gaps, said: Said, outside: readonly E2Row[]): Draft {
+  const isDebt = (r: E2Row | undefined): r is E2Row => r !== undefined && classKey(r) === 'debt', own = outside[0], later = outside.slice(1).find(isDebt);
+  const none = asPrinted(g.direct) === 0, lacks = g.absent.length === 0 ? null : notHeld(g);
+  const debt = !g.low ? null
+    : later ? `Debt (${none ? 'none' : said.pct(g.direct, 'allocation')} held directly) is ${later.side} its range too`
+      : isDebt(own) && asPrinted(own.pct) === asPrinted(g.direct) ? null
+        : none ? 'No debt is held directly' : `Debt held directly is only ${said.pct(g.direct, 'allocation')}`;
+  const clause = debt === null ? (lacks === null ? '' : ` ${upper(lacks)}.`) : ` ${debt}${lacks === null ? '' : `, and ${lacks}`}.`;
+  // the range of the debt is said once: in the clause, where it is a later class outside its range
+  const told = g.low && later !== undefined;
+  return { ...d, sentences: [`${d.sentences[0]!}${clause}`, ...d.sentences.slice(1).filter((t) => !(told && /^Debt is (?:above|below) the range as well\.$/.test(t)))] };
 }
-/** The row of its own, where no class is outside a range. */
+/** The row of its own, where no class is outside a range. D484: beside hybrid funds whose debt is a twentieth of the portfolio or more, or
+ * is not known, the headline says "held directly" and no more; that little stands between the equity and a fall is said only where the
+ * Observations' own test finds no cushion (observations.ts noCushion). */
 export function gapsRow(g: Gaps, s: RowScene): Draft {
   const { said } = s, missing = g.absent.length === 0 ? '' : ` ${upper(notHeld(g))}.`;
   if (!g.low) {
     const k = g.absent.length;
     return {
-      kind: 'SNAP-GAPS', figure: said.digits(k, 'count'), caption: k === 1 ? 'asset class not held' : 'asset classes not held', headline: 'Asset classes that are not held',
-      sentences: [`${upper(notHeld(g))}.`, "Any amount inside a hybrid fund is its manager's choice, not an allocation of the portfolio."],
-      issue: k === 1 ? 'one asset class is not held at all' : 'some asset classes are not held at all', why: 'A class that is not held cannot steady the others.',
+      kind: 'SNAP-GAPS', figure: said.digits(k, 'count'), caption: k === 1 ? 'asset class not held directly' : 'asset classes not held directly', headline: 'Asset classes not held directly',
+      sentences: [`${upper(notHeld(g))}.`, ...(g.hybrids ? ["Any amount inside a hybrid fund is its manager's choice, not an allocation of the portfolio."] : [])],
+      issue: k === 1 ? 'one asset class is not held directly' : 'some asset classes are not held directly', why: 'A class that is not held cannot steady the others.',
       step: k === 1 ? 'Decide whether it is needed' : 'Decide whether they are needed', later: k === 1 ? 'Decide whether it is needed' : 'Decide whether they are needed', next: `decide whether an allocation to ${or(g.absent)} is needed`,
     };
   }
+  const more = g.through !== null && asPrinted(g.through) > asPrinted(g.direct), bare = noCushion(s);
+  // the hybrid funds carry debt enough, or how much they carry is not known: the row is then of the debt held directly, and of no more
+  const carried = g.hybrids && (g.through === null || asPrinted(g.through) >= DEBT_LEAST);
+  const says = more ? `With the debt inside the hybrid funds it comes to ${said.pct(g.through!, 'class counting hybrids')} of the portfolio.`
+    : bare ? 'Little stands between the equity and a fall in the market.' : g.hybrids && g.through === null ? 'Any further debt is inside the hybrid funds.' : 'Debt is the steady part of a portfolio.';
   return {
-    kind: 'SNAP-GAPS', figure: said.pct(g.direct, 'allocation'), caption: 'in debt held directly', headline: asPrinted(g.direct) === 0 ? 'No fixed income held directly' : 'Fixed income is almost absent',
-    sentences: [`${g.through === null ? 'Little stands between the equity and a fall in the market.' : `With the debt inside the hybrid funds it comes to ${said.pct(g.through, 'class counting hybrids')} of the portfolio.`}${missing}`],
-    issue: 'little or no debt is held directly to absorb a decline in its equity', why: 'Without a sufficient debt reserve, equity may have to be sold after a decline.',
+    kind: 'SNAP-GAPS', figure: said.pct(g.direct, 'allocation'), caption: 'in debt held directly', headline: asPrinted(g.direct) === 0 ? 'No fixed income held directly' : carried ? 'Little fixed income held directly' : 'Fixed income is almost absent',
+    sentences: [`${says}${missing}`],
+    ...(bare ? { issue: 'little or no debt is held directly to absorb a decline in its equity', why: 'Without a sufficient debt reserve, equity may have to be sold after a decline.' }
+      : { issue: asPrinted(g.direct) === 0 ? 'no debt is held directly' : 'little debt is held directly', why: g.hybrids ? "The debt inside a hybrid fund is its manager's choice, not an allocation of the portfolio." : 'The mix decides the result more than any one fund does.' }),
     step: 'Review a bond or debt fund allocation', later: 'Check the mix again after the plan', worse: 'Track the mix after the plan', next: 'review an allocation to bonds or debt funds', against: (p) => classIsCut(p, 'debt'),
     answer: (p) => {
       const to = classAfter(p.plan.shift, null, 'debt', g.direct);

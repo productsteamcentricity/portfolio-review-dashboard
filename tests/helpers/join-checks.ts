@@ -38,7 +38,9 @@ export function leadFaults(d: BookDeck, verdict: string = readSnapshot(d).view.v
   const sleeve = first.id === 'OBS-SLEEVE' ? /Duplication within (.+?) funds comes with weak results\./.exec(first.text)?.[1] : undefined;
   const elsewhere = sleeve !== undefined && designOf(d).rows.filter((r) => r.kind !== 'overall')[0]?.kind === 'CIO-A3' && designOf(d).rows.filter((r) => r.kind !== 'overall')[0]!.caption !== `${sleeve} funds`;
   const rows = designOf(d).rows.filter((r) => r.kind !== 'overall'), row = rows.find((r) => r.kind === (elsewhere ? 'CIO-A3' : first.id));
-  const words = elsewhere ? undefined : SAYS[first.id] ?? (first.id === 'CIO-A1' && ctxOf(d).findings.some((f) => f.testId === 'CIO-A2' && f.severity !== 'positive') ? REPEATED : undefined);
+  // D484: the active fees are a row of the Snapshot and are said in its words, which follow the return; where the return is too far ahead
+  // for that row, our view is of the first row, and of none of the words above
+  const words = elsewhere || first.id === 'OBS-FEES' ? undefined : SAYS[first.id] ?? (first.id === 'CIO-A1' && ctxOf(d).findings.some((f) => f.testId === 'CIO-A2' && f.severity !== 'positive') ? REPEATED : undefined);
   const want = words ?? row?.issue;
   const bad = first.id === '' ? [`the opening paragraph is no item of the page: ${first.text}`]
     : words === undefined && !row && HAS_ROW.includes(first.id) ? [`the Observations open with ${first.id}, which has no row, and our view is "${verdict}"`]

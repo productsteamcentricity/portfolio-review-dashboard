@@ -111,7 +111,7 @@ test('no fixed word of a row is one a client is not to read; every finding alone
   // line by line, the comments taken out; "null", "undefined" and a field "reading" are words of the code
   const lines = (code: string): string[] => code.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l));
   const faults = (code: string): string[] => lines(code).flatMap((l) => NOT_FOR_A_CLIENT.flatMap(([what, re]) => { const m = what === 'a missing figure' ? null : re.exec(l.replace(/\breading:|\.reading\b/g, '')); return m ? [`${what}: ${m[0]}`] : []; }));
-  const all = readFileSync(new URL('../../../app/src/commentary/snapshot-rows.ts', import.meta.url), 'utf8'), from = all.indexOf('export const ROWS'), rules = all.slice(from);
+  const all = readFileSync(new URL('../../../app/src/commentary/snapshot-rows.ts', import.meta.url), 'utf8'), from = all.indexOf('export function behindRow'), rules = all.slice(from);
   assert.ok(from > 0 && lines(rules).length > 200, String(lines(rules).length));
   assert.deepEqual(faults(rules), []);
   assert.deepEqual(faults(rules.replace('and one large name can undo it.', 'so no one name should be able to harm it.')), ['advice: should']);
@@ -184,13 +184,15 @@ test('the lead of a run is the finding that opens its Observations, and none whe
     assert.equal(openingOf(w, { ...STATE, ticks: Object.fromEntries(items.map((i) => [i.key, false])) }, []), null);
   }
 });
-test('our view takes the lead it is given: the fees and the duplication, which are no rows of this slide, in words of their own', () => {
+test('our view takes the lead it is given: the duplication, which is no row of this slide, in words of its own; the fees in the words of their row, and without one of the first row', () => {
   let n = 0;
   for (const run of CASES) {
     const at = (lead: DesignSources['lead'], o = {}): ReturnType<typeof snapshotDesign> => snapshotDesign({ ...src({ run, ...o }), lead });
     const fees = at({ id: 'OBS-FEES', group: 'fees' }), weak = at({ id: 'OBS-SLEEVE', group: 'duplication' }), many = at({ id: 'CIO-A1', group: 'duplication' });
-    assert.equal(fees.view.verdict, 'The portfolio is in gain, but active fees have added little or nothing to its return.');
-    assert.equal(fees.view.reason, 'A fee for active management has to be earned back every year.');
+    // D484: the return is not known here and no row on the fees is printed: our view is of the first row, in its words
+    const head = fees.rows.find((r) => r.kind !== 'overall');
+    assert.equal(fees.view.verdict, head ? `The portfolio is in gain, but ${head.issue}.` : 'The portfolio is in gain, and no part of it calls for a change.');
+    assert.equal(fees.view.reason, head ? head.why : 'The mix of assets decides most of the result from here.');
     assert.equal(at({ id: 'OBS-FEES', group: 'fees' }, { fund: 9.1, bench: 11.83 }).rows[0]!.kind, 'OBS-RETURN');
     assert.equal(weak.view.verdict, 'The portfolio is in gain, but weak funds of one category repeat each other.');
     assert.equal(many.view.verdict, 'The portfolio is in gain, but many of its funds hold the same shares.');
@@ -363,7 +365,7 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     const rows = book(), d = design(rows), r = fees(d)!;
     assert.deepEqual([equity(rows).length, active(rows).length, late(rows).length], [14, 13, 7]);
     assert.ok(equity(rows).some((b) => /index/i.test(b.cat) && Number((b.bmxirr - b.xirr).toFixed(2)) >= 0.1), 'the index fund is behind its index as well');
-    assert.deepEqual([r.figure, r.caption, r.headline], ['7 of 13', 'active funds behind their benchmark', 'Active fees, no better than the index']);
+    assert.deepEqual([r.figure, r.caption, r.headline], ['7 of 13', 'active funds behind', 'Active funds behind their benchmark']);
     assert.deepEqual(r.sentences, [`13 of the 14 equity funds are active, yet seven of them, ${share(rows, late(rows))}% of the equity fund money, ${TRAIL}`, 'Both Large Cap funds are among them.']);
     assert.equal(refusal(r.sentences.join(' '), r.facts), null);
     // it stands where the row on the portfolio's own return stands, and no second row says who trails on the cash flows
@@ -440,16 +442,19 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     assert.deepEqual([equity(lone).length, active(lone).length, late(lone).length, active(lone).filter((b) => b.days >= 365).length], [5, 4, 1, 1]);
     assert.deepEqual([a.figure, a.step, a.issue], ['1 of 1', 'Test this fund against an index fund', 'the one active fund that can be compared is behind its benchmark']);
     assert.equal(a.sentences[0], `Four of the five equity funds are active, yet the one that can be compared, ${share(lone, late(lone))}% of the equity fund money, is behind its benchmark since purchase (XIRR).`);
-    // on the slide the row on a large holding that trails says it of that fund, and this row gives way to it
+    // on the slide the row on a large holding that trails says it of that fund, and this row gives way to it. D484: only where that row
+    // is among the six; here the breaches of limits have their seats first, it has none, and this row says it
     const d = design(lone);
-    assert.equal(fees(d), undefined);
-    assert.ok(d.rows.some((r) => r.kind === 'CIO-C3'), d.rows.map((r) => r.kind).join(' '));
+    assert.equal(fees(d) === undefined, d.rows.some((r) => r.kind === 'CIO-C3'), d.rows.map((r) => r.kind).join(' '));
+    assert.ok(fees(d) !== undefined, d.rows.map((r) => r.kind).join(' '));
     // the three others ahead of their benchmarks: under half by number, over half by value, and of one fund
     const most = big(/^never/, OTHERS), b = alone(most)!;
     assert.deepEqual([late(most).length, active(most).length], [1, 4]);
     assert.deepEqual([b.figure, b.issue], ['1 of 4', 'an active fund behind its benchmark holds half or more of the money in its active funds']);
     assert.equal(b.sentences[0], `Four of the five equity funds are active, yet one of them, ${share(most, late(most))}% of the equity fund money, is behind its benchmark since purchase (XIRR).`);
-    assert.equal(fees(design(most)), undefined);
+    // on the slide: this row, or the row on the large holding where that one is among the six, as above
+    const dm = design(most);
+    assert.equal(fees(dm) === undefined, dm.rows.some((r) => r.kind === 'CIO-C3'), dm.rows.map((r) => r.kind).join(' '));
     // two can be compared and both are behind: the row is printed, for the row on the large holding speaks of one of the two only
     const pair = big(/^(SBI Large Cap|Axis Flexi Cap)/), r = fees(design(pair))!;
     assert.deepEqual([late(pair).length, active(pair).filter((x) => x.days >= 365).length], [2, 2]);

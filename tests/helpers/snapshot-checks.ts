@@ -21,6 +21,7 @@ import type { HoldingLookthrough } from '../../app/src/model/lookthrough.ts';
 import { categoryName, fundName } from '../../app/src/insights/language/format.ts';
 import { exposureOf, expLines } from '../../app/src/insights/exposure.ts';
 import { isEquityFund } from '../../app/src/insights/shared.ts';
+import { breachesLimit } from '../../app/src/insights/select.ts';
 import { readingsOf } from '../../app/src/insights/readings.ts';
 import { isN, mfAnalysis } from '../../app/src/engine/mf-analysis.ts';
 
@@ -259,7 +260,7 @@ const ownReturn = (f: string, c: Ctx, at: 'xirr' | 'benchmark xirr'): boolean =>
 const CHECK: Readonly<Record<string, Check>> = {
   // the portfolio's own two returns are the transactions' for the scope of the deck; no table of a deck of several clients prints them
   xirr: (f, _n, c) => ownReturn(f, c, 'xirr'), 'benchmark xirr': (f, _n, c) => ownReturn(f, c, 'benchmark xirr'),
-  'gap to the benchmark xirr': (f, _n, _c, _k, d) => { const r = readSnapshot(d).rows.find((x) => x.headline === 'The return since purchase trails the benchmark' || x.headline === 'Active fees, index returns')!, [a, b] = r.figure.split(' vs '); return is(f, 'gap', [Math.abs(num(b!) - num(a!))]) && (r.headline !== 'The return since purchase trails the benchmark' || num(b!) > num(a!)); },
+  'gap to the benchmark xirr': (f, _n, _c, _k, d) => { const r = readSnapshot(d).rows.find((x) => x.headline === 'The return since purchase trails the benchmark' || x.headline === 'Active fees, index returns' || x.headline === 'Active fees, no better than the index')!, [a, b] = r.figure.split(' vs '); return is(f, 'gap', [Math.abs(num(b!) - num(a!))]) && (r.headline !== 'The return since purchase trails the benchmark' || num(b!) > num(a!)); },
   // CR-0061 (D453): the active Large Cap funds: their value, and the alpha of each on file weighted by its value
   'active behind share': (f, _n, c) => is(f, 'pct', [byFunds(c).share]),
   'large cap value': (f, _n, c) => is(f, 'cr', [sum(c.facts.holdings.filter((h) => largeCaps(c).keys.includes(h.fundKey ?? '')))]),
@@ -549,7 +550,7 @@ function weighted(d: BookDeck, holdings: readonly Holding[], k: 'r3y' | 'sharpe'
  *     four or more equity funds of which three quarters are active and hold a fifth of the portfolio: then no second row on the return;
  *   - D468: no return of the whole portfolio in the review, the same share of active funds, and the active funds behind their benchmark
  *     on the client's own cash flows at least half of the active funds that can be compared, by number or by value, the funds that can
- *     be compared holding 90% of the equity fund money or more: the row "Active fees, no better than the index", unless the row on a
+ *     be compared holding 90% of the equity fund money or more: the row "Active funds behind their benchmark", unless the row on a
  *     large holding that trails speaks of every fund it would count. The row on the large caps then rests on their alpha alone, and
  *     the large caps behind are named in this row's second sentence, unless the row on a large holding says it of each of them.
  * Six rows fit, and the findings the engine ranks before a row of the first two kinds may fill them: only then may it be missing. */
@@ -574,24 +575,60 @@ export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
   // and the row on a large holding that trails says it of the same fund
   const full = g.rows.length >= 6, held = c.facts.holdings.filter((h) => lc.keys.includes(h.fundKey ?? '')).map((h) => h.id), told = finding(c, 'CIO-C3').some((f) => has('CIO-C3') && held.every((id) => f.subjects.some((k) => k === id || k === `holding:${id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(id))));
   if (large !== has('SNAP-LARGE') && !(large && (full || told))) bad.push(`the row on the active large caps is ${has('SNAP-LARGE') ? 'printed' : 'missing'}: alpha ${alpha}, ${lc.behind.length} of ${lc.keys.length} behind on the cash flows`);
+  // D484, the seats: a row whose finding breaches a stated limit (the engine's own test) is never missing while a softer row stands. The
+  // loss and the row that opens the slide are no softer rows: the lead of the Observations opens it
+  const kindOf = (k: string): string => (k === 'CIO-C2' ? 'CIO-B1' : k), every = [...c.findings, ...c.findings.flatMap((f) => f.children ?? [])];
+  const breached = new Set(every.filter((f) => breachesLimit(f)).map((f) => kindOf(f.testId)));
+  const opening = g.rows.find((x) => x.kind !== 'overall'), soft = g.rows.filter((x) => x.kind !== 'overall' && x !== opening && !breached.has(kindOf(x.kind)));
+  const lost = [...breached].filter((k) => !g.rows.some((x) => kindOf(x.kind) === k));
+  if (lost.length > 0 && soft.length > 0) bad.push(`a breach of a limit has no row (${lost.join(', ')}), and ${soft.map((x) => `"${x.headline}"`).join(', ')} ${soft.length === 1 ? 'is' : 'are'} printed`);
+  /** The slide is full of the loss, the row that opens it and breaches: the row on the return or the fees has no seat. */
+  const onlyHard = full && soft.length === 0;
   if (c.facts.holdings.every((h) => h.assetClass !== null && v<number>(h.valueCr) !== null)) {
-    const debt = two((sum(c.facts.holdings.filter((h) => h.assetClass === 'Debt')) / all(c)) * 100), missing = notHeld(c), said = g.rows.find((x) => x.kind === 'SNAP-GAPS' || (x.kind === 'CIO-E2' && /Debt held directly is only|No debt is held directly|\bno [^.]* (?:is|are) held\b/i.test(x.sentences[0]!)));
+    const debt = two((sum(c.facts.holdings.filter((h) => h.assetClass === 'Debt')) / all(c)) * 100), missing = notHeld(c), said = g.rows.find((x) => x.kind === 'SNAP-GAPS' || (x.kind === 'CIO-E2' && (/Debt held directly is only|No debt is held directly|Debt \((?:none|[\d.]+%) held directly\) is (?:above|below) its range too|\bno [^.]* (?:is|are) held directly\b/i.test(x.sentences[0]!) || (/^Debt (?:above|below) its range$/.test(x.headline) && x.figure === `${debt.toFixed(2)}%`))));
     if ((debt < 5 || missing.length > 0) !== (said !== undefined) && !(said === undefined && full)) bad.push(`debt held directly is ${debt}% and ${missing.length} classes are not held, and ${said ? `row "${said.headline}" says so` : 'no row says so'}`);
     if (said) {
       const t0 = said.sentences[0]!, words: Readonly<Record<string, string>> = { Equity: 'equity', Commodity: 'commodities', 'REITs/InvITs': 'REITs/InvITs' };
-      if (debt < 5 && said.kind === 'CIO-E2' && !(debt === 0 ? /No debt is held directly/ : /Debt held directly is only/).test(t0)) bad.push(`the debt held directly (${debt}%) is not said: "${t0}"`);
-      for (const k of Object.keys(words)) if (missing.includes(k) !== new RegExp(`\\bno [^.]*\\b${words[k]!.replace('/', '\\/')}[^.]* (?:is|are) held`, 'i').test(said.sentences.join(' '))) bad.push(`${k} is ${missing.includes(k) ? 'not held, and not said' : 'held, and said to be missing'}: "${t0}"`);
+      if (debt < 5 && said.kind === 'CIO-E2') {
+        // D484: the debt held directly is said once: as the row's own figure, or in its first sentence, with its range where debt is a later class outside it
+        const ownDebt = /^Debt (?:above|below) its range$/.test(said.headline) && said.figure === `${debt.toFixed(2)}%`, pct = debt === 0 ? 'none' : `${debt.toFixed(2)}%`.replace('.', '\\.');
+        const later = ((every.find((f) => f.testId === 'CIO-E2' && f.severity !== 'positive')?.figures as { out?: Array<{ label: string; side: string }> } | undefined)?.out ?? []).slice(1).find((x) => /^(?:Total )?Debt$/i.test(x.label));
+        const debtSaid = later ? new RegExp(`Debt \\(${pct} held directly\\) is ${later.side} its range too`) : debt === 0 ? /No debt is held directly/ : new RegExp(`Debt held directly is only ${pct}`);
+        if (!ownDebt && !debtSaid.test(t0)) bad.push(`the debt held directly (${debt}%) is not said${later ? ' with its range' : ''}: "${t0}"`);
+        if (ownDebt && /Debt held directly is only|No debt is held directly/.test(t0)) bad.push(`the row's own figure is said a second time: "${t0}"`);
+      }
+      for (const k of Object.keys(words)) if (missing.includes(k) !== new RegExp(`\\bno [^.]*\\b${words[k]!.replace('/', '\\/')}[^.]* (?:is|are) held directly`, 'i').test(said.sentences.join(' '))) bad.push(`${k} is ${missing.includes(k) ? 'not held, and not said' : 'held, and said to be missing'}: "${t0}"`);
     }
   }
   const fees = !!h && h.benchCoverageText === null && h.fund.value.kind === 'value' && h.bench.value.kind === 'value' && mostly && two(two(h.fund.value.v) - two(h.bench.value.v)) <= 1;
-  if (fees !== has('OBS-FEES')) bad.push(`the row on the active fees is ${has('OBS-FEES') ? 'printed' : 'missing'}`);
+  if (fees !== has('OBS-FEES') && !(fees && onlyHard)) bad.push(`the row on the active fees is ${has('OBS-FEES') ? 'printed' : 'missing'}`);
   if (has('OBS-FEES') && has('OBS-RETURN')) bad.push('two rows on the return against the benchmarks');
   const mine = g.rows.find((x) => x.kind === 'SNAP-FEES'), big = g.rows.find((x) => x.kind === 'SNAP-LARGE');
-  if (covered ? (mine !== undefined && has('CIO-C3')) || (mine === undefined && rule && !has('CIO-C3') && g.rows.length < 6) : rule !== (mine !== undefined)) bad.push(`the row on the active funds behind is ${mine ? 'printed' : 'missing'}: ${own2.behind.length} of ${own2.own.length} behind, ${own2.share.toFixed(2)}% of the equity fund money, ${own2.cover.toFixed(2)}% can be compared`);
+  if (covered ? (mine !== undefined && has('CIO-C3')) || (mine === undefined && rule && !has('CIO-C3') && !onlyHard) : rule !== (mine !== undefined) && !(rule && onlyHard)) bad.push(`the row on the active funds behind is ${mine ? 'printed' : 'missing'}: ${own2.behind.length} of ${own2.own.length} behind, ${own2.share.toFixed(2)}% of the equity fund money, ${own2.cover.toFixed(2)}% can be compared`);
   if (mine && has('OBS-FEES')) bad.push('two rows on the active fees');
+  // D484: a return more than 1.00 a year behind is no index return: the headline and our view say that the fees were not earned back
+  const feesTile = g.rows.find((x) => x.kind === 'OBS-FEES');
+  if (feesTile && h && h.fund.value.kind === 'value' && h.bench.value.kind === 'value') {
+    const far = two(two(h.fund.value.v) - two(h.bench.value.v)) < -1;
+    if (feesTile.headline !== (far ? 'Active fees, no better than the index' : 'Active fees, index returns')) bad.push(`the row on the active fees is headed "${feesTile.headline}", and the portfolio is ${far ? 'more than' : 'no more than'} 1.00 a year behind`);
+    if (far && /added little or nothing/.test(g.view.verdict)) bad.push(`our view: "${g.view.verdict}", and the portfolio is more than 1.00 a year behind`);
+  }
+  // D484: no row of the slide's own says its figure a second time
+  for (const x of g.rows.filter((q) => q.kind === 'SNAP-LARGE' || q.kind === 'SNAP-GAPS')) if (/%$/.test(x.figure) && x.sentences.join(' ').includes(x.figure)) bad.push(`row "${x.headline}" says its figure ${x.figure} twice`);
+  // D484: beside hybrid funds whose debt is a twentieth of the portfolio or more, or is not known, fixed income is not "almost absent";
+  // and little stands between the equity and a fall only where the debt held directly is under a tenth of the equity held directly
+  const gapsTile = g.rows.find((x) => x.kind === 'SNAP-GAPS' && /debt held directly/.test(x.caption));
+  if (gapsTile) {
+    const text = gapsTile.sentences.join(' '), through = /it comes to ([\d.]+)% of the portfolio/.exec(text);
+    const hybrids = c.facts.holdings.some((q) => q.assetClass === 'Hybrid' && (v<number>(q.valueCr) ?? 0) > 0);
+    if (/almost absent/.test(gapsTile.headline) && hybrids && (!through || Number(through[1]) >= 5)) bad.push(`"${gapsTile.headline}" beside hybrid funds: "${text}"`);
+    const eqCr = sum(c.facts.holdings.filter((q) => q.assetClass === 'Equity')), debtCr = sum(c.facts.holdings.filter((q) => q.assetClass === 'Debt'));
+    const thin = eqCr > 0 && ((eqCr / all(c)) * 100 >= 60 || every.some((f) => f.testId === 'CIO-E2' && f.severity !== 'positive')) && debtCr < eqCr / 10;
+    if (/Little stands between the equity and a fall/.test(text) && !thin) bad.push(`"${text}", and the debt held directly is a tenth of the equity or more, or equity is under 60% and inside its range`);
+  }
   if (mine) {
     const t0 = mine.sentences[0]!, t1 = mine.sentences[1] ?? '', n = own2.behind.length, m = own2.own.length;
-    if (mine.figure !== `${n} of ${m}` || mine.caption !== 'active funds behind their benchmark') bad.push(`the row on the active funds behind: "${mine.figure} ${mine.caption}", and ${n} of ${m} are behind`);
+    if (mine.figure !== `${n} of ${m}` || mine.caption !== (m === 1 ? 'active fund behind' : 'active funds behind') || mine.headline !== (n === 1 ? 'An active fund behind its benchmark' : 'Active funds behind their benchmark')) bad.push(`the row on the active funds behind: "${mine.figure} ${mine.caption}", and ${n} of ${m} are behind`);
     if ((m === act.length) === /that can be compared/.test(t0)) bad.push(`the row on the active funds behind: ${m} of the ${act.length} active funds can be compared: "${t0}"`);
     // "all", "both", "the one" and each count are the funds behind of those that can be compared; one fund "is behind", more "trail"
     const q = /, yet (all of them|all (\w+) that can be compared|both that can be compared|the one that can be compared|(\w+) of (?:them|the (\w+) that can be compared)), /.exec(t0);
@@ -610,6 +647,13 @@ export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
     if (!among && lateLarge && !byOther) bad.push(`the large caps behind (${k} of ${of}) are said in no row: "${t1}"`);
   }
   if (g.rows.filter((x) => x.kind === 'CIO-D1' || x.kind === 'CIO-D2').length > 1) bad.push('two rows on the funds that are behind');
+  // D484: the row on the funds of one category has a seat before the softer rows where the category with the most money holds a fifth of
+  // the equity fund money or more: with its finding there, it is never missing while a softer row stands
+  const cats = new Map<string, string[]>();
+  for (const f of eq) if (f.passive !== true && (f.category ?? '').trim() !== '') { const k = f.category!.trim().toLowerCase().replace(/\s+/g, ' '); cats.set(k, [...(cats.get(k) ?? []), f.key]); }
+  const most = Math.max(0, ...[...cats.values()].filter((ks) => ks.length > 1).map((ks) => cr(ks))), ofEquity = cr(eq.map((f) => f.key));
+  const softer = soft.filter((x) => !['OBS-FEES', 'OBS-RETURN', 'SNAP-FEES', 'CIO-A3'].includes(x.kind)).map((x) => x.headline);
+  if (ofEquity > 0 && two((most / ofEquity) * 100) >= 20 && !has('CIO-A3') && every.some((f) => f.testId === 'CIO-A3' && f.severity !== 'positive') && softer.length > 0) bad.push(`"${softer.join('", "')}" printed, and the row on the funds of one category (${two((most / ofEquity) * 100)}% of the equity fund money) is not`);
   return bad;
 }
 

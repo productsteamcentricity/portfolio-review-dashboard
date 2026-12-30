@@ -55,6 +55,26 @@ export function crowdedBook(): DeckBook {
   return { id: 'crowded' as never, title: 'four mid-cap funds beside three smaller large-and-mid-cap ones', holdings: book.length, members: 2, distributors: 1, book };
 }
 
+/** CR-0061 (D480): a book that breaks no limit of one fund house or one scheme: five Mid Cap funds of five houses that hold the most money,
+ * each under a tenth of the portfolio; two funds each of four more categories, the two Large Cap funds behind their benchmarks since
+ * purchase; an index fund, two hybrid funds and next to no debt held directly. Every amount and return is invented. */
+export function fiveMidCapBook(): DeckBook {
+  const rows: Array<[string, string, string, number, number, number]> = [
+    ['Edelweiss Mid Cap', 'Edelweiss', 'Mid Cap Fund', 49.3, 16.4, 16.9], ['Canara Rob Mid Cap', 'Canara Robeco', 'Mid Cap Fund', 55.7, 18.2, 17.1], ['SBI Midcap', 'SBI', 'Mid Cap Fund', 44.1, 15.3, 16.8],
+    ['Tata Mid Cap', 'Tata', 'Mid Cap Fund', 50.9, 17.6, 17.3], ['Sundaram Mid Cap', 'Sundaram', 'Mid Cap Fund', 57.3, 18.7, 17.9],
+    ['Axis Large Cap', 'Axis', 'Large Cap Fund', 55.9, 9.45, 11.65], ['DSP Large Cap', 'DSP', 'Large Cap Fund', 44.1, 10.6, 11.4],
+    ['Axis Flexi Cap', 'Axis', 'Flexi Cap Fund', 38.3, 11.7, 12.3], ['SBI Flexicap', 'SBI', 'Flexi Cap Fund', 33.7, 12.6, 12.4],
+    ['Tata Small Cap', 'Tata', 'Small Cap Fund', 27.1, 16.3, 15.9], ['Mirae Asset Small Cap', 'Mirae Asset', 'Small Cap Fund', 31.9, 14.2, 15.1],
+    ['Mahindra Manulife Large & Mid Cap', 'Mahindra Manulife', 'Large & Mid Cap Fund', 29.7, 12.1, 13.9], ['Union Large & Midcap', 'Union', 'Large & Mid Cap Fund', 21.3, 14.2, 13.8],
+  ];
+  const book = rows.map(([s, amc, cat, lakh, x, b], i) => line(i + 1, F(s), amc, cat, lakh, x, b));
+  book.push(line(14, 'Axis Nifty 50 Index Fund-Reg(G)', 'Axis', 'Index Funds', 17.7, 10.9, 11.0));
+  const hybrid = { asset: 'Hybrid' };
+  book.push(line(15, 'Kotak Multi Asset Allocation Fund-Reg(G)', 'Kotak Mahindra', 'Multi Asset Allocation Fund', 36.3, 12.2, 9.8, hybrid), line(16, 'HDFC Balanced Advantage Fund-Reg(G)', 'HDFC', 'Balanced Advantage Fund', 28.9, 11.6, 9.9, hybrid));
+  book.push(line(17, 'Axis Liquid Fund-Reg(G)', 'Axis', 'Liquid Fund', 1.3, 6.8, 6.9, { asset: 'Debt' }));
+  return { id: 'five-mid-cap' as never, title: 'five mid-cap funds of five houses, and no house or scheme above its limit', holdings: book.length, members: 2, distributors: 1, book };
+}
+
 /** The transactions file of a book: each holding bought once and valued on the as-on date, and the same money in its benchmark, whose yearly
  * return is the base file's own less `ahead` percent; null: the file has no benchmark flows. */
 export function transactionsOf(b: DeckBook, ahead: number | null): Uint8Array {

@@ -19,6 +19,7 @@ import type { ScenarioTotals } from '../model/scenario.ts';
 import type { Value } from '../model/value.ts';
 import type { InsightRun } from '../insights/index.ts';
 import type { InsightFinding } from '../insights/finding.ts';
+import { breachesLimit } from '../insights/select.ts';
 import type { PortfolioFacts } from '../insights/facts.ts';
 import type { B4PositiveFigures } from '../insights/tests/cio-b4.ts';
 import type { D2Figures } from '../insights/tests/cio-d2.ts';
@@ -34,7 +35,7 @@ import { kindOf, type Lead } from './kinds.ts';
 import { hedgeOf, leftOutNotes } from './net-equity.ts';
 import { NO_EXTRAS, readAgainst, type Scene } from './observations.ts';
 import type { CompanyAfter, PlanOnDeck } from './plan.ts';
-import { behindRow, crowded, feesByFundsRow, feesRow, gapsOf, gapsRow, INDEX_RETURN, largeCapRow, ROWS, tagOf, withGaps, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
+import { behindRow, crowded, crowdSeat, feesByFundsRow, feesRow, gapsOf, gapsRow, INDEX_RETURN, largeCapRow, ROWS, tagOf, withGaps, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
 import { joinList, refusal, Said } from './say.ts';
 
@@ -113,14 +114,15 @@ export function attentionOf(run: InsightRun, lead: string | null = null): Insigh
   const seen = new Set<string>(), all = [...items, ...folded, ...parts(items), ...rest, ...parts(rest)], own = all.find((f) => f.testId === lead);
   return all.filter((f) => { if (own && f.testId !== lead && kind(f) === kind(own)) return false; const k = kind(f); if (seen.has(k)) return false; seen.add(k); return true; });
 }
-/** What our view says of a lead that is no row of this slide, or that is said better together; every other lead in the words of its row. */
+/** What our view says of a lead that is no row of this slide, or that is said better together; every other lead in the words of its row.
+ * D484: the active fees are a row of this slide and are said in its words, which follow the return (snapshot-rows.ts feesRow and
+ * feesByFundsRow); where the return is too far ahead for that row, our view is of the first row of the slide. */
 const OF_LEAD = {
-  fees: { issue: 'active fees have added little or nothing to its return', why: 'A fee for active management has to be earned back every year.' },
   weak: { issue: 'weak funds of one category repeat each other', why: 'More funds of one category add names, not variety.' },
   overlap: { issue: 'many of its funds hold the same shares', why: 'Funds that repeat each other bring the index return at an active fee.' },
   cushion: { issue: 'little or no debt is held directly to absorb a decline in its equity', why: 'Without a sufficient debt reserve, equity may have to be sold after a decline.' },
 } as const;
-const ofLead = (l: Lead | null): { issue: string; why: string } | null => (l === null ? null : l.group === 'fees' ? OF_LEAD.fees : l.group === 'duplication' ? (l.id === 'OBS-SLEEVE' ? OF_LEAD.weak : OF_LEAD.overlap) : l.id === 'no-cushion' ? OF_LEAD.cushion : null);
+const ofLead = (l: Lead | null): { issue: string; why: string } | null => (l === null ? null : l.group === 'duplication' ? (l.id === 'OBS-SLEEVE' ? OF_LEAD.weak : OF_LEAD.overlap) : l.id === 'no-cushion' ? OF_LEAD.cushion : null);
 /** Why a weighted figure is not on the slide (D392). */
 export function leftOutOf(thin: readonly string[], uneven: readonly string[]): string | null {
   const said = (of: readonly string[], one: string, more: string): string[] => (of.length === 0 ? [] : [`${joinList(of)} ${of.length === 1 ? one : more}`]);
@@ -143,6 +145,8 @@ const placeOf = (x: { kind: string; row: SnapshotRow }): number => (x.kind === '
 /** The rows on the result of a fund: the same funds have one row, the most specific one (a large holding, the funds that trail, the equity
  * funds to look at). */
 const BY_FUND = ['CIO-C3', 'CIO-D1', 'CIO-D2'];
+/** A row with the holdings it speaks of; `breach`: its finding breaches a stated limit, by the engine's own test (D484). */
+type Seat = { kind: string; ids: string[]; row: SnapshotRow; breach: boolean };
 export function oneRowForAFund<T extends { kind: string; ids: readonly string[] }>(found: readonly T[]): T[] {
   return found.filter((x) => { const n = BY_FUND.indexOf(x.kind); return n < 0 || x.ids.length === 0 || !found.some((y) => { const m = BY_FUND.indexOf(y.kind); return m >= 0 && m < n && x.ids.every((id) => y.ids.includes(id)); }); });
 }
@@ -247,50 +251,62 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   const crowd = run ? crowded(run.facts)[0] : undefined, oneCategory = (a: string, b: string): boolean => categoryName(a).toLowerCase() === categoryName(b).toLowerCase();
   const a3 = crowd ? [...ranked, ...ranked.flatMap((f) => f.children ?? [])].find((f) => f.testId === 'CIO-A3' && oneCategory(figuresOf<A3Figures>(f).category, crowd.category)) : undefined;
   const late = findings.find((f) => f.testId === 'CIO-D1'), weak = findings.find((f) => f.testId === 'CIO-D2');
-  const written: Array<{ kind: string; ids: string[]; row: SnapshotRow }> = [];
+  const written: Seat[] = [];
   let one = false;
   for (const f0 of findings) {
     const f = f0.testId === 'CIO-A3' ? a3 ?? f0 : f0, pair = late !== undefined && weak !== undefined && (f === late || f === weak);
     if (pair && one) continue;
     // the funds behind their peers and the funds behind their benchmark: one row
-    let said = fresh(), d = pair ? behindRow(late!, weak!, scene(said)) : null, r = row(said, d);
+    let said = fresh(), d = pair ? behindRow(late!, weak!, scene(said)) : null, r = row(said, d), breach = false;
     if (r) one = true;
     else {
       said = fresh(); d = ROWS[f.testId as keyof typeof ROWS]?.(f, scene(said)) ?? null;
       // D454: the class outside its range and what the mix lacks are one row
-      if (d && f.testId === 'CIO-E2' && gaps) d = withGaps(d, gaps, said);
+      if (d && f.testId === 'CIO-E2' && gaps) d = withGaps(d, gaps, said, figuresOf<E2Figures>(f).out);
       r = row(said, d);
+      // D484: whether the finding breaches a stated limit, by the engine's own test: such a row has a seat before the softer ones
+      breach = breachesLimit(f);
     }
-    if (r) written.push({ kind: r.kind, ids: (d!.targets ?? []).flatMap((x) => [...x.ids]), row: r });
+    if (r) written.push({ kind: r.kind, ids: (d!.targets ?? []).flatMap((x) => [...x.ids]), row: r, breach });
   }
-  const own = (d: Draft | null, said: Said): Array<{ kind: string; ids: string[]; row: SnapshotRow }> => { const r = row(said, d); return r ? [{ kind: r.kind, ids: (d!.targets ?? []).flatMap((x) => [...x.ids]), row: r }] : []; };
+  const own = (d: Draft | null, said: Said): Seat[] => { const r = row(said, d); return r ? [{ kind: r.kind, ids: (d!.targets ?? []).flatMap((x) => [...x.ids]), row: r, breach: false }] : []; };
+  const loss = top.filter((r) => r.kind === 'overall');
   // D453: the active large caps; a row on the result of the same funds alone gives way to it, and it gives way to the row on a large
   // holding that trails where that row speaks of the same fund: it says the fund's size as well
   // D468: the review has no return of the whole portfolio: the row on the active fees rests on the holdings' own figures. It then says
   // who trails on the cash flows, so the row on the large caps rests on their alpha alone: no fact of the same funds is said twice. It
   // gives way to the row on a large holding that trails where that row speaks of every fund it counts
-  const sL = fresh(), trailing = written.find((x) => x.kind === 'CIO-C3');
-  const counted = (run !== null && mostly !== null && (fund === null || bench === null) ? feesByFundsRow(scene(fresh()), mostly, new Set())?.targets ?? null : null)?.flatMap((x) => [...x.ids]) ?? null;
-  const byFunds = counted !== null && !(trailing !== undefined && counted.length > 0 && counted.every((id) => trailing.ids.includes(id)));
-  const large = (run ? own(largeCapRow(scene(sL), src.alpha, byFunds), sL) : []).filter((l) => !(trailing && l.ids.length > 0 && l.ids.every((id) => trailing.ids.includes(id))));
-  if (byFunds) { const s = fresh(), r = row(s, feesByFundsRow(scene(s), mostly!, new Set(trailing?.ids ?? []))); if (r) top.push(r); }
-  const found = oneRowForAFund(written).filter((x) => !(['CIO-D1', 'CIO-D2'].includes(x.kind) && x.ids.length > 0 && large.some((l) => x.ids.every((id) => l.ids.includes(id)))));
   // D454: what the mix lacks, in the row on a class outside its range where there is one
-  const sG = fresh(), mix = !gaps ? [] : found.some((x) => x.kind === 'CIO-E2') ? found.filter((x) => x.kind === 'CIO-E2') : own(gapsRow(gaps, scene(sG)), sG);
-  // CR-0061, which rows are printed where more qualify than fit: a value below its cost; the lead of the Observations; the return against
-  // the benchmarks (with the active fees, or alone); then the findings of the engine, the most important first, as before. A row of the
-  // slide's own (the active large caps; what the mix lacks, where no class is outside its range) stands among them before the first
-  // finding that the order of the Observations (kinds.ts) puts after it: the large caps before the results of single funds. The first
-  // six. They are printed in that order as far as the return, and the rest in the order of the Observations.
-  const returns = top.filter((r) => r.kind !== 'overall'), loss = top.filter((r) => r.kind === 'overall');
-  const opens = src.lead === null ? null : src.lead.id === 'OBS-FEES' ? returns[0]?.kind ?? null : src.lead.id === 'no-cushion' ? (gaps?.low ? mix[0]?.kind ?? null : null) : ROW_OF_LEAD[src.lead.id] ?? src.lead.id;
-  const ranked6 = [...found];
-  for (const x of [...large, ...mix.filter((m) => m.kind === 'SNAP-GAPS')]) { const at = ranked6.findIndex((y) => rankOf(y.kind) > placeOf(x)); ranked6.splice(at < 0 ? ranked6.length : at, 0, x); }
-  const every = [...returns.map((r) => ({ kind: r.kind as string, row: r })), ...ranked6];
-  const lead = every.filter((x) => x.kind === opens).map((x) => x.row).slice(0, 1);
-  const fit = [...new Set([...loss, ...lead, ...returns, ...ranked6.map((x) => x.row)])].slice(0, MOST_ROWS);
-  const head = [...loss, ...lead, ...returns.filter((r) => !lead.includes(r))].filter((r) => fit.includes(r));
-  const rows = [...head, ...fit.filter((r) => !head.includes(r)).sort((a, b) => rankOf(a.kind) - rankOf(b.kind))];
+  // D484, which rows are printed where more qualify than fit. The seats go to: a value below its cost; the lead of the Observations; every
+  // row whose finding breaches a stated limit; the return against the benchmarks (with the active fees, or alone); the row on the funds of
+  // one category, where the category with the most money holds CROWD_SEAT percent of the equity fund money or more; then the other
+  // findings of the engine, the most important first. A row of the slide's own (the active large caps; what the mix lacks, where no class
+  // is outside its range) stands among those others before the first finding that the order of the Observations (kinds.ts) puts after it:
+  // the large caps before the results of single funds. The first six. They are printed as before: as far as the return in that order, and
+  // the rest in the order of the Observations.
+  // `trailing`: the row on a large holding that trails, where it is among the six: only then does another row give way to it
+  const seated = (trailing: Seat | undefined): SnapshotRow[] => {
+    const sL = fresh();
+    const counted = (run !== null && mostly !== null && (fund === null || bench === null) ? feesByFundsRow(scene(fresh()), mostly, new Set())?.targets ?? null : null)?.flatMap((x) => [...x.ids]) ?? null;
+    const byFunds = counted !== null && !(trailing !== undefined && counted.length > 0 && counted.every((id) => trailing.ids.includes(id)));
+    const large = (run ? own(largeCapRow(scene(sL), src.alpha, byFunds), sL) : []).filter((l) => !(trailing && l.ids.length > 0 && l.ids.every((id) => trailing.ids.includes(id))));
+    const sF = fresh(), fees = byFunds ? row(sF, feesByFundsRow(scene(sF), mostly!, new Set(trailing?.ids ?? []))) : null;
+    const returns = [...top.filter((r) => r.kind !== 'overall'), ...(fees ? [fees] : [])];
+    const found = oneRowForAFund(written).filter((x) => !(['CIO-D1', 'CIO-D2'].includes(x.kind) && x.ids.length > 0 && large.some((l) => x.ids.every((id) => l.ids.includes(id)))));
+    const sG = fresh(), mix = !gaps ? [] : found.some((x) => x.kind === 'CIO-E2') ? found.filter((x) => x.kind === 'CIO-E2') : own(gapsRow(gaps, scene(sG)), sG);
+    const opens = src.lead === null ? null : src.lead.id === 'OBS-FEES' ? returns[0]?.kind ?? null : src.lead.id === 'no-cushion' ? (gaps?.low ? mix[0]?.kind ?? null : null) : ROW_OF_LEAD[src.lead.id] ?? src.lead.id;
+    const others = [...found];
+    for (const x of [...large, ...mix.filter((m) => m.kind === 'SNAP-GAPS')]) { const at = others.findIndex((y) => rankOf(y.kind) > placeOf(x)); others.splice(at < 0 ? others.length : at, 0, x); }
+    const every = [...returns.map((r) => ({ kind: r.kind as string, row: r })), ...others];
+    const lead = every.filter((x) => x.kind === opens).map((x) => x.row).slice(0, 1);
+    const seats = [...loss, ...lead, ...others.filter((x) => x.breach).map((x) => x.row), ...returns, ...others.filter((x) => x.kind === 'CIO-A3' && crowdSeat(crowd)).map((x) => x.row), ...others.map((x) => x.row)];
+    const fit = [...new Set(seats)].slice(0, MOST_ROWS);
+    const head = [...loss, ...lead, ...returns.filter((r) => !lead.includes(r))].filter((r) => fit.includes(r));
+    return [...head, ...fit.filter((r) => !head.includes(r)).sort((a, b) => rankOf(a.kind) - rankOf(b.kind))];
+  };
+  const c3 = written.find((x) => x.kind === 'CIO-C3'), withC3 = seated(c3);
+  // the row on a large holding that trails is not among the six: the large caps and the active funds behind are then said without it
+  const rows = c3 !== undefined && !withC3.includes(c3.row) ? seated(undefined) : withC3;
   const trails = rows.filter((r) => r.kind === 'OBS-RETURN' || (r.kind === 'OBS-FEES' && !close && fund !== null && bench !== null && fund < bench));
 
   // ---- what is working
