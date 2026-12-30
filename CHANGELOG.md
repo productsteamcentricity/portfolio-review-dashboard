@@ -14,7 +14,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Every laggard is ranked on one basis,** named in the title, the last column and the foot: XIRR less benchmark XIRR, both since purchase; over three years
   only where the lines with both hold less than half of the value that can be ranked. A one-year return ranks nothing. Folios with no one XIRR are
   ranked by their own gaps, weighted by market value.
-- **A laggard that is a contributor too says why** under its name; a line that adds nothing, or takes away, is no contributor.
+- **A laggard that is a contributor too says why** under its name; a line that adds nothing, or takes away, is no contributor. A long name is measured in the bold
+  it prints in, so the table keeps clear of its foot.
 - **The download panel says what a transactions file would add** while the review has none: one quiet line; no download waits for it.
 - Not done: a total gain that counts units sold. The current dashboard and its bundle are unchanged. Record: [CR-0072](docs/change-requests/CR-0072-holdings-one-basis.md).
 

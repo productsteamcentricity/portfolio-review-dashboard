@@ -127,10 +127,16 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     ...(list.rows.length === 0 ? [{ list, kind: 'empty' } as Line] : [...(i === 0 ? [] : [{ list, kind: 'head' } as Line]), ...list.rows.map((row): Line => ({ list, kind: 'row', row }))]),
   ]);
   const blank = ['', '', '', '', ''];
+  // CR-0072: the fit knows one weight for a row. A name and the figure its list is ranked by print bold, so a row is measured bold; the reason under a name prints regular
+  const reasons = new Set(lists.flatMap((l) => l.rows.flatMap((r) => (r.reason ? [deckText(r.reason)] : []))));
+  const asPrinted: Measure = {
+    width: (t, size, bold) => measure.width(t, size, bold && !reasons.has(t)),
+    lines: (t, size, bold, w) => t.split('\n').reduce((all, part) => all + measure.lines(part, size, bold && !reasons.has(part), w), 0),
+  };
   const table = fitTable<Line>({
     joined: true, box: { ...CONTENT_AREA, h: CONTENT_AREA.h - C24_LAYOUT.gap }, header: c24Headers(scope, lists[0] as ReturnsList), rows: lines,
-    cells: (l) => (l.kind === 'row' ? { texts: c24Texts(l.row, l.list) } : l.kind === 'head' ? { texts: c24Headers(scope, l.list), bold: true } : { texts: blank }),
-    wrap: [0], shares: C24_LAYOUT.shares, kinds: { isTotal: () => false, isGroupHeader: (l) => l.kind === 'band' || l.kind === 'head' }, measure,
+    cells: (l) => (l.kind === 'row' ? { texts: c24Texts(l.row, l.list), bold: true } : l.kind === 'head' ? { texts: c24Headers(scope, l.list), bold: true } : { texts: blank }),
+    wrap: [0], shares: C24_LAYOUT.shares, kinds: { isTotal: () => false, isGroupHeader: (l) => l.kind === 'band' || l.kind === 'head' }, measure: asPrinted,
   });
   const rows = lists.flatMap((l) => l.rows);
   const texts = lists.flatMap((l) => l.rows.flatMap((r) => c24Texts(r, l)));

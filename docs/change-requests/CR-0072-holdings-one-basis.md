@@ -2,7 +2,7 @@
 
 - **Asked:** the Moderator's ticket W-300 of 30 Dec 2026: what a client asks who reads Portfolio Holdings beside Contributors and Laggards. What still needs the owner's
   word is under "Not done".
-- **Status:** in review (W-300, 30 Dec 2026).
+- **Status:** in review (W-300, 30 Dec 2026). The choices below are confirmed by the Moderator (D526).
 - **Scope:** the new dashboard: the slides, the workbook and the screen. The current dashboard's `index.html` and its insights bundle are unchanged, so its Contributors
   and Laggards keep the rules of [CR-0036](CR-0036-figure-corrections.md).
 
@@ -84,6 +84,9 @@ the most and still trail what it is measured against.
 
 **A contributor adds.** With fewer than five lines the list of contributors was filled with lines that add nothing or take away. A line whose contribution prints as 0.00 or less is
 no contributor.
+
+**A long name has its room.** The slide's table is measured in the face each line prints in: a name in bold, the reason under it in regular. A name that needs a second line has it
+planned, and the table ends above its foot.
 
 ## 4. Before the export: what a transactions file would add
 

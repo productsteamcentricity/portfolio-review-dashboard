@@ -223,6 +223,17 @@ describe('CR-0072 (3): contributors and laggards, one line for a fund across its
     assert.ok(!(await slide(one)).foot.includes(C24_ONE_ROW));
   });
 
+  test('a long name is measured in the bold it prints in: no row takes a line the table did not plan', async () => {
+    const words = 'Sample Large and Mid Cap Opportunities and Balanced Advantage Growth Fund';
+    const plain3 = family(book), lines = plain3.lists.filter((l) => l.id !== 'drags').flatMap((l) => l.rows);
+    assert.ok(lines.length >= 8);
+    for (let letters = 44; letters <= 72; letters += 2) for (const why of [false, true]) {
+      const s = structuredClone(plain3), name = `${words.slice(0, letters - 7).trimEnd()}-Reg(G)`;
+      for (const l of s.lists) for (const r of l.rows) { r.label = name; if (!why) delete r.reason; }
+      await slide(s); // holds every row to the height planned for it, and both tables to the slide's area
+    }
+  });
+
   test('a line that takes away is no contributor, however few the others are; with none that adds the list says so', () => {
     const s = family(fits([[40, 32.4, -10, 13], [10, 8.1, -10, 13]]));
     assert.deepEqual([rows(s, 'contributors').map((r) => r[0]), rows(s, 'laggards').map((r) => [r[0], r[3]])], [
