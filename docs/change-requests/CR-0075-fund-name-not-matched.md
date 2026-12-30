@@ -62,8 +62,9 @@ A fund the lists do not have gets no offer: it stays in the list of unmatched ho
 Two quiet blocks above the download buttons, each only while there is a fund for it.
 
 - **Funds not matched to the lists,** with the number of funds and their share of the portfolio beside the title: each fund, largest first and
-  **whatever its size**, with its share and what the deck has nothing to show of for it (returns, risk ratios, list of holdings, cost), read
-  from the results the deck prints. It says where a near name can still be confirmed.
+  **whatever its size**, with its share and what the deck has nothing to show of for it (the scheme's returns, risk ratios, list of holdings,
+  cost), read from the results the deck prints; the holding's own XIRR and gain come from the files and are there. It says where a near name can
+  still be confirmed.
 - **Matched, but the spelling points to another fund:** each such fund, its share, the fund whose figures the deck has and the fund its spelling
   points to.
 

@@ -132,8 +132,8 @@ describe('beside the downloads', () => {
     assert.equal(b.title, UNMATCHED_TITLE);
     assert.equal(b.note, '2 funds, 25.00% of the portfolio');
     assert.deepEqual(b.rows, [
-      { name: STRANGER, share: '24.93%', deck: 'no returns, risk ratios, list of holdings or cost in the deck' },
-      { name: SLIP, share: '0.08%', deck: 'no returns, risk ratios, list of holdings or cost in the deck' },
+      { name: STRANGER, share: '24.93%', deck: 'no scheme returns, risk ratios, list of holdings or cost in the deck' },
+      { name: SLIP, share: '0.08%', deck: 'no scheme returns, risk ratios, list of holdings or cost in the deck' },
     ]);
     assert.equal(b.near, 'The import report in section 1 offers a near name for 1 of them.');
     assert.doesNotMatch(JSON.stringify(b), DASHES);

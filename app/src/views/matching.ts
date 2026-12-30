@@ -206,7 +206,8 @@ export const hasUnmatchedFunds = (report: MatchReport | null, holdings: readonly
 /** What the deck prints of a fund: each result as the deck reads it; a result that is not there is said of no fund. */
 export type DeckResults = { performance: PerformanceResult | null; ratios: MfaResult | null; lookthrough: ReviewLookthrough | null; cost: CostResult | null };
 
-/** What the deck has nothing to show of for a fund. A fund the lists do not know can still have a figure under its own name, so each is looked up. */
+/** What the deck has nothing to show of for a fund. A fund the lists do not know can still have a figure under its own name, so each is
+ * looked up. The holding's own XIRR and gain come from the files, not from the lists: the returns missing are the scheme's. */
 function lacksOf(own: readonly Holding[], r: DeckResults): string[] {
   const ids = new Set<string>(own.map((h) => h.id)), names = new Set(own.map((h) => h.instrumentName));
   const rows = r.performance?.regular.flatMap((b) => b.groups.flatMap((g) => g.funds.filter((f) => f.holdingIds.some((id) => ids.has(id))))) ?? [];
@@ -214,7 +215,7 @@ function lacksOf(own: readonly Holding[], r: DeckResults): string[] {
   const inside = r.lookthrough?.holdings.filter((h) => ids.has(h.holdingId)) ?? [];
   const priced = r.cost?.schemes.filter((s) => names.has(s.name)) ?? [];
   return [
-    ...(r.performance !== null && !rows.some((f) => Object.values(f.r).some((v) => v?.kind === 'value')) ? ['returns'] : []),
+    ...(r.performance !== null && !rows.some((f) => Object.values(f.r).some((v) => v?.kind === 'value')) ? ['scheme returns'] : []),
     ...(rated.length > 0 && !rated.some((f) => RISK_METRICS.some((m) => isN(f.rd[m]))) ? ['risk ratios'] : []),
     ...(inside.some((h) => (h.expected.includes('equity') && h.equity === null) || (h.expected.includes('debt') && h.debt === null)) ? ['list of holdings'] : []),
     ...(priced.length > 0 && priced.every((s) => s.er === null) ? ['cost'] : []),
