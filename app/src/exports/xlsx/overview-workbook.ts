@@ -17,7 +17,8 @@ import type { AuditEntry } from '../../model/audit.ts';
 import type { ObservationMode } from '../../model/observation.ts';
 import type { ValidationResult } from '../../model/validation.ts';
 import type { Holding } from '../../model/holding.ts';
-import type { AssetKey, BuildStamp, Review } from '../../model/review.ts';
+import type { BuildStamp, Review } from '../../model/review.ts';
+import { ASSET_LABEL } from '../../model/review.ts';
 import type { Figure, OverviewVM } from '../../views/overview-vm.ts';
 import type { SheetSpec } from './spec.ts';
 import { STATUS } from '../../model/status.ts';
@@ -116,7 +117,8 @@ export type HoldingRowInput = {
   category: string | null;
   amc: string | null;
   assetLabel: string | null;
-  assetClass: AssetKey;
+  /** As printed: the allocation sheets' SUMIFS compare it with their own class cell (CR-0068). */
+  assetClass: string;
   liquidity: string;
   liquidityKey: string;
   purchaseDate: Value<number>;
@@ -328,7 +330,7 @@ export function workbookInputFrom(review: Review, vm: OverviewVM, returns?: Retu
       category: h.categoryLabel,
       amc: h.amcLabel,
       assetLabel: h.assetLabel,
-      assetClass: m?.assetKey ?? h.assetClass ?? 'Unknown',
+      assetClass: ASSET_LABEL[m?.assetKey ?? h.assetClass ?? 'Unknown'],
       liquidity,
       liquidityKey: liquidityKeys.get(liquidity)!,
       purchaseDate: h.purchaseDate as Value<DayNumber>,

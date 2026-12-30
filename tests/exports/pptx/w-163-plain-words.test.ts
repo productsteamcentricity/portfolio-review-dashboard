@@ -55,7 +55,7 @@ const CASES: Readonly<Record<string, { must: readonly string[]; honest: readonly
   'base file': { must: ["each holding's row is the base file's figure", 'as given in the base file.'], honest: ["the portfolio file's figure", 'the database file'] },
   'IRR file': { must: ["computed from the IRR file's transactions", 'Grand Total: XIRR and BMXIRR from the IRR file are blank.'], honest: ['the transactions file', 'XIRR files'] },
   BMXIRR: { must: ['XIRR and BMXIRR: each holding', 'Debt: BMXIRR from the IRR file is blank.', '2 without BMXIRR (40.00%).'], honest: ['BMXIRR %', 'XIRR and benchmark XIRR (BMXIRR): each holding', 'benchmark XIRR'] },
-  'Asset Name': { must: ['Unknown: holdings whose Asset Name is blank.'], honest: ['Unknown: holdings whose asset class is blank.', 'Asset Class'] },
+  'Asset Name': { must: ['Not classified: holdings whose Asset Name is blank.'], honest: ['Not classified: holdings whose asset class is blank.', 'Asset Class'] },
   'selected funds': { must: ['Overlap of the selected funds', 'of the selected funds at or above 0.00%', '1 of 1 pair among the 2 selected funds is at or above 20.00%'], honest: ['Overlap of these funds', 'among these 3 funds'] },
   'Fills of': { must: ['Fills of this slide:'], honest: ['Colours on this slide:', 'refills of'] },
   scope: { must: ['this scope has no equity looked through', "of the scope's market value", 'No finding for this scope; of the 10 tests', 'the scope has one', 'SCOPE'], honest: ['this portfolio has no equity looked through', 'Microscope Ltd.', 'Telescopic Industries Ltd.'] },
@@ -151,7 +151,7 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     }
   });
 
-  test('U5, U7: the holdings table\'s caption and blank notes; the Unknown note (deck form by id)', () => {
+  test('U5, U7: the holdings table\'s caption and blank notes; the note on what is not classified (deck form by id)', () => {
     /* CR-0036 (CR-0028, KI-535): the rule for rows of several holdings, the Grand Total among them, in the deck's form */
     assert.equal(XIRR_CAPTION_DECK.base, "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; rows of several holdings pool their transactions (90% cover, else NA).");
     for (const [k, s] of Object.entries(XIRR_CAPTION_DECK)) assert.deepEqual(formsOf(s), [], k);
@@ -170,11 +170,11 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
     assert.deepEqual(JSON.stringify(deck.rows), JSON.stringify(screen.rows), 'the figures are the same');
     const review = sampleReview('standard');
-    const notes = [{ id: 'unknown', text: 'Unknown: holdings whose Asset Name is blank.' }, { id: 'unit', text: 'Amounts in Crore.' }];
+    const notes = [{ id: 'unknown', text: 'Not classified: holdings whose Asset Name is blank.' }, { id: 'unit', text: 'Amounts in Crore.' }];
     const blank = { ...review, assets: { ...review.assets, unknownLabels: [''] } } as never;
-    assert.deepEqual(deckOverviewNotes(notes, blank), [{ id: 'unknown', text: 'Unknown: holdings whose asset class is blank.' }, notes[1]]);
+    assert.deepEqual(deckOverviewNotes(notes, blank), [{ id: 'unknown', text: 'Not classified: holdings whose asset class is blank.' }, notes[1]]);
     const named = { ...review, assets: { ...review.assets, unknownLabels: ['', 'Odd'] } } as never;
-    assert.equal(deckOverviewNotes(notes, named)[0]!.text, 'Unknown: holdings whose asset class is blank or not recognised (Odd).');
+    assert.equal(deckOverviewNotes(notes, named)[0]!.text, 'Not classified: holdings whose asset class is blank or not recognised (Odd).');
   });
 
   test('U6, U8: the Fund IRR slide\'s source sentences and the two named notes in their deck form', () => {

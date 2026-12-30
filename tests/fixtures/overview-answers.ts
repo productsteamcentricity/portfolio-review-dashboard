@@ -234,7 +234,7 @@ const ALL_CLASSES: ExpectedOverview = {
     row('product', 'Commodity', 'Mutual Funds', 0.05, 0.04, 0.01, 1.5281173594132031, [s('0.04'), '0.05', '1.53%']),
     row('asset', 'REITs/InvITs', 'REITs/InvITs', 0.452, 0.4, 0.052, 13.814180929095354, [s('0.40'), '0.45', '13.81%']),
     row('product', 'REITs/InvITs', 'Mutual Funds', 0.452, 0.4, 0.052, 13.814180929095354, [s('0.40'), '0.45', '13.81%']),
-    row('asset', 'Unknown', 'Unknown', 0.91, 0.75, 0.16, 27.811735941320293, [s('0.75'), '0.91', '27.81%']),
+    row('asset', 'Unknown', 'Not classified', 0.91, 0.75, 0.16, 27.811735941320293, [s('0.75'), '0.91', '27.81%']),
     row('product', 'Unknown', 'PMS', 0.91, 0.75, 0.16, 27.811735941320293, [s('0.75'), '0.91', '27.81%']),
     row('total', null, 'Grand Total', 3.272, 2.79, 0.482, 100, [s('2.79'), '3.27', '100.00%']),
   ],
@@ -242,7 +242,7 @@ const ALL_CLASSES: ExpectedOverview = {
   chartLabels: [
     { category: 'Equity', label: 'Equity 19.1%' }, { category: 'Debt', label: 'Debt 27.4%' },
     { category: 'Hybrid', label: 'Hybrid 10.4%' }, { category: 'Commodity', label: null },
-    { category: 'REITs/InvITs', label: 'REITs/InvITs 13.8%' }, { category: 'Unknown', label: 'Unknown 27.8%' },
+    { category: 'REITs/InvITs', label: 'REITs/InvITs 13.8%' }, { category: 'Not classified', label: 'Not classified 27.8%' },
   ],
   liquidity: [{ label: 'Open Ended', cmv: 3.272, pct: 100 }],
   clients: [

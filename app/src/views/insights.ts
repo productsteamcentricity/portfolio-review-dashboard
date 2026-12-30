@@ -26,6 +26,7 @@ import type { EquityVM } from './lookthrough-vm.ts';
 import type { AmcConcentration } from '../model/lookthrough.ts';
 import type { CellDisplay } from './format.ts';
 import { MISSING_MARKER, PARTIAL_MARKER, STALE_MARKER } from '../config/formats.ts';
+import { ASSET_LABEL } from '../model/review.ts';
 
 /** The label printed before the sentence (live's "INSIGHT", gold bold on the slide). */
 export const INSIGHT_LABEL = 'INSIGHT';
@@ -45,7 +46,12 @@ function markerWords(markers: ReadonlySet<string>): string {
   return w.length === 0 ? '' : ` (${w.join(', ')})`;
 }
 
-function className(name: string): string {
+/** CR-0068: what is not classified is no class: a sentence calls it a part of the portfolio. */
+export const NOT_A_CLASS = 'the part not classified';
+
+/** The class inside a sentence. */
+export function className(name: string): string {
+  if (name === ASSET_LABEL.Unknown) return NOT_A_CLASS;
   return /^[A-Z][a-z]+$/.test(name) ? name.toLowerCase() : name;
 }
 

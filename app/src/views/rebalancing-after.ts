@@ -15,6 +15,7 @@
 import type { Holding } from '../model/holding.ts';
 import type { HoldingId } from '../model/ids.ts';
 import type { AssetAllocation, DisplayUnit, Review } from '../model/review.ts';
+import { ASSET_LABEL } from '../model/review.ts';
 import type { Paise, ScenarioAction, ScenarioOutcome, ScenarioPlan } from '../model/scenario.ts';
 import type { HoldingLookthrough, LookthroughSeries, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { PerformanceResult, Tenor } from '../engine/returns/performance.ts';
@@ -174,7 +175,7 @@ export function holdSheetVM(review: RbReview, plan: ScenarioPlan, outcome: Appli
   const tree = new Map<string, Map<string, Map<string, Item[]>>>();
   const put = (h: Holding, before: Paise, after: Paise, inv: Paise | null): void => {
     const c = clientName(h);
-    const a = plainText(h.assetClass ?? h.assetLabel ?? '') || NOT_CLASSIFIED;
+    const a = ASSET_LABEL[h.assetClass ?? 'Unknown']; // as the allocation above it (CR-0068)
     const p = plainText(h.product ?? '') || NOT_CLASSIFIED;
     const C = tree.get(c) ?? new Map<string, Map<string, Item[]>>();
     tree.set(c, C);

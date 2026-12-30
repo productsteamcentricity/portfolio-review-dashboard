@@ -6,12 +6,11 @@ import type { AmcVM } from '../views/overlap-vm.ts';
 import type { EquityVM } from '../views/lookthrough-vm.ts';
 import type { Figure, OverviewVM } from '../views/overview-vm.ts';
 import type { AmcConcentration } from '../model/lookthrough.ts';
-import { amcInsight, assetInsight, equityInsight, type InsightMode } from '../views/insights.ts';
+import { amcInsight, assetInsight, className, equityInsight, NOT_A_CLASS, type InsightMode } from '../views/insights.ts';
 import { count } from '../insights/language/format.ts';
 import { joinList } from './say.ts';
 
 const num = (f: Figure): number => (f.value.kind === 'value' ? f.value.v : 0);
-const lower = (t: string): string => (/^[A-Z][a-z]+$/.test(t) ? t.toLowerCase() : t);
 const caps = (t: string): string => t.replace(/ Cap$/, ' caps').toLowerCase();
 const HALF = 50;
 
@@ -19,9 +18,9 @@ const HALF = 50;
 export function deckAssetInsight(overview: Pick<OverviewVM, 'charts'>, equity: Pick<EquityVM, 'marketCap'> | null, profile: string | null): string | null {
   if (assetInsight(overview, equity, profile) === null) return null;
   const ranked = [...overview.charts.asset.slices].sort((a, b) => num(b.pct) - num(a.pct));
-  const top = lower(ranked[0]!.category), next = ranked[1] ? lower(ranked[1].category) : null;
+  const top = className(ranked[0]!.category), next = ranked[1] ? className(ranked[1].category) : null;
   const lead = num(ranked[0]!.pct) >= HALF
-    ? `the portfolio leans on ${top}${next === null ? ' alone' : `; ${next} is the next largest class`}.`
+    ? `the portfolio leans on ${top}${next === null ? ' alone' : `; ${next} is ${next === NOT_A_CLASS ? 'next' : 'the next largest class'}`}.`
     : `no asset class holds half of the portfolio; ${top} is the largest${next === null ? '' : ` and ${next} the next`}.`;
   const all = (equity?.marketCap.rows ?? []).filter((r) => r.pct.value.kind === 'value').sort((a, b) => num(b.pct) - num(a.pct));
   const inside = all.length === 0 || num(all[0]!.pct) <= 0 ? ''

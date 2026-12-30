@@ -16,6 +16,12 @@ export type AssetKey = AssetClass | 'Unknown';
 /** One order for every allocation: the legacy assetOrder and the previous owner's order of 4 Jun, Unknown last. */
 export const ASSET_ORDER: readonly AssetKey[] = ['Equity', 'Debt', 'Hybrid', 'Commodity', 'REITs/InvITs', 'Unknown'];
 
+/** The class as every table, chart and sentence prints it (CR-0068): Unknown is "Not classified", as in the rebalancing's own tables
+ * (engine/scenario.ts NOT_CLASSIFIED). The key stays 'Unknown' in every figure's name. */
+export const ASSET_LABEL: Readonly<Record<AssetKey, string>> = {
+  Equity: 'Equity', Debt: 'Debt', Hybrid: 'Hybrid', Commodity: 'Commodity', 'REITs/InvITs': 'REITs/InvITs', Unknown: 'Not classified',
+};
+
 /** Money is shown in the base file's unit; a rupee-only file in Crore from 1 Cr, else Lakh. */
 export type DisplayUnit = 'crore' | 'lakh';
 

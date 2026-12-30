@@ -130,7 +130,7 @@ describe('the Office acceptance cases (L4, L8, L24; N7, N9, N13)', async () => {
     const w = nodeWiring();
     const { review, vm } = reviewOf(w, fixtureById('syn-six-classes'));
     const slices = vm.charts.asset.slices;
-    assert.deepEqual(slices.map((s) => s.category), ['Equity', 'Debt', 'Hybrid', 'Commodity', 'REITs/InvITs', 'Unknown']);
+    assert.deepEqual(slices.map((s) => s.category), ['Equity', 'Debt', 'Hybrid', 'Commodity', 'REITs/InvITs', 'Not classified']);
     const pct = slices.map((s) => (s.pct.shown.kind === 'value' ? s.pct.shown.v : Number.NaN));
     [15, 15, 10, 5, 10, 45].forEach((x, i) => assert.ok(closeTo(pct[i]!, x), `${slices[i]!.category}: ${pct[i]}`));
     const before = pct.slice(0, 4).reduce((a, b) => a + b, 0);
@@ -146,7 +146,7 @@ describe('the Office acceptance cases (L4, L8, L24; N7, N9, N13)', async () => {
     const asset = pies.find((x) => x.includes('REITs/InvITs'));
     assert.ok(asset, 'the asset pie');
     const cat = /<c:cat>([\s\S]*?)<\/c:cat>/.exec(asset!)![1]!;
-    assert.deepEqual([...cat.matchAll(/<c:v>([^<]*)<\/c:v>/g)].map((m) => m[1]), ['Unknown', 'Equity', 'Debt', 'Hybrid', 'REITs/InvITs', 'Commodity']);
+    assert.deepEqual([...cat.matchAll(/<c:v>([^<]*)<\/c:v>/g)].map((m) => m[1]), ['Not classified', 'Equity', 'Debt', 'Hybrid', 'REITs/InvITs', 'Commodity']);
     const labels = [...asset!.matchAll(/<c:dLbl>([\s\S]*?)<\/c:dLbl>/g)].map((m) => [...m[1]!.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((t) => t[1]).join(''));
     for (const t of ['Equity 15.00%', 'Debt 15.00%', 'Hybrid 10.00%', 'REITs/InvITs 10.00%', 'Commodity 5.00%']) assert.ok(labels.includes(t), `${t}: ${labels.join(' | ')}`);
     assert.match(asset!, /<c:showLeaderLines val="1"\/>/);

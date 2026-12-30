@@ -198,15 +198,15 @@ describe('the other sample books', () => {
     assert.equal(slice.pct.display.text, '1.53%');
   });
 
-  test('an Unknown class is last, coloured #D9D9D9, and noted with the labels read as unknown', () => {
+  test('what is not classified is last, coloured #D9D9D9, and noted with the labels read as unknown (CR-0068)', () => {
     const r = sampleReview('standard');
     const com = r.assets.assets.pop()!;
     r.assets.assets.push({ ...com, asset: 'Unknown', products: [] });
     r.assets.unknownLabels = ['', 'Gold'];
     const vm = buildOverviewVM(r);
     const last = vm.charts.asset.slices[vm.charts.asset.slices.length - 1]!;
-    assert.deepEqual([last.category, last.colour], ['Unknown', '#D9D9D9']);
-    assert.equal(vm.notes.find((n) => n.id === 'unknown')!.text, 'Unknown: holdings whose Asset Name is blank or not recognised (Gold).');
+    assert.deepEqual([last.category, last.colour], ['Not classified', '#D9D9D9']);
+    assert.equal(vm.notes.find((n) => n.id === 'unknown')!.text, 'Not classified: holdings whose Asset Name is blank or not recognised (Gold).');
     assert.ok(vm.allocation.rows.find((x) => x.asset === 'Unknown')!.cmv.notes.includes('unknown'));
   });
 

@@ -328,7 +328,7 @@ test('D188 (1): coverage of a positive line outside 0 to 100 is not applicable (
 
 // V-170a follow-up 1: U3 (+50 L, a +10 L fund of an asset class the page does not recognise, three clients of +10 L with a
 // -1 L part, names of 124 characters; 112 before CR-0042 took the count of the clients off the footnote): the names fit with the as-on date; only the UNPROTECTED
-// "Unknown" note goes to the slide notes, so the names stay whole (no count form).
+// "Not classified" note goes to the slide notes, so the names stay whole (no count form).
 test('C-09 U3: only an unprotected note overflows: the names stay whole, the count form is not used', async () => {
   const nm = (i: number): string => (`Longname Invented Household ${i} `).padEnd(124, 'Zeta Alpha ').slice(0, 124);
   const book = [row(EQ, 'Equity', 5e6, { folio: 'Z1', cat: 'Large Cap Fund' }), row('Orion Invented Other Fund-Reg(G)', 'Invented Other', 1e6, { folio: 'Z9', cat: 'Invented Other' }),
@@ -337,7 +337,7 @@ test('C-09 U3: only an unprotected note overflows: the names stay whole, the cou
   const first = slides.find((x) => x.title.startsWith('ASSET ALLOCATION: CLIENT LEVEL'))!;
   for (const i of [1, 2, 3]) assert.ok(first.footnote.includes(`${nm(i).trim()},`) || first.footnote.includes(`${nm(i).trim()}.`), first.footnote);
   assert.ok(!first.footnote.includes('their names are in the notes'), first.footnote);
-  assert.ok(!first.footnote.includes('Unknown: holdings') && first.notes === '', 'CR-0038: the unprotected note is what is left out');
+  assert.ok(!first.footnote.includes('Not classified: holdings') && first.notes === '', 'CR-0038: the unprotected note is what is left out');
 });
 
 // V-170b's D40n8 on C-10: +10 L and eight distributors of -3 L with 40-character names, total -14 L.
