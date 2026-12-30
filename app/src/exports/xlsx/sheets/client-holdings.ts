@@ -7,7 +7,7 @@
 // column, so its total no longer reads as complete (KI-123 corrected), and the notes under the table give the counts
 // (KI-006, KI-007), one blank row below the Grand Total, outside the filter (SheetSpec.tableRows).
 // Columns: Level | Instrument Name | Marker | Distributor | Purchase Date | Invested Value | Invested Value Status |
-// Current Market Value | Current Market Value Status | Total Gain/Loss | Total Gain/Loss Status | Allocation (%) |
+// Current Market Value | Current Market Value Status | Unrealised Gain/Loss | Unrealised Gain/Loss Status | Allocation (%) |
 // Allocation Status | XIRR (%) | XIRR Status | BMXIRR (%) | BMXIRR Status | XIRR Basis | Absolute Return (%) |
 // Absolute Return Status.
 
@@ -78,8 +78,8 @@ export function clientHoldingsSheet(ctx: BuildContext, client: HoldingsClientVM,
       { header: 'Invested Value Status', key: 'investedStatus', width: 24 },
       { header: `Current Market Value ${u}`, key: 'cmv', width: 18, style: MONEY },
       { header: 'Current Market Value Status', key: 'cmvStatus', width: 24 },
-      { header: `Total Gain/Loss ${u}`, key: 'gain', width: 16, style: MONEY },
-      { header: 'Total Gain/Loss Status', key: 'gainStatus', width: 24 },
+      { header: `Unrealised Gain/Loss ${u}`, key: 'gain', width: 17, style: MONEY },
+      { header: 'Unrealised Gain/Loss Status', key: 'gainStatus', width: 25 },
       { header: 'Allocation (%)', key: 'allocation', width: 13, style: PCT },
       { header: 'Allocation Status', key: 'allocationStatus', width: 24 },
       { header: 'XIRR (%)', key: 'xirr', width: 10, style: PCT },

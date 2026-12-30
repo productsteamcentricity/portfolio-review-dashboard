@@ -13,7 +13,7 @@
 import type { CellDisplay } from '../../../views/format.ts';
 import { STATUS_PHRASE } from '../../../views/format.ts';
 import type { HoldingsColumnId, HoldingsRowVM, HoldingsVM } from '../../../views/holdings.ts';
-import { CLIENT_NEGATIVE_TOTAL_NOTE } from '../../../views/holdings.ts';
+import { CLIENT_NEGATIVE_TOTAL_NOTE, UNITS_SOLD } from '../../../views/holdings.ts';
 import { ZERO_TOTAL_NOTE } from '../../../views/notes.ts';
 import type { MissingStatus } from '../../../model/status.ts';
 import { STATUS } from '../../../model/status.ts';
@@ -353,8 +353,10 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     // CR-0056: what the figure is (annualised or absolute) stands ahead of the other notes, so its mark is never left out for room
     const computed = markerNotes(client.notes, nameMarks.filter((m) => m === 'a' || m === 'c'));
     const missing = (rows: readonly HoldingsRowVM[]): boolean => rows.some((r) => numeric.some((id) => [MISSING_MARKER, DECK_EMPTY.unknown].includes(r.cells[id].text)) || (r.level === 'item' && (r.purchaseDate === '' || r.distributor === '')));
+    // CR-0072: the caption's two sentences are kept or left out each on its own, so the source never goes for want of room for the second
+    const caption = client.caption.endsWith(` ${UNITS_SOLD}`) ? [client.caption.slice(0, -UNITS_SOLD.length - 1), UNITS_SOLD] : [client.caption];
     const foot = clientFootnote([
-      opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, ...computed, client.caption, missing(client.rows) ? NA_NOTE : '', ...markerNotes(client.notes, nameMarks),
+      opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, ...computed, ...caption, missing(client.rows) ? NA_NOTE : '', ...markerNotes(client.notes, nameMarks),
     ], measure);
     const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept, [m]).length > 0));
     const table = fitTable<HoldingsRowVM>({

@@ -22,7 +22,7 @@ import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { applyHoldingReturns, asLoadedReturns, holdingReturnsOf, holdingReturnsSource, NO_BENCH_FLOWS } from '../../../app/src/engine/returns/holding-returns.ts';
 import { computeScopeReturns } from '../../../app/src/engine/returns/scope.ts';
 import { computeHoldingsSheets } from '../../../app/src/engine/aggregate/holdings-sheet.ts';
-import { buildHoldingsVM, XIRR_CAPTION } from '../../../app/src/views/holdings.ts';
+import { buildHoldingsVM, UNITS_SOLD, XIRR_CAPTION } from '../../../app/src/views/holdings.ts';
 
 const SRC = 'e'.repeat(64) as SourceFileId;
 const P = { sources: [], method: 'test' };
@@ -188,12 +188,12 @@ describe('applyHoldingReturns: one place, any order of loading (D213 (4))', () =
     assert.equal(v(item.xirr)!.toFixed(2), '57.49');
     const vm = buildHoldingsVM({ ...reviewStub(), holdings: applied.holdings });
     const client = vm.clients.find((c) => c.key === cA)!;
-    assert.equal(client.caption, XIRR_CAPTION.rows);
+    assert.equal(client.caption, `${XIRR_CAPTION.rows} ${UNITS_SOLD}`);
     const marked = client.rows.filter((r) => r.markers.includes('§')).map((r) => r.name);
     assert.ok(marked.includes(FOCUSED) && !marked.includes(UNTOUCHED), marked.join(', '));
     assert.ok(client.notes.some((n) => n.startsWith(`${SAMEDAY}: XIRR from the IRR file is blank.`)), client.notes.join(' | '));
     const b = vm.clients.find((c) => c.key === cB)!;
-    assert.equal(b.caption, XIRR_CAPTION.all); // CR-0028: its one holding is from the IRR file, and no row is an average
+    assert.equal(b.caption, `${XIRR_CAPTION.all} ${UNITS_SOLD}`); // CR-0028: its one holding is from the IRR file, and no row is an average
   });
 });
 

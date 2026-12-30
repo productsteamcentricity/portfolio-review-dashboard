@@ -43,7 +43,7 @@ import { MISSING_MARKER } from '../../app/src/config/formats.ts';
 import { renderC21 } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
-import { buildHoldingsVM, XIRR_CAPTION, XIRR_CAPTION_DECK, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM, UNITS_SOLD, XIRR_CAPTION, XIRR_CAPTION_DECK, type HoldingsVM } from '../../app/src/views/holdings.ts';
 import { renderC24, C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { buildReturnsVM } from '../../app/src/views/returns.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
@@ -615,7 +615,7 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
       const grand = subs.find((r) => r.level === 'grand')!;
       assert.equal(grand.xirrSource, 'irr');
       const kind = itemIrr === 0 ? 'base' : itemIrr === items.length ? 'all' : 'rows';
-      const want = XIRR_CAPTION[kind];
+      const want = `${XIRR_CAPTION[kind]} ${UNITS_SOLD}`; // CR-0072: a row of every table here prints a file's own XIRR
       assert.ok(subs.every((r) => r.level === 'grand' || ((r.xirrSource === 'holding') === (r.holdingIds.length === 1) && r.xirrSource !== 'cmv-weighted')));
       assert.equal(c.caption, want);
     }

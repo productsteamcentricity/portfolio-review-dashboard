@@ -28,7 +28,7 @@ import { CAP_SENTENCE, CAP_SENTENCE_DECK, deckCapSentence } from '../../../app/s
 import { overlapCountSentence } from '../../../app/src/views/overlap.ts';
 import { LT_DEBT_AVERAGE_BASIS, LT_DEBT_AVERAGE_BASIS_DECK, LT_DECK_REASONS, topThreeLabel } from '../../../app/src/views/lookthrough.ts';
 import { deckOverviewNotes } from '../../../app/src/views/notes.ts';
-import { buildHoldingsVM, XIRR_CAPTION, XIRR_CAPTION_DECK } from '../../../app/src/views/holdings.ts';
+import { ABSOLUTE_NOTE_DECK, buildHoldingsVM, UNITS_SOLD, XIRR_CAPTION, XIRR_CAPTION_DECK } from '../../../app/src/views/holdings.ts';
 import { applyHoldingReturns } from '../../../app/src/engine/returns/holding-returns.ts';
 import { holdingsWithoutFlowsText, refusedJoinsText } from '../../../app/src/views/returns.ts';
 import { fundWeightsLine } from '../../../app/src/observations/rules/div-03.ts';
@@ -163,8 +163,9 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     const returns = returnsForReview(applied, loaded.irr);
     const screen = buildHoldingsVM(applied, { returns }).clients[0]!;
     const deck = buildHoldingsVM(applied, { returns, deck: true }).clients[0]!;
-    assert.equal(screen.caption, XIRR_CAPTION.rows);
-    assert.equal(deck.caption, XIRR_CAPTION_DECK.rows);
+    assert.equal(screen.caption, `${XIRR_CAPTION.rows} ${UNITS_SOLD}`); // CR-0072
+    assert.equal(deck.caption, `${XIRR_CAPTION_DECK.rows} ${UNITS_SOLD}`);
+    assert.deepEqual([UNITS_SOLD, ABSOLUTE_NOTE_DECK].flatMap((s) => formsOf(s)), []);
     assert.equal(deck.notes[0], 'Equity, Equity / Mutual Funds: XIRR and benchmark XIRR are NA. Its holdings with transactions hold 58% of its value, under 90%.');
     assert.equal(screen.notes[0], 'Equity, Equity / Mutual Funds: XIRR and BMXIRR are NA. Its holdings with transactions hold 58% of its value, under 90%.');
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
@@ -215,8 +216,8 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     /* CR-0036: the reason with no transactions file is the same for every such row, so the slide's caption gives it, once */
     const deck = buildHoldingsVM(review, { deck: true }).clients[0]!;
     assert.deepEqual(deck.notes, []);
-    assert.equal(deck.caption, XIRR_CAPTION_DECK.none);
-    assert.match(deck.caption, /a row of several holdings is NA, as no transactions file is loaded\.$/);
+    assert.equal(deck.caption, `${XIRR_CAPTION_DECK.none} ${UNITS_SOLD}`); // CR-0072
+    assert.match(XIRR_CAPTION_DECK.none, /a row of several holdings is NA, as no transactions file is loaded\.$/);
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
   });
 });
