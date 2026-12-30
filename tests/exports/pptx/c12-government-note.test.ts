@@ -96,13 +96,15 @@ describe('CR-0068: what the two lines of the footnote hold', () => {
 
   test('whatever a book has to say, 256 ways, with no limit changed, one, the one of the longest name, two or three: the mark, the amounts and the government\'s line are never left out', () => {
     const issuer = { snIssuer: { min: 0, max: 20 } }, scheme = { snScheme: { min: 0, max: 35 } };
-    const books = [vmOf([['Government of India', 32]]), own, changed({ closedEnded: { min: 0, max: 30 } }), changed({ ...issuer, ...scheme }), changed({ ...issuer, ...scheme, effEq: { min: 30, max: 50 } })];
-    assert.deepEqual(books.map((b) => b.rows.filter((r) => r.own).length), [0, 1, 1, 2, 3]);
+    const books = [vmOf([['Government of India', 32]]), own, changed({ closedEnded: { min: 0, max: 30 } }), changed({ ...issuer, ...scheme }), changed({ ...issuer, ...scheme, effEq: { min: 30, max: 50 } }),
+      // no limit but a category's target, the one of the longest name: the sentence that says so is not left out either (V-278)
+      vmOf([['Government of India', 32]], { limits: {}, categories: { 'debt-short': { target: 12.5, min: 10.25, max: 17.75 } } })];
+    assert.deepEqual(books.map((b) => b.rows.filter((r) => r.own).length), [0, 1, 1, 2, 3, 0]);
     const full = { hybridSplit: true, ...amounts, ratingNote: RATING_NOTE, reitNote: REIT_NOTE, governmentNote: GOI } as const, keys = Object.keys(full) as Array<keyof typeof full>;
     const known = (vm: IpsVM): IpsVM => ({ ...vm, rows: vm.rows.map((r) => ({ ...r, actual: r.actual === '\u2014' ? '0.00%' : r.actual, status: r.status === '\u2014' ? 'Within' : r.status })) });
     let least = 9;
     for (const base of books) for (let ways = 0; ways < 256; ways++) {
-      const marks = base.rows.some((r) => r.own) ? [deckText(c12Sentences(base)[0]!)] : [], has = keys.filter((_k, i) => ways & (1 << i));
+      const marks = base.resolved.adjusted ? [deckText(c12Sentences(base)[0]!)] : [], has = keys.filter((_k, i) => ways & (1 << i));
       const off: IpsVM = { ...base, hybridSplit: false, unsplit: null, unclassed: null, arbitrage: null, governmentNote: undefined, ratingNote: undefined, reitNote: undefined };
       const vm = { ...(ways & 128 ? off : known(off)), ...Object.fromEntries(has.map((k) => [k, full[k]])) } as IpsVM;
       const said = c12Sentences(vm), { kept } = clientFootnote(said, cambria), firm = [...marks, ...has.flatMap((k) => (k in amounts ? [rupee(amounts[k as keyof typeof amounts])] : k === 'governmentNote' ? [GOI] : []))];

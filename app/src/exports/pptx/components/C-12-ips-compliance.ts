@@ -7,7 +7,7 @@
 // the footnote sentence that explains it comes first.
 
 import type { IpsRowVM, IpsVM } from '../../../views/ips-vm.ts';
-import { HYBRID_SPLIT_NOTE, IPS_COLS, IPS_OWN_MARKER, fitParticulars } from '../../../views/ips-vm.ts';
+import { HYBRID_SPLIT_NOTE, IPS_COLS, IPS_OWN_MARKER, fitParticulars, targetSlideSentence } from '../../../views/ips-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { chromeSlide, colour, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
@@ -38,9 +38,9 @@ const ownMarks = (r: IpsRowVM): string[] => (r.own ? [IPS_OWN_MARKER] : []);
 export const c12Texts = (r: IpsRowVM): string[] => [r.section, r.sub, r.particulars, `${r.band}${ownMarks(r).join('')}`, r.actual, r.status].map(deckText);
 
 /** The footnote's sentences by their weight: one that does not fit two lines after those before it is left out. CR-0027 (D268 A): the amounts that are
- * on no row, or on another class's, make the rows add up to the portfolio, so only the mark of a changed band stands before them. */
+ * on no row, or on another class's, make the rows add up to the portfolio, so only the mark of a changed band, or what else the analyst changed, stands before them. */
 export function c12Sentences(vm: IpsVM): string[] {
-  const own = vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [];
+  const own = vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [targetSlideSentence(vm.resolved)].filter((x) => x !== null);
   const amounts = [vm.unsplit, vm.unclassed, vm.arbitrage].filter((x): x is string => x !== null).map((x) => x.replace(/\bRs /g, () => '\u20b9'));
   return [
     ...own, ...amounts, vm.governmentNote, vm.hybridSplit ? HYBRID_SPLIT_NOTE : undefined, C12_RANGE_NOTE,

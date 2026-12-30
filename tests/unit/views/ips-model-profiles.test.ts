@@ -33,7 +33,7 @@ import {
 import { ipsBandText, parseIpsRange, type IpsKey } from '../../../app/src/engine/ips-rows.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { deckOf } from '../../exports/pptx/sheet-deck.ts';
-import { adjustedSentence, adjustedSlideSentence, buildAllocationVM, ipsActualText, ipsStatusText, ipsVMOf, type IpsVM } from '../../../app/src/views/ips-vm.ts';
+import { adjustedSentence, adjustedSlideSentence, targetSlideSentence, buildAllocationVM, ipsActualText, ipsStatusText, ipsVMOf, type IpsVM } from '../../../app/src/views/ips-vm.ts';
 import { aboveIpsMax } from '../../../app/src/insights/exposure.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
@@ -291,6 +291,19 @@ describe('CR-0025: the deck and the workbook say it', () => {
     ]);
     assert.deepEqual(said({ limits: {}, categories }), [null, `Balanced profile, adjusted by the analyst. Changed by the analyst: ${target}.`], 'no band carries the mark');
     assert.deepEqual(said({ limits: {}, categories: {} }), [null, null]);
+  });
+
+  test('slide C-12, only category targets changed (V-278): one sentence of the footnote says what; beside a changed band, or with nothing changed, none', async () => {
+    const said = (o: Parameters<typeof resolveIps>[1]): string | null => targetSlideSentence(resolveIps(BALANCED, o));
+    const at = (target: number, min: number | null = null, max: number | null = null) => ({ target, min, max });
+    assert.equal(said({ limits: {}, categories: { 'equity-large-cap': at(20, 15, 25) } }), 'Changed by the analyst: the target for large cap (equity), now 20% (15% to 25%).');
+    assert.equal(said({ limits: {}, categories: { pms: at(5) } }), 'Changed by the analyst: the target for PMS, now 5%.');
+    assert.equal(said({ limits: {}, categories: { 'equity-large-cap': at(20), 'debt-gilt': at(10), 'equity-fof': at(5), hybrid: at(5) } }), 'Changed by the analyst: 4 category targets (equity, debt, other classes).');
+    assert.deepEqual([said({ limits: { snScheme: { min: 0, max: 35 } }, categories: { pms: at(5) } }), said({ limits: {}, categories: {} })], [null, null]);
+    const { store } = storeWith();
+    store.dispatch({ type: 'ips-category', id: 'equity-large-cap', value: at(20, 15, 25) });
+    const { inv } = await deckOf((pptx) => renderC12(pptx, vmOf(store), { logo: null, measure: cambria, previewMarker: null })), text = inv.slides[0]!.shapes.map((x) => x.text ?? '').join('\n');
+    assert.ok(text.includes('ADJUSTED BY THE ANALYST') && text.includes('Changed by the analyst: the target for large cap (equity), now 20% (15% to 25%).'), text);
   });
 
   test('slide C-12: the title says "Balanced profile, adjusted by the analyst" and the footnote names the changed band', async () => {

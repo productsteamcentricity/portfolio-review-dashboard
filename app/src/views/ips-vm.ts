@@ -20,7 +20,7 @@ import { assetKeyOf } from '../engine/aggregate/allocation.ts';
 import { isIncluded } from '../engine/aggregate/totals.ts';
 import { bookCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
-  CATEGORY_NOT_MEASURED, categoryActuals, categoryText, IPS_PARTICULARS, NO_IPS_OVERRIDES, resolveIps,
+  CATEGORY_NOT_MEASURED, CATEGORY_ROWS, categoryActuals, categoryText, IPS_PARTICULARS, NO_IPS_OVERRIDES, resolveIps,
   type CategoryActuals, type CategoryId, type IpsOverrides, type ResolvedIps,
 } from '../engine/ips-profiles.ts';
 import { fromCrore } from '../engine/units.ts';
@@ -112,11 +112,22 @@ export function adjustedSentence(r: ResolvedIps): string | null {
 }
 /** W-220: the mark slide C-12 puts beside a band the analyst changed (superscript, as the deck's other marks), and the
  * footnote's sentence that explains it, with each such band. CR-0068: the slide's title already says "adjusted by the analyst", and
- * a changed category target is on no row of the slide, so neither is here (the screen's note and the Audit Log list every change). */
+ * a changed category target is on no row of the slide, so neither is here (the screen's note and the Audit Log list every change; targetSlideSentence
+ * speaks where a target is all that was changed). */
 export const IPS_OWN_MARKER = 'a';
 export function adjustedSlideSentence(r: ResolvedIps): string | null {
   const bands = IPS_KEYS_ORDER.map((k) => r.limits[k]).filter((x) => x.own).map((x) => `${IPS_PARTICULARS[x.key]} ${x.profileBand} to ${x.band}`);
   return bands.length > 0 ? `A band marked ${IPS_OWN_MARKER} is the analyst's own: ${bands.join('; ')}.` : null;
+}
+/** Slide C-12 where the analyst changed category targets and no band (review V-278): the title says "adjusted by the analyst" and no row shows what. One
+ * target by its name and new value, more by their number and classes; null where a band is changed, which the mark explains, or nothing is. */
+export function targetSlideSentence(r: ResolvedIps): string | null {
+  const own = r.categories.filter((c) => c.own), group = (c: (typeof own)[number]): string => CATEGORY_ROWS.find((x) => x.id === c.id)!.group;
+  if (own.length === 0 || IPS_KEYS_ORDER.some((k) => r.limits[k].own)) return null;
+  const name = (label: string): string => label.replace(/ \(.*\)$/, () => '').replace(/^(Equity|Debt): (.*)$/, (_all, g: string, x: string) => `${x} (${g.toLowerCase()})`);
+  const classes = [...new Set(own.map((c) => (group(c) === 'Other' ? 'other classes' : group(c).toLowerCase())))];
+  const what = own.length === 1 ? `the target for ${name(own[0]!.label)}, now ${categoryText(own[0]!.value)}` : `${own.length} category targets (${classes.join(', ')})`;
+  return `Changed by the analyst: ${what}.`;
 }
 
 const NOT_LOADED = (name: string): string => `Model allocation not loaded for the ${name} profile: the owner's model portfolio has not been entered yet.`;

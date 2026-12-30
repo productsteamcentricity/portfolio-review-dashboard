@@ -113,7 +113,9 @@ It holds two lines; a sentence that does not fit after those before it is left o
 
 The mark: "A band marked a is the analyst's own: Single Scheme exposure 0-10% to 0-15%." It was "Balanced profile, adjusted by the analyst. A band marked a is the analyst's own.
 Changed by the analyst: Single Scheme exposure 0-10% to 0-15%."; the slide's title already says "adjusted by the analyst". It names the bands of the table; a changed category target
-is on no row of the slide and is not named there. The screen's note and the Audit Log list every change, in the words they had.
+is on no row of the slide and is not named beside a changed band. Where category targets are all that was changed, no row carries the mark, so one sentence says what the title's "adjusted by the analyst" is
+(review V-278, 31 Dec 2026): "Changed by the analyst: the target for large cap (equity), now 20% (15% to 25%).", or for several "Changed by the analyst: 4 category targets (equity, debt, other classes)."
+The screen's note and the Audit Log list every change, in the words they had.
 
 With no limit changed, one, two or three, the first three are never left out; with four the line on government paper can be, where all three amounts stand; with five an amount can be
 too, less often than on main. Measured with the 256 combinations of these sentences for each number of changed limits, for small and large amounts and for both lines on government
