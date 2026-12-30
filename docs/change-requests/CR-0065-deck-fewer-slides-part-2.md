@@ -7,8 +7,9 @@
   on by default; each gets a tick).
 - **Status:** in review (W-292, 30 Dec 2026).
 - **Scope:** the new dashboard's deck (Pre- and Post-Rebalancing Portfolio Analytics, the Market Update slides, the slide picker)
-  and their tests. No calculation changes: every figure, every row and every sentence of a slide is the one printed before. The table
-  fit (`fit.ts`), the current dashboard's `index.html` and its insights bundle are unchanged.
+  and their tests. No calculation changes: every figure, every row and every sentence of a slide is the one printed before. The
+  current dashboard's `index.html` and its insights bundle are unchanged. The table fit (`fit.ts`) changes for one table only, the
+  Rebalancing Holding Sheet (section 7).
 
 ## 1. Pre- and Post-Rebalancing Portfolio Analytics: one slide each
 
@@ -114,7 +115,8 @@ On the test books (a preview build, the month's market update of the repository)
   table, so its width and rows move.
 - **Several clients' holdings on one slide** is more than row height: the title of a holdings slide names its client, and each
   table has its own Grand Total, footnote and marks. Left as it is.
-- **The table fit is not touched** (`fit.ts`): the current dashboard's bundle reaches it.
+- **The table fit is touched for the Rebalancing Holding Sheet alone** (section 7): the current dashboard's bundle reaches `fit.ts`,
+  and its check holds.
 - No divider is taken out by default (D472).
 
 ## 6. A page with nothing to show never stops the deck
@@ -145,6 +147,22 @@ Rules:
 - Not here: a plan that leaves nothing invested (the only holding sold whole, the money kept as cash) belongs to the commentary's
   sentence of the plan, in its own change.
 
+## 7. The Rebalancing Holding Sheet: an indented name is measured as it is drawn
+
+| | Before | Now |
+| --- | --- | --- |
+| A name of the holding sheet that fills its column | planned on one line and drawn on two: the table ran past the content area and over its own footnote ("Amounts in ..."), seen at 16 and 17 rows | planned as it is drawn: the table ends inside the content area, and the footnote under it is free |
+
+Rules:
+
+- The sheet's names stand in its SECOND column, 14 pt in under a class and 21 pt in for a holding. The fit rule counted a row's
+  indent in the first column only, and the sheet told it of none.
+- `fit.ts`: a table names the column its rows are indented in (`indented`). None named is the first column, so every other table
+  of the deck is measured exactly as before (tested: the same result with the first column named and with none).
+- `components/C-27-rebalancing.ts`: one line; the sheet's fit is told of each row's indent and of its column.
+- Proven at 14 to 20 rows, with the longest name of every length from 20 to 60 characters: no cell needs more height than its row,
+  and the table ends inside the content area. On the rule as it was, the same test fails at every one of the seven row counts.
+
 ## Tests
 
 `tests/exports/pptx/c54-fund-paging.test.ts` (the three arrangements by the number of funds, the split of 30 and 40 funds, one
@@ -153,4 +171,5 @@ arrangement for the two slides of a plan with the slides each side needs, the he
 needs), `tests/exports/pptx/c04-market-update.test.ts` and `c04-recent-market.test.ts` (which slides share a deck slide, the sizes of
 the pair, a slide left out), `tests/exports/pptx/deck-full-pages.test.ts` (the two charts on one slide),
 `tests/workflows/w-07b-divider-ticks.test.ts` (the rule and the picker), `tests/acceptance/deck-client-ready.test.ts` (the outlines).
-`tests/exports/pptx/deck-empty-plans.test.ts` (section 6: the decks of one holding with a typed fund, the page without a tile).
+`tests/exports/pptx/deck-empty-plans.test.ts` (section 6: the decks of one holding with a typed fund, the page without a tile),
+`tests/exports/pptx/c28-indented-names.test.ts` and `tests/exports/pptx/fit.test.ts` (section 7: 14 to 20 rows; the column named).

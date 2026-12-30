@@ -78,7 +78,8 @@ export function fitBlocks(box: Box, heights: (size: number) => readonly number[]
 // ---------------------------------------------------------------------------------------------------------------
 // Tables
 
-/** What a row prints: the text of each column, whether it is bold, and the first column's left margin when it is indented. */
+/** What a row prints: the text of each column, whether it is bold, and the left margin of its name when that is indented: the first
+ * column's, or the column's the table names (FitTableSpec.indented). */
 export type FitRow = { texts: readonly string[]; bold?: boolean; indent?: number };
 
 export type FitTableSpec<T> = {
@@ -106,6 +107,10 @@ export type FitTableSpec<T> = {
   side?: number;
   /** CR-0039: a column is never narrower than two words joined by a no-break space (a rupee sign and its unit). */
   joined?: boolean;
+  /** CR-0065: the column whose left margin a row's `indent` is, where the indented names do not stand in the first (the Rebalancing
+   * Holding Sheet: the second); absent: the first. A table drawn with an indent the fit was not told of plans a name on fewer lines
+   * than it takes, and grows over what stands under it. */
+  indented?: number;
   /** CR-0048: each page's rows fill its own page; else all pages have the row height of the fullest. */
   ownLevel?: boolean;
   kinds: Omit<RowKinds<T>, 'fits'>;
@@ -144,7 +149,7 @@ function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: n
   const { measure } = spec;
   const left = spec.side ?? FIT.margin[3], right = spec.side ?? FIT.margin[1];
   const word = (t: string, bold: boolean): number => Math.max(0, ...t.split(spec.joined ? /[ \n]+/ : /\s+/).map((w) => measure.width(w, size, bold)));
-  const pad = (r: FitRow | null, c: number): number => (c === 0 && r?.indent !== undefined ? r.indent : left) + right + FIT.slack;
+  const pad = (r: FitRow | null, c: number): number => (c === (spec.indented ?? 0) && r?.indent !== undefined ? r.indent : left) + right + FIT.slack;
   const floor = spec.header.map((h, c) => Math.max(spec.least?.[c] ?? 0, word(h, true) + pad(null, c), ...rows.map((r) => word(r.texts[c] ?? '', r.bold === true) + pad(r, c))));
   if (cut) {
     let over = sum(floor) - spec.box.w;
@@ -203,7 +208,7 @@ function sizedAt<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: number
   const [top, right, bottom, left] = margin;
   const least = pad !== undefined ? 0 : tight ? FIT.table.rowTight : FIT.table.rowMin;
   const lines = (r: FitRow): number => r.texts.reduce((most, t, c) => {
-    const box = (widths[c] as number) - (c === 0 && r.indent !== undefined ? r.indent : left) - right;
+    const box = (widths[c] as number) - (c === (spec.indented ?? 0) && r.indent !== undefined ? r.indent : left) - right;
     return Math.max(most, spec.measure.lines(t, size, r.bold === true, box));
   }, 1);
   const height = (n: number): number => Math.max(least, n * size * FIT.leading + top + bottom);

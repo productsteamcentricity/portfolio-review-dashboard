@@ -10,6 +10,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the slide picker says why: "None of this slide's figures is known after the plan". Before, no deck was made ("C-54:post: no
   figure to show"). The page is drawn without its strip of tiles where no tile's figure is known, and a strip given no tile draws
   nothing. No figure changes. Record: [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md), section 6.
+- **The Rebalancing Holding Sheet no longer covers its footnote.** Its names stand indented in the second column and are now
+  measured so. A name that filled its column was planned on one line and took two, and the table then ran over "Amounts in ...";
+  seen at 16 and 17 rows, proven at 14 to 20. Every other table is laid out as before. Record: CR-0065, section 7.
 
 ### Changed (W-292, CR-0065, new dashboard's deck and slide picker; in review)
 - **Pre- and Post-Rebalancing Portfolio Analytics take one slide each** up to about 29 funds (28 with a Screener score; 25 before): the tiles, the

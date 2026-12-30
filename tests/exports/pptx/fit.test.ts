@@ -205,3 +205,25 @@ test('CR-0062: the least height of a table on one page: 9 pt, the tight rows, th
   assert.ok(at(least - 1).pages.length > 1, 'a point less: a second page');
   assert.equal(leastTableHeight(spec(rows(3), { dense: true, box: { ...CONTENT_AREA, w: 20 } })), null, 'columns that do not fit at 9 pt: no height');
 });
+
+test('CR-0065: a row\'s indent is counted in the column the table names; none named: the first, as before', () => {
+  type Line = { client: string; name: string; v: string; indent: number };
+  const book: Line[] = [
+    { client: 'Sample Member One', name: 'Equity', v: '47.36', indent: 7.2 }, { client: '', name: 'Mutual Funds', v: '47.36', indent: 14 },
+    { client: '', name: 'Sample Banking and Financial Services Fund', v: '31.16', indent: 21 }, { client: '', name: 'Sample Liquid Fund', v: '16.20', indent: 21 },
+  ];
+  const of = (w: number, o: Partial<FitTableSpec<Line>> = {}): FitTableSpec<Line> => ({
+    box: { x: 0, y: 0, w, h: 400 }, header: ['Client Name', 'Instrument Name', 'Value'], rows: book, cells: (x) => ({ texts: [x.client, x.name, x.v], indent: x.indent }), wrap: [1, 0],
+    kinds: { isTotal: () => false, isGroupHeader: () => false }, measure: cambria, ...o,
+  });
+  /** Names that take more lines in the box they are drawn in (the second column, each with its own left margin) than their row was planned with. */
+  const short = (t: FitTable<Line>): number => book.filter((x, i) => cambria.lines(x.name, t.size, false, t.widths[1]! - x.indent - t.margin[1]) * t.size * FIT.leading + t.margin[0] + t.margin[2] > t.pages[0]!.rowH[i]! + 0.01).length;
+  let edge = 0;
+  for (let w = 240; w <= 560; w += 2) {
+    const first = fitTable(of(w)), second = fitTable(of(w, { indented: 1 }));
+    assert.deepEqual(fitTable(of(w, { indented: 0 })), first, `${w} pt: no column named is the first column`);
+    assert.equal(short(second), 0, `${w} pt: every name has the lines it is drawn on`);
+    if (short(first) > 0) edge++;
+  }
+  assert.ok(edge > 0, 'names indented in the second column and counted in the first are planned a line short at some width');
+});
