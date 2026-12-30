@@ -106,9 +106,10 @@ function encode(width, height, rgba) {
 /**
  * The palette of RGBA pixels by median cut over their colours, weighted by count: { palette: [[r,g,b,a]...], index:
  * Uint8Array (a palette entry for each pixel) }. A fully transparent pixel is entry 0, (0,0,0,0). Deterministic: ties
- * go by channel order and the colours' own order.
+ * go by channel order and the colours' own order. `apart` (CR-0081): a box's last colour, when it outweighs all the others
+ * of the box, is cut off alone, so that a large black area stays black beside the edge pixels of another colour.
  */
-function quantize(rgba, n, colours) {
+function quantize(rgba, n, colours, apart) {
   const count = new Map();
   for (let i = 0; i < n; i++) { const o = i * 4; if (rgba[o + 3] === 0) continue; const k = rgba.readUInt32BE(o); count.set(k, (count.get(k) || 0) + 1); }
   const all = [...count.keys()].sort((a, b) => a - b).map((k) => ({ k, c: [k >>> 24, (k >>> 16) & 255, (k >>> 8) & 255, k & 255], w: count.get(k) }));
@@ -119,7 +120,7 @@ function quantize(rgba, n, colours) {
     boxes.forEach((b, i) => { if (b.length < 2) return; const [r, ch] = spread(b); const w = b.reduce((s, e) => s + e.w, 0); if (r * Math.sqrt(w) > score) { score = r * Math.sqrt(w); pick = i; chan = ch; } });
     if (pick < 0) break;
     const b = boxes[pick].slice().sort((x, y) => x.c[chan] - y.c[chan] || x.k - y.k), total = b.reduce((s, e) => s + e.w, 0);
-    let acc = 0, cut = 1;
+    let acc = 0, cut = apart ? b.length - 1 : 1;
     for (let i = 0; i < b.length - 1; i++) { acc += b[i].w; if (acc >= total / 2) { cut = i + 1; break; } }
     boxes.splice(pick, 1, b.slice(0, cut), b.slice(cut));
   }
@@ -136,10 +137,10 @@ function quantize(rgba, n, colours) {
   return { palette, index };
 }
 
-/** PNG bytes of RGBA pixels as a palette PNG with alpha (PLTE and tRNS), at most `colours` entries (2 to 256). */
-function encodePalette(width, height, rgba, colours = 64) {
+/** PNG bytes of RGBA pixels as a palette PNG with alpha (PLTE and tRNS), at most `colours` entries (2 to 256); `apart`: see quantize. */
+function encodePalette(width, height, rgba, colours = 64, apart = false) {
   if (!(colours >= 2 && colours <= 256)) throw new RangeError('colours must be 2 to 256');
-  const { palette, index } = quantize(rgba, width * height, colours);
+  const { palette, index } = quantize(rgba, width * height, colours, apart);
   const plte = Buffer.alloc(palette.length * 3), trns = Buffer.alloc(palette.length);
   palette.forEach((c, k) => { plte[3 * k] = c[0]; plte[3 * k + 1] = c[1]; plte[3 * k + 2] = c[2]; trns[k] = c[3]; });
   const rows = filterRows(width, height, 1, (i, cur, s) => { cur[s] = index[i]; }, [0]);

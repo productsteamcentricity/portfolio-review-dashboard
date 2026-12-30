@@ -1,16 +1,18 @@
 /* ============================================================================
-   CR-0022 (W-204): the review's logo.
+   CR-0022 (W-204), CR-0081 (W-311): the review's logo.
    Known answers: the logo files are the ones buildtools/logos/make-logos.mjs
    wrote into buildtools/logos/logos.json; the slide geometry is the deck's
    (the content slides' logo 0.54 in tall, right edge at 13.15 in, centred
    on the title band at 0.45 in; the dividers' 0.42 in tall at 0.16 in, right
-   edge 12.15 in, left of the picture's thin vertical line at about 12.33 in).
+   edge 12.15 in, left of the picture's thin vertical line at about 12.33 in;
+   Centricity Global Private Client 2.6 in wide on both, CR-0081).
 
    Checked on the shipped index.html (tools/engine-host.js):
      1. The logo files: three built-in logos, each a light (white) and a dark
         (black) form; palette PNG with alpha, transparent corners (no box),
-        no metadata, 156 px tall (three times 0.54 in at 96 dpi); the tagline
-        of "Centricity Global Private Client" in the house gold.
+        no metadata, 156 px tall (three times 0.54 in at 96 dpi), the third
+        312; "Centricity Global Private Client" as the company's slides have
+        it, its tagline in the house gold.
      2. A full deck: no slide holds the logo's picture; the layouts do, at most
         three; each slide's layout carries the form its ground needs (title
         band and Disclaimer band: light; divider's white corner: dark); a
@@ -45,8 +47,11 @@ const BL = global.BRAND_LOGOS;
 ok(BL && Object.keys(BL).sort().join() === 'gpc,gpcDark,invictus,invictusDark,onedigital,onedigitalDark',
   '1a. BRAND_LOGOS holds three logos, each in a light and a dark form (' + Object.keys(BL || {}).join(', ') + ')');
 ok(LJ.logos.map(l => l.id + '=' + l.label).join('|') === 'invictus=Centricity Invictus Private Wealth|onedigital=OneDigital|gpc=Centricity Global Private Client' &&
-  LJ.logos.every(l => BL[l.id] === l.light && BL[l.id + 'Dark'] === l.dark) && LJ.tagline === 'Global Private Client',
-  '1b. the page carries the files of buildtools/logos/logos.json, byte for byte; the tagline reads "Global Private Client"');
+  LJ.logos.every(l => BL[l.id] === l.light && BL[l.id + 'Dark'] === l.dark),
+  '1b. the page carries the files of buildtools/logos/logos.json, byte for byte');
+{ const sha = u => require('crypto').createHash('sha256').update(bytesOf(u)).digest('hex').slice(0, 16);
+  ok([BL.invictus, BL.invictusDark, BL.onedigital, BL.onedigitalDark].map(sha).join() === 'a0f306cc8a69f624,53cbc85c17d5f69d,443f128cc48fe5d4,8b1987ff0859517d',
+    '1b2. Invictus and OneDigital are the files of CR-0022, byte for byte (CR-0081 changes the third logo only)'); }
 const info = {};
 LJ.logos.forEach(l => ['light', 'dark'].forEach(f => {
   const b = bytesOf(l[f]), im = png.decode(b), W = im.width, Hh = im.height, A = i => im.rgba[i * 4 + 3];
@@ -57,12 +62,17 @@ LJ.logos.forEach(l => ['light', 'dark'].forEach(f => {
   info[l.id + '.' + f] = { b, W, Hh, ct: im.colourType, corners: [0, W - 1, (Hh - 1) * W, Hh * W - 1].map(A), ink, gold, other, chunks: png.chunkTypes(b).join(',') };
 }));
 const all = Object.values(info);
-ok(all.every(x => x.ct === 3 && x.corners.every(a => a === 0) && x.Hh === 156 && x.chunks === 'IHDR,PLTE,tRNS,IDAT,IEND'),
-  '1c. six palette PNGs with alpha (tRNS), every corner transparent (no box), 156 px tall, no metadata chunk (' + all.map(x => x.W + 'x' + x.Hh + ' ' + x.b.length + ' B').join('; ') + ')');
+ok(Object.keys(info).every(k => { const x = info[k]; return x.ct === 3 && x.corners.every(a => a === 0) && x.Hh === (/^gpc/.test(k) ? 312 : 156) && x.chunks === 'IHDR,PLTE,tRNS,IDAT,IEND'; }),
+  '1c. six palette PNGs with alpha (tRNS), every corner transparent (no box), 156 px tall, the third logo 312, no metadata chunk (' + all.map(x => x.W + 'x' + x.Hh + ' ' + x.b.length + ' B').join('; ') + ')');
 ok(['invictus', 'onedigital'].every(id => info[id + '.light'].ink > 1000 && info[id + '.light'].gold === 0 && info[id + '.dark'].ink === info[id + '.light'].ink && info[id + '.light'].other === 0 && info[id + '.dark'].other === 0),
   '1d. Invictus and OneDigital: the light form is white, the dark form black, the same pixels opaque');
-{ const g = png.decode(bytesOf(LJ.logos.find(l => l.id === 'gpc').light)); let x1 = 0, y1 = 0; for (let y = 0; y < g.height; y++) for (let x = 0; x < g.width; x++) if (g.rgba[(y * g.width + x) * 4 + 3] > 16) { if (x > x1) x1 = x; if (y > y1) y1 = y; }
-  ok(x1 < g.width - 1 && y1 < g.height - 1, '1f. the thickened tagline stays inside its picture (ink to column ' + x1 + ' of ' + g.width + ', row ' + y1 + ' of ' + g.height + ')'); }
+{ const g = png.decode(bytesOf(LJ.logos.find(l => l.id === 'gpc').light)), at = (x, y) => g.rgba.subarray((y * g.width + x) * 4, (y * g.width + x) * 4 + 4);
+  const box = want => { const b = [g.width, g.height, -1, -1]; for (let y = 0; y < g.height; y++) for (let x = 0; x < g.width; x++) if (want(at(x, y))) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } return b; };
+  const any = box(p => p[3] > 16), word = box(p => p[3] >= 128 && p[2] > 250), tag = box(p => p[3] >= 128 && GOLD.every((v, k) => Math.abs(p[k] - v) <= 3));
+  ok(any[0] > 0 && any[1] > 0 && any[2] < g.width - 1 && any[3] < g.height - 1, '1f. the ink stays inside its picture (columns ' + any[0] + ' to ' + any[2] + ' of ' + g.width + ', rows ' + any[1] + ' to ' + any[3] + ' of ' + g.height + ')');
+  /* measured on the company's slide: the word's "C" begins at 17.3 % of the width, the tagline at 18.8 % and ends at 99.9 % */
+  ok(tag[0] > 0.18 * g.width && tag[0] < 0.2 * g.width && tag[2] > word[2] + 0.15 * g.width && tag[1] < word[3] - 0.15 * g.height && tag[3] > word[3] + 0.4 * g.height,
+    '1g. the lettering is the slides\' own arrangement: the tagline begins under the word\'s first letter, its tall letters cross the word\'s foot, and it runs past the word\'s end (word to column ' + word[2] + ' and row ' + word[3] + '; tagline columns ' + tag[0] + ' to ' + tag[2] + ', rows ' + tag[1] + ' to ' + tag[3] + ')'); }
 const within = (x, y) => Math.abs(x - y) <= 0.05 * Math.max(x, y); // the palette is chosen for each form, so edge pixels may differ
 ok(info['gpc.light'].gold > 500 && within(info['gpc.dark'].gold, info['gpc.light'].gold) && info['gpc.light'].ink > 1000 && within(info['gpc.dark'].ink, info['gpc.light'].ink),
   '1e. Centricity Global Private Client: the mark and word white or black, the tagline gold #BD9568 in both forms (' + info['gpc.light'].gold + ' and ' + info['gpc.dark'].gold + ' gold pixels)');
@@ -139,13 +149,21 @@ async function main() {
       g('Picture, logo on a light corner').media[0].equals(bytesOf(BL[id + 'Dark'])) && d.slides.every(s => !s.media.some(b => isLogo(b, LOGO_SET)))));
   }
   ok(res.every(r => /true$/.test(r)), '3a. each built-in logo: light form on the band layouts, dark form on the divider layout, none on a slide (' + res.join(', ') + ')');
-  const gw = LJ.logos.find(l => l.id === 'gpc');
-  ok(tall.gpc.every(b => near(b[3], 0.62) && near(b[1], 0.14) && near(b[0] + b[2], 13.15) && near(b[2], 0.62 * gw.width / gw.height)) &&
-    tall.onedigital.every(b => near(b[3], 0.54)) && tall.invictus.every(b => near(b[3], 0.54)),
-    '3a2. on the dark bands Global Private Client stands 0.62 in high (0.14 in to 0.76 in, the title\'s margins; ' + (0.62 * gw.width / gw.height).toFixed(2) + ' in wide), the other two 0.54 in');
+  const gw = LJ.logos.find(l => l.id === 'gpc'), gh = 2.6 * gw.height / gw.width;
+  /* the title's box: every text box of a content slide that lies on the title band */
+  const titleEnds = full.slides.filter(s => s.layout === band).map(s => (s.xml.match(/<p:sp>[\s\S]*?<\/p:sp>/g) || []).map(boxOf).filter(b => b && b[1] + b[3] <= 1 && b[0] < 1).map(b => b[0] + b[2])).reduce((m, v) => Math.max(m, ...v), 0);
+  ok(tall.gpc.every(b => near(b[2], 2.6) && near(b[3], gh) && near(b[1] + b[3] / 2, 0.45) && near(b[0] + b[2], 13.15)) &&
+    tall.onedigital.every(b => near(b[3], 0.54) && near(b[0] + b[2], 13.15)) && tall.invictus.every(b => near(b[3], 0.54) && near(b[0] + b[2], 13.15)),
+    '3a2. on the dark bands Global Private Client is 2.6 in wide and ' + gh.toFixed(2) + ' in high, the other two 0.54 in high; all three end at 13.15 in and are centred at 0.45 in');
+  ok(titleEnds > 10 && titleEnds + 0.1 < 13.15 - 2.6, '3a2b. every title\'s box ends left of it, whatever the title says (at ' + titleEnds.toFixed(2) + ' in; the logo begins at ' + (13.15 - 2.6).toFixed(2) + ' in)');
   const gc = corner.gpc;
-  ok(gc && near(gc[3], 0.62) && near(gc[1], 0.16) && near(gc[0] + gc[2], 12.15) && gc[2] <= 2.4 && gc[0] > 9.9 && near(corner.invictus[3], 0.42) && near(corner.onedigital[3], 0.42),
-    '3a3. on the dividers\' white corner Global Private Client stands as large as on the band (0.62 in, ' + (gc ? gc[2].toFixed(2) : '?') + ' in wide, left edge ' + (gc ? gc[0].toFixed(2) : '?') + ' in, on white from 9.9 in), the other two 0.42 in');
+  ok(gc && near(gc[2], 2.6) && near(gc[3], gh) && near(gc[1], 0.16) && near(gc[0] + gc[2], 12.15) && near(corner.invictus[3], 0.42) && near(corner.onedigital[3], 0.42),
+    '3a3. on the dividers\' white corner Global Private Client is as large as on the band (left edge ' + (gc ? gc[0].toFixed(2) : '?') + ' in), the other two 0.42 in high');
+  /* the dividers' pictures that are PNGs, read: the logo's place with 0.1 in round it, on the 13.333 x 7.5 in slide */
+  const white = b => { const im = png.decode(b), k = im.width / 13.333, clear = (x, y) => [0, 1, 2].every(c => im.rgba[(y * im.width + x) * 4 + c] >= 250);
+    for (let y = Math.floor((gc[1] - 0.1) * k); y <= Math.ceil((gc[1] + gc[3] + 0.1) * k); y++) for (let x = Math.floor((gc[0] - 0.1) * k); x <= Math.ceil((gc[0] + gc[2] + 0.1) * k); x++) if (!clear(x, y)) return false; return true; };
+  const pngs = Object.keys(pics).filter(k => k !== 'disc' && pics[k] && pics[k][0] === 0x89);
+  ok(pngs.length >= 2 && pngs.every(k => white(pics[k])), '3a3b. it stands on white there, 0.1 in round it too, read from the pictures (' + pngs.join(', ') + ')');
   const up = png.encode(3, 2, Buffer.from([255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255]));
   const upUri = 'data:image/png;base64,' + up.toString('base64');
   set(upUri, upUri);

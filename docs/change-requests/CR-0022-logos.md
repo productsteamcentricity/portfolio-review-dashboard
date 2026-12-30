@@ -6,6 +6,7 @@
 - **Status:** published on 23 Dec 2026 (PR #281, main `6234b7c`), in one release with CR-0020, CR-0025 and
   CR-0027, after the owner's check of a sample deck in PowerPoint (22 Dec 2026: "Yes, it looks right").
 - **Review:** one independent review of the code and the slides (rounds 1 to 3); every follow-up taken up in this change.
+- **Later:** the lettering of the third logo, and the size it is drawn at, are those of [CR-0081](CR-0081-gpc-lettering.md) (30 Dec 2026).
 
 ## What changes
 
