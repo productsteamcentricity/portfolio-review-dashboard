@@ -25,6 +25,29 @@
 // - D75: a new holding of a fund another member holds takes that fund's classification from the existing holding,
 //   the client the row names and no distributor; a Top-Up percent is a percent of the holding's current market value;
 //   money into a holding another row redeems is refused.
+// - D467 (CR-0070; the owner, 30 Dec 2026: "I can either enter percentage or amount"): a New Addition takes a percent too. It has
+//   no holding of its own, so its percent is of the portfolio of the client the row names (portfolioPaise below); a Top-Up's stays
+//   of its holding, as on the live page (D478).
+//   In units (the owner, the same day: "Tax calculation and rebalancing should always be done on number of units"): what is typed
+//   for a sale becomes units at once, to 0.001 (the whole is every unit on file), and the sale is worth those units at the
+//   holding's own value per unit (engine/plan-units.ts). That can differ from the amount typed by less than the value of 0.001
+//   unit, and no row is refused for it: money typed to take the whole of a sale takes the whole of what the units come to, so
+//   a plan that nets to zero as typed nets to zero (destinationAmounts, additionsTaken). A fund that is bought keeps its amount to the
+//   paisa; its units are that amount at the review's value per unit. A holding without units on file is worked in rupees; a fund
+//   not held yet has its units at the NAV of the day of purchase.
+// - D487 (the Moderator's): what trades on an exchange is sold in whole units, the nearest that is not above what is held, and
+//   bought in the whole units its amount pays for; a holding of which 0.001 unit is worth more than Rs 100 is worked in rupees
+//   (IN_RUPEES says why). A sale can then differ from the amount typed by up to half of one unit's value, a share's lakh and
+//   more. Money typed for the whole of a sale still takes the whole of it, at any size (D493). Money typed for another sum
+//   stays as typed once the difference passes Rs 100 (CARRIED_PAISE), so a plan may put in more than its sales bring, or less:
+//   its balance says so, and `wholeUnits` how much of it comes from the whole units. A row's proposed funds are too much only
+//   where they take more than was typed AND more than the units come to.
+// - D507 (the Moderator's): a sale or a purchase that comes to no unit is no action: its row is refused, with what one unit is
+//   worth, whatever its proposed funds are. A Partial Rebalance with nothing typed yet is no such row (D511): it moves nothing, and
+//   the export's own checks name it (views/observations-vm.ts rebalancingRefusal).
+// - D510 (the Moderator's): a purchase in whole units is worth its units, as a sale is, at the value per unit of the holding, or of
+//   another member's where the client has none. The rest of its money goes into no holding: it stays with what the plan leaves over
+//   (totals.unallocated), and `unspent` says how much of that it is.
 // - D73: a fund with no product from its source carries the product "Not classified", never "Mutual Funds" by guess.
 // - D94 (1), revised by D98 (W-136; the ticket check TC-18 A1 to A3, A8): a client "already holds" a fund only through an
 //   INCLUDED holding of the same instrument and the same plan (holdsListedFund below); an excluded holding never blocks a
@@ -36,13 +59,17 @@ import type { Holding } from '../model/holding.ts';
 import type { AccountId, ClientId, HoldingId, InstrumentRef, ProductClass } from '../model/ids.ts';
 import type { Value } from '../model/value.ts';
 import type {
-  ClientNet, Destination, FundChoice, FundListName, HoldingChange, Paise, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRefusal,
-  ScenarioRow, ScenarioRowId,
+  ClientNet, Destination, FundChoice, FundListName, HoldingChange, Moved, Paise, Quantity, RowOutcome, ScenarioOutcome, ScenarioPlan,
+  ScenarioRefusal, ScenarioRow, ScenarioRowId, UnitWorth,
 } from '../model/scenario.ts';
 import { STATUS } from '../model/status.ts';
 import { idFactory, keyOf, normaliseLabel } from './ids.ts';
 import { missing, present } from './value.ts';
 import { isDirectKey } from './match/rekey.ts';
+import {
+  amountOfUnits, rupeesWhy, UNIT_DECIMALS, UNIT_STEP, UNIT_STEP_PAISE_MAX, unitsBought, unitsOfAmount, unitsOnFile, unitStep, valuePerUnit, wholeUnitsIn,
+  type RupeesWhy, type UnitHolding,
+} from './plan-units.ts';
 
 /** Paise in one Crore. */
 export const PAISE_PER_CRORE = 1_000_000_000;
@@ -55,6 +82,9 @@ export const NOT_COMPUTED = 'not computed after a plan';
 
 /** The reason of the invested value of a holding that had a redemption (D71; V-133b F5, D82). */
 export const NOT_COMPUTED_REDEEMED = 'not computed: the cost of the units redeemed is not known';
+
+/** The reason of the units of a fund not held before the plan: no value per unit is on file for it (CR-0070). */
+export const UNITS_AT_PURCHASE = 'units at the NAV of the day of purchase';
 
 /** The product of a fund whose source does not say what it is (D73). */
 export const NOT_CLASSIFIED = 'Not classified';
@@ -85,6 +115,9 @@ export const REASON = {
   sameId: 'two rows share one id',
   noHolding: 'choose the holding',
   shareBelowZero: "a proposed fund's share is zero or more",
+  /** D507: the amount comes to no unit; what one is worth stands beside it (ScenarioRefusal.unit). */
+  nothingSold: 'nothing would be sold',
+  nothingBought: 'nothing would be bought',
 } as const;
 
 // ---------- money helpers (exported for the tests and the screen) ----------
@@ -93,6 +126,19 @@ export const REASON = {
 // Exact round trip with croreOfPaise below about 4.5e15 paise (4.5 million Crore in one holding): far above any portfolio.
 export function paiseOfCrore(v: number): Paise {
   return Math.round(v * PAISE_PER_CRORE);
+}
+
+/** A holding's market value as a plan counts it: 0 for one the review leaves out or that has no market value. */
+const countedPaise = (h: Holding): Paise => (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? paiseOfCrore(h.cmv.v) : 0);
+
+/**
+ * The market value, in paise, of the holdings a review counts for one client: what the percent of a New Addition is of (D467). A
+ * holding with no market value adds nothing, as in the strip's Total Portfolio CMV.
+ */
+export function portfolioPaise(holdings: Iterable<Holding>, client: ClientId): Paise {
+  let sum = 0;
+  for (const h of holdings) if (h.clientId === client) sum += countedPaise(h);
+  return sum;
 }
 
 /** Whole paise as Crore. */
@@ -152,6 +198,136 @@ export function splitByWeights(total: Paise, weights: readonly number[]): Paise[
   return parts.map((p) => Number(p));
 }
 
+// ---------- a plan worked in units (D467, CR-0070) ----------
+
+const sumOf = (xs: readonly number[]): number => xs.reduce((s, x) => s + x, 0);
+/** Several parts as one: their money, and their units (null when one of them has none). */
+export const together = (parts: readonly Moved[]): Moved => ({
+  paise: sumOf(parts.map((p) => p.paise)), units: parts.some((p) => p.units === null) ? null : plainUnits(sumOf(parts.map((p) => p.units!))),
+});
+/** Units after a sum or a difference, without the last digits a computer adds (a portfolio file gives units to at most six decimals). */
+const plainUnits = (u: number): number => Math.round(u * 1e6) / 1e6;
+
+/** D487: whether a row's holdings, one fund, are bought and sold in whole units. */
+export const inWholeUnits = (holdings: readonly Holding[]): boolean => holdings.some((h) => valuePerUnit(h) !== null && unitStep(h) === 1);
+
+/** D487: how far the units of a sale may come from the amount typed before the money beside it counts it as another sum: Rs 100, the most
+ * that 0.001 unit may be worth. */
+export const CARRIED_PAISE: Paise = UNIT_STEP_PAISE_MAX;
+/** What the money beside a sale is measured against: the sale as typed, while its units come within Rs 100 of it; else what they come to. */
+export const bringsOf = (asked: Paise, release: Paise): Paise => (Math.abs(release - asked) <= CARRIED_PAISE ? asked : release);
+
+/** Whole units over holdings by the units each holds, by largest remainder; what a holding has not whole goes to the one with most left. */
+function shareWhole(total: number, weights: readonly number[], room: readonly number[]): number[] {
+  const parts = splitByWeights(Math.min(wholeUnitsIn(total), sumOf(room)), weights), out = parts.map((n, i) => Math.min(n, room[i]!));
+  for (let over = sumOf(parts) - sumOf(out); over > 0;) {
+    const left = room.map((r, i) => r - out[i]!), k = left.indexOf(Math.max(...left)), more = Math.min(over, left[k]!);
+    out[k]! += more;
+    over -= more;
+  }
+  return out;
+}
+
+/** Units over holdings by the units each holds, in steps of 0.001 or of a whole unit (D487): by largest remainder (D68), never more than a
+ * holding has. */
+function shareUnits(total: number, held: readonly number[], step: number): number[] {
+  if (held.length === 1) return [total];
+  const steps = 10 ** UNIT_DECIMALS, sum = sumOf(held);
+  // past what a thousandth can be told in
+  if (!Number.isSafeInteger(Math.round(sum * steps))) return held.map((u) => Math.min(u, total * (u / sum))).map((u) => (step === 1 ? Math.floor(u) : u));
+  const weights = held.map((u) => Math.round(u * steps));
+  if (step === 1) return shareWhole(total, weights, held.map(wholeUnitsIn));
+  const parts = weights.some((w) => w > 0) ? splitByWeights(Math.round(total * steps), weights).map((n) => n / steps) : held.map(() => 0);
+  return parts.map((u, i) => Math.min(held[i]!, u));
+}
+
+/** The holdings of one fund that are worked in units, read as one holding: where each stands, the units it has, and the step they go in;
+ * null while none is. */
+function asOne(holdings: readonly Holding[]): { at: number[]; held: number[]; one: UnitHolding; step: number } | null {
+  const at = holdings.flatMap((h, i) => (valuePerUnit(h) === null ? [] : [i]));
+  if (at.length === 0) return null;
+  const held = at.map((i) => unitsOnFile(holdings[i]!)!), step = inWholeUnits(holdings) ? 1 : UNIT_STEP;
+  const first = holdings[at.find((i) => unitStep(holdings[i]!) === step) ?? at[0]!]!, prov = { sources: [], method: SCENARIO_METHOD };
+  if (at.length === 1) return { at, held, one: first, step };
+  const cmv = present(croreOfPaise(sumOf(at.map((i) => countedPaise(holdings[i]!)))), 'cr', prov);
+  return { at, held, one: { ...first, units: present(sumOf(held), 'units', prov), cmv, mergeGaps: [] }, step };
+}
+
+/** D507: the least of a fund that can be sold or bought, and its worth, for a refusal; nothing without a value per unit. */
+function unitOf(holdings: readonly Holding[]): { unit?: UnitWorth } {
+  const joined = asOne(holdings), per = joined && valuePerUnit(joined.one);
+  return joined && per ? { unit: { step: joined.step, paise: Math.round(per * joined.step) } } : {};
+}
+
+/**
+ * What a sale takes from each holding of a row, in review order. `asked`: the amount typed in paise, zero or more; the units that is
+ * of all the holdings together, to 0.001 or whole ones (D487), are shared by the units each holds, and each gives those units at its own
+ * value per unit. 'whole', or the whole value, is every unit on file. A holding without units on file gives its share of the amount in
+ * rupees.
+ */
+export function saleOf(holdings: readonly Holding[], asked: Paise | 'whole'): Moved[] {
+  const values = holdings.map(countedPaise);
+  const whole = holdings.map((h, i): Moved => ({ paise: values[i]!, units: unitsOnFile(h) }));
+  if (asked === 'whole' || (asked > 0 && asked >= sumOf(values))) return whole;
+  const out = splitByWeights(asked, values).map((paise): Moved => ({ paise, units: null }));
+  const joined = asOne(holdings);
+  if (joined === null) return out;
+  const { at, held, one, step } = joined;
+  const total = unitsOfAmount(one, sumOf(at.map((i) => out[i]!.paise)), step);
+  if (total === null) return out; // the accounts together a hair past the Rs 100 of plan-units.ts: in rupees
+  const sold = shareUnits(total, held, step);
+  at.forEach((i, k) => {
+    const paise = amountOfUnits(holdings[i]!, sold[k]!)!;
+    out[i] = paise >= values[i]! ? whole[i]! : { paise, units: paise === 0 ? 0 : sold[k]! };
+  });
+  return out;
+}
+
+/**
+ * What `paise` put into the holdings of a fund buys: the money split by their values (all of it into the first while none has a value),
+ * and its units at the review's value per unit, to 0.001; null for a holding without one. What goes in whole units (D487) is worth the
+ * units bought (D510), so that the parts can come to less than `paise`: one client's accounts buy together, what one has over with the
+ * others' (D507), and what still pays for no unit is in no part.
+ */
+export function purchaseOf(holdings: readonly Holding[], paise: Paise): Moved[] {
+  const values = holdings.map(countedPaise), whole = inWholeUnits(holdings);
+  const parts = values.some((v) => v > 0) ? splitByWeights(paise, values) : holdings.map((_, k) => (k === 0 ? paise : 0));
+  const out = holdings.map((h, i): Moved => ({ paise: parts[i]!, units: values[i]! > 0 ? unitsBought(h, parts[i]!, whole ? 1 : UNIT_STEP) : null }));
+  if (whole) for (const client of new Set(holdings.map((h) => h.clientId))) {
+    const own = holdings.flatMap((h, i) => (h.clientId === client && out[i]!.units !== null ? [{ of: out[i]!, per: valuePerUnit(h)! }] : []));
+    const over = own.map((x) => x.of.paise - x.of.units! * x.per);
+    let room = sumOf(own.map((x) => x.of.paise)), rest = sumOf(over);
+    // the account with most over first, the earlier of two alike
+    for (const k of own.map((_, i) => i).sort((a, b) => over[b]! - over[a]!)) {
+      if (own[k]!.per > rest + 0.5) continue;
+      own[k]!.of.units! += 1;
+      rest -= own[k]!.per;
+    }
+    for (const x of own) {
+      x.of.paise = Math.min(room, Math.round(x.of.units! * x.per));
+      room -= x.of.paise;
+    }
+  }
+  return out;
+}
+/** The same as one: the money and its units; null while some of it has no value per unit. */
+export const boughtOf = (holdings: readonly Holding[], paise: Paise): Moved => together(purchaseOf(holdings, paise).filter((p) => p.paise > 0));
+
+/**
+ * What the Top-Ups and New Additions of a plan take. `left`: what the sales leave, `worked` in units and `typed`, a sale that comes to
+ * another sum than typed counted as what it comes to (bringsOf); `asTyped`: with every sale as typed. When the additions typed take the
+ * whole of what the sales typed leave (or would only pass it by what a sale carries), they take the whole of what the sales leave, by
+ * largest remainder: the plan nets to zero as typed. Else each is as typed; so too where the units leave nothing for one of them (D487,
+ * D507): a purchase the analyst typed is not struck out.
+ */
+export function additionsTaken(adds: readonly Paise[], left: { typed: Paise; worked: Paise }, asTyped: Paise = left.typed): Paise[] {
+  const sum = sumOf(adds);
+  const typed = left.typed - sum, worked = left.worked - sum;
+  const whole = sum === asTyped || typed === 0 || Math.sign(typed) * Math.sign(worked) < 0;
+  const parts = whole && sum > 0 && left.worked > 0 ? splitByWeights(left.worked, adds) : adds;
+  return parts.some((p, i) => p === 0 && adds[i]! > 0) ? [...adds] : [...parts];
+}
+
 // ---------- which fund a holding is (D94 (1), W-136) ----------
 
 /** The universe a fund list table's keys belong to: the matcher's product class of a holding resolved to one of them
@@ -192,11 +368,15 @@ export function holdsListedFund(h: Holding, fund: { list: unknown; key: unknown 
 
 type Info = { h: Holding; idx: number; paise: Paise | null };
 type Target = { kind: 'existing'; infos: Info[] } | { kind: 'new'; template: Holding | null };
-type Delta = { minus: Paise; plus: Paise; exited: boolean; rows: ScenarioRowId[] };
+/** Units sold and bought: null once a part of either has no units. */
+type Delta = { minus: Paise; plus: Paise; sold: number | null; bought: number | null; exited: boolean; rows: ScenarioRowId[] };
+const plusUnits = (a: number | null, b: number | null): number | null => (a === null || b === null ? null : a + b);
 
 const isWhole = (n: number): boolean => Number.isSafeInteger(n);
 const quantityWhole = (q: Quantity | undefined): boolean =>
   !!q && (q.basis === 'amount' ? isWhole(q.paise) : q.basis === 'pct' ? isWhole(q.bp) : false);
+/** D511: whether an amount or a percent has been typed: a row starts at zero. */
+export const isTyped = (q: Quantity): boolean => (q.basis === 'amount' ? q.paise : q.bp) !== 0;
 /** A quantity that is not there at all (input outside the types: D94 (3) gives it its own existing sentence). */
 const absentQ = (q: unknown): boolean => q === null || typeof q !== 'object';
 /** A destination that is not an object (D94 (3): "name the fund"). */
@@ -268,14 +448,22 @@ export function applyScenario(
   };
 
   /** The clients funding a redeemed row, in review order, with each one's share of the release. */
-  const fundersOf = (infos: Info[], parts: Paise[]): { client: ClientId | null; paise: Paise; first: Holding }[] => {
+  const fundersOf = (infos: Info[], sold: readonly Moved[]): { client: ClientId | null; paise: Paise; first: Holding }[] => {
     const out: { client: ClientId | null; paise: Paise; first: Holding }[] = [];
     infos.forEach((x, k) => {
       const f = out.find((o) => o.client === x.h.clientId);
-      if (f) f.paise += parts[k]!;
-      else out.push({ client: x.h.clientId, paise: parts[k]!, first: x.h });
+      if (f) f.paise += sold[k]!.paise;
+      else out.push({ client: x.h.clientId, paise: sold[k]!.paise, first: x.h });
     });
     return out;
+  };
+
+  /** The money a Top-Up or a New Addition adds, from what its percent is of, or why it is refused: zero or below (D82), also a percent
+   * that comes to no money, and a sum past the whole numbers a plan can hold. */
+  const additionOf = (q: Quantity, base: Paise): Paise | string => {
+    if ((q.basis === 'amount' ? q.paise : q.bp) <= 0) return REASON.addBelowZero;
+    const add = amountOf(q, base);
+    return add <= 0 ? REASON.addBelowZero : isWhole(add) ? add : REASON.whole;
   };
 
   // ---- 1. validate every row ----
@@ -283,16 +471,12 @@ export function applyScenario(
   const seenIds = new Set<string>();
   const firstAny = new Map<HoldingId, number>();
   const firstRedeem = new Map<HoldingId, number>();
-  /** Per valid row: its holdings in review order, the release and its parts (redeem rows), the addition (Top-Up). */
-  const prepared: { infos: Info[]; release: Paise; parts: Paise[]; add: Paise }[] = [];
+  /** Per valid row: its holdings in review order, the sale as typed and what it takes from each holding (redeem rows), the addition as typed. */
+  const prepared: { infos: Info[]; asked: Paise; sold: Moved[]; add: Paise }[] = [];
 
   rows.forEach((row, i) => {
     const pos = i + 1;
-    const refuse = (reason: string, amounts?: ScenarioRefusal['amounts']): void => {
-      const rowId = (row as { id?: ScenarioRowId } | null)?.id as ScenarioRowId;
-      refusals.push(amounts ? { rowId, row: pos, reason, amounts } : { rowId, row: pos, reason });
-    };
-    const check = (): string | { reason: string; amounts: { requested: Paise; available: Paise } } | null => {
+    const check = (): string | Omit<ScenarioRefusal, 'rowId' | 'row'> | null => {
       if (!row || !ACTIONS.has(row.action)) return REASON.unknownAction;
       if (seenIds.has(row.id)) return REASON.sameId;
       seenIds.add(row.id);
@@ -307,8 +491,8 @@ export function applyScenario(
 
       if (row.action === 'New Addition') {
         if (!clientIds.has(row.client)) return REASON.clientGone;
-        if (row.add.basis !== 'amount') return REASON.whole;
-        if (row.add.paise <= 0) return REASON.addBelowZero; // D82: zero is refused
+        const add = additionOf(row.add, portfolioPaise(holdings, row.client));
+        if (typeof add === 'string') return add;
         const f = row.fund;
         if (!f) return REASON.nameFund;
         if (f.kind === 'held') {
@@ -322,7 +506,7 @@ export function applyScenario(
           // at zero or above is open, so "use Top-Up" is true).
           return t.infos.every((x) => x.paise !== null && x.paise < 0) ? REASON.negative : REASON.alreadyHolds;
         }
-        prepared[i] = { infos: [], release: 0, parts: [], add: row.add.paise };
+        prepared[i] = { infos: [], asked: 0, sold: [], add };
         return null;
       }
 
@@ -351,33 +535,32 @@ export function applyScenario(
       }
       infos.sort((a, b) => a.idx - b.idx);
       const value = infos.reduce((s, x) => s + (x.paise ?? 0), 0);
-      const weights = infos.map((x) => x.paise ?? 0);
 
       if (row.action === 'Retain') {
-        prepared[i] = { infos, release: 0, parts: infos.map(() => 0), add: 0 };
+        prepared[i] = { infos, asked: 0, sold: [], add: 0 };
         return null;
       }
       if (row.action === 'Top-Up') {
-        const q = row.add;
-        if ((q.basis === 'amount' ? q.paise : q.bp) <= 0) return REASON.addBelowZero; // D82: zero is refused
-        const add = amountOf(q, value);
-        if (add <= 0) return REASON.addBelowZero; // a percent that comes to no money
-        if (add > 0 && value === 0 && infos.length > 1) return REASON.noValueAdd;
-        prepared[i] = { infos, release: 0, parts: value === 0 ? infos.map((_, k) => (k === 0 ? add : 0)) : splitByWeights(add, weights), add };
+        const add = additionOf(row.add, value);
+        if (typeof add === 'string') return add;
+        if (value === 0 && infos.length > 1) return REASON.noValueAdd;
+        prepared[i] = { infos, asked: 0, sold: [], add };
         return null;
       }
 
       // Exit or Partial Rebalance
-      let release: Paise;
-      if (row.action === 'Exit') release = value;
+      let asked: Paise;
+      if (row.action === 'Exit') asked = value;
       else {
         const q = row.redeem;
         if (q.basis === 'amount' ? q.paise < 0 : q.bp < 0 || q.bp > 10000) return REASON.redeemRange;
-        release = amountOf(q, value);
-        if (release > value) return { reason: REASON.tooLarge, amounts: { requested: release, available: value } };
+        asked = amountOf(q, value);
+        if (asked > value) return { reason: REASON.tooLarge, amounts: { requested: asked, available: value } };
       }
-      const parts = row.action === 'Exit' ? weights : splitByWeights(release, weights);
-      const funders = fundersOf(infos, parts);
+      const hs = infos.map((x) => x.h), sold = saleOf(hs, row.action === 'Exit' ? 'whole' : asked);
+      // D507, where something was typed (D511)
+      if (row.action === 'Partial Rebalance' && isTyped(row.redeem) && together(sold).paise === 0) return { reason: REASON.nothingSold, ...unitOf(hs) };
+      const funders = fundersOf(infos, sold);
       let bpSum = 0;
       let amountSum = 0;
       for (const d of row.destinations) {
@@ -408,29 +591,72 @@ export function applyScenario(
           }
         }
       }
-      if (bpSum > 10000) return REASON.destTooMuch;
-      if (amountSum + amountOf({ basis: 'pct', bp: bpSum }, release) > release) return REASON.destTooMuch;
-      prepared[i] = { infos, release, parts, add: 0 };
+      // more than was typed, and more than the units come to (D487)
+      const over = (sale: Paise): boolean => amountSum + amountOf({ basis: 'pct', bp: bpSum }, sale) > sale;
+      if (bpSum > 10000 || (over(asked) && over(together(sold).paise))) return REASON.destTooMuch;
+      prepared[i] = { infos, asked, sold, add: 0 };
       return null;
     };
     const r = check();
-    if (r === null) return;
-    if (typeof r === 'string') refuse(r);
-    else refuse(r.reason, r.amounts);
+    if (r !== null) refusals.push({ rowId: (row as { id?: ScenarioRowId } | null)?.id as ScenarioRowId, row: pos, ...(typeof r === 'string' ? { reason: r } : r) });
   });
-  if (refusals.length > 0) return { kind: 'refused', refusals };
 
-  // ---- 2. apply ----
+  // ---- 2. what the money comes to, of the rows not refused ----
+  /** Per redeemed row: what each proposed fund takes; the money the sales leave without one, as typed and as worked. */
+  const taken: Paise[][] = [];
+  const left = { typed: 0, worked: 0 };
+  /** The same with every sale as typed; and what the sales in whole units leave more (below zero: less) than typed. */
+  let asTyped = 0, wholeUnits = 0;
+  rows.forEach((row, i) => {
+    if (!prepared[i] || !isRedeem(row)) return;
+    const { infos, asked, sold } = prepared[i]!;
+    const release = together(sold).paise;
+    taken[i] = destinationAmounts(row.destinations, release, asked);
+    const typed = asked - sumOf(destinationAmounts(row.destinations, asked)), worked = release - sumOf(taken[i]!);
+    asTyped += typed;
+    left.typed += bringsOf(asked, release) === asked ? typed : worked;
+    left.worked += worked;
+    if (inWholeUnits(infos.map((x) => x.h))) wholeUnits += worked - typed;
+  });
+  const adds = additionsTaken(rows.map((_, i) => prepared[i]?.add ?? 0), left, asTyped);
+  /** What each client who funds row `i` puts into its proposed fund `j`. */
+  const partsOf = (i: number, j: number): { client: ClientId | null; paise: Paise; first: Holding }[] => {
+    const funders = fundersOf(prepared[i]!.infos, prepared[i]!.sold), split = splitByWeights(taken[i]![j]!, funders.map((f) => f.paise));
+    return funders.map((f, k) => ({ ...f, paise: split[k]! }));
+  };
+  /** The holdings that tell a client what one unit of a fund is worth: his own, or another member's where he has none. */
+  const pricedBy = (fund: FundChoice, client: ClientId | null): readonly Holding[] => {
+    const t = targetOf(fund, client);
+    return t.kind === 'existing' ? t.infos.map((x) => x.h) : t.template ? [t.template] : [];
+  };
+  // D507: a purchase that pays for no unit (of a fund whose value per unit is not on file, no one can tell)
+  rows.forEach((row, i) => {
+    const p = prepared[i];
+    if (!p || row.action === 'Retain') return;
+    const funds = isRedeem(row) ? row.destinations.map((d, j) => partsOf(i, j).map((f) => ({ into: pricedBy(d.fund, f.client), paise: f.paise })))
+      : [[{ into: row.action === 'Top-Up' ? p.infos.map((x) => x.h) : pricedBy(row.fund, row.client), paise: adds[i]! }]];
+    const at = funds.findIndex((parts) => {
+      const put = parts.filter((x) => x.paise > 0);
+      return put.length > 0 && put.every((x) => x.into.length > 0 && boughtOf(x.into, x.paise).units === 0);
+    });
+    if (at < 0) return;
+    const { into } = funds[at]!.find((x) => x.paise > 0)!, unit = unitOf(into).unit!;
+    const fund = isRedeem(row) ? { name: fundName(row.destinations[at]!.fund) ?? into[0]!.instrumentName, at } : null;
+    refusals.push({ rowId: row.id, row: i + 1, reason: REASON.nothingBought, unit: fund ? { ...unit, fund } : unit });
+  });
+  if (refusals.length > 0) return { kind: 'refused', refusals: refusals.sort((a, b) => a.row - b.row) };
+
+  // ---- 3. apply ----
   const deltas = new Map<HoldingId, Delta>();
   const deltaOf = (id: HoldingId): Delta => {
     let d = deltas.get(id);
-    if (!d) deltas.set(id, (d = { minus: 0, plus: 0, exited: false, rows: [] }));
+    if (!d) deltas.set(id, (d = { minus: 0, plus: 0, sold: 0, bought: 0, exited: false, rows: [] }));
     return d;
   };
   const touch = (d: Delta, rowId: ScenarioRowId): void => {
     if (!d.rows.includes(rowId)) d.rows.push(rowId);
   };
-  const added: { h: Holding; paise: Paise; rowId: ScenarioRowId }[] = [];
+  const added: { h: Holding; bought: Moved; rowId: ScenarioRowId }[] = [];
   const newId = idFactory<'holding'>('hp');
   const accountOf = idFactory<'account'>('ap');
   const clientLabelOf = (c: ClientId | null): string | null => {
@@ -446,29 +672,45 @@ export function applyScenario(
   };
   let totalReleased = 0;
   let totalDeployed = 0;
+  let unspent = 0;
   let rowsMovingMoney = 0;
 
-  /** Puts `paise` of `fund` for `client` into its holding(s) or one new holding keyed by `key`. */
-  const deliver = (row: ScenarioRow, fund: FundChoice, client: ClientId | null, paise: Paise, key: string, funding: Holding | null): void => {
-    if (paise === 0) return;
-    addTo(received, client, paise);
-    const t = targetOf(fund, client);
-    if (t.kind === 'existing') {
-      const w = t.infos.map((x) => x.paise ?? 0);
-      const parts = w.some((v) => v > 0) ? splitByWeights(paise, w) : t.infos.map((_, k) => (k === 0 ? paise : 0));
-      t.infos.forEach((x, k) => {
-        if (parts[k]! === 0) return;
-        const d = deltaOf(x.h.id);
-        d.plus += parts[k]!;
-        touch(d, row.id);
-      });
-      return;
-    }
-    added.push({ h: newHolding(fund, t.template, client, paise, key, funding), paise, rowId: row.id });
+  /** Puts money into holdings of the review; the parts bought. */
+  const buy = (row: ScenarioRow, infos: readonly Info[], paise: Paise): Moved[] => {
+    const parts = purchaseOf(infos.map((x) => x.h), paise);
+    infos.forEach((x, k) => {
+      const part = parts[k]!;
+      if (part.paise === 0) return;
+      const d = deltaOf(x.h.id);
+      d.plus += part.paise;
+      d.bought = plusUnits(d.bought, part.units);
+      touch(d, row.id);
+      addTo(received, x.h.clientId, part.paise);
+    });
+    return parts.filter((p) => p.paise > 0);
   };
 
-  const newHolding = (fund: FundChoice, template: Holding | null, client: ClientId | null, paise: Paise, key: string, funding: Holding | null): Holding => {
-    const cr = croreOfPaise(paise);
+  /** Puts `paise` of `fund` for `client` into its holding(s) or one new holding keyed by `key`; the parts bought. */
+  const deliver = (row: ScenarioRow, fund: FundChoice, client: ClientId | null, paise: Paise, key: string, funding: Holding | null): Moved[] => {
+    if (paise === 0) return [];
+    const t = targetOf(fund, client);
+    if (t.kind === 'existing') return buy(row, t.infos, paise);
+    const bought: Moved = t.template && inWholeUnits([t.template]) ? boughtOf([t.template], paise) : { paise, units: null };
+    if (bought.paise === 0) return []; // one client's part of a fund that another's buys
+    addTo(received, client, bought.paise);
+    added.push({ h: newHolding(fund, t.template, client, bought, key, funding), bought, rowId: row.id });
+    return [bought];
+  };
+  /** What a purchase of `paise` comes to; what of it buys no whole unit stays with what the plan leaves over (D510). */
+  const spend = (paise: Paise, parts: readonly Moved[]): Moved => {
+    const bought = together(parts);
+    totalDeployed += bought.paise;
+    unspent += paise - bought.paise;
+    return bought;
+  };
+
+  const newHolding = (fund: FundChoice, template: Holding | null, client: ClientId | null, bought: Moved, key: string, funding: Holding | null): Holding => {
+    const cr = croreOfPaise(bought.paise);
     const first = funding ?? holdings.find((x) => x.clientId === client) ?? holdings[0] ?? null;
     const src = first ?? template;
     if (!src) throw new RangeError('a plan cannot add a holding to a review that has none');
@@ -513,7 +755,7 @@ export function applyScenario(
       folios: [],
       folioIds: [],
       purchaseDate: nc,
-      units: nc,
+      units: bought.units === null ? missing(STATUS.NOT_APPLICABLE, UNITS_AT_PURCHASE) : present(bought.units, 'units', prov),
       invested: present(cr, 'cr', prov),
       cmv: present(cr, 'cr', prov),
       fileGain: nc,
@@ -525,54 +767,36 @@ export function applyScenario(
     };
   };
 
-  rows.forEach((row, i) => {
+  const outcomes = rows.map((row, i): RowOutcome => {
     const p = prepared[i]!;
-    if (row.action === 'Retain') return;
-    if (row.action === 'New Addition') {
-      if (p.add > 0) rowsMovingMoney++;
-      totalDeployed += p.add;
-      deliver(row, row.fund, row.client, p.add, keyOf([row.id, 'new', row.client]), null);
-      return;
-    }
-    if (row.action === 'Top-Up') {
-      if (p.add > 0) rowsMovingMoney++;
-      totalDeployed += p.add;
-      p.infos.forEach((x, k) => {
-        const part = p.parts[k]!;
-        if (part === 0) return;
-        const d = deltaOf(x.h.id);
-        d.plus += part;
-        touch(d, row.id);
-        addTo(received, x.h.clientId, part);
-      });
-      return;
+    if (row.action === 'Retain') return { rowId: row.id, paise: 0, units: 0, destinations: [] };
+    if (row.action === 'New Addition' || row.action === 'Top-Up') {
+      const add = adds[i]!;
+      if (add > 0) rowsMovingMoney++;
+      const bought = spend(add, row.action === 'Top-Up' ? buy(row, p.infos, add) : deliver(row, row.fund, row.client, add, keyOf([row.id, 'new', row.client]), null));
+      return { rowId: row.id, ...bought, destinations: [] };
     }
     // Exit or Partial Rebalance
-    if (p.release > 0) rowsMovingMoney++;
-    totalReleased += p.release;
+    const release = together(p.sold);
+    if (release.paise > 0) rowsMovingMoney++;
+    totalReleased += release.paise;
     p.infos.forEach((x, k) => {
-      const part = p.parts[k]!;
-      const exited = row.action === 'Exit' || (part > 0 && part === x.paise);
-      if (part === 0 && !exited) return;
+      const part = p.sold[k]!;
+      const exited = row.action === 'Exit' || (part.paise > 0 && part.paise === x.paise);
+      if (part.paise === 0 && !exited) return;
       const d = deltaOf(x.h.id);
-      d.minus += part;
+      d.minus += part.paise;
+      d.sold = plusUnits(d.sold, part.units);
       d.exited = d.exited || exited;
       touch(d, row.id);
-      addTo(released, x.h.clientId, part);
+      addTo(released, x.h.clientId, part.paise);
     });
-    const funders = fundersOf(p.infos, p.parts);
-    const amounts = destinationAmounts(row.destinations, p.release);
-    row.destinations.forEach((dest, j) => {
-      const amount = amounts[j]!;
-      totalDeployed += amount;
-      const split = splitByWeights(amount, funders.map((f) => f.paise));
-      funders.forEach((f, k) => {
-        deliver(row, dest.fund, f.client, split[k]!, keyOf([row.id, String(j), f.client]), f.first);
-      });
-    });
+    const destinations = row.destinations.map((dest, j): Moved =>
+      spend(taken[i]![j]!, partsOf(i, j).flatMap((f) => deliver(row, dest.fund, f.client, f.paise, keyOf([row.id, String(j), f.client]), f.first))));
+    return { rowId: row.id, ...release, destinations };
   });
 
-  // ---- 3. the after-list, the changes, the totals ----
+  // ---- 4. the after-list, the changes, the totals ----
   const after: Holding[] = [];
   const changes: HoldingChange[] = [];
   let portfolio = 0;
@@ -594,13 +818,15 @@ export function applyScenario(
     }
     const was = x.paise ?? 0;
     const now = was - d.minus + d.plus;
-    changes.push({ holdingId: h.id, before: was, after: d.exited ? 0 : now, rowIds: d.rows });
+    const held = unitsOnFile(h);
+    const units = held === null || d.sold === null || d.bought === null ? null : { before: held, after: d.exited ? 0 : plainUnits(held - d.sold + d.bought) };
+    changes.push({ holdingId: h.id, before: was, after: d.exited ? 0 : now, rowIds: d.rows, units });
     if (d.exited) continue;
-    after.push(changedHolding(h, now, d));
+    after.push(changedHolding(h, now, d, units?.after ?? null));
   }
-  for (const a of added) {
-    after.push(a.h);
-    changes.push({ holdingId: a.h.id, before: 0, after: a.paise, rowIds: [a.rowId] });
+  for (const { h, bought, rowId } of added) {
+    after.push(h);
+    changes.push({ holdingId: h.id, before: 0, after: bought.paise, rowIds: [rowId], units: bought.units === null ? null : { before: 0, after: bought.units } });
   }
   const unallocated = totalReleased - totalDeployed;
   const byClient: ClientNet[] = clientOrder.map((c) => {
@@ -623,25 +849,42 @@ export function applyScenario(
       freshMoney: unallocated < 0 ? -unallocated : 0,
       rowsMovingMoney,
     },
+    wholeUnits: unallocated === unspent ? 0 : wholeUnits,
+    unspent,
     byClient,
+    rows: outcomes,
   };
 }
 
 /**
  * Each destination's amount of a row's release: an amount share as typed; the percent shares together take
  * amountOf(release, their sum of basis points), split over them by largest remainder (amendment A1: rounding each part
- * on its own could take more than the release). The rest of the release is unallocated.
+ * on its own could take more than the release). The rest of the release is unallocated. `asked` (D467): the sale as typed,
+ * where the release is what its units come to: amounts typed to take the whole of it, or that fall between the two when these are
+ * within Rs 100 of each other, take the whole of what the percents leave, by largest remainder; past that they stay as typed
+ * (D487) and can add up to more than the release.
  */
-export function destinationAmounts(destinations: readonly Destination[], release: Paise): Paise[] {
+export function destinationAmounts(destinations: readonly Destination[], release: Paise, asked: Paise = release): Paise[] {
   const pct = destinations.map((d) => (d.share.basis === 'pct' ? d.share.bp : 0));
-  const bpSum = pct.reduce((s, b) => s + b, 0);
-  const pctTotal = amountOf({ basis: 'pct', bp: bpSum }, release);
+  const typed = destinations.map((d) => (d.share.basis === 'amount' ? d.share.paise : 0));
+  const shares: Quantity = { basis: 'pct', bp: sumOf(pct) };
+  const pctTotal = amountOf(shares, release);
   const pctParts = splitByWeights(pctTotal, pct);
-  return destinations.map((d, j) => (d.share.basis === 'amount' ? d.share.paise : pctParts[j]!));
+  const sum = sumOf(typed), room = release - pctTotal, left = asked - amountOf(shares, asked) - sum; // left: of the sale as typed
+  const whole = left === 0 || (bringsOf(asked, release) === asked && (left > 0) === (sum > room));
+  const amounts = asked !== release && sum > 0 && whole ? splitByWeights(room, typed) : typed;
+  return destinations.map((d, j) => (d.share.basis === 'amount' ? amounts[j]! : pctParts[j]!));
 }
 
-/** A holding with a new value: invested per D71; units, the file's gain, XIRR and holding days not computed. */
-function changedHolding(h: Holding, now: Paise, d: Delta): Holding {
+/** Why the plan works a holding in rupees: the after-list's reason for its units, and the note of the workbook's plan sheet. */
+export const IN_RUPEES: Readonly<Record<RupeesWhy, string>> = {
+  'no-units': 'no units in the portfolio file: worked in rupees',
+  'no-value': 'no market value in the portfolio file, so no value per unit: worked in rupees',
+  'large-unit': '0.001 unit is worth more than ₹100: worked in rupees',
+};
+
+/** A holding with a new value: invested per D71; its units (null: worked in rupees); the file's gain, XIRR and holding days not computed. */
+function changedHolding(h: Holding, now: Paise, d: Delta, units: number | null): Holding {
   const prov = { sources: [h.sourceId], method: SCENARIO_METHOD };
   const nc = missing(STATUS.NOT_APPLICABLE, NOT_COMPUTED);
   const redeemed = d.minus > 0;
@@ -655,7 +898,7 @@ function changedHolding(h: Holding, now: Paise, d: Delta): Holding {
     ...h,
     cmv: present(croreOfPaise(now), 'cr', prov),
     invested,
-    units: nc,
+    units: units === null ? missing(STATUS.NOT_APPLICABLE, IN_RUPEES[rupeesWhy(h) ?? 'no-value']) : present(units, 'units', prov),
     fileGain: nc,
     xirr: nc,
     bmXirr: nc,

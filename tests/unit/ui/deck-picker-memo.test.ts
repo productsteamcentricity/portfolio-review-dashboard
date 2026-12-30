@@ -6,6 +6,8 @@
 // never by the plan); (2) a memo run as preact runs it (the dependencies compared one by one, the plan rebuilt only when
 // one changed), on family-a: untick section 4's overlap to one fund, and the picker's C-17 state and its count change at
 // once, and the full download holds exactly the slides the screen offered; tick three again and both come back.
+// CR-0066 (V-259): the plan is an input too. The memo names its fingerprint, what follows from it (the store's afterPlan) and the AI
+// Analyst's draft; on a book with a plan, taking the plan's rows away and putting them back moves the With Rebalancing rows at once.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +16,13 @@ import path from 'node:path';
 import { REPO } from '../../helpers/sheetjs.ts';
 import { createStore, deckInputsOf, exportGateOf, type AppState } from '../../../app/src/ui/store.ts';
 import { deckPickerScreen, deckPlanOf, R_C17_SELECTION, R_C56_NO_LOGO, type DeckPlan } from '../../../app/src/views/deck-picker-vm.ts';
+import { withTaxNote } from '../../../app/src/exports/pptx/screen-deck.ts';
+import type { DeckBook } from '../../fixtures/deck-books.ts';
+import { FUND_HEADER, toWorkbook } from '../../fixtures/make-irr-files.ts';
+import { storeOf } from '../../helpers/deck-books-run.ts';
+import { PLAN_TAX_BOOK, sell } from '../../helpers/plan-tax-book.ts';
+import { loadSheetJS } from '../../helpers/sheetjs.ts';
+import { NODE_BUILD } from '../../helpers/node-wiring.ts';
 import { fixtureById, nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
@@ -21,8 +30,22 @@ import { ymdToDay } from '../../../app/src/engine/dates.ts';
 
 const src = (p: string): string => fs.readFileSync(path.join(REPO, p), 'utf8');
 const picker = src('app/src/ui/components/deck-picker.tsx');
-const memo = /useMemo\(\(\) => \(inputs \? deckPlanOf\(inputs\) : null\),\s*\[([^\]]*)\]\)/.exec(picker);
-const deps = (memo?.[1] ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '');
+// CR-0066: the plan carries the line on the plan's tax (withTaxNote); a comment may stand after the function and between the names
+const memo = /useMemo\(\(\) => \(inputs \? withTaxNote\(deckPlanOf\(inputs\), inputs\) : null\),[^\n]*\s*\[([^\]]*)\]\)/.exec(picker);
+const deps = (memo?.[1] ?? '').replace(/\/\/[^\n]*/g, () => '').split(',').map((x) => x.trim()).filter((x) => x !== '');
+const PLAN_DEPS = ['inputs?.scenario?.fingerprint ?? null', 'state.afterPlan', 'state.aiAnalyst'];
+/** A memo run as preact runs it: the dependencies of the source compared one by one, the plan rebuilt only when one changed. */
+function memoOf(): (state: AppState) => DeckPlan {
+  const at = (state: AppState, dep: string): unknown => dep.replace(/^state\./, '').split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], state);
+  let last: { values: unknown[]; plan: DeckPlan } | null = null;
+  return (state) => {
+    const inputs = deckInputsOf(state, 'compute')!; // CR-0020: the open picker computes the CIO run (deck-picker.tsx)
+    const values = deps.filter((d) => d.startsWith('state.')).map((d) => at(state, d)).concat([inputs.cio?.run ?? null]) // CR-0020: the run is a dependency
+      .concat(deps.includes(PLAN_DEPS[0]!) ? [inputs.scenario?.fingerprint ?? null] : []);
+    if (!last || values.some((v, i) => !Object.is(v, last!.values[i]))) last = { values, plan: withTaxNote(deckPlanOf(inputs), inputs) };
+    return last.plan;
+  };
+}
 /** The state path of each input deckInputsOf passes ("overlap: s.overlap" -> overlap -> state.overlap). */
 const body = /export function deckInputsOf\(s: AppState[^)]*\)[^{]*\{([\s\S]*?)\n\}/.exec(src('app/src/ui/store.ts'))?.[1] ?? '';
 const fields = [...(/return \{([^}]*)\}/.exec(body)?.[1] ?? '').matchAll(/(\w+): ([^,]+)/g)].map((m) => ({ field: m[1]!, expr: m[2]!.trim() }));
@@ -44,7 +67,7 @@ test('the memo lists the state path of every input the plan reads', () => {
     // their ticks in state.observations (a failure of this test before W-232, the stage-2 field already there)
     if (f.field === 'stage2' || f.field === 'stage3') continue;
     if (f.field === 'cio') { assert.ok(deps.includes('state.observations') && deps.includes('inputs?.cio?.run ?? null'), 'CR-0020: the CIO edits and ticks live in state.observations; the run is the memoised engine run (cioRunOfState)'); continue; }
-    if (f.field === 'scenario') continue; // W-132: the plan (null in Review Only); no slide plan reads it yet: the piece whose picker reads it (B12) adds state.scenario to the memo and removes this line
+    if (f.field === 'scenario') { assert.ok(PLAN_DEPS.every((d) => deps.includes(d)), `CR-0066 (V-259): the plan, what follows from it and the AI Analyst's draft (scenarioOfFile): ${deps.join(', ')}`); continue; }
     const p = f.expr.replace(/^s\./, 'state.');
     assert.ok(deps.includes(p), `${f.field} (${f.expr}) is not a dependency of the picker's memo: ${deps.join(', ')}`);
   }
@@ -52,13 +75,7 @@ test('the memo lists the state path of every input the plan reads', () => {
 });
 
 test('a memo run as preact runs it: an overlap tick changes the C-17 state and the count at once; the download equals the screen', async () => {
-  const at = (state: AppState, dep: string): unknown => dep.replace(/^state\./, '').split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], state);
-  let last: { values: unknown[]; plan: DeckPlan } | null = null;
-  const planOf = (state: AppState): DeckPlan => {
-    const values = deps.filter((d) => d.startsWith('state.')).map((d) => at(state, d)).concat([deckInputsOf(state, 'compute')?.cio?.run ?? null]); // CR-0020: the run is a dependency
-    if (!last || values.some((v, i) => !Object.is(v, last!.values[i]))) last = { values, plan: deckPlanOf(deckInputsOf(state, 'compute')!) }; // CR-0020: the open picker computes the CIO run (deck-picker.tsx)
-    return last.plan;
-  };
+  const planOf = memoOf();
   const w = nodeWiring();
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
   const f = fixtureById('family-a');
@@ -91,4 +108,33 @@ test('a memo run as preact runs it: an overlap tick changes the C-17 state and t
   const again = screen().downloads.find((d) => d.id === 'full')!.selection.ids;
   assert.ok(again.includes('C-17:current'));
   assert.deepEqual(await full(), again);
+});
+
+test('CR-0066 (V-259): the plan is an input of the picker: its rows taken away, the With Rebalancing rows say why at once and the download holds what the screen offers; put back, they return', async () => {
+  const planOf = memoOf();
+  const w = nodeWiring({ ...NODE_BUILD, channel: 'release' } as typeof NODE_BUILD);
+  const book: DeckBook = { id: 'small', title: 'the plan-tax book', holdings: PLAN_TAX_BOOK.book.length, members: 2, distributors: 1, book: PLAN_TAX_BOOK.book };
+  const store = storeOf(book, w);
+  store.dispatch({ type: 'irr-picked', fileName: 'plan-tax-transactions.xlsx', bytes: toWorkbook(loadSheetJS(), [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...PLAN_TAX_BOOK.flows] }]) });
+  store.dispatch({ type: 'irr-accept' });
+  sell()(store);
+  store.dispatch({ type: 'ips-profile', profile: 1 });
+  const screen = () => { const st = store.get(); return deckPickerScreen(planOf(st), { overview: st.vm!, picks: st.deckPicks, gate: exportGateOf(st) }); };
+  const PLAN_SLIDES = ['C-27', 'C-39'];
+  const states = (): string[] => PLAN_SLIDES.map((id) => screen().sections.flatMap((x) => x.rows).find((r) => r.id === id)!.stateText);
+  const offered = (): string[] => screen().downloads.find((d) => d.id === 'full')!.selection.ids;
+  const withPlan = { states: states(), count: screen().selectedText, ids: offered() };
+  assert.ok(PLAN_SLIDES.every((id) => withPlan.ids.includes(id)) && withPlan.states.every((t) => !t.startsWith('Unavailable')), `${withPlan.states.join(' | ')}: ${withPlan.ids.join(' ')}`);
+  // every row of the plan is taken away: a plan action changes the plan alone, no other input of the memo moves
+  for (const id of store.get().scenario.plan.rows.map((r) => r.id as string)) store.dispatch({ type: 'plan-row-remove', id });
+  assert.equal(store.get().scenario.plan.rows.length, 0);
+  assert.ok(states().every((t) => t.startsWith('Unavailable: ')), `the picker follows the plan at once: ${states().join(' | ')}`);
+  assert.notEqual(screen().selectedText, withPlan.count, 'the count follows the plan at once');
+  assert.ok(PLAN_SLIDES.every((id) => !offered().includes(id)), offered().join(' '));
+  const out = await store.exportFrameDeck({ kind: 'full' });
+  assert.ok(out.kind === 'deck');
+  assert.deepEqual(out.slideIds, offered(), 'the full download holds exactly the slides the screen offered');
+  // and put back: the rows, the count and the offer of before
+  sell()(store);
+  assert.deepEqual([states(), screen().selectedText, offered()], [withPlan.states, withPlan.count, withPlan.ids]);
 });

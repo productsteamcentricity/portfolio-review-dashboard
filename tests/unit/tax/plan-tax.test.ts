@@ -13,8 +13,8 @@ import { SURCHARGE_BANDS, TAX_RULES_V1, surchargeBandFor, surchargeCapFor } from
 import { PLAN_TAX, noPlanTax, planMoney, planRate, planTaxActionsNote, planTaxOfReview, planTaxPlace, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
 import { buildTaxVM, clientKeyOf, NO_TAX, TAX_GRANDFATHER_NOTE, type TaxChoice } from '../../../app/src/views/tax-vm.ts';
 import type { LotDetail } from '../../../app/src/engine/tax/lots.ts';
-import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
-import { FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, TWO, VALUE, VALUE_BOOK, VALUE_SALES } from '../../helpers/plan-tax-book.ts';
+import { flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
+import { FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, sell, TWO, VALUE, VALUE_BOOK, VALUE_SALES } from '../../helpers/plan-tax-book.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 const day = (y: number, m: number, d: number): number => ymdToDay(y, m, d)!;
@@ -141,7 +141,7 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
     near(c.redeemed, k.redeemed, 'redeemed'); near(c.ltGains, k.ltGains, 'long term'); near(c.stGains, k.stGains, 'short term'); near(c.lossUsed, k.lossUsed, 'loss set off');
     near(c.exemptionUsed, k.exemption, 'exemption'); near(c.slabGain, k.slab, 'slab-rate gain'); near(c.lossUnused, 0, 'no loss left');
     near(valueOf(c.tax), k.tax, 'tax'); near(valueOf(c.surcharge), k.surcharge, 'surcharge'); near(valueOf(c.cess), k.cess, 'cess'); near(valueOf(c.total), k.total, 'total');
-    assert.deepEqual(c.step, { income: k.income, bandRate: k.rate, rate: k.rate, cap: 0.15, cessRate: 0.04 });
+    assert.deepEqual(c.step, { income: k.income, bandRate: k.rate, rate: k.rate, cap: 0.15, cessRate: 0.04, entered: null });
     near(c.leftOutValue, 0, 'nothing left out');
   });
   test('investor Two: a long-term loss against long-term gains only, no surcharge under the first band, one holding left out with its value', () => {
@@ -151,7 +151,8 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
     near(valueOf(c.tax), k.tax, 'tax'); near(valueOf(c.surcharge), k.surcharge, 'surcharge'); near(valueOf(c.cess), k.cess, 'cess'); near(valueOf(c.total), k.total, 'total');
     assert.deepEqual([c.step!.income, c.step!.bandRate, c.step!.rate], [k.income, k.rate, k.rate]);
     near(c.leftOutValue, k.leftOut, 'left out');
-    assert.deepEqual(t.leftOut.map((s) => [s.name, s.leftOut, s.value, s.lots.length]), [[FUND.focused, 'not-reconciled', 700_000, 0]]);
+    // with the kind of the gap: the transactions file holds no purchase of the fund
+    assert.deepEqual(t.leftOut.map((s) => [s.name, s.leftOut, s.gap, s.value, s.lots.length]), [[FUND.focused, 'not-reconciled', 'noLots', 700_000, 0]]);
     assert.ok(c.total.kind === 'value' && c.total.coverage !== undefined && c.total.coverage < 1, 'the figure is marked as covering a part');
   });
   test('the family is the investors added up, never one set-off across them', () => {
@@ -166,7 +167,7 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
     assert.deepEqual(vm.rows.map((r) => [r.label, r.total, r.taxTotal, r.tax, r.extra]), [[ONE, false, 897325, 784375, 112950], [TWO, false, 124150, 119375, 4775]]);
     assert.deepEqual([vm.all.label, vm.all.total, vm.all.taxTotal, vm.all.redeemed], [PLAN_TAX.totalLabel, true, 1021475, 21250000]);
     assert.equal(vm.actionsNote, 'Estimated tax on the sales, on units, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate. Exit load: not assessed.');
-    assert.deepEqual(vm.headline, { taxTotal: 1021475, tax: 903750, text: 'Estimated tax on the sales, on units, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate.', partial: true });
+    assert.deepEqual(vm.headline, { taxTotal: 1021475, tax: 903750, text: 'Estimated tax on the sales, on units, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate.', partial: true, nextStep: 'Tax on the sales, as estimated: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate.' });
     // what the estimate leaves out is said first
     assert.deepEqual(vm.paragraphs.map((p) => p.id), ['left-out', 'how', 'surcharge', 'slab', 'outside']);
     const said = vm.paragraphs.map((p) => p.text).join('\n');
@@ -283,6 +284,8 @@ describe('a holding kept in rupees is worked on value, and the readers say which
   const BY_VALUE = `The amount of the plan is taken from the oldest purchases first, at the values of ${D}, as if the whole plan were carried out on that day.`;
   const A = `1 holding sold is worked on value: no units on file (${NU} (₹3.00 L)).`;
   const B = `1 holding sold is worked on value: a purchase without a price in the transactions file (a switch-in, as a rule) (${SW} (₹7.50 L)).`;
+  // both: ONE sentence names the holdings worked on value, each reason with its own
+  const AB = `2 holdings sold are worked on value: no units on file (${NU} (₹3.00 L)); a purchase without a price in the transactions file (a switch-in, as a rule) (${SW} (₹7.50 L)).`;
   const SPLIT = 'For a holding worked on value the split of the gain between long and short term is approximate.';
   const BASIS = 'other income taken as nil for the surcharge; the yearly exemption taken as unused; not tax advice.';
   const how = (vm: On): string => vm.paragraphs.find((p) => p.id === 'how')!.text;
@@ -299,6 +302,7 @@ describe('a holding kept in rupees is worked on value, and the readers say which
     assert.deepEqual([nu.inUnits, nu.units, nu.perUnit, nu.leftOut], [false, null, null, null]);
     assert.deepEqual([sw.inUnits, sw.units, sw.perUnit, sw.leftOut], [false, 2500, 300, null]);
     assert.deepEqual([eq.inUnits, eq.units, eq.perUnit], [true, 1000, 900]);
+    assert.deepEqual([nu.valueWhy, sw.valueWhy, eq.valueWhy], ['no-units', 'no-price', null], 'each sale carries its reason');
     const lots = (x: typeof nu) => x.lots.map((l) => [l.term, Math.round(l.value), Math.round(l.cost as number), Math.round(l.gain as number)]);
     // Rs 3,00,000 of the first: its first purchase whole (long term), then a third of the second (short term)
     assert.deepEqual(lots(nu), [['long', 150000, 100000, 50000], ['short', 150000, 100000, 50000]]);
@@ -310,7 +314,8 @@ describe('a holding kept in rupees is worked on value, and the readers say which
     const vm = of(S.noUnits, S.switched, S.units);
     // long term 50,000 + 2,50,000 + 4,00,000 less 1,25,000 at 12.5% = 71,875; short term 50,000 at 20% = 10,000; cess 4% of 81,875
     near(vm.all.tax, 81_875, 'tax'); near(vm.all.taxTotal, 85_150, 'with cess');
-    assert.ok(how(vm).startsWith(`${UNITS} ${A} ${B} ${SPLIT} Rates: `), how(vm));
+    assert.ok(how(vm).startsWith(`${UNITS} ${AB} ${SPLIT} Rates: `), how(vm));
+    assert.equal(how(vm).match(/worked on value:/g)!.length, 1, 'one sentence for the holdings worked on value');
     // the slide ticked: its foot, and the sentence under Portfolio Actions with the shorter clause
     assert.equal(vm.way, PLAN_TAX.onUnits);
     assert.equal(vm.foot[0], `Estimates at the values of ${D}, worked on the number of units sold, oldest first, on purchase lots rebuilt from the transactions on file.`);
@@ -360,7 +365,7 @@ describe('a holding kept in rupees is worked on value, and the readers say which
     const vm = of(S.noUnits, S.switched);
     // long term 50,000 + 2,50,000 less 1,25,000 at 12.5% = 21,875; short term 10,000; cess 4% of 31,875
     near(vm.all.tax, 31_875, 'tax'); near(vm.all.taxTotal, 33_150, 'with cess');
-    assert.ok(how(vm).startsWith(`${A} ${B} ${BY_VALUE} ${SPLIT} Rates: `), how(vm));
+    assert.ok(how(vm).startsWith(`${AB} ${BY_VALUE} ${SPLIT} Rates: `), how(vm));
     assert.equal(vm.way, 'worked on value, oldest purchase first');
     assert.equal(vm.actionsNote, 'Estimated tax on the sales, worked on value, oldest purchase first: ₹0.33 L with surcharge and cess. Exit load: not assessed.');
     assert.equal(vm.actionsAlone[1], `Basis: ${BASIS}`);
@@ -414,6 +419,24 @@ describe('the engine on records given by hand', () => {
     const h = review.holdings[0]!;
     const t = planTax({ positions: [], unreconciled: [], unmapped: [] }, review.holdings, [{ holdingId: h.id, before: 100, after: 100 }, { holdingId: h.id, before: 0, after: 500 }], { asOn: day(2026, 9, 30) });
     assert.deepEqual([t.sales.length, t.clients.length, t.worked, t.family.tax.kind], [0, 0, 0, 'missing']);
+  });
+  test('CR-0070: the units of a sale are the plan\'s own, to the thousandth, and every unit on file for the whole; a change without them is its amount at the value of a unit', () => {
+    const { review, irr, changes } = setup(PLAN_TAX_BOOK, [[FUND.flexi, 7500], [FUND.small, 10000]]);
+    const id = (name: string): string => review.holdings.find((h) => h.instrumentName === name)!.id;
+    const sold = (units: Record<string, { before: number; after: number } | null>): (number | null)[] => {
+      const vm = planTaxOfReview(review, irr, null, NO_TAX, changes.map((c) => (c.holdingId in units ? { ...c, units: units[c.holdingId]! } : c))) as On;
+      return [FUND.flexi, FUND.small].map((name) => vm.engine.sales.find((s) => s.name === name)!.units);
+    };
+    assert.deepEqual(sold({}), [240_000, 30_000]);
+    assert.deepEqual(sold({ [id(FUND.flexi)]: { before: 320_000, after: 80_000.123 }, [id(FUND.small)]: { before: 30_000.4321, after: 0 } }), [239_999.877, 30_000.4321]);
+    assert.deepEqual(sold({ [id(FUND.flexi)]: null }), [240_000, 30_000]);
+    // from the worksheet to the tax: the plan of the book, sold through the store
+    const store = tabStore(PLAN_TAX_BOOK);
+    sell()(store);
+    const plan = store.get().afterPlan!.outcome.changes.filter((c) => c.after < c.before);
+    const tax = planTaxOfReview(store.get().review, irr, null, NO_TAX, plan) as On;
+    assert.equal(plan.length, SALES.length);
+    assert.deepEqual(tax.engine.sales.map((s) => s.units), plan.map((c) => c.units!.before - c.units!.after));
   });
   test('the words of an amount and of a rate', () => {
     assert.deepEqual([planMoney(897325), planMoney(17_200_000), planMoney(-200_000), planMoney(9_999_999)], ['₹8.97 L', '₹1.72 Cr', '-₹2.00 L', '₹1.00 Cr']);

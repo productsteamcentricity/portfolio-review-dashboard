@@ -19,6 +19,7 @@ import { holdingClass, parseProductClassRules } from '../match/product-class.ts'
 import rawRules from '../../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
 import { FUNDS_FILE } from '../returns/pack-sources.ts';
 import { formatAmount } from './text.ts';
+import { aiaNoUnitOf } from './apply.ts';
 import { riskOnFile } from '../risk-on-file.ts';
 
 const RULES = parseProductClassRules(rawRules);
@@ -105,6 +106,7 @@ export function aiaInputOf(review: Review, family: ScopeLookthrough | null, tax:
     tax,
     unit: review.displayUnit,
     packLoaded,
+    noUnit: aiaNoUnitOf(review), // D514
     // W-186 (D213): the holdings' XIRR and BMXIRR are the review's (holding-returns.ts); this says whether any is the IRR file's
     ...(included.some((h) => h.returnsAsLoaded !== undefined) ? { xirrFromIrr: true } : {}),
   };

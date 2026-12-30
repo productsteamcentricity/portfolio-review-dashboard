@@ -19,17 +19,18 @@ type Over = Partial<RowVM> & { rowId: string };
 function row(o: Over): RowVM {
   return {
     key: o.rowId, n: Number(o.rowId), name: '', clientText: '', clientSelect: null, category: '', product: '', asset: '',
-    action: 'Retain', amount: { kind: 'retain' }, ofText: null, rationale: '', refusal: null, dests: null, unallocated: null, note: null,
+    action: 'Retain', amount: { kind: 'retain' }, ofText: null, pctOf: null, rationale: '', refusal: null, dests: null, unallocated: null, note: null,
     sortAmount: null, ...o,
   };
 }
-// by hand: four held rows and a New Addition; Retain and the New Addition without an amount are blank in Amount and %
+// by hand: four held rows and a New Addition; Retain is blank in Amount and %, the New Addition (5 % of the portfolio of a
+// client not chosen yet) in Amount only
 const ROWS: RowVM[] = [
   row({ rowId: '1', name: 'charlie Large Cap', clientText: 'Sample Client B', category: 'Large Cap', action: 'Exit', amount: { kind: 'exit', text: '2.00', pct: '100.00' }, sortAmount: 200, rationale: 'b' }),
   row({ rowId: '2', name: 'Alpha Flexi Cap', clientSelect: { options: [{ value: 'combined', label: 'All clients (combined)' }, { value: 'cl_b', label: 'Sample Client B' }], value: 'cl_b' }, action: 'Partial Rebalance', amount: { kind: 'qty', basis: 'pct', amount: '0.50', pct: '50.00' }, sortAmount: 50 }),
   row({ rowId: '3', name: 'Bravo Bond', clientText: 'Sample Client A', category: 'Corporate Bond', action: 'Top-Up', amount: { kind: 'qty', basis: 'amount', amount: '1.00', pct: '33.33' }, sortAmount: 100, rationale: 'A' }),
   row({ rowId: '4', name: 'alpha Flexi Cap', clientText: 'Sample Client A', action: 'Retain', amount: { kind: 'retain' }, sortAmount: null }),
-  row({ rowId: '5', name: 'Delta Index', clientText: 'Sample Client A', action: 'New Addition', amount: { kind: 'add', amount: '' }, sortAmount: null }),
+  row({ rowId: '5', name: 'Delta Index', clientText: 'Sample Client A', action: 'New Addition', amount: { kind: 'add', basis: 'pct', amount: '', pct: '5.00' }, sortAmount: null }),
 ];
 const ids = (rs: readonly RowVM[]) => rs.map((r) => r.rowId).join('');
 
@@ -53,8 +54,8 @@ describe('the sort of the plan table', () => {
   test('numbers as numbers, blanks last both ways', () => {
     assert.equal(ids(sortPlanRows(ROWS, { key: 'amount', dir: 1 })), '23145', '50, 100, 200, then Retain and the New Addition (blank)');
     assert.equal(ids(sortPlanRows(ROWS, { key: 'amount', dir: -1 })), '13245', 'blanks still last');
-    assert.equal(ids(sortPlanRows(ROWS, { key: 'pct', dir: 1 })), '32145', '33.33, 50.00, 100.00, then the blanks');
-    assert.equal(ids(sortPlanRows(ROWS, { key: 'pct', dir: -1 })), '12345');
+    assert.equal(ids(sortPlanRows(ROWS, { key: 'pct', dir: 1 })), '53214', '5.00 (a New Addition too: CR-0070), 33.33, 50.00, 100.00, then the blank');
+    assert.equal(ids(sortPlanRows(ROWS, { key: 'pct', dir: -1 })), '12354');
     assert.equal(sortValue(ROWS[3]!, 'pct'), null);
     assert.equal(sortValue(ROWS[4]!, 'amount'), null);
   });

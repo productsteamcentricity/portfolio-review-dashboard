@@ -1,11 +1,19 @@
 // CR-0063 (D457): Cost and Tax Impact (C-39), straight after Portfolio Actions: what the sales of the plan realise and the tax
 // on it, one line an investor and the total, and under it how the estimate is made and what it leaves out. Every amount is the
 // view-model's (views/plan-tax-vm.ts, the engine's figures); this file prints them in ₹ Lakh, the unit named once in the
-// table's heading, and computes none. The rows add up as printed (the rule of CR-0055): see c39Printed.
+// table's heading, and computes none. The rows add up as printed (the rule of CR-0055): see planTaxPrinted (views/plan-tax-detail.ts).
 // One native table and one text box, sized to the page with the deck's own helpers (fit.ts, client-table.ts), as C-55.
 // No paragraph of the text is ever left off: it stands under the table while every paragraph has room there, the type going down to
 // the least of a dense table before a slide is added; where it has no room even then, the table keeps its page whole and the text
 // follows on a slide of its own.
+// CR-0067: where the plan has sales with a later date, the two ways of the same sales stand here side by side, "All now" beside "In
+// stages", in a second native table. Its lines are the plan in stages' own (views/plan-stages-vm.ts stageCompare); this file prints
+// them and computes none. D529: in a deck that also holds What to Sell, and When, which gives the same comparison, the second table
+// stands only where it adds no slide (beside the text under the table; or beside the text on the slide the text has of its own
+// anyway), and nothing points to the other slide. In a deck without that slide the comparison stands nowhere else: it is drawn
+// whatever room it takes (beside the text; else under the table for itself, the text after it at the full width; else beside the
+// text on its own slide), and that slide's own words on the dates and on the tax follow the paragraphs here, so that no figure is
+// without its basis (D460).
 
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import type { Measure } from '../measure.ts';
@@ -19,8 +27,10 @@ import { xmlSafe } from '../postprocess.ts';
 import { slideProse } from '../prose.ts';
 import type { Box } from '../units.ts';
 import type { TableRowKind } from '../table-style.ts';
-import { displayRounded, formatIndian } from '../../../views/format.ts';
-import { PLAN_TAX, type PlanTaxRow, type PlanTaxVM } from '../../../views/plan-tax-vm.ts';
+import { formatIndian } from '../../../views/format.ts';
+import { PLAN_TAX, type PlanTaxVM } from '../../../views/plan-tax-vm.ts';
+import { stagesAlone, type PlanStagesVM, type StageCompareLine } from '../../../views/plan-stages-vm.ts'; // CR-0067, D529
+import { planTaxLines, planTaxPrinted, type PlanTaxPrinted } from '../../../views/plan-tax-detail.ts';
 import { drawBullets, fitBullets, type BulletPage, type RichBullet } from './C-44-portfolio-observations.ts';
 import { C54_LAYOUT, goldHeading, textNeed } from './C-54-weighted-analytics.ts';
 
@@ -28,9 +38,12 @@ export const C39_ID = 'C-39';
 export const C39_TITLE = PLAN_TAX.title;
 /** A tax of nothing, as a client reads it. */
 export const C39_NIL = 'Nil';
-/** Title, two headings, the paragraphs, the footnote, the preview marker. */
+/** Title, two headings and a third with the two ways, the paragraphs, the footnote, the preview marker. */
 export const C39_LAYOUT = {
-  textBoxBudget: 6, rowMax: 30, textMax: 14,
+  textBoxBudget: 7, rowMax: 30, textMax: 14,
+  /** CR-0067, the two ways beside the text: the share of the width the text keeps, the room between the two, and the height of a
+   * row their table is given (so that its type stays near the text's: a row of 18.5 pt holds 11 pt). */
+  stages: { text: 0.56, between: 9, row: 18.5 },
   /** The types the paragraphs are measured at, in turn, for the room the table keeps under it: 12 pt as designed, then smaller, down
    * to the least type of a dense table (FIT.table.denseMin). The first that holds every paragraph under the whole table is taken. */
   textSizes: [12, 11, 10, 9],
@@ -44,50 +57,44 @@ export type C39Line = { key: string; kind: TableRowKind; cells: string[] };
 /** The table's heading, with the one unit of its amounts. */
 export const C39_TABLE_HEAD = `${PLAN_TAX.tableHead} (${deckUnitName('lakh').toUpperCase()})`;
 
-const MONEY = ['redeemed', 'ltGains', 'stGains', 'lossUsed', 'exemptionUsed', 'slabGain', 'tax', 'extra', 'taxTotal'] as const;
-type Money = typeof MONEY[number];
-/** A row's amounts as printed, in hundredths of a ₹ Lakh; null: not known. */
-export type C39Printed = { row: PlanTaxRow; at: Record<Money, number | null> };
-
+/** CR-0067: over the table of the two ways, with the one unit of its amounts; and its column heads. */
+export const C39_STAGES = { head: 'ALL NOW, OR IN STAGES', heads: ['Metric', 'All now', 'In stages', 'Difference'] } as const;
+export const C39_STAGES_HEAD = `${C39_STAGES.head} (${deckUnitName('lakh').toUpperCase()})`;
+export type C39StageLine = { key: string; kind: TableRowKind; cells: string[] };
 /**
- * The amounts as the table prints them: each the view-model's own figure in ₹ Lakh, rounded as the deck rounds. Two things make
- * the table add up as printed (the rule of CR-0055): where the investors' rounded figures miss their total by a hundredth or two,
- * the miss stands on the largest of them, the total keeping its own figure; and "Surcharge and cess" is the printed tax with them
- * less the printed tax before them. A column with a figure not known is left as it is.
+ * The lines of the two ways as the slide prints them: each amount is the line's own, in hundredths of a ₹ Lakh. A figure that is not
+ * known reads "NA": never "Nil", and never the mark of nothing. A line gives its figures as printed, so one that comes to nothing in
+ * the slide's unit reads 0.00, which is true of an amount of nothing and of one that only rounds to it. The one amount that is
+ * nothing by its meaning reads "-": what selling everything now sells, and is taxed, in a later year. A side that has no figure of its
+ * kind is empty (the part of the difference that is surcharge alone; the tax apart on gains that are at the slab rate if sold now).
+ * `fy`: the review's financial year (the year everything falls in if sold now).
  */
-export function c39Printed(vm: TaxOn): C39Printed[] {
-  const cents = (v: number | null): number | null => (v === null ? null : Math.round(displayRounded(v / 1e5) * 100));
-  const of = (row: PlanTaxRow): C39Printed => ({ row, at: Object.fromEntries(MONEY.map((k) => [k, cents(row[k])])) as Record<Money, number | null> });
-  const rows = vm.rows.map(of), total = vm.all.total ? of(vm.all) : null;
-  if (total) for (const k of MONEY) {
-    if (k === 'extra') continue;
-    // an investor whose every gain is at the slab rate has no tax figure and adds none to the total
-    const own = rows.filter((r) => !(r.row.noRate && (k === 'tax' || k === 'taxTotal')));
-    const sum = total.at[k];
-    if (sum === null || own.length === 0 || own.some((r) => r.at[k] === null)) continue;
-    const miss = sum - own.reduce((a, r) => a + (r.at[k] as number), 0);
-    if (miss === 0 || Math.abs(miss) > Math.ceil(own.length / 2)) continue; // more than rounding explains (half a hundredth a row): nothing is moved
-    const largest = own.reduce((a, r) => (Math.abs(r.at[k] as number) > Math.abs(a.at[k] as number) ? r : a));
-    largest.at[k] = (largest.at[k] as number) + miss;
-  }
-  const all = total ? [...rows, total] : rows;
-  for (const r of all) if (r.at.tax !== null && r.at.taxTotal !== null) r.at.extra = r.at.taxTotal - r.at.tax;
-  return all;
+export function c39StageLines(compare: readonly StageCompareLine[], fy: number): C39StageLine[] {
+  const apart = (id: string): boolean => id === 'band' || id === 'turned';
+  const laterYear = (id: string): boolean => /^(value|tax)-\d+$/.test(id) && Number(id.slice(id.indexOf('-') + 1)) !== fy;
+  const cell = (l: StageCompareLine, v: number | null, now = false): string => (v === null ? (apart(l.id) ? '' : DECK_EMPTY.unknown) : now && v === 0 && laterYear(l.id) ? DECK_EMPTY.none : formatIndian(v / 100));
+  return compare.map((l): C39StageLine => ({ key: l.id, kind: l.id === 'tax' ? 'grandTotal' : 'body', cells: [l.label, cell(l, l.allNow, true), cell(l, l.staged), cell(l, l.difference)].map(slideProse) }));
+}
+/** The two ways for a deck. `alone` (D529): the deck does not hold What to Sell, and When, so the comparison stands nowhere else in
+ * it: it is drawn whatever room it takes, and `notes`, that slide's own words on the dates and the tax (views/plan-stages-vm.ts
+ * stagesAlone), follow the slide's paragraphs. Not alone: drawn only where it adds no slide, and `notes` is empty. */
+export type C39Stages = { lines: C39StageLine[]; alone: boolean; notes: ReadonlyArray<{ id: string; lead: string; text: string }> };
+/** Only where some sale has a later date: else the two ways are one (D508) and there is nothing to set side by side. `withDates`: the
+ * deck also holds What to Sell, and When. */
+export function c39StagesOf(stages: PlanStagesVM | null | undefined, withDates: boolean): C39Stages | null {
+  if (!stages || stages.kind !== 'stages' || stages.onlyTicked !== null) return null;
+  return { lines: c39StageLines(stages.compare, stages.engine.fy), alone: !withDates, notes: withDates ? [] : stagesAlone(stages) };
 }
 
-/** The table's lines, in ₹ Lakh: an amount not known is "NA", an amount of nothing "-", a tax of nothing "Nil". */
+/**
+ * The amounts as the table prints them, in hundredths of a ₹ Lakh, and the table's lines: the view-model's own (CR-0066:
+ * views/plan-tax-detail.ts, one function for this slide, the block of section 6 and the workbook's sheet). Here: the deck's
+ * words for an amount not known ("NA"), an amount of nothing ("-") and a tax of nothing ("Nil"), and the slide's prose.
+ */
+export type C39Printed = PlanTaxPrinted;
+export const c39Printed = planTaxPrinted;
 export function c39Lines(vm: TaxOn): C39Line[] {
-  const said = (c: number): string => formatIndian(c / 100);
-  // an amount of exactly nothing has its word; one that only rounds to nothing prints as 0.00
-  const nothing = (v: number | null): boolean => v !== null && Math.abs(v) < 0.005;
-  const amount = (c: number | null, v: number | null): string => (c === null ? DECK_EMPTY.unknown : c === 0 && nothing(v) ? DECK_EMPTY.none : said(c));
-  // every gain at the slab rate: the tax is not known here (its own column and the text say why), never the mark of nothing
-  const tax = (c: number | null, v: number | null, r: PlanTaxRow): string => (r.noRate ? DECK_EMPTY.unknown : c === null ? DECK_EMPTY.unknown : c === 0 && nothing(v) ? C39_NIL : said(c));
-  return c39Printed(vm).map(({ row: r, at }): C39Line => ({
-    key: r.key, kind: r.total ? 'grandTotal' : 'body',
-    cells: [r.label, amount(at.redeemed, r.redeemed), amount(at.ltGains, r.ltGains), amount(at.stGains, r.stGains), amount(at.lossUsed, r.lossUsed), amount(at.exemptionUsed, r.exemptionUsed), amount(at.slabGain, r.slabGain),
-      tax(at.tax, r.tax, r), tax(at.extra, r.extra, r), tax(at.taxTotal, r.taxTotal, r)].map(slideProse),
-  }));
+  return planTaxLines(vm, { unknown: DECK_EMPTY.unknown, none: DECK_EMPTY.none, nil: C39_NIL }).map((l): C39Line => ({ key: l.key, kind: l.total ? 'grandTotal' : 'body', cells: l.cells.map(slideProse) }));
 }
 
 /** The paragraphs as the deck draws them (C-54's drawParagraphs): the lead bold, the same indent. */
@@ -96,12 +103,14 @@ const INDENT = 12;
 
 /** `pages`: every slide of the piece; `textPages`: the slides the text has of its own, 0 where it stands under the table;
  * `paragraphs`: how many paragraphs were drawn, which is every paragraph of the view-model. */
-export type C39Result = { pages: number; textPages: number; paragraphs: number; footnote: string; size: number; textSize: number; lines: C39Line[]; charts: [] };
-export function renderC39(pptx: PptxPresentation, vm: TaxOn, opts: { logo: Logo | null; previewMarker: string | null; measure: Measure }): C39Result {
+export type C39Result = { pages: number; textPages: number; paragraphs: number; footnote: string; size: number; textSize: number; lines: C39Line[]; /** CR-0067: the lines of the two ways drawn; none where the deck has none. */ stages: C39StageLine[]; charts: [] };
+export function renderC39(pptx: PptxPresentation, vm: TaxOn, opts: { logo: Logo | null; previewMarker: string | null; measure: Measure; /** CR-0067: the two ways (c39StagesOf). */ stages?: C39Stages | null }): C39Result {
   const { measure } = opts;
   const L = C54_LAYOUT;
   const header = PLAN_TAX.heads.map(slideProse), rows = c39Lines(vm);
-  const paragraphs = vm.paragraphs.map((p) => ({ id: p.id, lead: slideProse(p.lead), text: slideProse(p.text) }));
+  const ways = opts.stages && opts.stages.lines.length > 0 ? opts.stages : null;
+  // D529: in a deck without What to Sell, and When the two ways have their basis here, in that slide's words, after the slide's own paragraphs
+  const paragraphs = [...vm.paragraphs, ...(ways?.alone ? ways.notes.map((p) => ({ ...p, id: `stages-${p.id}` })) : [])].map((p) => ({ id: p.id as string, lead: slideProse(p.lead), text: slideProse(p.text) }));
   const head = L.heading + 3, w = CONTENT_AREA.w;
   const foot = deckFootnote(vm.foot.map(slideProse), measure);
   const last = rows[rows.length - 1]!;
@@ -118,22 +127,60 @@ export function renderC39(pptx: PptxPresentation, vm: TaxOn, opts: { logo: Logo 
   const under = (f: FitTable<C39Line>): Box => { const y = CONTENT_AREA.y + head + pageHeights(f.pages[f.pages.length - 1]!).reduce((a, h) => a + h, 0) + L.gap; return { x: CONTENT_AREA.x, y, w, h: bottom - y }; };
   const inside = (box: Box): Box => ({ x: box.x, y: box.y + L.heading + 4, w: box.w, h: box.h - L.heading - 4 });
   const bullets = bulletsOf(paragraphs);
-  // Under the table: the first type at which the table, on no more slides than it needs for itself, leaves room for every paragraph.
-  let kept: FitTable<C39Line> | null = null, below: BulletPage | null = null;
-  for (const z of C39_LAYOUT.textSizes) {
-    const f = fit(textNeed(paragraphs, w, z, measure) + L.heading + 4 + L.gap);
-    if (f.pages.length > 1 && f.pages.length > bare().pages.length) continue; // the text may not cost the table a slide
-    const fitted = fitBullets(bullets, inside(under(f)), C39_LAYOUT.textMax, INDENT, measure, Math.min(z, C39_LAYOUT.textMin));
-    if (fitted.length === 1) { kept = f; below = fitted[0]!; break; }
-  }
-  // No room under the table at the least type: the table for itself, and the text on a slide of its own (on more, if it must).
-  const t = kept ?? bare();
   const whole: Box = { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w, h: bottom - CONTENT_AREA.y };
-  const own = below ? [] : fitBullets(bullets, inside(whole), C39_LAYOUT.textMax, INDENT, measure, Math.min(...C39_LAYOUT.textSizes));
-  const pages = t.pages.length + own.length;
+  const stageHeader = C39_STAGES.heads.map(slideProse);
+  /**
+   * The slide laid out with the two ways (`stage`) or without them. Their table is sized once, for itself: a row of its own height
+   * each, so that its type stays near the text's. Beside the text it stands on the right, and the text keeps the left of the room.
+   */
+  const arrange = (stage: readonly C39StageLine[] | null) => {
+    const S = C39_LAYOUT.stages, wText = stage ? Math.round(w * S.text) : w, xStage = CONTENT_AREA.x + wText + S.between, wStage = w - wText - S.between;
+    const st = stage ? fitTable<C39StageLine>({
+      box: { x: xStage, y: 0, w: wStage, h: (stage.length + 1) * S.row }, header: stageHeader, rows: stage, cells: (r) => ({ texts: r.cells, bold: r.kind !== 'body' }), wrap: [0], shares: [3.2, 1.2, 1.2, 1.3], dense: true, onePage: true, rowMax: S.row,
+      // no row is the pager's total: the line of the tax in all keeps its place among the lines, and is only drawn as a total
+      kinds: { isTotal: () => false, isGroupHeader: () => false }, measure,
+    }) : null;
+    if (st && (st.pages.length !== 1 || !st.fits)) throw new Error(`${C39_ID}: the table of the two ways does not fit (${stage!.length} lines)`);
+    const stageNeed = st ? head + pageHeights(st.pages[0]!).reduce((a, h) => a + h, 0) : 0;
+    /** The text's part of a box it shares with the two ways (the whole box where there are none). */
+    const beside = (box: Box): Box => ({ ...box, w: wText });
+    // 1. Under the table: the first type at which the table, on no more slides than it needs for itself, leaves room for every
+    // paragraph and, on their right, for the two ways.
+    let kept: FitTable<C39Line> | null = null, below: BulletPage | null = null;
+    for (const z of C39_LAYOUT.textSizes) {
+      const f = fit(Math.max(textNeed(paragraphs, wText, z, measure) + L.heading + 4, stageNeed) + L.gap);
+      if (f.pages.length > 1 && f.pages.length > bare().pages.length) continue; // the text may not cost the table a slide
+      if (under(f).h < stageNeed) continue; // nor may the two ways stand lower than the page
+      const fitted = fitBullets(bullets, inside(beside(under(f))), C39_LAYOUT.textMax, INDENT, measure, Math.min(z, C39_LAYOUT.textMin));
+      if (fitted.length === 1) { kept = f; below = fitted[0]!; break; }
+    }
+    // 2. No room for the text under the table at the least type: the text goes to a slide of its own (to more, if it must). The two
+    // ways then stand under the table, the figures together, where that costs the table no slide, and the text has the full width.
+    // 3. Where the table leaves them no room either, it keeps its page whole and they stand beside the text on its first slide.
+    let figures: FitTable<C39Line> | null = null;
+    if (!kept && st) { const f = fit(stageNeed + L.gap); if (f.pages.length <= bare().pages.length && under(f).h >= stageNeed) figures = f; }
+    const t = kept ?? figures ?? bare();
+    const shared = st !== null && !kept && !figures, textBox = shared ? beside(whole) : whole;
+    const own = below ? [] : fitBullets(bullets, inside(textBox), C39_LAYOUT.textMax, INDENT, measure, Math.min(...C39_LAYOUT.textSizes));
+    return { st, t, below, figures: figures !== null, shared, textBox, own, beside, xStage, wStage, pages: t.pages.length + own.length };
+  };
+  // D529: with What to Sell, and When in the deck the two ways stand here only where they add no slide; without it, whatever they take
+  const lone = arrange(null), both = ways ? arrange(ways.lines) : null;
+  const A = both && (ways!.alone || both.pages <= lone.pages) ? both : lone;
+  const { st, t, below, own, pages } = A;
   const drawText = (s: ReturnType<typeof chromeSlide>, box: Box, page: BulletPage): void => {
     goldHeading(s, { ...box, h: L.heading }, PLAN_TAX.textHead, `${C39_ID} text heading`);
     drawBullets(s, page, inside(box), INDENT, `${C39_ID} text`);
+  };
+  /** The table of the two ways under its own heading, its top left corner at (x, y). */
+  const drawStages = (s: ReturnType<typeof chromeSlide>, x: number, y: number): void => {
+    if (!st) return;
+    goldHeading(s, { x, y, w: A.wStage, h: L.heading }, slideProse(C39_STAGES_HEAD), `${C39_ID} stages heading`);
+    addFittedTable(s, st, { x, y: y + head, name: `${C39_ID} stages table` }, [
+      stageHeader.map((h): PptxTableCell => fittedCell(st, 'header', h)),
+      // a difference is neither a gain nor a loss: a figure under nothing keeps the type's own colour here
+      ...st.pages[0]!.rows.map((r) => r.cells.map((c, i): PptxTableCell => fittedCell(st, r.kind, c, { name: i === 0 }))),
+    ], pageHeights(st.pages[0]!));
   };
   t.pages.forEach((page, p) => {
     const s = chromeSlide(pptx, { title: C39_TITLE, page: p + 1, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
@@ -142,20 +189,26 @@ export function renderC39(pptx: PptxPresentation, vm: TaxOn, opts: { logo: Logo 
       header.map((h): PptxTableCell => fittedCell(t, 'header', h)),
       ...page.rows.map((r) => r.cells.map((c, i): PptxTableCell => fittedCell(t, r.kind, c, { name: i === 0, negative: i > 0 && /^-/.test(c) && c !== DECK_EMPTY.none }))),
     ], pageHeights(page));
-    if (below && p === t.pages.length - 1) drawText(s, under(t), below);
+    if (p !== t.pages.length - 1) return;
+    const u = under(t);
+    if (below) { drawText(s, A.beside(u), below); drawStages(s, A.xStage, u.y); } else if (A.figures) drawStages(s, CONTENT_AREA.x, u.y);
   });
-  own.forEach((page, i) => drawText(chromeSlide(pptx, { title: C39_TITLE, page: t.pages.length + i + 1, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text }), whole, page));
+  own.forEach((page, i) => {
+    const s = chromeSlide(pptx, { title: C39_TITLE, page: t.pages.length + i + 1, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    drawText(s, A.textBox, page);
+    if (A.shared && i === 0) drawStages(s, A.xStage, whole.y);
+  });
   // every paragraph is drawn, or no deck is made: a client's slide never says less than the estimate has to say
   const drawn = below ? below.bullets.length : own.reduce((n, page) => n + page.bullets.length, 0);
   if (drawn !== paragraphs.length) throw new Error(`${C39_ID}: ${drawn} of ${paragraphs.length} paragraphs drawn`);
-  return { pages, textPages: own.length, paragraphs: drawn, footnote: foot.text, size: t.size, textSize: below?.size ?? own[0]?.size ?? 0, lines: rows, charts: [] };
+  return { pages, textPages: own.length, paragraphs: drawn, footnote: foot.text, size: t.size, textSize: below?.size ?? own[0]?.size ?? 0, lines: rows, stages: st && ways ? [...ways.lines] : [], charts: [] };
 }
 
-export function c39Renderer(vm: PlanTaxVM, measure: Measure): ContentRenderer {
+export function c39Renderer(vm: PlanTaxVM, measure: Measure, stages: C39Stages | null = null): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C39_ID) throw new Error(`the C-39 renderer cannot draw ${slide.id}`);
     if (vm.kind !== 'tax') throw new Error(`${C39_ID}: ${vm.line}`);
-    const r = renderC39(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure });
+    const r = renderC39(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, stages });
     return { pages: r.pages, charts: r.charts };
   };
 }
