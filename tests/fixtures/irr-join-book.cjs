@@ -12,6 +12,7 @@ const FUND = {
   mid: 'Kaveri Midcap Fund - Regular Plan - Growth',
   debt: 'Tapti Banking & PSU Debt Fund - Regular Growth', debtInFile: 'TAPTI BANKING AND PSU DEBT FUND - REGULAR PLAN - GROWTH',
   liquidDirect: 'Godavari Liquid Fund - Direct Plan - Growth', liquid: 'Godavari Liquid Fund - Regular Plan - Growth',
+  value: 'Krishna Value Fund - Regular Plan - Growth',   /* byUnits, below; not in the book */
 };
 /** The base file writes a distributor with its ARN, the cash flow report without (and here one in capitals, without the full stop). */
 const DIST = { alpha: ['Alpha Wealth Private Limited (ARN-00001)', 'Alpha Wealth Private Limited'], beta: ['Beta Securities Ltd. (ARN-00002)', 'BETA SECURITIES LTD'], gamma: ['Gamma Advisors (ARN-00003)', 'Gamma Advisors'] };
@@ -29,7 +30,7 @@ function held(client, name, d, inv, rate, bench, o) {
   const at = o.days || HELD, mv = grow(inv, rate, at), n = o.fileName || name, x = o.base || [rate, bench];
   return {
     base: [{ client, name, dist: DIST[d][0], days: at, inv, mv, x: x[0], b: x[1], product: o.product || 'Mutual Funds' }],
-    fund: o.flows === false ? [] : [flow(client, n, DIST[d][1], at, -inv, 'Purchase', PRICE), flow(client, n, DIST[d][1], 0, mv, 'Closing Market Value')],
+    fund: o.flows === false ? [] : [flow(client, n, DIST[d][1], at, -inv, 'Purchase', PRICE), flow(client, n, DIST[d][1], 0, mv, 'Closing Market Value', grow(PRICE, rate, at))],
     bench: o.flows === false ? [] : [flow(client, n, DIST[d][1], at, -inv, 'Purchase'), flow(client, n, DIST[d][1], 0, grow(inv, bench, at), 'Closing Market Value')],
   };
 }
@@ -37,6 +38,20 @@ function held(client, name, d, inv, rate, bench, o) {
 function sold(client, name, d, inv, from, to, rate, bench) {
   const side = (r) => [flow(client, name, DIST[d][1], from, -inv, 'Purchase', PRICE), flow(client, name, DIST[d][1], to, grow(inv, r, from - to), 'Redemption', grow(PRICE, r, from - to))];
   return { base: [], fund: side(rate), bench: side(bench) };
+}
+
+/** One fund from what happened to its units, each day at one price: the fund's (NAV: 12% a year over the three years, on no even path), the benchmark's
+ *  at 9% a year. rows: [distributor, days before the closing day, type, [[units, day they were bought], ...], o]; o.price: null, the report states
+ *  none; o.net: the share of the amount left after an exit load; o.a: the amount of a payout. base: [distributor, lots, XIRR, BMXIRR]. */
+const NAV = [[HELD, PRICE], [365, 66], [100, 75], [0, grow(PRICE, 12, HELD)]], benchNav = (d) => grow(PRICE, 9, HELD - d);
+const nav = (d) => { const i = NAV.findIndex((p) => p[0] <= d), [d1, v1] = NAV[i], [d0, v0] = NAV[i - 1] || NAV[i]; return d0 === d1 ? v1 : v0 * (v1 / v0) ** ((d0 - d) / (d0 - d1)); };
+function byUnits(client, name, rows, base) {
+  const sum = (lots, f) => lots.reduce((s, [u, at]) => s + u * f(at), 0);
+  const side = (value, price) => rows.map(([d, day, type, lots, o = {}]) => flow(client, name, DIST[d][1], day, 'a' in o ? o.a : sum(lots, (at) => value(at, day)) * (o.net || 1) * (/purchase$|in$/i.test(type) ? -1 : 1), type, 'price' in o ? o.price : price(day)));
+  return {
+    base: base.map(([d, lots, x, b]) => ({ client, name, dist: DIST[d][0], days: Math.max(...lots.map((l) => l[1])), inv: sum(lots, nav), mv: sum(lots, () => nav(0)), x, b, product: 'Mutual Funds' })),
+    fund: side((_at, day) => nav(day), nav), bench: side((at, day) => (nav(at) / benchNav(at)) * benchNav(day), benchNav),
+  };
 }
 
 /** The book. The option or plan a client sold stands before the one it holds, as a report in date order writes it. */
@@ -83,4 +98,4 @@ function files(XLSX, b, o) {
   XLSX.utils.book_append_sheet(irr, sheet(BENCH_HEAD, b.bench.map((t) => flowRow(t, date).concat(['Sample Index'])), o.dropBench || o.drop), 'SI Bmxirr');
   return { base: write(base), irr: write(irr) };
 }
-module.exports = { AS_ON: B.AS_ON, ON, HELD, P, Q, FUND, DIST, grow, flow, held, sold, parts, join, book, pooled, files };
+module.exports = { AS_ON: B.AS_ON, ON, HELD, P, Q, FUND, DIST, grow, nav, flow, held, sold, byUnits, parts, join, book, pooled, files };

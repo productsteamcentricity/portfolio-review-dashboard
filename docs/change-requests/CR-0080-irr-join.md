@@ -31,15 +31,24 @@ all the holdings of a client together:
 A holding that joins nothing **keeps the base file's figure**: never another fund's, never a blank where the base file states one. The
 name matcher itself and its other readers (performance, analytics, ranks) are unchanged.
 
-**The distributor.** Where the report's transactions of a fund carry two or more distributors, each row takes the transactions of its own. The
-two files are compared without the "(ARN-...)", case, spaces and full stops. This holds only when all of these are true; otherwise the rows share
-the fund's figure, as before:
+**The distributor.** Where the report's transactions of a fund carry two or more distributors, each row takes the transactions of its own, provided that
+every one of the distributors is a whole account; otherwise the rows share the fund's figure, as before. A change of distributor is no sale:
+after one, the purchase stands under the first distributor and the value under the second, and the row must keep its XIRR since the purchase. A
+report writes a change in several ways or not at all, so all of this must be true (`irrOwnFlows`, one function of the page):
 
-- every row of the fund names exactly one distributor of the report, and that distributor has a Closing row;
-- no two rows name the same one;
-- no transaction of the fund, on the fund's side or the benchmark's, is without a distributor.
+1. **Every row its own.** Each row of the fund names exactly one distributor of the report, which has a Closing row; no two rows name the same one; no
+   transaction, on the fund's side or the benchmark's, is without one.
+2. **Whole accounts.** At every distributor of the fund, one the client left included, the units bought less the units sold are the units of its Closing
+   rows (none without one), within 1.5% of the larger of units bought and units held. Units are amount over price, on the fund's side. A
+   dividend payout, known by its transaction type, moves no units; any other row without a price leaves the units unknown, and the rows share.
+   The 1.5% lets a sale net of a 1% exit load pass.
+3. **No units that moved.** Units that left one distributor did not come to another within 7 days, within 1.5%: any row, or the sum of several, against any
+   row or the sum of several, whatever the report calls them.
+4. **The base file agrees.** Where the base file states an XIRR for a row, the row's own figure is no farther from it than the fund's is. Both are taken on
+   the base file's date, and an absolute return under a year is read as a rate a year, as in the check below.
 
-The XIRR and the benchmark XIRR are always over the same distributors. A folio number is not used: one folio can stand under two distributors.
+The two files' distributors are compared without the "(ARN-...)", case, spaces and full stops. The XIRR and the benchmark XIRR are always over the
+same distributors. A folio number is not used: one folio can stand under two distributors.
 
 **Totals** (asset, product, Grand Total) pool the transactions of their rows, each once. The transactions of a distributor that no row carries are in no
 row; the note under the table counts them, with the amounts.
@@ -75,20 +84,35 @@ The book is `tests/fixtures/irr-join-book.cjs`, valued to 30 Nov 2026. Each purc
 - **Kaveri Midcap on the Fund IRR page**, over its three distributors: **13.23%**, as before.
 - **A Direct plan whose Regular plan was sold:** the report has only the Regular plan, so the holding keeps the base file's 6.50%.
 
+A fund whose units move (Krishna Value: 2,00,000 units bought through Alpha at ₹50 on 1 Dec 2023, ₹75 a unit on 22 Aug 2026, ₹70.2464 on 30 Nov
+2026, so 12.00% a year since the purchase; one row in the base file, through Beta):
+
+| What the report has | The row's own transactions would give | Shown |
+| --- | --- | --- |
+| the purchase under Alpha, the value under Beta | nothing: a value and no purchase | 12.00% |
+| the same, and 2,000 units bought through Beta 200 days before the end | 4,40,680% | 11.97%, the fund's over both purchases |
+| Transfer Out under Alpha and Transfer In under Beta on 22 Aug 2026 | -21.26%, since the move | 12.00% |
+| no move: 2,00,000 units through Alpha, and as many bought through Beta two years before the end; a row each | 12.00% and 10.58% | 12.00% and 10.58%, each its own |
+
 ## Limits
 
 - **A report that names one distributor for a fund held on two rows** gives both rows the fund's figure. The check names a row whose base-file XIRR is more
   than a point away.
+- **A report that writes one side of a move only** (a Transfer Out, and nothing at the second distributor): the rows share the fund's figure, which then
+  counts the moved value twice, as before. The check names the row where the base file states its XIRR.
+- **A true sale at one distributor and a purchase of as many units at another in one week** is read as a move: the rows share the fund's figure.
+- **A reinvesting option at several distributors:** reinvested units are not in the report, so its accounts are not whole and its rows share.
 - **A fund that joins no instrument** keeps the base file's figure, and the note under the table counts it.
 - **The tax lots are unchanged.** They match by the exact name and always did. A fund held through two distributors has one set of lots
   against two rows, so its units do not reconcile and it stands under "not reconciled" on the Taxation tab, as before (KI-596).
 
 ## Changes
 
-- `index.html`, by `tools/patches/2026-12-30-w310-1-irr-join.js` (anchored; a second run writes nothing).
+- `index.html`, by `tools/patches/2026-12-30-w310-1-irr-join.js` and `2026-12-30-w310-3-whole-accounts.js` (anchored; a second run writes nothing).
 - `app/src/insights/legacy-adapter.ts` (a holding's figures off its row) and the insight bundle built from it, `insights-567d957d.js` ->
   `insights-64503d1e.js`, by `tools/patches/2026-12-30-w310-2-insights-bundle.js`. Every book with one distributor a fund gives the same output to
   the byte.
-- `tools/regression/CR-0080-irr-join.js` (fails on the page before), `tests/parity/irr-join.parity.test.ts` (both joins over 3,000 generated books and the 559
-  cases of the guarded join), `tools/check-invariants.js` (two exported names).
+- `tools/regression/CR-0080-irr-join.js` (fails on the page before; its section 5 has the ways a move is written, by hand),
+  `tests/parity/irr-join.parity.test.ts` (both joins over 3,000 generated books and the 559 cases of the guarded join), `tools/check-invariants.js`
+  (three exported names).
 - `data/` is untouched. Known issues closed here: KI-593, KI-594 (the current dashboard), KI-595; filed: KI-596.

@@ -2662,6 +2662,41 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   }
   /* CR-0080: a distributor as the two files write it, without the "(ARN-...)", case, spaces and full stops */
   function irrDist(s){ return String(s==null?"":s).replace(/\(\s*ARN[^)]*\)/gi,"").toUpperCase().replace(/[\s.]+/g,""); }
+  /* CR-0080: the rows of a fund that one client holds through several distributors: true = each takes the flows of its own distributor, false = they
+     share the fund's. A change of distributor is no sale, and a report writes it in many ways or not at all, so all of this must hold:
+       0. every flow names a distributor, and every row one that has a Closing row, no two rows the same;
+       1. every distributor, held or sold out, is a whole account: the units bought less the units sold are the units of its Closing rows, within
+          IRR_UNITS of the larger of those bought and held. A payout is known by its type and moves no units; any other row without a price: shared;
+       2. no units that left one distributor came to another within IRR_MOVE_DAYS, in one row or in several (a sale and an equal purchase
+          elsewhere in one week share too);
+       3. where the base file states an XIRR for a row, the row's own is no farther from it than the fund's.
+     f: the flows by distributor, {d, a, c: a Closing row, px: price, ty: transaction type}; held: the rows; stated(h): what the base file states for a row,
+     {lo,hi}, or null; rate(flows,rows): the XIRR of flows, valued as those rows. */
+  var IRR_UNITS=0.015, IRR_MOVE_DAYS=7, IRR_PAYOUT=/^\s*(dividend|idcw)\b(?!.*re-?\s?invest)/i;
+  function irrOwnFlows(f,held,stated,rate){
+    var ds=Object.keys(f), taken=Object.create(null), all=[], left=[], came=[], WEEK=IRR_MOVE_DAYS*86400000, same=function(a,b,of){ return Math.abs(a-b)<=IRR_UNITS*of+1e-9; };
+    if(ds.length<2||f[""]||!held.every(function(h){ var d=irrDist(h.distributor), ok=d&&!taken[d]&&f[d]&&f[d].some(function(t){ return t.c; }); taken[d]=1; return ok; })) return false;
+    if(!ds.every(function(d){ var n={in:0,out:0,held:0}, L={in:[],out:[]};
+      if(!f[d].every(function(t){ all.push(t); if(!t.c&&IRR_PAYOUT.test(t.ty||"")) return true; if(!(t.px>0)) return false;
+        var u=Math.abs(t.a)/t.px, w=t.c?"held":(t.a<0?"in":"out"); n[w]+=u; if(u&&!t.c) L[w].push({d:+t.d,u:u}); return true; })) return false;
+      [L.out,L.in].forEach(function(r,k){ r.sort(function(x,y){ return x.d-y.d||y.u-x.u; });   /* the units of every run of rows within a week, one row alone included; on one day the larger first */
+        r.forEach(function(x,i){ for(var u=0,j=i;j<r.length&&r[j].d-x.d<=WEEK;j++){ u+=r[j].u; (k?came:left).push({at:d,from:x.d,to:r[j].d,u:u}); } }); });
+      return same(n.in-n.out,n.held,Math.max(n.in,n.held)); })) return false;
+    if(left.some(function(o){ return came.some(function(i){ return o.at!==i.at&&Math.max(o.to,i.to)-Math.min(o.from,i.from)<=WEEK&&same(o.u,i.u,Math.max(o.u,i.u)); }); })) return false;
+    var far=function(h,v){ var s=stated(h); return !s?0:(v==null?Infinity:Math.max(s.lo-v,v-s.hi,0)); }, fund=rate(all,held);
+    return held.every(function(h){ var own=far(h,rate(f[irrDist(h.distributor)],[h])); return own<Infinity&&own<=far(h,fund)+1e-4; });
+  }
+  /* CR-0080: what the base file states as the XIRR of a holding's rows, from the lowest to the highest; a row under a year that states its absolute return:
+     the XIRR of its own date and values (ann); on: the day the base file is valued on. null: it states none */
+  function irrDay(d){ var n=taxDayNum(d); return n==null?null:n/86400000; }
+  function irrFileXirr(h,on){ var o=null, at=function(d,a){ return {d:new Date(d*86400000),a:a}; };
+    (h.folioLines||[{xirrFrac:h.fileXirr.x,invR:h.invR,mvR:h.mvR,purchaseDate:h.purchaseDate}]).forEach(function(l){ var x=l.xirrFrac, d=rowsDay(l), f, y; if(x==null) return; o=o||{lo:Infinity,hi:-Infinity,ann:false};
+      if(on!=null&&d!=null&&d<on&&on-d<365&&l.invR>0&&l.mvR>0){ f=rowsFit(d,l.invR,l.mvR,x,on); y=f.whole&&!f.year?xirr([at(d,-l.invR),at(on,l.mvR)]):null; if(y!=null){ x=y; o.ann=true; } }
+      o.lo=Math.min(o.lo,x); o.hi=Math.max(o.hi,x); });
+    return o; }
+  /* CR-0080: the XIRR of flows of the report valued as the base file values its rows: the transactions to the day "on" and the rows' value then; to: the report's own closing day */
+  function irrAtBase(fl,hs,on,to){ var typed=fl.some(function(x){ return x.c; }), mv=hs.reduce(function(s,h){ return s+(h.mvR||(h.cmvCr||0)*1e7); },0);
+    return xirr(fl.filter(function(x){ return !(typed?x.c:(x.a>0&&irrDay(x.d)===to))&&irrDay(x.d)<=on; }).concat([{d:new Date(on*86400000),a:mv}])); }
   /* CR-0080: the check of the transactions' XIRR against the base file's: points, days between the two files' dates, names on the line */
   var IRR_CHECK_POINTS=1, IRR_CHECK_DAYS=31, IRR_CHECK_NAMES=5;
   function computeIRRtree(parsed){
@@ -2895,6 +2930,12 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     });
     var unmatched = Object.keys(unmatchedSet);
 
+    /* CR-0056: the day the base file is valued on: its Valuation Date, else the date its rows imply, else the portfolio date */
+    var _rowsRef=taxRefDate(rows,null,opts.asOnDate), _rowsOn=_rowsRef.date, _rowsOnText=_rowsOn?taxFmtDay(_rowsOn):"";
+    var _im=null, _rowsFile=_rowsRef.source==="base", _rowsShort=null;
+    rows.forEach(function(h){ if(_im==null&&h.rowsImplied!=null&&!_rowsFile) _im=h.rowsImplied; if(h.rowsShort) _rowsShort=h.rowsShort; });
+    if(_im==="several") _rowsOnText=(_rowsOnText||"the portfolio date")+" (the base file's rows imply more than one valuation date)";
+    else if(_im!=null){ _rowsFile=true; if(_im!==taxDayNum(_rowsOn)/86400000){ _rowsOn=new Date(_im*86400000); _rowsOnText=taxFmtDay(_rowsOn)+", the valuation date implied by the base file"; } }
     /* ---- TRANSACTION-BASED IRR (overrides the base file's XIRR when an IRR file is uploaded) ---- */
     var irrTree=null, IRRO=null, irrAsOn="";
     var irrAgg=function(){return null;}, irrCli=function(){return null;}, irrInstr=function(){return null;}, irrPlace=function(){return null;}, irrWhole=function(){return null;};   /* irrPlace: KI-048; irrWhole: CR-0080 */
@@ -2987,14 +3028,12 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       Object.keys(_byCli).forEach(function(rc){ var hs=_byCli[rc]; irrNameJoin(hs,Object.keys(cliInstr[rc])).forEach(function(l,i){ if(l==null) return;
         var k=rc+"||"+l; _insOf[_hk(hs[i])]=k; (_held[k]||(_held[k]=[])).push(hs[i]); }); });
       var irrIns=function(h){ return _insOf[_hk(h)]||null; };
-      /* CR-0080: one fund through several distributors. Where the file's flows of an instrument carry two or more (_split), each row takes the
-         flows of its own, when every row of the instrument names exactly one distributor that has a Closing row there, no two rows the same
-         one, and no flow of the instrument on either side is without a distributor; both sides over the same distributor. Otherwise the rows
-         share the instrument's flows. */
+      /* CR-0080: one fund through several distributors (_split): each row takes the flows of its own, both sides over the same distributor, where
+         irrOwnFlows says so on the fund's side and no benchmark flow is without a distributor; otherwise the rows share the instrument's flows. */
       var _split=Object.create(null), _byDist=function(T){ var o=Object.create(null); T.forEach(function(t){ var k=_ik(t); if(!_held[k]) return; var e=o[k]||(o[k]=Object.create(null)), d=irrDist(t.dist);
-        (e[d]||(e[d]=[])).push({d:t.d,a:t.a,c:/closing/i.test(t.rtype||"")}); }); return o; }, _fD=_byDist(_F), _bD=_byDist(_B);
-      Object.keys(_held).forEach(function(k){ var f=_fD[k]||{}, b=_bD[k]||{}, ds=Object.keys(f), seen=Object.create(null); if(ds.length<2||f[""]||b[""]) return;
-        if(!_held[k].every(function(h){ var d=irrDist(h.distributor); if(!d||seen[d]||!f[d]||!f[d].some(function(x){ return x.c; })) return false; return (seen[d]=true); })) return;
+        (e[d]||(e[d]=[])).push({d:t.d,a:t.a,c:/closing/i.test(t.rtype||""),px:t.price,ty:t.ttype}); }); return o; }, _fD=_byDist(_F), _bD=_byDist(_B), _on=irrDay(_rowsOn), _to=irrDay(REF.IRR.date);
+      Object.keys(_held).forEach(function(k){ var f=_fD[k]||{}, b=_bD[k]||{}, ds=Object.keys(f);
+        if(b[""]||!irrOwnFlows(f,_held[k],function(h){ return irrFileXirr(h,_on); },function(fl,hs){ return _on==null||_to==null||_on===_to?xirr(fl):irrAtBase(fl,hs,_on,_to); })) return;
         _split[k]=ds; ds.forEach(function(d){ var dk=k+"\n"+d; gFi[dk]=f[d]; if(b[d]) gBi[dk]=b[d]; ciV[dk]={f:xirr(f[d]),b:b[d]?xirr(b[d]):null}; }); });
       /* irrKey = the flows a holding's XIRR is computed from: its instrument's, or its own distributor's of them. irrWhole = {f,b} over every
          distributor of the fund where the rows take their own (a line of the Fund IRR page), else null. */
@@ -3049,12 +3088,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
          under the "transaction-based" caption */
       rows.forEach(function(h){ var r=irrInstr(h); if(r){ h.xirrFrac=r.f; h.bmxirrFrac=r.b; delete h.contribRate; delete h.folioGap; } });
     }
-    /* CR-0056: a holding no transactions reach takes the XIRR of its own base-file rows (rowsXirr), to the file's Valuation Date, else the date its rows imply, else the portfolio date */
-    var _rowsRef=taxRefDate(rows,null,opts.asOnDate), _rowsOn=_rowsRef.date, _rowsOnText=_rowsOn?taxFmtDay(_rowsOn):"";
-    var _im=null, _rowsFile=_rowsRef.source==="base", _rowsShort=null;
-    rows.forEach(function(h){ if(_im==null&&h.rowsImplied!=null&&!_rowsFile) _im=h.rowsImplied; if(h.rowsShort) _rowsShort=h.rowsShort; });
-    if(_im==="several") _rowsOnText=(_rowsOnText||"the portfolio date")+" (the base file's rows imply more than one valuation date)";
-    else if(_im!=null){ _rowsFile=true; if(_im!==taxDayNum(_rowsOn)/86400000){ _rowsOn=new Date(_im*86400000); _rowsOnText=taxFmtDay(_rowsOn)+", the valuation date implied by the base file"; } }
+    /* CR-0056: a holding no transactions reach takes the XIRR of its own base-file rows (rowsXirr), to the day the base file is valued on */
     rows.forEach(function(h){ if(!h.folioGap||!h.folioLines) return; var r=rowsXirr(h.folioLines,_rowsOn,_rowsFile,_rowsShort); if(!r) return;
       h.xirrFrac=r.f; h.bmxirrFrac=r.b; h.rowsXirr=r.kind; delete h.folioGap; delete h.contribRate; });
     /* CR-0080: with a cash flow report loaded, the holdings whose XIRR from the transactions is more than IRR_CHECK_POINTS outside what the base file
@@ -3064,18 +3098,14 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
        are valued as the base file values them, on its date, is not named. */
     var irrCheck=null;
     if(IRRO) (function(){
-      var DAY=86400000, dn=function(d){ var n=taxDayNum(d); return n==null?null:n/DAY; }, on=dn(_rowsOn), to=dn(REF.IRR.date), apart=on!=null&&to!=null?Math.abs(to-on):0;
+      var on=irrDay(_rowsOn), to=irrDay(REF.IRR.date), apart=on!=null&&to!=null?Math.abs(to-on):0;
       var lim=IRR_CHECK_POINTS/100+1e-9, pc=function(v){ return (v*100).toFixed(2)+"%"; }, seen=Object.create(null), out=[];
       if(apart>IRR_CHECK_DAYS){ irrCheck={n:0,text:"The XIRRs of the cash flow report (to "+irrAsOn+") are not checked against the base file's ("+(_rowsFile?"to ":"portfolio date ")+taxFmtDay(_rowsOn)+"): the two dates are more than "+IRR_CHECK_DAYS+" days apart."}; return; }
       rows.forEach(function(h){ seen[h.name]=(seen[h.name]||0)+1; });
-      rows.forEach(function(h){ var r=irrInstr(h), lo=null, hi=null, ann=false; if(!r||r.f==null) return;
-        (h.folioLines||[{xirrFrac:h.fileXirr.x,invR:h.invR,mvR:h.mvR,purchaseDate:h.purchaseDate}]).forEach(function(l){ var x=l.xirrFrac, d=rowsDay(l), f, y; if(x==null) return;
-          if(on!=null&&d!=null&&d<on&&on-d<365&&l.invR>0&&l.mvR>0){ f=rowsFit(d,l.invR,l.mvR,x,on); y=f.whole&&!f.year?xirr([{d:new Date(d*DAY),a:-l.invR},{d:new Date(on*DAY),a:l.mvR}]):null; if(y!=null){ x=y; ann=true; } }
-          if(lo==null||x<lo) lo=x; if(hi==null||x>hi) hi=x; });
-        if(lo==null) return; var gap=Math.max(lo-r.f,r.f-hi); if(!(gap>lim)) return;
-        if(apart>0){ var k=irrKey(h), fl=gFi[k], typed=fl.some(function(x){ return x.c; }), mv=0; rows.forEach(function(q){ if(irrKey(q)===k) mv+=q.mvR||(q.cmvCr||0)*1e7; });
-          var v=xirr(fl.filter(function(x){ return !(typed?x.c:(x.a>0&&dn(x.d)===to))&&dn(x.d)<=on; }).concat([{d:new Date(on*DAY),a:mv}])); if(v!=null&&v>=lo-lim&&v<=hi+lim) return; }
-        out.push({gap:gap,t:h.name+(seen[h.name]>1?" ("+[h.client,h.distributor].filter(Boolean).join(", ")+")":"")+" "+pc(r.f)+" against "+pc(lo)+(pc(hi)!==pc(lo)?" to "+pc(hi):"")+(ann?" annualised":"")}); });
+      rows.forEach(function(h){ var r=irrInstr(h), s=irrFileXirr(h,on); if(!r||r.f==null||!s) return;
+        var gap=Math.max(s.lo-r.f,r.f-s.hi); if(!(gap>lim)) return;
+        if(apart>0){ var k=irrKey(h), v=irrAtBase(gFi[k],rows.filter(function(q){ return irrKey(q)===k; }),on,to); if(v!=null&&v>=s.lo-lim&&v<=s.hi+lim) return; }
+        out.push({gap:gap,t:h.name+(seen[h.name]>1?" ("+[h.client,h.distributor].filter(Boolean).join(", ")+")":"")+" "+pc(r.f)+" against "+pc(s.lo)+(pc(s.hi)!==pc(s.lo)?" to "+pc(s.hi):"")+(s.ann?" annualised":"")}); });
       if(!out.length) return; out.sort(function(a,b){ return b.gap-a.gap; });
       irrCheck={n:out.length,text:"Check: the XIRR of "+out.length+" holding"+(out.length>1?"s":"")+" differs from the base file's by more than "+IRR_CHECK_POINTS+" point: "+
         out.slice(0,IRR_CHECK_NAMES).map(function(x){ return x.t; }).join("; ")+(out.length>IRR_CHECK_NAMES?"; and "+(out.length-IRR_CHECK_NAMES)+" more":"")+"."};
@@ -5462,7 +5492,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   var API = {
     palette:C, FONT:FONT, amcDisplay:amcDisplay, amcKey:amcKey, normalize:normalize, matchInstrument:matchInstrument,
     matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, riskBenchmarks:riskBenchmarks, riskOnFile:riskOnFile, activePeers:activePeers, otherThanTrackers:otherThanTrackers, holdsTrackers:holdsTrackers, fundRiskBenchmarks:fundRiskBenchmarks, ownIndexOf:ownIndexOf, isIndexFund:isIndexFund, isIndexHolding:isIndexHolding, bucketDefs:BUCKET_DEFS,
-    parseBaseRows:parseBaseRows, baseAoa:baseAoa, rowsXirr:rowsXirr, rowsXirrTol:ROWS_XIRR_TOL, rowsImpliedDay:rowsImpliedDay, rowsShort:rowsShort, irrNameJoin:irrNameJoin, irrDist:irrDist, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal,isSovereignGold:isSovereignGold},
+    parseBaseRows:parseBaseRows, baseAoa:baseAoa, rowsXirr:rowsXirr, rowsXirrTol:ROWS_XIRR_TOL, rowsImpliedDay:rowsImpliedDay, rowsShort:rowsShort, irrNameJoin:irrNameJoin, irrDist:irrDist, irrOwnFlows:irrOwnFlows, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal,isSovereignGold:isSovereignGold},
     computeTaxation:computeTaxation, taxClassOf:taxClassOf, taxClassify:taxClassify, xirr:xirr,
     taxApplyAssumptions:taxApplyAssumptions, taxAssumeFor:taxAssumeFor, taxDefaults:TAX_HARVEST_DEFAULTS,
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,

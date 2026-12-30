@@ -94,14 +94,67 @@ const book = T.book(), M = see(book), ps = T.parts();
   eq(of(see(other), P, FUND.mid), [[18, 12], [6, 9]], 'a distributor is the same without its ARN, case, spaces and full stops');
 }
 
-/* ---- 5. the order of the rows in the files says nothing ---- */
+/* ---- 5. a change of distributor is no sale: a row takes its own distributor's flows only where every distributor of the fund is a whole account ---- */
+{
+  const F = FUND.value, OLD = T.HELD, ALL = 2e5, buy = (d, u, day) => [d, day, 'Purchase', [[u, day]]], close = (d, ...lots) => [d, 0, 'Closing Market Value', lots], out = (d, day, u, type, o) => [d, day, type || 'Transfer Out', [[u, OLD]], o], into = (d, day, u, type) => [d, day, type || 'Transfer In', [[u, OLD]]];
+  const rates = (part, d, later) => [part.fund, part.bench].map(s => rateOf(s.filter(t => !d || t.dist === DIST[d][1]).map(t => t.d || !later ? t : { d: -later, a: t.a })));
+  const show = (part, o) => items(see(T.join([part]), o), P).map(r => r.slice(1)).sort((a, b) => a[0] < b[0] ? -1 : 1);
+  /* base: [distributor, lots]; stated: what the base file states for its rows, 'none', 'fund' (the fund's figure) or 'own' (each distributor's) */
+  const check = (what, want, rows, base, stated, o) => { const part = T.byUnits(P, F, rows, []), fig = (s, d) => s === 'none' ? [null, null] : rates(part, s === 'own' ? d : null);
+    stated.forEach(s => { const w = base.map(b => [DIST[b[0]][0]].concat(fig(want, b[0]))); eq(show(T.byUnits(P, F, rows, base.map(b => b.concat(fig(s, b[0])))), o), w, what + ({ none: ' (the base file states no XIRR)', fund: ' (the base file states the fund\'s)', own: ' (the base file states each account\'s)' })[s] + ': ' + w.map(x => x[1].toFixed(2) + '/' + x[2].toFixed(2)).join(', ')); }); };
+  const shared = (what, rows, base, stated, o) => check('shared: ' + what, 'fund', rows, base, stated || ['none', 'fund'], o), own = (what, rows, base, stated, o) => check('own: ' + what, 'own', rows, base, stated || ['none', 'own'], o);
+
+  const lot = [ALL, OLD], late = [2e3, 200];
+  eq(rates(T.byUnits(P, F, [buy('alpha', ALL, OLD), close('beta', lot)], [])), [12, 9], 'the fund of these cases, bought once: 12% a year, its benchmark 9%');
+  shared('bought through one distributor, its value under another', [buy('alpha', ALL, OLD), close('beta', lot)], [['beta', [lot]]]);
+  shared('the same, and a later purchase through the second', [buy('alpha', ALL, OLD), buy('beta', 2e3, 200), close('beta', lot, late)], [['beta', [lot, late]]]);
+  shared('the move written as Transfer Out and Transfer In', [buy('alpha', ALL, OLD), out('alpha', 100, ALL), into('beta', 100, ALL), close('beta', lot)], [['beta', [lot]]], ['none', 'fund', 'own']);
+  shared('a Transfer Out alone, nothing at the second distributor', [buy('alpha', ALL, OLD), out('alpha', 100, ALL), close('beta', lot)], [['beta', [lot]]]);
+  const kept = [ALL * 0.991, OLD], moved = [ALL * 0.009, OLD], half = [ALL / 2, OLD];
+  shared('0.9% of the units moved', [buy('alpha', ALL, OLD), close('alpha', kept), close('beta', moved)], [['alpha', [kept]], ['beta', [moved]]]);
+  shared('half of them moved', [buy('alpha', ALL, OLD), close('alpha', half), close('beta', half)], [['alpha', [half]], ['beta', [half]]]);
+  shared('half of them moved, written as Transfer Out and Transfer In', [buy('alpha', ALL, OLD), out('alpha', 100, ALL / 2), into('beta', 100, ALL / 2), close('alpha', half), close('beta', half)], [['alpha', [half]], ['beta', [half]]], ['none', 'fund', 'own']);
+  shared('one row out, three rows in on the days after, beside an instalment', [buy('alpha', ALL, OLD), out('alpha', 100, ALL), into('beta', 99, 9e4), into('beta', 97, 6e4), into('beta', 97, 5e4), buy('beta', 1e4, 96), close('beta', lot, [1e4, 96])], [['beta', [lot, [1e4, 96]]]], ['none', 'fund', 'own']);
+  shared('the move, and an instalment through the second on the same day', [buy('alpha', ALL, OLD), out('alpha', 100, ALL), into('beta', 100, ALL), buy('beta', 1e4, 100), close('beta', lot, [1e4, 100])], [['beta', [lot, [1e4, 100]]]], ['none', 'fund', 'own']);
+  const split = [buy('alpha', ALL, OLD), out('alpha', 100, ALL), into('beta', 100, 1.2e5), buy('beta', 1e4, 100), into('beta', 100, 8e4), close('beta', lot, [1e4, 100])];
+  shared('the move in two rows, an instalment between them on the same day', split, [['beta', [lot, [1e4, 100]]]], ['none', 'own']);
+  const rest = [ALL * 0.5, OLD], gone = [ALL * 0.4, OLD];
+  shared('two fifths moved, and an ordinary sale of a tenth through the first on the same day', [buy('alpha', ALL, OLD), out('alpha', 100, ALL * 0.1, 'Redemption'), out('alpha', 100, ALL * 0.4), into('beta', 100, ALL * 0.4), close('alpha', rest), close('beta', gone)], [['alpha', [rest]], ['beta', [gone]]], ['none', 'fund', 'own']);
+  shared('the move written as a sale and a purchase four days later', [buy('alpha', ALL, OLD), out('alpha', 104, ALL, 'Redemption'), into('beta', 100, ALL, 'Purchase'), close('beta', lot)], [['beta', [lot]]], ['none', 'fund', 'own']);
+  shared('ten days later: only the base file\'s own figure tells', [buy('alpha', ALL, OLD), out('alpha', 110, ALL, 'Redemption'), into('beta', 100, ALL, 'Purchase'), close('beta', lot)], [['beta', [lot]]], ['fund']);
+  /* a payout with a price is not units sold: 2e4 units left for the other distributor without a row, and the payout is worth as many */
+  const nine = [ALL * 0.9, OLD], tenth = [ALL * 0.1, OLD], two = [2e5, 730], pay = (d, day, u, price) => [d, day, 'Dividend Payout', [], { a: u * T.nav(day), price: price ? T.nav(day) : null }];
+  shared('a tenth of them moved, and a payout with a price worth as many units', [buy('alpha', ALL, OLD), pay('alpha', 400, ALL * 0.1, true), buy('beta', 2e6, 730), close('alpha', nine), close('beta', [2e6, 730], tenth)], [['alpha', [nine]], ['beta', [[2e6, 730], tenth]]], ['none']);
+  shared('a reinvesting option: more units than were bought', [buy('alpha', ALL, OLD), buy('beta', 2e5, 730), close('alpha', lot, [2e4, 400]), close('beta', two)], [['alpha', [lot]], ['beta', [two]]], ['none']);
+  shared('a purchase without a price', [buy('alpha', ALL, OLD), ['beta', 730, 'Switch In', [two], { price: null }], close('alpha', lot), close('beta', two)], [['alpha', [lot]], ['beta', [two]]], ['none', 'own']);
+  shared('a Closing row without a price', [buy('alpha', ALL, OLD), buy('beta', 2e5, 730), close('alpha', lot), ['beta', 0, 'Closing Market Value', [two], { price: null }]], [['alpha', [lot]], ['beta', [two]]], ['none', 'own']);
+  shared('a sale at one and an equal purchase at the other in one week', [buy('alpha', ALL, OLD), buy('beta', 2e5, 730), out('alpha', 100, 3e4, 'Redemption'), into('beta', 98, 3e4, 'Purchase'), close('alpha', [ALL - 3e4, OLD]), close('beta', two, [3e4, 98])], [['alpha', [[ALL - 3e4, OLD]]], ['beta', [two, [3e4, 98]]]], ['none', 'own']);
+
+  const A2 = [buy('alpha', ALL, OLD), buy('beta', 2e5, 730), close('alpha', lot), close('beta', two)], B2 = [['alpha', [lot]], ['beta', [two]]];
+  own('two whole accounts', A2, B2);
+  own('and a third distributor, sold out', A2.concat([buy('gamma', 5e4, 900), out('gamma', 300, 5e4, 'Redemption')]), B2);
+  own('and a third distributor, sold out with a load of 1%', A2.concat([buy('gamma', 5e4, 900), out('gamma', 300, 5e4, 'Redemption', { net: 0.99 })]), B2);
+  own('income paid out, with a price and without', A2.concat([pay('alpha', 400, 6e3, true), pay('beta', 390, 6e3, false)]), B2);
+  own('a sale at one, instalments at the other, no units in common', A2.slice(0, 2).concat([out('alpha', 100, 5e4, 'Redemption'), buy('beta', 3e3, 101), buy('beta', 3e3, 98), close('alpha', [ALL - 5e4, OLD]), close('beta', two, [3e3, 101], [3e3, 98])]), [['alpha', [[ALL - 5e4, OLD]]], ['beta', [two, [3e3, 101], [3e3, 98]]]]);
+  /* a row of 60 days states its absolute return: compared as a rate a year, or two whole accounts would share for nothing */
+  const new2 = [2e5, 60], A3 = [buy('alpha', ALL, OLD), buy('beta', ...new2), close('alpha', lot), close('beta', new2)], p3 = T.byUnits(P, F, A3, []), abs = (T.nav(0) / T.nav(60) - 1) * 100;
+  ok(Math.abs(rates(p3, 'beta')[0] - abs) > Math.abs(rates(p3)[0] - abs), 'the case tells: the fund\'s figure is nearer to the absolute return than the row\'s own rate a year');
+  eq(show(T.byUnits(P, F, A3, [['alpha', [lot], ...rates(p3, 'alpha')], ['beta', [new2], abs, null]])), ['alpha', 'beta'].map(d => [DIST[d][0]].concat(rates(p3, d))), 'own: one account of 60 days, its absolute return in the base file');
+  /* the report ends ten days after the base file and the market is 3% higher then: each row's own figure is compared on the base file's date */
+  const part = T.byUnits(P, F, A2, []), at0 = d => rates(part, d), up = T.byUnits(P, F, A2, B2.map(b => b.concat(at0(b[0])))); up.fund.forEach(t => { if (!t.d) { t.a *= 1.03; t.price *= 1.03; } });
+  const far = d => Math.abs(rates(up, d, 10)[0] - at0('alpha')[0]);
+  ok(far('alpha') > far(null), 'the case tells: on the report\'s own date the fund\'s figure is nearer to what the base file states than the row\'s own');
+  eq(show(up, { shift: 10 }), ['alpha', 'beta'].map(d => [DIST[d][0]].concat(rates(up, d, 10))), 'own: the report ends ten days after the base file, the market 3% higher');
+}
+
+/* ---- 6. the order of the rows in the files says nothing ---- */
 {
   const turned = T.book(); turned.fund.reverse(); turned.bench.reverse(); turned.base.reverse();
   const back = see(turned), all = m => [P, Q].map(c => [items(m, c).map(String).sort(), total(m, c, 'grand')]);
   eq(all(back), all(M), 'both files the other way round: the same rows and totals');
 }
 
-/* ---- 6. the check for the status line ---- */
+/* ---- 7. the check for the status line ---- */
 {
   const say = (b, o) => { const c = see(b, o).irrCheck; return c ? c.text : c; };
   const lead = k => 'Check: the XIRR of ' + (k > 1 ? k + ' holdings' : '1 holding') + ' differs from the base file\'s by more than 1 point: ';
@@ -110,7 +163,7 @@ const book = T.book(), M = see(book), ps = T.parts();
   eq(say(stated({ flexi: 13 })), null, 'exactly one point apart: nothing is said');
   eq(say(stated({ flexi: 11.7, idcw: 12.7 })), lead(2) + FUND.flexiIdcw + ' 10.00% against 12.70%; ' + FUND.flexi + ' 14.00% against 11.70%.', 'two holdings, the wider gap first, both figures');
   eq(say(stated({ midBeta: 9 })), lead(1) + FUND.mid + ' (' + P + ', ' + DIST.beta[0] + ') 6.00% against 9.00%.', 'a fund on two rows: whose, and which');
-  const six = say(stated({ flexi: 11, midAlpha: 14, midBeta: 1, debt: 2, idcw: 17, liquid: 14 })) || '';
+  const six = say(stated({ flexi: 11, midAlpha: 20, midBeta: 1, debt: 2, idcw: 17, liquid: 14 })) || '';
   ok(six.indexOf(lead(6) + FUND.liquid + ' 6.00% against 14.00%; ' + FUND.flexiIdcw) === 0 && six.split(' against ').length === 6 && / and 1 more\.$/.test(six), 'six holdings: five by name and one more');
   /* a base file with two rows of the fund: from the lowest to the highest it states */
   const lots = x => T.book(p => { const b = p.flexi.base[0]; p.flexi.base = [Object.assign({}, b, { inv: b.inv / 2, mv: b.mv / 2, x: x[0] }), Object.assign({}, b, { inv: b.inv / 2, mv: b.mv / 2, x: x[1] })]; });
@@ -129,14 +182,14 @@ const book = T.book(), M = see(book), ps = T.parts();
   ok(!!far.irrCheck && far.irrCheck.n === 1 && all.indexOf('differs from the base file') < 0, 'the workbook does not carry it');
 }
 
-/* ---- 7. the report removed, or another one loaded: from the base file's figures ---- */
+/* ---- 8. the report removed, or another one loaded: from the base file's figures ---- */
 {
   const r = read(T.book(p => { p.flexi.base[0].x = 13.4; p.flexi.base[0].b = 10.4; })), at = m => of(m, P, FUND.flexi)[0];
   const with1 = at(review(r.rows, r.irr)), without = at(review(r.rows)), other = at(review(r.rows, { date: r.irr.date, fund: r.irr.fund.filter(t => t.instrument !== FUND.flexi), bench: r.irr.bench.filter(t => t.instrument !== FUND.flexi) })), again = at(review(r.rows, r.irr));
   eq([with1, without, other, again], [[14, 11], [13.4, 10.4], [13.4, 10.4], [14, 11]], 'loaded, removed, a report without the fund, loaded again');
 }
 
-/* ---- 8. the tax lots: matched by the exact name before and after (these lines pass on the old page too) ---- */
+/* ---- 9. the tax lots: matched by the exact name before and after (these lines pass on the old page too) ---- */
 {
   const r = read(T.book()), tx = E.computeTaxation(r.rows, Object.assign({}, REF, { IRR: r.irr }), new Date(T.ON * 864e5));
   eq(tx.positions.map(p => [p.client, p.name, p.lots, p.fifoUnits, p.baseUnits, r2((p.ltGain + p.stGain) * 100)]),

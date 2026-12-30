@@ -65,8 +65,8 @@ gold; only this logo uses it.
 
 ## index.html
 
-On the page of CR-0080 (MD5 `C62142B528532106A6428B79E3398294`, 15,977,489 bytes) the patch gives MD5 `28DA8F42BE4F0D3A6C0A8055DB107FBE`,
-16,019,237 bytes (+41,748), SHA-256 `6f81c5d2d2f3a1ef8bf34154aec7b5c1e3921598ba03ff77814dd05ef85022b9`. The logo's two files are 29,795 and
+On the page of CR-0080 (MD5 `A1F3DCA7D20B5CC9C9F7363CFFBF7FB9`, 15,981,044 bytes) the patch gives MD5 `032A03703F1DD07E1A6DBCC7EE4C998E`,
+16,022,792 bytes (+41,748), SHA-256 `4f7b02599f21a68a2dcec60b739d7928ff148b38da26e3137b9114937f3ebb85`. The logo's two files are 29,795 and
 29,681 bytes (they were 14,311 and 13,855). A second run of the patch writes nothing.
 
 ## Not done

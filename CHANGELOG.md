@@ -9,14 +9,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the same words with the same stated plan and option; the Growth and the IDCW option of a scheme are two instruments. It is the join of the
   new dashboard. A holding that joins nothing keeps the base file's figure. The totals, the Fund IRR page, the observations, the CIO pages and the AI
   Analyst follow.
-- **One fund through two distributors: each row its own XIRR,** where the report names a distributor for every transaction of the fund and
-  each row matches one; else the rows share the fund's figure, as before. A line of the Fund IRR page stays the fund's own figure. Transactions of a
+- **One fund through two distributors: each row its own XIRR,** where every distributor of the fund is a whole account: its units bought less sold are
+  those of its Closing row, and none moved from one distributor to another. A change of distributor is no sale: after one, and wherever units
+  cannot be told, the rows share the fund's figure, as before. A line of the Fund IRR page stays the fund's own figure. Transactions of a
   distributor that no row carries are in no row and are counted in the note.
 - **The status line names a holding whose XIRR from the report is more than 1 point outside the base file's,** with both figures, five names at most; two files
   more than 31 days apart are not compared, and it says so. On the screen only.
 - **A report removed or replaced:** the holdings go back to the base file's figures.
 - The insight bundle is built again (a holding's figures off its row). The page: MD5 `6E3F2D2E4B9BB6835962E9817FBC9051` ->
-  `C62142B528532106A6428B79E3398294`; `data/` is untouched. Record: [CR-0080](docs/change-requests/CR-0080-irr-join.md).
+  `A1F3DCA7D20B5CC9C9F7363CFFBF7FB9`; `data/` is untouched. Record: [CR-0080](docs/change-requests/CR-0080-irr-join.md).
 
 ### Added (W-293, CR-0066, new dashboard's Rebalancing screen, workbook and Taxation tab; in review: a calculation on the screen and in a file, merged only with the financial review's GO and the owner's yes)
 - **"Tax of this plan", a block under the plan's table of section 6:** what the slide Cost and Tax Impact shows, for each investor and
@@ -136,7 +137,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the other two logos are the same files. It is a picture made from two masks of the company's artwork, never a font.
 - **Size:** the picture is wider for its height, so it is 2.6 in wide on the title bands (the word "Centricity" at 98% of its size), clear of
   every title, as large on the current page's dividers, and 6.94 in wide on the new dashboard's logo page.
-- `index.html` MD5 `C62142B528532106A6428B79E3398294` -> `28DA8F42BE4F0D3A6C0A8055DB107FBE`, 16,019,237 bytes (+41,748). Record:
+- `index.html` MD5 `A1F3DCA7D20B5CC9C9F7363CFFBF7FB9` -> `032A03703F1DD07E1A6DBCC7EE4C998E`, 16,022,792 bytes (+41,748). Record:
   [CR-0081](docs/change-requests/CR-0081-gpc-lettering.md).
 
 ### Changed (W-288, CR-0062, new dashboard's deck and logo chooser; in review)
