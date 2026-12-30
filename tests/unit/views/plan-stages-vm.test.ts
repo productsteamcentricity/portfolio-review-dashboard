@@ -203,6 +203,25 @@ describe('gains at the slab rate have no tax figure (V-260): the words compare t
     assert.ok(said(now, 'tax').startsWith('Tax. The estimated tax with surcharge and cess is nil. Every unit above is sold now: '), said(now, 'tax'));
     assert.deepEqual([taxes(now), said(now, 'left-out')], [[['nil'], ['nil'], ['nil']], '']);
   });
+  test('a nil beside gains at the slab rate says in the same sentence that it leaves them out, as Portfolio Actions says it', () => {
+    // the mid cap fund: 4,000 units long term, a gain of 1,20,000, under the exemption of the year; a year later 1,20,000 x 12.5% and cess: 15,600
+    const small: TabBook = withKept({
+      book: [hold(TWO, SLAB.bond, 'Corporate Bond Fund', 'Debt', 'Mutual Funds', 50000, 500000, 700000), hold(TWO, SLAB.mid, 'Mid Cap Fund', 'Equity', 'Mutual Funds', 4000, 100000, 220000), hold(TWO, SLAB.gold, 'Gold', 'Commodity', 'Mutual Funds', 20000, 600000, 900000)],
+      flows: [flow(TWO, SLAB.bond, [2024, 8, 1], 'Purchase', 10, -500000), flow(TWO, SLAB.mid, [2022, 2, 10], 'Purchase', 25, -100000), flow(TWO, SLAB.gold, [2025, 5, 5], 'Purchase', 30, -600000)],
+    });
+    const EX = 'nil, excluding gains at the slab rate', words = (names: readonly string[], when?: SaleWhen): string => {
+      const s = planned(small, sellWhole(names)), vm = dated(s, when ? { [SLAB.mid]: when } : {}), tax = deckInputsOf(s.get(), 'compute')!.scenario!.planTax!;
+      addsUp(vm); plainWords(vm);
+      assert.ok(tax.kind === 'tax' && tax.headline.text.endsWith(`: ${EX}.`), 'the sentence of Portfolio Actions');
+      return said(vm, 'tax');
+    };
+    const two = [SLAB.mid, SLAB.bond];
+    assert.equal(words(two), `Tax. ${TAX_OF.charAt(0).toUpperCase()}${TAX_OF.slice(1)} ${EX}. Every unit above is sold now: it is long term already, or it would gain nothing by waiting.`);
+    assert.equal(words(two, 'march'), `Tax, all now or on these dates. If everything is sold now, ${TAX_OF} ${EX}; sold on these dates it is nil as well. The dates change nothing in it.`);
+    assert.equal(words(two, 'later'), `Tax, all now or on these dates. If everything is sold now, ${TAX_OF} ${EX}; sold on these dates it is \u20b90.16 L: no figure for 2026-27 and \u20b90.16 L for 2027-28. That is \u20b90.16 L more than selling everything now.`);
+    assert.equal(words([...two, SLAB.gold]), `Tax, all now or on these dates. Without \u20b93.00 L of gains that are taxed at the investor's slab rate if sold now, ${TAX_OF} ${EX}, if everything is sold now and nil as well if sold on these dates. The dates change nothing in it. `
+      + 'The \u20b93.00 L is in neither total, having no figure if sold now; sold on these dates it is long term, with \u20b90.39 L of the tax in the table.');
+  });
   test('gains at the slab rate that differ for another reason: both taxes are given and not compared', () => {
     const vm = at([SLAB.gold, SLAB.deep], SLAB_MIXED);
     assert.equal(said(vm, 'tax'), `Tax, all now or on these dates. If everything is sold now, ${TAX_OF} nil; sold on these dates it is \u20b90.39 L: nil for 2026-27 and \u20b90.39 L for 2027-28. The two are not compared: gains taxed at the investor's slab rate are in neither, nil after losses if everything is sold now and \u20b91.00 L if sold on these dates.`

@@ -72,7 +72,8 @@ lots that the plan's tax took (`plan-tax.ts`) over the dates, and runs the plan'
       date (a gold fund in its first 24 months) have a tax figure on the dates alone; set side by side as they are, the dates would look dearer
       by a tax that selling now bears too. So these gains stand apart: the slide gives their amount after losses, says that they are taxed at the
       investor's slab rate and are in neither total, and gives their tax on the dates, which is in the table. The difference is over the other
-      gains. Gains at the slab rate both ways are named beside it with their amount.
+      gains. Gains at the slab rate both ways are named beside it with their amount. Where the other gains bear no tax (within the exemption,
+      or taken by losses), the slide says "nil, excluding gains at the slab rate", the words of Portfolio Actions.
     - Where every gain is at the slab rate if sold now, the two ways are **not compared**, and only the tax on the dates is given. Where the
       gains at the slab rate differ for another reason (a loss takes them now and finds other gains on the dates), both taxes are given and
       not compared.

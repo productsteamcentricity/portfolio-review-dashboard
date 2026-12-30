@@ -95,6 +95,9 @@ const cents = (rupees: number): Cents => Math.round(displayRounded(rupees / LAKH
 const lakh = (c: Cents): string => `${c < 0 ? '-' : ''}${RUPEE}${formatIndian(Math.abs(c) / 100)} L`;
 /** An amount in a sentence, without its sign: "nil" where there is none, in whole rupees where the slide's unit would round it away, else as printed. */
 const said = (exact: number, printed: Cents = cents(exact)): string => (Math.abs(exact) < HALF ? 'nil' : Math.abs(exact) < LAKH / 100 ? `${RUPEE}${formatIndian(Math.abs(exact), 0)}` : lakh(Math.abs(printed)));
+const NO_SLAB = ', excluding gains at the slab rate';
+/** A tax in a sentence. A nil beside gains at the slab rate says so in the same sentence, in the words of Portfolio Actions (V-260): it is not the tax on them. */
+const taxSaid = (exact: number, printed: Cents, slab: number | null): string => `${said(exact, printed)}${Math.abs(exact) < HALF && (slab ?? 0) >= HALF ? NO_SLAB : ''}`;
 const sum = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
 /** A financial year by its start year: "2026-27". */
 export const stageYear = (fy: number): string => `${fy}-${String((fy + 1) % 100).padStart(2, '0')}`;
@@ -201,7 +204,7 @@ function taxText(s: PlanStages, dates: readonly Cents[], years: ReadonlyArray<Ce
   const gains = `${said(f.slab.allNow ?? 0)}${lossesTake([s.allNow]) ? ' after losses' : ''}`;
   if (f.ways === 'unknown') return `The tax of some sales is not known${both}.`;
   if (f.ways === 'slab') return `Every gain, ${gains}, is ${SLAB}, for which there is no figure here${both}.`;
-  if (later.length === 0) return `${capital(TAX)} is ${said(f.allNow as number, p.now)}. Every unit above is sold now: ${orList(['it is long term already', 'it would gain nothing by waiting', ...notAssessed(s).map((x) => `it is ${x}`), ...(s.sales.some((x) => x.when === 'now') ? ['the plan sets it so'] : [])])}.`;
+  if (later.length === 0) return `${capital(TAX)} is ${taxSaid(f.allNow as number, p.now, f.slab.allNow)}. Every unit above is sold now: ${orList(['it is long term already', 'it would gain nothing by waiting', ...notAssessed(s).map((x) => `it is ${x}`), ...(s.sales.some((x) => x.when === 'now') ? ['the plan sets it so'] : [])])}.`;
   const label = dateLabel(later[0]!), when = one ? label.charAt(0).toLowerCase() + label.slice(1) : 'on these dates';
   const parts = s.years.length > 1 && (f.staged ?? 0) >= HALF ? `: ${s.years.map((y, i) => `${noFigure(y) ? 'no figure' : said(y.total as number, years[i] as Cents)} for ${stageYear(y.fy)}`).join(' and ')}` : '';
   const unused = lossesNotCarried(s);
@@ -215,9 +218,11 @@ function taxText(s: PlanStages, dates: readonly Cents[], years: ReadonlyArray<Ce
       + `The two are not compared: gains ${SLAB} are in neither, ${gains} if everything is sold now and ${said(f.slab.staged ?? 0)} if sold ${when}.${loss}`;
   }
   const waits = sum(s.dates.flatMap((d, i) => (d.key === 'now' ? [] : [dates[i]!]))), change = changeText(s, waits, said(f.less as number, p.now - p.rest), one);
-  if (f.turned.gain === 0) return `If everything is sold now, ${TAX} is ${said(f.allNow as number, p.now)}; sold ${when} it is ${said(f.staged as number, p.then)}${parts}. ${change}${loss}`;
-  const turned = said(f.turned.gain);
-  return `Without ${turned} of gains${lossesTake([s.allNow]) ? ', after losses,' : ''} that are ${SLAB} if sold now, ${TAX} is ${said(f.allNow as number, p.now)} if everything is sold now and ${said((f.staged ?? 0) - f.turned.tax, p.rest)} if sold ${when}. ${change} `
+  // the gains at the slab rate both ways are beside both taxes; those that are not on the dates are named first
+  const rest = (f.staged ?? 0) - f.turned.tax, now = taxSaid(f.allNow as number, p.now, f.slab.staged), then = (f.allNow as number) < HALF && rest < HALF ? 'nil as well' : taxSaid(rest, p.rest, f.slab.staged);
+  if (f.turned.gain === 0) return `If everything is sold now, ${TAX} is ${now}; sold ${when} it is ${then}${parts}. ${change}${loss}`;
+  const turned = said(f.turned.gain), on = (t: string): string => (t.endsWith(NO_SLAB) ? `${t},` : t);
+  return `Without ${turned} of gains${lossesTake([s.allNow]) ? ', after losses,' : ''} that are ${SLAB} if sold now, ${TAX} is ${on(now)} if everything is sold now and ${on(then)} if sold ${when}. ${change} `
     + `The ${turned} is in neither total, having no figure if sold now; sold ${when} it is long term, with ${f.turned.tax < HALF ? 'no tax left on it after losses' : `${said(f.turned.tax, p.turned)} of the tax in the table`}.${loss}`;
 }
 
