@@ -1,3 +1,4 @@
+// covers: E-23
 // CR-0064 (D463): the fund house of a bought fund: from the loaded file, else from the scheme's name, else not known.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

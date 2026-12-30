@@ -1,3 +1,4 @@
+// covers: PERF-06 AC-20
 // CR-0064 (D477): one category, one row, whatever spelling the portfolio file or the fund list gives it.
 
 import { describe, test } from 'node:test';
