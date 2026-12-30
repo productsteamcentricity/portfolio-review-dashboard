@@ -12,7 +12,8 @@
 //   Rs 10,00,000 typed is 7.69: 8, Rs 10,40,000. Rs 9,50,000 of it typed into the liquid fund is Rs 40,000 more than the first brings, and
 //   leaves Rs 90,000 of the second, where 50,000 were to stay.
 //   A liquid fund, 1,000 units at Rs 1,100: Rs 9,50,000 buys 863.636 more. Rs 5,00,000 of it typed as sold is 454.545 units, Rs 4,99,999.50;
-//   all of it into the share buys 3, Rs 3,90,000 (D510), and Rs 1,09,999.50 stays as cash.
+//   all of it into the share buys 3, Rs 3,90,000 (D510), and Rs 1,09,999.50 stays as cash. Rs 1,50,000.25 typed as sold is 136.364 units,
+//   Rs 1,50,000.40; beside a Top-Up of the share typed as Rs 2,00,000, which buys 1, Rs 20,000.40 is left (D516), not the Rs 70,000 over.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,8 +44,9 @@ const flows = [
 const BOOK: DeckBook = { id: 'small', title: 'the whole-units book', holdings: rows.length, members: 1, distributors: 1, book: rows };
 
 type Out = { store: Store; inv: SlideInventory; ofSlide: string[]; sheet: (string | number | boolean | null)[][] };
-/** `rupees` of the holding `name` typed as sold, `funds` rupees of it typed into the holding `into`: the deck, with C-28, and the workbook, as downloaded. */
-async function outputsOf(name: string, rupees: number, funds: number | null, cash: boolean, into = LIQUID): Promise<Out> {
+/** `rupees` of the holding `name` typed as sold, `funds` rupees of it typed into the holding `into`, or, with `own`, typed as a Top-Up of its own: the deck, with
+ * C-28, and the workbook, as downloaded. */
+async function outputsOf(name: string, rupees: number, funds: number | null, cash: boolean, into = LIQUID, own = false): Promise<Out> {
   const w = nodeWiring({ ...NODE_BUILD, channel: 'release' } as typeof NODE_BUILD);
   const store = storeOf(BOOK, w);
   store.dispatch({ type: 'irr-picked', fileName: 'whole-units-transactions.xlsx', bytes: toWorkbook(loadSheetJS(), [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...flows] }]) });
@@ -53,7 +55,8 @@ async function outputsOf(name: string, rupees: number, funds: number | null, cas
   const [e, fund] = [name, into].map((n) => (vm.kind === 'review' ? vm.entries.find((x) => x.name === n) : undefined));
   assert.ok(e && fund, `${name} is held`);
   const row = addRowInput(e, e.clients[0]!.client as string, 'Partial Rebalance', { basis: 'amount', paise: rupees * 100 })!;
-  store.dispatch({ type: 'plan-row-add', row: { ...row, destinations: funds === null ? [] : [{ fund: { kind: 'held', holdingIds: fund.holdingIds }, share: { basis: 'amount', paise: funds * 100 } }] } as never });
+  store.dispatch({ type: 'plan-row-add', row: { ...row, destinations: funds === null || own ? [] : [{ fund: { kind: 'held', holdingIds: fund.holdingIds }, share: { basis: 'amount', paise: funds * 100 } }] } as never });
+  if (own) store.dispatch({ type: 'plan-row-add', row: addRowInput(fund, fund.clients[0]!.client as string, 'Top-Up', { basis: 'amount', paise: funds! * 100 })! as never });
   store.dispatch({ type: 'plan-cash', on: cash });
   store.dispatch({ type: 'ips-profile', profile: 1 });
   store.dispatch({ type: 'review-mode', mode: 'RB' });
@@ -152,5 +155,20 @@ describe('D510: a sale that buys a share: 3 of them are held and worth 3 of them
     assert.deepEqual(o.sheet.find((r) => r[1] === LIQUID)!.slice(2, 8), [0.04999995, 45.45, 'Partial Rebalance', KILO, 0.039, 78]);
     assert.deepEqual([unitsOf(o, KILO), unitsOf(o, LIQUID)], [[50, 130_000, '', null, 3, 53, 'whole units'], [1_000, 1_100, '', 454.545, null, 545.455, null]]);
     assert.equal(o.sheet.filter((r) => r[0] === says).length, 1);
+  });
+});
+
+describe('D516: a purchase typed for more than the plan sells: the cash named is what the plan leaves, the same sum on every page and in the workbook', async () => {
+  const o = await outputsOf(LIQUID, 150_000.25, 200_000, false, KILO, true);
+  const says = '\u20b920,000 of the purchases buys no whole unit and stays as cash.';
+  test('the line, under both tables and in the workbook; the slides on the holdings after the plan leave out the same Rs 20,000', () => {
+    const s = o.store.scenarioStatus();
+    assert.ok(s.kind === 'outcome' && s.outcome.kind === 'applied');
+    assert.deepEqual([s.outcome.totals.released, s.outcome.totals.deployed, s.outcome.totals.unallocated, s.outcome.unspent], [15_000_040, 13_000_000, 2_000_040, 7_000_000]);
+    assert.equal(lineOf(o), says);
+    for (const id of ['C-27', 'C-28']) assert.equal(footOf(o, id).split(says).length, 2, `${id}: ${footOf(o, id)}`);
+    for (const id of ['C-54:post', 'C-55']) assert.ok(footOf(o, id).includes('\u20b920,000 not placed in a fund is outside the figures after the plan.'), `${id}: ${footOf(o, id)}`);
+    assert.equal(o.sheet.filter((r) => r[0] === says).length, 1);
+    for (const id of ['C-27', 'C-28', 'C-54:post', 'C-55']) assert.ok(!/70,000/.test(footOf(o, id)), footOf(o, id));
   });
 });

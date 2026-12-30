@@ -3,6 +3,7 @@
 
 import type { HoldingId } from '../../model/ids.ts';
 import type { DisplayUnit } from '../../model/review.ts';
+import type { UnitWorth } from '../../model/scenario.ts';
 
 /** One included holding, as the live engine reads a base-file row (model.holdings). */
 export type FolioRate = { x: number | null; b: number | null };
@@ -86,6 +87,9 @@ export type AiaInput = {
   pooled?: Record<string, { fund: number | null; bench: number | null }>;
   /** W-186 (D213): true when a holding's XIRR and BMXIRR are the IRR file's (holding-returns.ts); absent otherwise. */
   xirrFromIrr?: boolean;
+  /** D514: what of a cut comes to no unit in the plan the draft becomes (apply.ts aiaNoUnitOf), and what one unit is worth: the cut itself or, with `fund`, that
+   * one of its destinations; null: all of it is traded. Absent: units are not asked for, as on the live page. */
+  noUnit?: (cut: AiaCut) => UnitWorth | null;
 };
 
 export type Verdict = 'green' | 'amber' | 'red' | 'na';
@@ -131,7 +135,14 @@ export type AiaRec = {
   action: AiaAction; release: number; unfunded: number; releasePct: number; targetWt: number | null;
   degraded: string | null; signals: Signal[]; destinations: AiaDestination[]; rationale: RationaleClause[];
   amcCapped?: boolean;
+  /** D514: the holding's own cut, or the purchases beside it, that come to no unit. */
+  noUnits?: AiaNoUnit[];
 };
+
+/** A cut of the draft, as the plan row it becomes reads it. */
+export type AiaCut = Pick<AiaRec, 'action' | 'members' | 'release' | 'destinations'>;
+/** D514: a sale or a purchase left out of the draft because it comes to no unit: the fund, the money (Crore) and what one unit is worth. */
+export type AiaNoUnit = { side: 'sale' | 'purchase'; name: string; cr: number; unit: UnitWorth };
 
 export type AiaNotAssessed = {
   name: string; client: string; product: string; amc: string; cmv: number; wt: number; merged: boolean; plans: string[];

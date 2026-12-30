@@ -216,18 +216,22 @@ export const fundingLine = (paise: Paise, unit: DisplayUnit): string =>
 /** D487: why a plan's sales and purchases differ by more than its amounts say: what the whole units of its sales leave more, or less. */
 export const wholeUnitsWhy = (paise: Paise): string =>
   `Listed holdings trade in whole units, which leaves ${rupeesText(Math.abs(paise))} ${paise > 0 ? 'more' : 'less'} to invest than planned.`;
-/** D510: the money of the plan's purchases that buys no whole unit. */
-export const unspentLine = (paise: Paise): string => `${rupeesText(paise)} of the purchases buys no whole unit and stays as cash.`;
+/** D510, D516: the money of the plan's purchases that buys no whole unit, and where it is: cash, as far as the plan leaves any; in no holding and in no cash;
+ * or part of a sum kept as cash that is said beside it, so that no page gives cash twice. */
+export const unspentLine = (paise: Paise, is: 'cash' | 'not there' | 'said'): string =>
+  `${rupeesText(paise)} of the purchases buys no whole unit${is === 'cash' ? ' and stays as cash' : is === 'said' ? '' : ' and is not invested'}.`;
 type Balance = Pick<Extract<ScenarioOutcome, { kind: 'applied' }>, 'totals' | 'wholeUnits' | 'unspent'>;
 /**
  * The plan's one line on its balance (released less deployed), for the screen, the deck and the workbook: that it nets to zero, `left` (the
- * sentence for money without a fund, given what that comes to; null: none) or the funding it needs. Then why (D487), where the whole units
- * of its sales are the reason: they move the balance by more than a rupee, and by more than a twentieth of it or so that a sale brings less
- * than its proposed funds take. Then, on its own, past Rs 100, what its purchases leave (D510). Null: nothing to say.
+ * sentence for money without a fund, given what that comes to, or with the cash tick on all that is kept; null: none) or the funding it
+ * needs. Then why (D487), where the whole units of its sales are the reason: they move the balance by more than a rupee, and by more than a
+ * twentieth of it or so that a sale brings less than its proposed funds take. Then, on its own, past Rs 100, what its purchases leave
+ * (D510): no more of it is cash than the plan leaves in all (D516). Null: nothing to say.
  */
 export function balanceLine(o: Balance & Pick<Extract<ScenarioOutcome, { kind: 'applied' }>, 'rows'>, left: ((paise: Paise) => string) | null, unit: DisplayUnit): string | null {
-  const planned = o.totals.unallocated - o.unspent, whole = Math.abs(o.wholeUnits), rest = o.unspent > CARRIED_PAISE ? unspentLine(o.unspent) : null;
-  const says = o.totals.unallocated < 0 ? fundingLine(-o.totals.unallocated, unit) : planned > 0 ? left && left(planned) : rest === null ? WS.reconciled : null;
+  const { unallocated: all, keptAsCash: kept } = o.totals, planned = all - o.unspent, whole = Math.abs(o.wholeUnits), over = all > 0 ? Math.min(o.unspent, all) : o.unspent;
+  const rest = over > CARRIED_PAISE ? unspentLine(over, all <= 0 ? 'not there' : planned > 0 && kept > 0 ? 'said' : 'cash') : null;
+  const says = all < 0 ? fundingLine(-all, unit) : planned > 0 ? left && left(kept > 0 ? kept : planned) : rest === null || all === 0 ? WS.reconciled : null;
   const short = o.rows.some((r) => r.destinations.reduce((sum, d) => sum + d.paise, 0) > r.paise);
   const why = planned !== 0 && whole > 100 && (short || whole * 20 > Math.abs(planned)) ? wholeUnitsWhy(o.wholeUnits) : null;
   return [says, why, rest].filter((x) => x !== null).join(' ') || null;
@@ -237,16 +241,28 @@ export function leftOpen(o: Balance): Paise {
   const planned = o.totals.unallocated - o.unspent;
   return planned > Math.max(0, o.wholeUnits) ? planned : 0;
 }
-/** D511: the holdings whose Partial Rebalance has no amount yet, by name: the row moves nothing and is not refused, but no output may carry it. */
-export const withoutAmount = (plan: ScenarioPlan, holdings: readonly Holding[]): string[] => {
+/** D511: what has no amount yet, by name: the holdings of a Partial Rebalance, and the proposed funds, each with the holding sold. Nothing moves there and the row
+ * is not refused, but no output may carry it. */
+export type NoAmount = { sales: string[]; funds: { of: string; fund: string }[] };
+export function withoutAmount(plan: ScenarioPlan, holdings: readonly Holding[]): NoAmount {
   const byId = new Map(holdings.map((h) => [h.id, h] as const));
-  return [...new Set(plan.rows.flatMap((r) => (r.action === 'Partial Rebalance' && !isTyped(r.redeem) ? [describeHoldings(r.holdingIds, byId).name] : [])))];
-};
-/** The same as a sentence, three names at most. */
-export const noAmountLine = (names: readonly string[]): string => {
+  const sales = new Set<string>(), funds = new Map<string, { of: string; fund: string }>();
+  for (const r of plan.rows) if (r.action === 'Exit' || r.action === 'Partial Rebalance') {
+    const of = describeHoldings(r.holdingIds, byId).name;
+    if (r.action === 'Partial Rebalance' && !isTyped(r.redeem)) sales.add(of);
+    for (const d of r.destinations) if (!isTyped(d.share)) { const { name: fund } = choiceInfo(d.fund, byId, null); funds.set(`${of}|${fund}`, { of, fund }); }
+  }
+  return { sales: [...sales], funds: [...funds.values()] };
+}
+/** Names in a sentence: three, and how many more. */
+const namesText = (names: readonly string[]): string => {
   const said = names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
-  return `${said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0]} ${names.length > 1 ? 'have' : 'has'} no amount yet. Enter an amount or a percentage, or choose Retain.`;
+  return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0] ?? '';
 };
+export const noAmountLine = (sales: readonly string[]): string => `${namesText(sales)} ${sales.length > 1 ? 'have' : 'has'} no amount yet. Enter an amount or a percentage, or choose Retain.`;
+export const noFundAmountLine = (funds: NoAmount['funds']): string => (funds.length === 1
+  ? `${funds[0]!.of}: the proposed fund ${funds[0]!.fund} has no amount yet. Enter one, or remove the fund.`
+  : `The proposed funds ${namesText(funds.map((x) => `${x.fund} (from ${x.of})`))} have no amount yet. Enter one for each, or remove the fund.`);
 /** D99, B6: a refusal beside its row. */
 export const refusalLine = (n: number, reason: string): string => `Row ${n}: ${reason}.`;
 /** A refusal's reason in full. D507: where an amount comes to no unit, what one is worth: "nothing would be sold: one unit is worth ₹1,30,337"; of a

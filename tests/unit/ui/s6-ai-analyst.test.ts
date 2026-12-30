@@ -67,6 +67,10 @@ describe('W-178: the block in section 6 and its controls', () => {
     assert.ok(ids.has('aia-draft') && !ids.has('aia-pack'));
     assert.ok(String((ids.get('aia-draft')!.props.children as unknown[])[0]).startsWith(AIA.draft));
     for (const id of ['aia-kpis', 'aia-boxes', 'aia-pairs', 'aia-table-note', 'aia-method']) assert.ok(ids.has(id), id);
+    // D514: what comes to no unit is said once, under the counts, and only then (the sentences: tests/unit/ai-analyst/plan.test.ts)
+    assert.ok(vm.kind === 'draft' && vm.noUnits === null && !ids.has('aia-no-unit'));
+    const said = byId(AiAnalystView({ vm: { ...vm, noUnits: 'Sample ETF: nothing is sold.' }, open: true, applied: null, status: null, onToggle: () => {}, onApply: () => {} }));
+    assert.equal(said.get('aia-no-unit')!.props.children, 'Sample ETF: nothing is sold.');
     // without a pack: the absence sentence, and no score
     const bare = familyA().get();
     const v2 = aiaScreenVM(bare.aiAnalyst, bare.aiaError, bare.review!.displayUnit);
@@ -77,14 +81,12 @@ describe('W-178: the block in section 6 and its controls', () => {
   });
 
   test('Apply writes ordinary plan rows that release what the draft releases, to 0.001 unit; asks before overwriting; the badge follows edits', async () => {
-    const { appliedOf, applyStatus } = await loadTsx('app/src/ui/sections/s6-ai-analyst.tsx') as { appliedOf: (s: unknown, p: number | null) => { text: string; warn: boolean } | null; applyStatus: (r: unknown) => string };
+    const { appliedOf } = await loadTsx('app/src/ui/sections/s6-ai-analyst.tsx') as { appliedOf: (s: unknown, p: number | null) => { text: string; warn: boolean } | null };
     const store = await familyAWithPack();
     const P = store.get().aiAnalyst!;
     assert.equal(aiaOverwriteQuestion(store.get().scenario.plan), null, 'an empty plan is written without a question');
     const r = store.applyAiDraft()!;
-    assert.deepEqual([r.rows, r.releasing, r.left, r.refused], [P.recs.length, P.recs.filter((x) => x.action !== 'Retain').length, [], []]);
-    assert.equal(applyStatus({ rows: 2, releasing: 1, left: ['Sample ETF (nothing would be sold: one unit is worth \u20b9250)'], refused: [] }),
-      'AI Analyst plan applied to Portfolio Rebalancing: 2 rows written (1 for the holding that release money). Left out: Sample ETF (nothing would be sold: one unit is worth \u20b9250). It is a draft: edit it there before exporting.');
+    assert.deepEqual(r, { rows: P.recs.length, releasing: P.recs.filter((x) => x.action !== 'Retain').length, refused: [] });
     const out = store.scenarioOutcome()!;
     assert.ok(out.kind === 'applied');
     // CR-0070: a sale is a number of units, so each holding sold in part can be half of 0.001 unit (D487: of a whole one, where it trades in those) away

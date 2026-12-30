@@ -37,7 +37,7 @@ import type { Value } from '../model/value.ts';
 import type { Holding } from '../model/holding.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import type { ScenarioStatus } from '../ui/store.ts';
-import { leftOpen, noAmountLine, notAllocatedLine, refusalText, WS } from './worksheet-vm.ts';
+import { leftOpen, noAmountLine, noFundAmountLine, notAllocatedLine, refusalText, WS, type NoAmount } from './worksheet-vm.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { STATUS } from '../model/status.ts';
 import { fundOrderValues, observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
@@ -87,10 +87,10 @@ export const RB_CHECKS: readonly string[] = Object.freeze([
 /**
  * W-177: the checks of the With Rebalancing mode that are not met, each with its reason (empty: the mode can be chosen).
  * `status` is the store's reading of the plan; `after` the plan applied on the engines (null: not computed); `keepCash` the
- * plan's tick (D68 M5); `noAmount` the sales without an amount yet (D511: such a row must not reach a client). More put in than released is
- * fresh money (D74) and fails no check; nor does what whole units alone leave over (D510).
+ * plan's tick (D68 M5); `noAmount` the sales and the proposed funds without an amount yet (D511: neither may reach a client). More put in than
+ * released is fresh money (D74) and fails no check; nor does what whole units alone leave over (D510). A check is named once.
  */
-export function rebalancingRefusal(status: ScenarioStatus, after: { outcome: { kind: 'applied'; totals: { unallocated: number } } } | null, keepCash: boolean, unit: DisplayUnit, noAmount: readonly string[] = []): { check: string; reason: string }[] {
+export function rebalancingRefusal(status: ScenarioStatus, after: { outcome: { kind: 'applied'; totals: { unallocated: number } } } | null, keepCash: boolean, unit: DisplayUnit, noAmount: NoAmount = { sales: [], funds: [] }): { check: string; reason: string }[] {
   const [reconcile, destination, computed] = RB_CHECKS as [string, string, string];
   if (status.kind === 'empty') return RB_CHECKS.map((check) => ({ check, reason: RB_NO_PLAN }));
   if (status.kind === 'kept-without-review') return RB_CHECKS.map((check) => ({ check, reason: RB_NO_REVIEW }));
@@ -100,9 +100,10 @@ export function rebalancingRefusal(status: ScenarioStatus, after: { outcome: { k
     return [{ check: reconcile, reason: `not met: ${rows}` }, { check: destination, reason: RB_NOT_APPLIED }, { check: computed, reason: RB_NOT_APPLIED }];
   }
   const out: { check: string; reason: string }[] = [];
-  if (noAmount.length > 0) out.push({ check: reconcile, reason: `not met: ${noAmountLine(noAmount)}` });
+  if (noAmount.sales.length > 0) out.push({ check: reconcile, reason: `not met: ${noAmountLine(noAmount.sales)}` });
   const left = leftOpen(o);
-  if (left > 0 && !keepCash) out.push({ check: destination, reason: `not met: ${notAllocatedLine(left, unit)} Tick "${WS.cash}" or add a proposed fund.` });
+  const why = [...(left > 0 && !keepCash ? [`${notAllocatedLine(left, unit)} Tick "${WS.cash}" or add a proposed fund.`] : []), ...(noAmount.funds.length > 0 ? [noFundAmountLine(noAmount.funds)] : [])];
+  if (why.length > 0) out.push({ check: destination, reason: `not met: ${why.join(' ')}` });
   if (!after) out.push({ check: computed, reason: 'not met: the holdings after the plan could not be computed' });
   return out;
 }

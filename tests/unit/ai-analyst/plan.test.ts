@@ -2,7 +2,7 @@
 // W-178: the AI Analyst's engine on a book small enough to work by hand: the accepted corrections it builds (OD-1 the house
 // cap on the mutual-fund book, OD-14 an Exit with no destination retained, OD-19 amounts in full and thresholds as a share of
 // the portfolio, OD-35 the unit in the sentences), the draft without an MF Screener data pack (D-026), the pack's ranks joined
-// by code, and the draft written as plan rows. The live page's own figures on the sample books are in
+// by code, the draft written as plan rows, and D514 (CR-0070): no sale and no purchase of it comes to no unit. The live page's own figures on the sample books are in
 // tests/parity/ai-analyst.parity.test.ts. Synthetic data only.
 
 import { describe, test } from 'node:test';
@@ -11,7 +11,8 @@ import type { AiaHolding, AiaInput, AiaRefs, AiaTax, AiaTaxPos } from '../../../
 import type { HoldingId } from '../../../app/src/model/ids.ts';
 import { aiaCompute, EPS_SHARE, NO_PACK_SCORE, TAX_NO_IRR } from '../../../app/src/engine/ai-analyst/plan.ts';
 import { aiaRanksFromPack } from '../../../app/src/engine/ai-analyst/inputs.ts';
-import { aiaOverwriteQuestion, aiaPlanOf, aiaPlanRows } from '../../../app/src/engine/ai-analyst/apply.ts';
+import { aiaNoUnitOf, aiaOverwriteQuestion, aiaPlanRows } from '../../../app/src/engine/ai-analyst/apply.ts';
+import { aiaScreenVM } from '../../../app/src/views/ai-analyst-vm.ts';
 import { applyScenario } from '../../../app/src/engine/scenario.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import type { Holding } from '../../../app/src/model/holding.ts';
@@ -47,19 +48,19 @@ function book(unit: AiaInput['unit'] = 'crore', withD = true): { input: AiaInput
   return { input, refs };
 }
 
-/** The holdings of `book()` as a review gives them: units at 10 rupees, but for those of `over`. */
-function REVIEW(over: Record<string, { productClass: string; units: number }> = {}): { holdings: Holding[]; clients: { id: never }[] } {
-  const from = { sources: [], method: 'test' } as never;
-  const holdings = book().input.holdings.map((h) => {
+/** The holdings of a book as a review gives them: units at 10 rupees, but for those of `over`; a client by its label. */
+function REVIEW(over: Record<string, { productClass: string; units: number }> = {}, input: AiaInput = book().input): { holdings: Holding[]; clients: { id: never }[] } {
+  const from = { sources: [], method: 'test' } as never, clients = [...new Set(input.holdings.map((h) => h.client))];
+  const holdings = input.holdings.map((h) => {
     const o = over[h.id];
     return {
-      id: h.id, sourceId: 's', rows: [], instrumentName: h.name, clientLabel: h.client, clientId: 'cl_1', distributorLabel: '', distributorId: 'di_1', accountId: 'ac_1',
+      id: h.id, sourceId: 's', rows: [], instrumentName: h.name, clientLabel: h.client, clientId: `cl_${clients.indexOf(h.client) + 1}`, distributorLabel: '', distributorId: 'di_1', accountId: 'ac_1',
       instrument: { productClass: o?.productClass ?? h.pcls, vendorKey: h.name, nameKey: h.name.toLowerCase(), resolution: { method: 'vendor-key', confidence: 'exact' } },
       productLabel: h.product, product: h.product, productDefaulted: false, categoryLabel: h.category, assetLabel: h.asset, assetClass: h.asset, amcLabel: h.amcDisplay, liquidity: '',
       folios: [], folioIds: [], mergeGaps: [], inclusion: { status: 'included' }, units: present(o?.units ?? h.cmvCr * 1e6, 'units', from), cmv: present(h.cmvCr, 'cr', from), invested: present(h.invCr, 'cr', from),
     } as unknown as Holding;
   });
-  return { holdings, clients: [{ id: 'cl_1' as never }] };
+  return { holdings, clients: clients.map((_, i) => ({ id: `cl_${i + 1}` as never })) };
 }
 
 describe('W-178: the draft on a book worked by hand', () => {
@@ -187,32 +188,132 @@ describe('W-178: the pack\'s ranks, and the draft as plan rows', () => {
     assert.equal(exit.client, 'combined');
     assert.ok(!exit.rationale.includes('opens a position'), 'the destination clauses stay on the AI Analyst');
     assert.equal(aiaOverwriteQuestion({ rows: [], keepUnallocatedAsCash: false }), null);
-    assert.deepEqual(aiaPlanOf(R, null, REVIEW()), { rows, left: [] }, 'nothing is left out of a draft whose sales all come to units');
-  });
-
-  test('D507: a sale of no whole unit and a proposed fund that buys none are left out and named; the rest is written, and the plan applies', () => {
-    const { input, refs } = book();
-    const R = aiaCompute(input, refs);
-    const alpha = R.recs.find((r) => r.name === A)!, beta = R.recs.find((r) => r.name === B)!;
-    const into = (name: string, id: string | null, amount: number) => ({ ...alpha.destinations[0]!, kind: id ? 'Top-Up' as const : 'New Addition' as const, name, amount, holdingIds: id ? [id as HoldingId] : [] });
-    // Beta is a listed fund of 7 units at 10,00,000 rupees here: 3,00,000 of it is none; Alpha's 3.00 Crore go into Beta (4,00,000: none), Gamma and Delta
-    const draft = { ...R, recs: R.recs.map((r) => (r.name === A ? { ...r, destinations: [into(B, 'b', 0.04), into(C, 'c', 1), into(D, null, 0.5)] }
-      : r.name === B ? { ...r, action: 'Partial Rebalance' as const, release: 0.03, destinations: [] } : r)) };
-    const review = REVIEW({ b: { productClass: 'ETF', units: 7 } });
-    const { rows, left } = aiaPlanOf(draft, null, review);
-    // Beta first: no money can go into it while a row sells it
-    assert.deepEqual(left.map((x) => [x.name, x.refusal.reason, x.refusal.unit]), [
-      [B, 'nothing would be sold', { step: 1, paise: 100_000_000 }], [A, 'nothing would be bought', { step: 1, paise: 100_000_000, fund: { name: B, at: 0 } }],
-    ]);
-    assert.equal(beta.action, 'Retain');
-    assert.deepEqual([rows.length, rows.some((r) => 'holdingIds' in r && r.holdingIds.includes('b' as HoldingId))], [draft.recs.length - 1, false]);
-    const exit = rows.find((r) => r.action === 'Exit')!;
-    assert.deepEqual('destinations' in exit ? exit.destinations.map((d) => d.share) : null, [{ basis: 'amount', paise: 1_000_000_000 }, { basis: 'amount', paise: 500_000_000 }]);
-    const o = applyScenario({ rows: rows.map((r, i) => ({ ...r, id: `row:${i}` })) as never, keepUnallocatedAsCash: false }, review.holdings, review.clients);
-    assert.ok(o.kind === 'applied' && o.totals.unallocated === 1_500_000_000, 'what the fund left out was to take is not yet allocated');
   });
 
   test('the question before a plan with rows is overwritten', () => {
     assert.equal(aiaOverwriteQuestion({ rows: [{} as never, {} as never], keepUnallocatedAsCash: false }), 'The rebalancing plan already has 2 rows.\n\nApplying the AI Analyst draft will overwrite that work.\n\nContinue?');
+  });
+});
+
+describe('D514 (CR-0070): what comes to no unit is not in the draft', () => {
+  const ETF = 'ETF', crore = (v: number): number => Math.round(v * 1e9) / 1e9;
+  /** The draft of a book as the app makes it, its plan on the same holdings, and the draft made without asking for the units. */
+  const draftOf = (input: AiaInput, refs: AiaRefs, over: Parameters<typeof REVIEW>[0]) => {
+    const review = REVIEW(over, input), apply = (P: ReturnType<typeof aiaCompute>) =>
+      applyScenario({ rows: aiaPlanRows(P, null).map((r, i) => ({ ...r, id: `row:${i}` })) as never, keepUnallocatedAsCash: false }, review.holdings, review.clients);
+    const P = aiaCompute({ ...input, noUnit: aiaNoUnitOf(review) }, refs), bare = aiaCompute(input, refs);
+    return { P, plan: apply(P), bare, barePlan: apply(bare) };
+  };
+  /** Beta is 8 units of an ETF at 1,95,429 rupees: 0.1563432 Crore of 1.5134324, 49,999.60 rupees above the 10% cap. */
+  const etf = (): { input: AiaInput; refs: AiaRefs } => {
+    const { input, refs } = book();
+    const holdings = [hold('b', B, 'Beta', 0.1563432), hold('c', C, 'Gamma', 0.1), { ...input.holdings[3]!, cmvCr: 1.2570892 }];
+    return { refs, input: { ...input, holdings, totalCMV: 1.5134324, mfBook: 10, amc: { rows: [{ key: 'beta', amc: 'Beta', pct: 1.56, cmv: 0.1563432 }, { key: 'gamma', amc: 'Gamma', pct: 1, cmv: 0.1 }], notGivenNote: null } } };
+  };
+  /** `book()` with a mutual-fund book large enough for its houses: Alpha's 3.00 Crore go into Beta (0.30 to its 10% cap), Gamma (0.30) and Delta. */
+  const wide = (withD = true): { input: AiaInput; refs: AiaRefs } => {
+    const { input, refs } = book('crore', withD);
+    return { refs, input: { ...input, mfBook: 40, amc: { ...input.amc, rows: input.amc.rows.map((r) => ({ ...r, pct: (r.cmv / 40) * 100 })) } } };
+  };
+
+  test('a cut of less than half of one unit is not made: the holding stays, the figures follow, and the panel says it once', () => {
+    const { input, refs } = etf(), { P, plan, bare, barePlan } = draftOf(input, refs, { b: { productClass: ETF, units: 8 } });
+    const b = P.recs.find((r) => r.name === B)!, was = bare.recs.find((r) => r.name === B)!;
+    assert.deepEqual([was.action, crore(was.release), bare.summary!.sources], ['Partial Rebalance', 0.00499996, 1]);
+    assert.ok(barePlan.kind === 'refused' && barePlan.refusals[0]!.reason === 'nothing would be sold', 'the row it would have been');
+    assert.deepEqual([b.action, b.release, b.releasePct, b.targetWt, b.unfunded, b.destinations], ['Retain', 0, 0, null, 0, []]);
+    assert.equal(b.rationale[0]!.text, 'Retain.');
+    assert.deepEqual(b.rationale.filter((x) => x.kind !== 'reason').slice(1).map((x) => x.text), ['A cut to the 10% cap would be \u20b950,000, less than half of one unit (\u20b91,95,429), so nothing is sold.']);
+    assert.deepEqual([P.summary!.released, P.summary!.deployed, P.summary!.unfunded, P.summary!.sources, P.summary!.amcAfter], [0, 0, 0, 0, P.summary!.amcBefore]);
+    const vm = aiaScreenVM(P, null, 'crore');
+    assert.ok(vm.kind === 'draft');
+    assert.equal(vm.noUnits, `${B}: the draft's cut of \u20b950,000 is less than half of one unit (\u20b91,95,429), so nothing is sold.`);
+    assert.deepEqual([vm.kpis[0], vm.boxes.map((x) => x.n), vm.empty], [{ value: '\u20b90.00 Cr', label: 'released across 0 holdings' }, [0, 0, 2, 0, 0],
+      'No other holding meets the criteria for an exit or a partial rebalance. All 2 assessed holdings are retained in full.']);
+    assert.ok(plan.kind === 'applied' && plan.rows.length === P.recs.length && plan.totals.released === 0);
+    // the same cut of units at 10 rupees is made, and nothing is said
+    const small = draftOf(input, refs, { b: { productClass: ETF, units: 156_343.2 } });
+    assert.deepEqual(small.P, small.bare);
+    const same = aiaScreenVM(small.P, null, 'crore');
+    assert.ok(same.kind === 'draft' && same.noUnits === null && small.plan.kind === 'applied');
+  });
+
+  test('an index fund with no view of it, a little above the cap, stays too: its sentence no longer says that it is trimmed', () => {
+    const { input, refs } = etf(), name = 'Synthetic Index Fund';
+    const at = { ...input, holdings: input.holdings.map((h) => (h.id === 'b' ? { ...h, name, perfKey: null, category: 'Index', xirrFrac: null, bmxirrFrac: null } : h)) };
+    const { P, bare } = draftOf(at, refs, { b: { productClass: ETF, units: 8 } }), clause = (R: typeof P) => R.recs.find((r) => r.name === name)!.rationale.find((x) => x.text.startsWith('Only '))!.text;
+    assert.match(clause(bare), / all the same, so the holding is trimmed to the cap\.$/);
+    assert.match(clause(P), /The 10% weight cap applies to an index fund or ETF all the same\.$/);
+    const vm = aiaScreenVM(P, null, 'crore');
+    assert.ok(vm.kind === 'draft' && vm.empty!.endsWith('All 1 assessed holdings are retained in full.'));
+  });
+
+  test('a purchase that pays for no unit is not made: its money is unplaced, the other funds keep theirs', () => {
+    const { input, refs } = wide(), { P, plan, bare, barePlan } = draftOf(input, refs, { b: { productClass: ETF, units: 2 } }), a = P.recs.find((r) => r.name === A)!;
+    const to = (r: typeof a) => r.destinations.map((d) => [d.name, crore(d.amount)]);
+    assert.deepEqual(to(bare.recs.find((r) => r.name === A)!), [[B, 0.3], [C, 0.3], [D, 1]]);
+    assert.ok(barePlan.kind === 'refused' && barePlan.refusals[0]!.unit!.fund!.name === B);
+    assert.deepEqual([a.action, to(a), crore(a.unfunded)], ['Exit', [[C, 0.3], [D, 1]], 1.7]);
+    assert.deepEqual([P.summary!.released, crore(P.summary!.deployed), crore(P.summary!.unfunded), P.summary!.destinations], [3, 1.3, 1.7, 1]);
+    assert.deepEqual(a.rationale.filter((x) => x.kind === 'constraint').map((x) => x.text), [`\u20b930,00,000 for ${B} is less than one unit (\u20b935,00,000), so nothing is bought.`,
+      '\u20b91.40 Cr of this release could not be placed: every eligible destination is at its 10% fund cap or its AMC is at the 20% cap. It is left uninvested rather than forced past a limit.']);
+    const vm = aiaScreenVM(P, null, 'crore');
+    assert.ok(vm.kind === 'draft' && vm.noUnits === `${B}: the draft's purchase of \u20b930,00,000 is less than one unit (\u20b935,00,000), so nothing is bought.`);
+    assert.ok(plan.kind === 'applied' && plan.totals.unallocated === 1_700_000_000 && plan.unspent === 0);
+  });
+
+  test('OD-14: an Exit whose only fund it would pay for no unit of has no destination, and is retained', () => {
+    const { input, refs } = wide(false), only = { ...input, holdings: input.holdings.map((h) => (h.id === 'c' ? { ...h, pcls: 'PMS' } : h)) };
+    const { P, plan } = draftOf(only, refs, { b: { productClass: ETF, units: 2 } }), a = P.recs.find((r) => r.name === A)!;
+    assert.deepEqual([a.action, a.release, a.unfunded, P.summary!.exits, P.summary!.released], ['Retain', 0, 0, 0, 0]);
+    assert.deepEqual(a.rationale.filter((x) => x.kind === 'constraint').map((x) => x.text), [a.degraded, `\u20b930,00,000 for ${B} is less than one unit (\u20b935,00,000), so nothing is bought.`]);
+    assert.ok(plan.kind === 'applied' && plan.totals.released === 0);
+  });
+
+  test('two clients share a purchase: each part has to pay for a unit', () => {
+    const { input, refs } = wide(false), half = (id: string, client: string): AiaHolding => ({ ...input.holdings[0]!, id: id as HoldingId, client, cmvCr: 1.5, invCr: 1.2, glCr: 0.3 });
+    // Beta, 4 units at 19,00,000: 0.24 Crore to its cap, 12,00,000 of each client
+    const both = { ...input, holdings: [half('a', 'Synthetic Client'), half('a2', 'Second Client'), { ...input.holdings[1]!, cmvCr: 0.76 }, input.holdings[2]!, { ...input.holdings[3]!, cmvCr: 5.54 }] };
+    const { P, plan } = draftOf(both, refs, { b: { productClass: ETF, units: 4 } }), a = P.recs.find((r) => r.name === A)!, vm = aiaScreenVM(P, null, 'crore');
+    assert.deepEqual([a.merged, a.action, a.destinations.map((d) => d.name)], [true, 'Exit', [C]]);
+    assert.ok(vm.kind === 'draft' && vm.noUnits === `${B}: the draft's purchase of \u20b924,00,000 is less than one unit (\u20b919,00,000) for each client, so nothing is bought.`);
+    assert.ok(plan.kind === 'applied');
+  });
+
+  test('a book of funds alone: the draft that asks is the draft that does not, to the byte, over 500 books with awkward units', () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      const { input, refs } = book(), over: Record<string, { productClass: string; units: number }> = {};
+      const holdings = input.holdings.map((h, i) => ({ ...h, cmvCr: ((seed * (i + 3) * 7919) % 9973 + 200) / 3000 }));
+      holdings.forEach((h, i) => { over[h.id] = { productClass: h.pcls, units: Math.round((h.cmvCr * 1e10) / (11.37 + ((seed * (i + 1) * 104729) % 480000) / 100)) / 1000 }; });
+      const { P, bare } = draftOf({ ...input, holdings, totalCMV: holdings.reduce((sum, h) => sum + h.cmvCr, 0), mfBook: 5 + (seed % 30) }, refs, over);
+      assert.equal(JSON.stringify(P), JSON.stringify(bare), `seed ${seed}`);
+    }
+  });
+
+  test('2,000 generated books: the plan of a draft is never refused, and the panel counts the rows that are written; without asking, many are', () => {
+    let refused = 0, sales = 0, purchases = 0;
+    for (let seed = 1; seed <= 2000; seed++) {
+      let x = seed * 7919;
+      const next = (n: number): number => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor((x / 2147483648) * n); };
+      const { input, refs } = book(), names = [A, B, C, D], over: Record<string, { productClass: string; units: number }> = {};
+      const holdings = names.flatMap((name, i) => Array.from({ length: 1 + next(2) }, (_, k) => {
+        const id = `${'abcd'[i]}${k}`, cmv = (1 + next(300)) / 1000;
+        if (next(4) > 0) over[id] = { productClass: ETF, units: 1 + next(6) };
+        return hold(id, name, name.split(' ')[0]!, cmv, { client: next(3) === 0 ? 'Second Client' : 'Synthetic Client', xirrFrac: next(2) ? 0.05 : 0.15 });
+      })).concat(hold('p', P, '', (1 + next(900)) / 1000, { perfKey: null, mfBook: false, product: 'PMS', pcls: 'PMS', amcKey: '', xirrFrac: null, bmxirrFrac: null }));
+      const totalCMV = holdings.reduce((sum, h) => sum + h.cmvCr, 0), mfBook = 1 + next(40);
+      const rows = names.map((name) => { const amc = name.split(' ')[0]!, cmv = holdings.filter((h) => h.name === name).reduce((sum, h) => sum + h.cmvCr, 0); return { key: amc.toLowerCase(), amc, pct: (cmv / mfBook) * 100, cmv }; });
+      const r = draftOf({ ...input, holdings, totalCMV, mfBook, amc: { rows, notGivenNote: null } }, refs, over), sm = r.P.summary!;
+      assert.ok(r.plan.kind === 'applied', `seed ${seed}: ${JSON.stringify(r.plan)}`);
+      if (r.barePlan.kind === 'refused') refused++;
+      const none = r.P.recs.flatMap((q) => q.noUnits ?? []), moving = r.P.recs.filter((q) => q.action !== 'Retain');
+      sales += none.filter((q) => q.side === 'sale').length;
+      purchases += none.filter((q) => q.side === 'purchase').length;
+      assert.deepEqual([sm.sources, sm.exits], [moving.length, moving.filter((q) => q.action === 'Exit').length], `seed ${seed}`);
+      assert.ok(Math.abs(sm.released - sm.deployed - sm.unfunded) < 1e-9, `seed ${seed}: released less placed less unplaced`);
+      assert.equal(crore(sm.released), crore(moving.reduce((sum, q) => sum + q.release, 0)), `seed ${seed}`);
+      if (none.length === 0) assert.deepEqual(r.P, r.bare, `seed ${seed}: nothing else changes`);
+    }
+    assert.ok(refused > 100 && sales > 100 && purchases > 20, `${refused} plans refused without asking; ${sales} sales, ${purchases} purchases left out`);
   });
 });

@@ -156,7 +156,8 @@ export type ScenarioOutcome =
       /** D487: how much of totals.unallocated comes from selling listed holdings in whole units, against the amounts typed: above zero, the
        * sales leave that much more; below zero, less. 0 where the plan nets to zero. */
       wholeUnits: Paise;
-      /** D510: the money of the purchases that buys no whole unit: it goes into no holding, stays as cash and is in totals.unallocated. */
+      /** D510: the money of the purchases that buys no whole unit: it goes into no holding and is in totals.unallocated. No more of it is cash
+       * than that is above zero (D516): a plan that puts in more than it sells for leaves none. */
       unspent: Paise;
       byClient: readonly ClientNet[];
       /** One for each row of the plan, in plan order. */

@@ -54,6 +54,7 @@ function Draft({ vm, applied, status, onApply }: { vm: Extract<AiaScreenVM, { ki
           </li>
         ))}
       </ul>
+      {vm.noUnits ? <p class="muted" id="aia-no-unit">{vm.noUnits}</p> : null}
       <div class="aia-apply">
         <button type="button" class="btn btn-primary" id="aia-apply" onClick={onApply}>{AIA.apply}</button>
         {applied ? <span class={applied.warn ? 'field-error' : 'aia-applied'} id="aia-applied">{applied.text}</span> : null}
@@ -173,7 +174,6 @@ export function appliedOf(state: AppState, releasedPaise: number | null): AiaApp
 /** The status line of an apply (the live page's setStatus words, in the worksheet's terms). */
 export function applyStatus(r: AiaApplyReport): string {
   return `AI Analyst plan applied to Portfolio Rebalancing: ${r.rows} row${r.rows === 1 ? '' : 's'} written (${r.releasing} for the holding${r.releasing === 1 ? '' : 's'} that release money)`
-    + (r.left.length ? `. Left out: ${r.left.join('; ')}` : '')
     + (r.refused.length ? `. The plan is refused as it stands: ${r.refused.join('; ')}` : '')
     + '. It is a draft: edit it there before exporting.';
 }

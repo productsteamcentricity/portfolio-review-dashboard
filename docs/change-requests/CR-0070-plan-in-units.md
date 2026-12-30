@@ -26,8 +26,10 @@
 | Under the amount of a share, an ETF, a bond, a REIT or an InvIT | nothing | "7 whole units"; with their money in rupees where that is another sum than typed: "7 whole units, ₹9,10,000"; and, where the proposed funds take more: "7 whole units, ₹9,10,000: ₹40,000 less than the proposed funds take" |
 | A sale or a purchase that comes to no unit at all | cannot arise | refused at its row, as the other mistakes are, in rupees: "Row 1: nothing would be sold: one unit is worth ₹1,30,337."; "nothing would be bought: ..."; of a proposed fund, with its name |
 | A proposed fund, when the row's units bring less than the funds take | cannot arise | "Reduce by ₹40,000", one click, beside "Allocate the remaining" for the other side |
-| The plan's line under the strip, under Portfolio Actions and the holdings after the plan on the deck, and in the workbook | nets to zero, not yet allocated, or in need of funding | the same; and, where whole units are the reason: "Listed holdings trade in whole units, which leaves ₹60,000 less to invest than planned."; and, past ₹100, what the purchases leave: "₹69,663 of the purchases buys no whole unit and stays as cash." |
+| The plan's line under the strip, under Portfolio Actions and the holdings after the plan on the deck, and in the workbook | nets to zero, not yet allocated, or in need of funding | the same; and, where whole units are the reason: "Listed holdings trade in whole units, which leaves ₹60,000 less to invest than planned."; and, past ₹100, what the purchases leave: "₹69,663 of the purchases buys no whole unit and stays as cash.", or, where the plan leaves no money, "... buys no whole unit and is not invested." |
 | With Rebalancing, while a Partial Rebalance has nothing typed yet | offered | the row is no mistake, but the mode's checks name it: "<holding> has no amount yet. Enter an amount or a percentage, or choose Retain." |
+| With Rebalancing, while a proposed fund has no amount yet, with the cash tick or without | offered | the checks name it with the holding sold: "<holding>: the proposed fund <name> has no amount yet. Enter one, or remove the fund." |
+| The AI Analyst's draft, where a cut or a purchase comes to no unit | made, and counted in its figures | not made; the panel says so once: "<holding>: the draft's cut of ₹50,000 is less than half of one unit (₹1,95,429), so nothing is sold." |
 | An Exit and a Partial Rebalance | no choice of when | "When to sell": "As soon as long term" (as before), "Now", "In March, once long term", "Next financial year" |
 
 Units are never typed.
@@ -44,7 +46,8 @@ Units are never typed.
 3. **What trades on an exchange is sold and bought in whole units** (D487): shares, ETFs, bonds, REITs and InvITs. A part sale is the nearest
    whole unit, half a unit up, never more than held. A holding sold whole is every unit on file, a fraction included. A purchase is the whole
    units its amount pays for, and is worth those units (D510): in the row, in the holding after the plan, on the deck and in the workbook.
-   The rest of the amount is in no holding: it is part of what the plan leaves over, and is said once, past ₹100, in a sentence of its own.
+   The rest of the amount is in no holding, and is said once, past ₹100, in a sentence of its own: it stays as cash, but never more of it than
+   the plan leaves over in all (D516). A plan typed to buy for more than it sells can leave less, or nothing: then the rest is not invested.
    Which holdings these are is read from the product class the matcher gives (`engine/match/exchange-traded.ts`), never from the name alone:
    the matcher gives an ETF as a mutual fund, so an ETF is known by the fund record it is matched to, or else by the file's own product. Not
    known: 0.001 unit, as a mutual fund.
@@ -70,11 +73,15 @@ Units are never typed.
 10. **"When to sell" moves no figure.** It is kept with the row for the plan in stages; left as it is, each unit is sold once it is long term.
 11. **No unit is no action** (D507). A sale or a purchase whose figure comes to no unit at all is refused at its row, whatever its proposed funds
     are: less than half a share sold, less than one bought; of a mutual fund less than half of 0.001 unit. The row stays as typed, and as with
-    every refused row the totals wait for it. A plan the AI Analyst writes has no such row: it is left out and named beside the others. A
-    Partial Rebalance with nothing typed yet is not refused (D511); but while there is one, With Rebalancing is not offered, and the files
-    hold no plan and say why.
+    every refused row the totals wait for it. A Partial Rebalance with nothing typed yet, or a proposed fund without an amount, is not
+    refused (D511); but while there is one, With Rebalancing is not offered, and the files hold no plan and say why.
 12. **What whole units alone leave over asks for nothing** (D510): the check "Tick ... or add a proposed fund" looks at the money the analyst
     left without a fund, not at what the sales or purchases in whole units leave.
+13. **The AI Analyst's draft makes no cut of no unit** (D514). Before it takes a part of a holding or puts money into one, it asks the plan's own
+    engine what that comes to. A cut of no unit is not made: the holding is retained, its reasons say why, and the money released and
+    placed, the number of sales, the fund houses after and the slide follow. A purchase of no unit is not made: its money is unplaced; an
+    Exit left with no fund to go into is retained, as any other is (OD-14). Of a fund nobody holds no one can tell: as drafted. A draft
+    without such a cut is the same as before, to the character.
 
 Money at the workbook and on Portfolio Actions is the money the units come to, so the rows add up to the totals beside them. Portfolio Actions
 stays in amounts: it has no new column.
@@ -96,8 +103,9 @@ by 0.01 from before: 0.075 prints 0.08, where it printed 0.07.
   8,000.4 units: 8,000 are sold, Rs 20,00,000, the oldest first: 4,000, 3,500 and 500. The tax slide, Portfolio Actions and the workbook
   read these 8,000 units: Rs 9,15,000 long term, Rs 15,000 short term, a tax of Rs 1,01,750 and Rs 1,05,820 with cess.
 
-- **Shares bought,** Rs 1,30,337 each, 40 held (Rs 52,13,480): Rs 2,00,000 typed is 1, Rs 1,30,337, and Rs 69,663 stays as cash; 41 are held,
-  Rs 53,43,817. Rs 1,30,336.99 is refused. Rs 60,000 of a sale of them is 0.46 of one, and is refused.
+- **Shares bought,** Rs 1,30,337 each, 40 held (Rs 52,13,480): Rs 2,00,000 typed is 1, Rs 1,30,337, and Rs 69,663 is over; 41 are held,
+  Rs 53,43,817. Beside a sale of Rs 2,00,000 the Rs 69,663 stays as cash; beside one of Rs 1,50,000.25, Rs 19,663 of it; without a sale it is
+  not invested. Rs 1,30,336.99 is refused. Rs 60,000 of a sale of them is 0.46 of one, and is refused.
 - **A sale into a REIT held,** Rs 384.72 a unit: of Rs 5,00,000 released, 1,299 units, Rs 4,99,751.28, and Rs 248.72 stays as cash.
 
 ## The workbook
@@ -133,7 +141,11 @@ fund's units only.
 10. D507: a sale or a purchase that comes to no unit is refused at its row (rule 11).
 11. D510: a purchase follows its units, as a sale does; what buys no whole unit stays as cash, is said once, and needs no tick (rules 3, 7
     and 12). One client's accounts of a fund buy whole units together, so that no account's fraction is lost to the client.
-12. D511: a Partial Rebalance with nothing typed yet is no mistake at its row; the checks of With Rebalancing name it (rule 11).
+12. D511: a Partial Rebalance with nothing typed yet, or a proposed fund without an amount, is no mistake at its row; the checks of With
+    Rebalancing name it (rule 11).
+13. D514: the AI Analyst's draft writes no row that comes to no unit, and its panel says once what it leaves out (rule 13).
+14. D516: no sentence names cash that the plan does not leave (rule 3), and no page names two sums of it: with the cash tick on, what is kept is
+    said as one sum, and the sentence on whole units says what of the purchases buys none.
 
 ## Not done here
 
@@ -148,9 +160,11 @@ fund's units only.
 
 `tests/unit/engine/scenario.test.ts` (hand figures; over 2,000 generated plans with awkward units and shares; 1,000 sales whose money is typed
 again and nets to zero; 6,000 plans of `tests/helpers/plans-by-amount.ts`, whose funds are typed as amounts beside sales of 0.1 to 3 units: none
-throws, every holding is worth its units, and the money before is the money after and the cash), `tests/unit/match/exchange-traded.test.ts` and `tests/unit/engine/plan-units.test.ts` (which holdings, and their step),
-`tests/unit/views/worksheet-vm.test.ts` (the boxes, the units, the plan's line, the checks of the mode, the workbook's sheet by hand, and over
-1,500 generated plans that each percentage is that of the amount beside it), `tests/exports/pptx/plan-whole-units.test.ts`
-(one plan through the tax slide, Portfolio Actions, the holdings after the plan and the workbook), `tests/unit/ui/s6-rebalancing-render.test.ts`,
+throws, every holding is worth its units, and the money before is the money after and the cash), `tests/unit/match/exchange-traded.test.ts` and
+`tests/unit/engine/plan-units.test.ts` (which holdings, and their step), `tests/unit/views/worksheet-vm.test.ts` (the boxes, the units, the
+plan's line, the checks of the mode, the workbook's sheet by hand; over 1,500 generated plans, that each percentage is that of the amount beside
+it; over 2,000, that the cash named is there and is named in one sum), `tests/exports/pptx/plan-whole-units.test.ts` (plans through the tax
+slide, Portfolio Actions, the holdings after the plan and the workbook), `tests/unit/ai-analyst/plan.test.ts` (the draft by hand, and over
+2,000 generated books: its plan is never refused, and its figures are those of its rows), `tests/unit/ui/s6-rebalancing-render.test.ts`,
 `tests/unit/ui/store-scenario.test.ts`, `tests/unit/tax/plan-tax.test.ts` (the plan's own units), and `tests/browser/worksheet.cdp.mjs` in the
 built page by keyboard.

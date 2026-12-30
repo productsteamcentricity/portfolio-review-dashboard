@@ -24,13 +24,14 @@ import { applyScenario, REASON } from '../../../app/src/engine/scenario.ts';
 import { present, missing } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { OBSERVATIONS_EMPTY, RB_NOT_APPLIED, rebalancingRefusal } from '../../../app/src/views/observations-vm.ts';
+import { holdSheetVM } from '../../../app/src/views/rebalancing-after.ts';
 import { rebalancingRows, REBALANCING_NOTE_UNITS, REBALANCING_NOTE_WHOLE } from '../../../app/src/exports/xlsx/sheets/rebalancing.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { planByAmount } from '../../helpers/plans-by-amount.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import {
   withoutRowErrors, addFormBase, addRowInput, bpText, changeAction, clientChoices, commitField, entryOptionText, fullText, fundEntries, HELD_ACTIONS, moneyText,
-  balanceLine, formQuantity, moneySaid, noAmountLine, otherBox, parseAmount, parsePercent, portfolioShare, rowAmount, rowBase, rupeesText, unitsLine, wholeUnitsLine, withDestinationRest, withoutAmount, withWhen,
+  balanceLine, formQuantity, moneySaid, noAmountLine, noFundAmountLine, otherBox, parseAmount, parsePercent, portfolioShare, rowAmount, rowBase, rupeesText, unitsLine, wholeUnitsLine, withDestinationRest, withoutAmount, withWhen,
   worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
 } from '../../../app/src/views/worksheet-vm.ts';
 
@@ -70,6 +71,7 @@ function stateOf(holdings: Holding[], rows: Omit<ScenarioRow, 'id'>[], o: { cash
   return { ...BLANK, review: { holdings, clients: CLIENTS, displayUnit: o.unit ?? 'crore' } as never, scenario: { plan, nextRow: rows.length + 1, audit: [] } };
 }
 type Review = Extract<WorksheetVM, { kind: 'review' }>;
+type Applied = Extract<ScenarioOutcome, { kind: 'applied' }>;
 const reviewVM = (s: AppState): Review => {
   const vm = worksheetVM(s);
   assert.equal(vm.kind, 'review');
@@ -366,17 +368,22 @@ describe('D487: whole units said at the row and at the fund, a difference never 
     assert.deepEqual([4_000_000, 9_000_000, 10_000_000, 104_000_000, CR, 0].map((x) => moneySaid(x, 'crore')), ['\u20b940,000', '\u20b990,000', '0.01 Crore', '0.10 Crore', '1.00 Crore', '0.00 Crore']);
     assert.equal(moneySaid(4_000_000, 'lakh'), '0.40 Lakh');
     const none = { paise: 0, destinations: [] as object[] };
-    const line = (unallocated: number, wholeUnits: number, left: string | null, row = none, unspent = 0): string | null =>
-      balanceLine({ totals: { unallocated }, wholeUnits, unspent, rows: [row] } as never, left === null ? null : (paise) => (left === 'left.' ? left : `${left} ${paise}.`), 'crore');
+    const line = (unallocated: number, wholeUnits: number, left: string | null, row = none, unspent = 0, keptAsCash = 0): string | null =>
+      balanceLine({ totals: { unallocated, keptAsCash }, wholeUnits, unspent, rows: [row] } as never, left === null ? null : (paise) => (left === 'left.' ? left : `${left} ${paise}.`), 'crore');
     const why = 'Listed holdings trade in whole units, which leaves \u20b91 more to invest than planned.';
     assert.deepEqual([line(0, 0, null), line(5, 100, 'left.'), line(5, 101, 'left.'), line(5, 101, null)], [WS.reconciled, 'left.', `left. ${why}`, why]);
     // the reason only where it is one: more than a twentieth of the balance, or a sale that brings less than its proposed funds take
     assert.deepEqual([line(2_020, 101, 'left.'), line(2_019, 101, 'left.'), line(2_020, 101, 'left.', { paise: 10, destinations: [{ paise: 6 }, { paise: 5 }] })], ['left.', `left. ${why}`, `left. ${why}`]);
     // D510: what the purchases leave, past 100 rupees, in a sentence of its own; the money without a fund is what the analyst left, the funding what is really put in
-    const rest = '\u20b969,663 of the purchases buys no whole unit and stays as cash.', more = 'Listed holdings trade in whole units, which leaves \u20b940,000 more to invest than planned.';
-    assert.deepEqual([line(6_966_300, 0, 'left', none, 6_966_300), line(-13_033_700, 0, 'left', none, 6_966_300), line(9_000_000 + 6_966_300, 4_000_000, 'left', none, 6_966_300), line(1_000_000, 0, 'left', none, 6_966_300)],
-      [rest, `More is being invested (\u20b91,30,337) than is being released. The plan needs a funding source. ${rest}`, `left 9000000. ${more} ${rest}`, rest]);
+    const over = '\u20b969,663 of the purchases buys no whole unit', rest = `${over} and stays as cash.`, more = 'Listed holdings trade in whole units, which leaves \u20b940,000 more to invest than planned.';
+    assert.deepEqual([line(6_966_300, 0, 'left', none, 6_966_300), line(9_000_000 + 6_966_300, 4_000_000, 'left', none, 6_966_300)], [rest, `left 9000000. ${more} ${rest}`]);
     assert.deepEqual([line(10_000, 0, 'left', none, 10_000), line(10_001, 0, 'left', none, 10_001)], [WS.reconciled, '\u20b9100 of the purchases buys no whole unit and stays as cash.']);
+    // D516: no more of it is cash than the plan leaves; where it leaves none, the money is not invested. With the tick on, all that is kept is said once
+    assert.deepEqual([line(1_966_325, 0, 'left', none, 6_966_300), line(93, 0, 'left', none, 6_966_300), line(10_000, 0, 'left', none, 6_966_300)], ['\u20b919,663 of the purchases buys no whole unit and stays as cash.', WS.reconciled, WS.reconciled]);
+    assert.deepEqual([line(0, 0, 'left', none, 6_966_300), line(-13_033_700, 0, 'left', none, 6_966_300)],
+      [`${WS.reconciled} ${over} and is not invested.`, `More is being invested (\u20b91,30,337) than is being released. The plan needs a funding source. ${over} and is not invested.`]);
+    assert.deepEqual([line(9_000_000 + 6_966_300, 0, 'left', none, 6_966_300, 15_966_300), line(9_000_000 + 6_966_300, 0, null, none, 6_966_300, 15_966_300), line(1_966_325, 0, 'left', none, 6_966_300, 1_966_325)],
+      [`left 15966300. ${over}.`, `${over}.`, '\u20b919,663 of the purchases buys no whole unit and stays as cash.']);
   });
   test('more than typed: 10,00,000 rupees are 8 shares, 10,40,000; the money is in rupees beside the units, the difference in the plan\'s line', () => {
     const vm = vmOf([sale(100_000_000)]);
@@ -437,7 +444,7 @@ describe('D487: whole units said at the row and at the fund, a difference never 
     // 2,00,000 rupees: 1 share, 2.00 % of the holding (3.08 typed)
     const top = { action: 'Top-Up', holdingIds: ['k1'], client: 'cl_a', add: amt(20_000_000), rationale: '' }, vm = vmOf([top]), r = vm.rows[0]!;
     assert.deepEqual([r.units, r.worked, r.share, r.amount], ['1 whole unit, \u20b91,30,000', '0.013', '2.00', { kind: 'qty', basis: 'amount', amount: '0.02', pct: '3.08' }]);
-    assert.equal(vm.line, 'More is being invested (\u20b91,30,000) than is being released. The plan needs a funding source. \u20b970,000 of the purchases buys no whole unit and stays as cash.');
+    assert.equal(vm.line, 'More is being invested (\u20b91,30,000) than is being released. The plan needs a funding source. \u20b970,000 of the purchases buys no whole unit and is not invested.');
     assert.deepEqual(vm.strip.slice(3).map((s) => s.full), ['0.013', '-0.013']);
     // while another row is refused it says the same of itself
     assert.equal(vmOf([top, { action: 'New Addition', fund: GILT, client: 'cl_a', add: amt(0), rationale: '' }]).rows[0]!.units, r.units);
@@ -452,7 +459,47 @@ describe('D487: whole units said at the row and at the fund, a difference never 
     assert.deepEqual([other.rows[0]!.units, other.rows[0]!.worked, other.unitsNote], ['2 whole units, \u20b92,60,000', '0.026', `${WS.units} ${WS.unitsWhole}`]);
     assert.deepEqual(other.moves, [{ client: 'Sample Client B', name: 'Kilo Industries Limited', folio: '', held: 0, perUnit: 130_000, sold: null, bought: 2, left: 2, note: 'whole units' }]);
   });
-  test('the export\'s checks: what whole units alone leave needs no tick (D510); a refused row and a sale without an amount are named (D507, D511)', () => {
+  test('D516: what buys no whole unit is cash only as far as the plan leaves any: five plans by hand, the line and the note under the holdings after the plan', () => {
+    // 2,00,000 rupees typed for a share at 1,30,000: 70,000 over. The sale is of the PMS, worked in rupees, so it brings what is typed
+    const top = { action: 'Top-Up', holdingIds: ['k1'], client: 'cl_a', add: amt(20_000_000), rationale: '' }, over = '\u20b970,000 of the purchases buys no whole unit';
+    const said = (released: number, cash = false): (string | null)[] => {
+      const s = stateOf([kilo, etf, pms], [sale(released, [], 'p1'), top] as never, { cash }), status = scenarioStatusOf(s, null);
+      assert.ok(status.kind === 'outcome' && status.outcome.kind === 'applied' && status.outcome.totals.released === released);
+      return [reviewVM(s).line, holdSheetVM(s.review!, s.scenario.plan, status.outcome).note];
+    };
+    const twice = (x: string): string[] => [x, x], left = '\u20b920,000 of the purchases buys no whole unit and stays as cash.';
+    assert.deepEqual([said(15_000_025), said(15_000_025, true)], [twice(left), twice(left)]); // 20,000.25 left, 50,000 less than the plan as typed puts in
+    assert.deepEqual([said(13_000_093), said(13_000_000)], [twice(WS.reconciled), twice(`${WS.reconciled} ${over} and is not invested.`)]); // 93 paise left; none
+    assert.deepEqual(said(10_000_000), twice(`More is being invested (\u20b930,000) than is being released. The plan needs a funding source. ${over} and is not invested.`));
+    // 2,50,000 released: 50,000 without a fund and the 70,000; kept as cash, the two are one sum, 1,20,000, and no second one is called cash
+    assert.deepEqual([said(25_000_000), said(25_000_000, true)], [twice(`\u20b950,000 of released proceeds are not yet allocated to a proposed fund. ${over} and stays as cash.`),
+      [`${over}.`, `The figures after the plan exclude the \u20b91,20,000 kept as cash. ${over}.`]]);
+  });
+  test('D516: over 2,000 generated plans, with the tick and without, the cash named is there and is named in one sum', () => {
+    const found = { cash: 0, short: 0, none: 0, said: 0 };
+    const applied = (s: AppState): Applied | null => { const x = scenarioStatusOf(s, null); return x.kind === 'outcome' && x.outcome.kind === 'applied' ? x.outcome : null; };
+    for (let seed = 1; seed <= 1000; seed++) {
+      // the plan as generated; then its sale beside a purchase of the ETF typed for a part of a unit more than the sale leaves
+      const g = planByAmount(seed), sold = applied(stateOf(g.holdings, [g.rows[0]!])), etfHeld = g.holdings.find((h) => h.id === 'e0')! as unknown as { cmv: { v: number }; units: { v: number } };
+      const more = Math.ceil((((seed * 37) % 97) / 100) * ((etfHeld.cmv.v * CR) / etfHeld.units.v)) + 1;
+      const beyond = [g.rows[0]!, { action: 'Top-Up', holdingIds: ['e0'], client: A, add: amt(Math.max(0, sold?.totals.unallocated ?? 0) + more), rationale: '' }];
+      for (const rows of [g.rows, beyond]) for (const cash of [false, true]) {
+        const s = stateOf(g.holdings, rows as never, { cash }), o = applied(s);
+        if (!o) continue;
+        const left = o.totals.unallocated, at = `plan ${seed}${rows === beyond ? ', the ETF beside its sale' : ''}${cash ? ', the tick on' : ''}`;
+        for (const text of [reviewVM(s).line ?? '', holdSheetVM(s.review!, s.scenario.plan, o).note]) {
+          const kept = /exclude the (.+?) kept as cash\./.exec(text)?.[1], [, sum, end] = /(\u20b9[\d,]+) of the purchases buys no whole unit(.*?)\./.exec(text) ?? [], most = left > 0 ? Math.min(o.unspent, left) : o.unspent;
+          assert.equal(sum, most > 10_000 ? rupeesText(most) : undefined, `${at}: ${text}`);
+          if (kept !== undefined) assert.equal(kept, moneySaid(left, 'crore'), `${at}: ${text}`);
+          if (sum === undefined) continue;
+          assert.equal(end, left <= 0 ? ' and is not invested' : cash && left > o.unspent ? '' : ' and stays as cash', `${at}: ${text}`);
+          found[left <= 0 ? 'none' : left < o.unspent ? 'short' : end === '' ? 'said' : 'cash']++;
+        }
+      }
+    }
+    assert.ok(Object.values(found).every((n) => n > 10), JSON.stringify(found)); // every form is reached
+  });
+  test('the export\'s checks: what whole units alone leave needs no tick (D510); a refused row, a sale and a proposed fund without an amount are named (D507, D511)', () => {
     const checks = (rows: object[], cash = false): string[] => {
       const holdings = [kilo, etf, pms], s = stateOf(holdings, rows as never, { cash }), status = scenarioStatusOf(s, null), outcome = status.kind === 'outcome' ? status.outcome : null;
       return rebalancingRefusal(status, outcome?.kind === 'applied' ? { outcome } : null, cash, 'crore', withoutAmount(s.scenario.plan, holdings)).map((x) => x.reason);
@@ -468,6 +515,15 @@ describe('D487: whole units said at the row and at the fund, a difference never 
     assert.deepEqual(checks([sale(6_000_000)]), ['not met: row 1: nothing would be sold: one unit is worth \u20b91,30,000', RB_NOT_APPLIED, RB_NOT_APPLIED]);
     assert.deepEqual(checks([sale(0), { ...sale(0, [], 'e1'), redeem: pct(0) }, { action: 'Retain', holdingIds: ['p1'], client: 'cl_a', rationale: '' }]), ['not met: Kilo Industries Limited and Sierra Index ETF have no amount yet. Enter an amount or a percentage, or choose Retain.']);
     assert.deepEqual([['A'], ['A', 'B', 'C'], ['A', 'B', 'C', 'D', 'E']].map((x) => noAmountLine(x).replace(/ yet\..*$/, '')), ['A has no amount', 'A, B and C have no amount', 'A, B, C and 2 more have no amount']);
+    // a proposed fund at 0 beside one that takes the whole, or beside the tick; in one line with money that has no fund, so that a check is named once
+    const beside = (share: object, to: object = GILT): object => sale(100_000_000, [{ fund: { kind: 'held', holdingIds: ['p1'] }, share }, { fund: to, share: amt(0) }]);
+    const zero = 'Kilo Industries Limited: the proposed fund Echo Gilt Fund has no amount yet. Enter one, or remove the fund.';
+    assert.deepEqual([checks([beside(pct(10000))]), checks([beside(pct(6000))], true)], [[`not met: ${zero}`], [`not met: ${zero}`]]);
+    assert.deepEqual(checks([beside(pct(6000))]), [`not met: 0.04 Crore of released proceeds are not yet allocated to a proposed fund. ${tick} ${zero}`]);
+    assert.deepEqual(checks([beside(pct(10000), { kind: 'held', holdingIds: ['e1'] })]), [`not met: ${zero.replace('Echo Gilt Fund', 'Sierra Index ETF')}`]);
+    const more = Array.from({ length: 5 }, (_, i) => ({ of: 'X', fund: `F${i + 1}` }));
+    assert.deepEqual([2, 5].map((n) => noFundAmountLine(more.slice(0, n))), ['The proposed funds F1 (from X) and F2 (from X) have no amount yet. Enter one for each, or remove the fund.',
+      'The proposed funds F1 (from X), F2 (from X), F3 (from X) and 2 more have no amount yet. Enter one for each, or remove the fund.']);
   });
   test('the workbook\'s plan: on every row the percent is that of the amount beside it, never the one typed, and the amounts add up to the totals (1,500 generated plans)', () => {
     let printed = 0, otherThanTyped = 0;
