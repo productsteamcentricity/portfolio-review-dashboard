@@ -365,6 +365,7 @@ type Routed = { h: Holding; bucket: BucketKey; key: string | null; record: PerfR
 const inDirectListOnly = (key: string, regular: object | null | undefined, direct: object | null | undefined): boolean =>
   isDirectKey(key) && !(regular && Object.hasOwn(regular, key)) && !!direct && Object.hasOwn(direct, key);
 
+const RETIREMENT = /\bretirement\b/i;
 function bucketOfMf(h: Holding, record: PerfRecord | null): BucketKey | null {
   const words = categoryKey(`${h.instrumentName} ${h.categoryLabel ?? ''}`);
   if (h.assetClass === 'Commodity' || COMMODITY.test(words)) return 'Commodity MF';
@@ -423,7 +424,8 @@ function route(holdings: readonly Holding[], s: PerformanceSources, leftOut: Per
     }
     const bought = key !== null && inDirectListOnly(key, s.MF, s.MF_DIRECT);
     const record = key && bought ? s.MF_DIRECT![key]! : key && s.MF ? s.MF[key] ?? null : null;
-    const b = bucketOfMf(h, record);
+    /* the Direct list keeps retirement plans that hold shares on its sheet "Debt Oriented": they stay without a table, as their Regular plans do */
+    const b = bucketOfMf(h, bought && RETIREMENT.test(h.instrumentName) ? null : record);
     if (b === null) {
       leftOut.push({ holdingId: h.id, name: h.instrumentName, reason: 'mf-class-unknown', classLabel: null });
       continue;

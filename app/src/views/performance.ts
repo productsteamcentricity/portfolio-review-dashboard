@@ -223,9 +223,9 @@ export function dateText(v: Value<DayNumber> | null): string {
 }
 
 /** CR-0036: the note of the marked rows, without its mark (the workbook prints no mark). A table that also shows a scheme with
- * only a Direct plan does not say "as for every fund". */
+ * only a Direct plan, or one the plan buys in the Direct plan (CR-0077), does not say "as for every fund". */
 export const DIRECT_HOLDING_NOTE = "Held in the Direct plan: the figures shown are the Regular plan's, as for every fund of this table.";
-export const directHoldingNote = (b: PerfBucket): string => (b.groups.some((g) => g.funds.some((f) => f.plan === 'single-plan')) ? DIRECT_HOLDING_NOTE.replace(', as for every fund of this table', '') : DIRECT_HOLDING_NOTE);
+export const directHoldingNote = (b: PerfBucket): string => (b.groups.some((g) => g.funds.some((f) => f.plan === 'single-plan' || f.plan === 'direct')) ? DIRECT_HOLDING_NOTE.replace(', as for every fund of this table', '') : DIRECT_HOLDING_NOTE);
 
 function names(list: readonly string[]): string {
   const xs = list.map(plainText);
@@ -330,7 +330,8 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   if (undated && rows.length > 0) notes.push('The data gives no as-on date for these returns.');
   if (b.hasBenchmarks && b.benchAsOn && rows.some((r) => r.kind === 'bench')) notes.push(b.benchAsOn.kind === 'value' ? `Benchmarks ${dateText(b.benchAsOn)}.` : `Benchmarks: ${dateText(b.benchAsOn)}.`);
   if (bought > 0) {
-    notes.push(`${DAGGER} ${plural(bought + singlePlan, 'scheme is', 'schemes are')} in the Direct plan: the figures are that plan's${boughtAsOn ? `, ${dateText(boughtAsOn)}` : ''}.`);
+    /* no count: a slide prints the sentence once for all its tables */
+    notes.push(`${DAGGER} In the Direct plan: the figures are that plan's${boughtAsOn ? `, ${dateText(boughtAsOn)}` : ''}.`);
   } else if (singlePlan > 0) {
     /* N8: the Direct list's single-plan rows show the Regular block's figures, which may be of another date */
     notes.push(directList

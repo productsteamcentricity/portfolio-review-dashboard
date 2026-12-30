@@ -62,8 +62,8 @@ describe('CR-0077: a Direct plan the plan buys is read at its own figures', () =
   });
   test('the table says whose figures they are, with their date when it is not the table\'s', () => {
     const notes = (r: PerformanceResult): string[] => buildPerformanceVM(r, 'regular', { deck: true }).buckets.flatMap((b) => b.notes);
-    assert.ok(notes(run([H[0]!])).some((n) => /^\u2020 1 scheme is in the Direct plan: the figures are that plan's\.$/.test(n)), notes(run([H[0]!])).join(' | '));
-    assert.ok(notes(run([H[0]!, H[1]!], src(OCT31 - 31))).some((n) => n === "\u2020 2 schemes are in the Direct plan: the figures are that plan's, as on 30 Sep 2026."));
+    assert.ok(notes(run([H[0]!])).some((n) => /^\u2020 In the Direct plan: the figures are that plan's\.$/.test(n)), notes(run([H[0]!])).join(' | '));
+    assert.ok(notes(run([H[0]!, H[1]!], src(OCT31 - 31))).some((n) => n === "\u2020 In the Direct plan: the figures are that plan's, as on 30 Sep 2026."));
     assert.equal(notes(run([H[2]!, H[3]!])).some((n) => n.startsWith('\u2020')), false);
   });
   test('a scheme with a Direct record alone has it; the 12-scheme kind the Regular block carries reads as before', () => {

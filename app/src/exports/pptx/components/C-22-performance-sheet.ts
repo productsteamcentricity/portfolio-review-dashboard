@@ -196,7 +196,7 @@ const names = (bs: readonly PerformanceBucketVM[]): string => bs.map((b) => deck
 /** The view-model's sentence on the benchmarks' own date starts so (views/performance.ts). */
 const BENCH_DATE = 'Benchmarks as on ';
 
-/** A sentence of a footnote. `rank` 0 is printed first when room is short (what the figures are and the holdings with none), 1 next (a
+/** A sentence of a footnote. `rank` 0 is printed first when room is short (what the figures are, the holdings with none and the notes of the marks), 1 next (a
  * table's own holdings with no returns, by their `short` count), 2 last; the sentences stand in their own order whatever their rank. */
 type Line = { text: string; rank: 0 | 1 | 2; short?: string };
 /** The sentences two footnote lines hold: by rank, then each short form made whole and the others in order, while they fit. */
@@ -233,7 +233,7 @@ function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Mea
   });
   const hasNA = (b: PerformanceBucketVM, rows: readonly PerformanceRowVM[]): boolean => rows.some((r) => rowTexts(r, b).includes(DECK_EMPTY.unknown));
   const first = (text: string): Line => ({ text, rank: 0 });
-  const marksOf = markerNotes(marked, mine).map((text): Line => ({ text, rank: 2 }));
+  const marksOf = markerNotes(marked, mine).map((text): Line => ({ text, rank: 0 })); // a mark on the slide keeps its note (CR-0077): before the sentences on the benchmarks
   const linesOf = (list: readonly string[]): Line[] => [
     ...g.tables.map((b) => first(`${b.title}.`)), first(c22UnitNote(g.tables)), ...list.map(first), ...plain.slice(0, 1), ...marksOf,
     first(g.tables.some((b) => b.rows.some(isExit)) ? C22_EXIT_NOTE : ''), first(g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : ''), ...plain.slice(1),

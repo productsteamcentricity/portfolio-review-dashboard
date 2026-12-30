@@ -37,15 +37,72 @@ describe('CR-0077: the returns of a Direct plan the plan buys', () => {
     const t = text('C-23');
     for (const k of [SWITCH, NEW_DIRECT]) assert.ok(new RegExp(`${k.replace(/[()]/g, '\\$&')}\u2020\t.*\t${two(DIR[k]!.r['1Y']!)}\t${two(y3(DIR, k))}\t`).test(t), t);
     assert.ok(new RegExp(`360 ONE Flexicap Fund-Reg\\(G\\)\t.*\t${two(y3(REG, NEW_REGULAR))}\t`).test(t), t);
-    assert.ok(t.includes("\u2020 2 schemes are in the Direct plan: the figures are that plan's.") && !t.includes('No performance data'), t);
+    assert.ok(t.includes("\u2020 In the Direct plan: the figures are that plan's.") && !t.includes('No performance data'), t);
   });
   test('the workbook: the same figures, the record named, and the note', () => {
     const rows = sheetTable(sheetByName(readXlsx(d.wiring.last.xlsx!.bytes), 'Proposed Funds')), head = rows[0]!;
     for (const [k, l] of [[SWITCH, DIR], [NEW_DIRECT, DIR], [NEW_REGULAR, REG]] as const) {
-      const r = rows.find((x) => x[head.indexOf('Name')] === k)!;
+      const r = rows.find((x) => String(x[head.indexOf('Name')]).replace(' \u2020', '') === k)!;
+      assert.equal(/ \u2020$/.test(String(r[head.indexOf('Name')])), l === DIR, 'the mark of the note');
       assert.equal(r[head.indexOf('Matched To')], k);
       assert.equal(two(Number(r[head.indexOf('3Y')])), two(y3(l, k)), k);
     }
-    assert.ok(rows.some((r) => r.some((c) => /in the Direct plan: the figures are that plan's/.test(String(c)))));
+    assert.ok(rows.some((r) => r.some((c) => /\u2020 In the Direct plan: the figures are that plan's/.test(String(c)))));
+  });
+});
+
+const KOTAK = 'Kotak Mid Cap Fund-Reg(G)', KOTAK_D = 'Kotak Mid Cap Fund(G)-Direct Plan', BOND = 'HSBC Corporate Bond Fund-Reg(G)', BOND_D = 'Kotak Corporate Bond Fund(G)-Direct Plan';
+const NOTE = "\u2020 In the Direct plan: the figures are that plan's.", HELD_NOTE = "d Held in the Direct plan: the figures shown are the Regular plan's";
+/** Kotak Mid Cap 2.00, SBI Focused 1.00, HSBC Corporate Bond 1.00 and the Mirae Direct plan 0.50 Crore. */
+const other = (): DeckBook => {
+  const b = equityBook(), at = (i: number, name: string, amc: string, cat: string, mv: number) => ({ ...b.book[i]!, name, amc, cat, mv, invested: Math.round(mv * 0.8) });
+  const bond = b.book.findIndex((r) => r.name === BOND), rows = [at(0, KOTAK, 'Kotak Mahindra', 'Mid Cap Fund', 20_000_000), at(1, 'SBI Focused Fund-Reg(G)', 'SBI', 'Focused Fund', 10_000_000), at(bond, BOND, 'HSBC', 'Corporate Bond Fund', 10_000_000), { ...b.book[0]!, name: HELD, amc: 'Mirae Asset', folio: 'BD-9', mv: 5_000_000, invested: 4_000_000 }];
+  return { ...b, id: 'bought-direct-2' as never, holdings: rows.length, book: rows };
+};
+const proposed = async (...plans: Array<ReturnType<typeof move>>): Promise<{ d: BookDeck; slides: string[] }> => {
+  const d = await deckOfBook(other(), { channel: 'release', profile: 1, rebalance: (s) => plans.forEach((p) => p(s)) });
+  return { d, slides: d.inv.slides.flatMap((s, i) => (d.ofSlide[i] === 'C-23' ? [s.shapes.map((x) => x.text).join('\n')] : [])) };
+};
+/** A table row's figure under a column head, by the fund's name. */
+const cell = (slide: string, name: string, head: string): string => {
+  const lines = slide.split('\n').map((x) => x.split('\t')), at = lines.findIndex((x) => x[0]!.startsWith(name)), top = lines.slice(0, at).reverse().find((x) => x.includes(head))!;
+  return lines[at]![top.indexOf(head)]!;
+};
+
+describe('CR-0077: the marks and notes of Performance: Proposed Funds', () => {
+  test('an equity and a debt fund bought in the Direct plan: two tables on one slide, one true note, and the 2Y return of the Direct plan', async () => {
+    const { slides } = await proposed(move(KOTAK, 10000, [[KOTAK_D, 10000]]), move(BOND, 10000, [[BOND_D, 10000]]));
+    assert.equal(slides.length, 1);
+    const t = slides[0]!;
+    for (const k of [KOTAK_D, BOND_D]) assert.ok(t.includes(`${k}\u2020`), k);
+    assert.equal(t.split(NOTE).length, 2, 'once');
+    assert.doesNotMatch(t, /\d+ schemes? (?:is|are) in the Direct plan/);
+    assert.equal(cell(t, BOND_D, '2Y'), two(DIR[BOND_D]!.r['2Y']!));
+  });
+  test('beside a Regular debt fund each has the 2Y return of its own list', async () => {
+    const REG_BOND = 'Axis Corp Bond Fund-Reg(G)', { slides } = await proposed(move(BOND, 10000, [[BOND_D, 5000], [REG_BOND, 5000]])), t = slides.join('\n');
+    assert.deepEqual([cell(t, BOND_D, '2Y'), cell(t, REG_BOND, '2Y')], [two(DIR[BOND_D]!.r['2Y']!), two(REG[REG_BOND]!.r['2Y']!)]);
+  });
+  test('a held Direct plan topped up beside a bought one: both marks and both notes, also on a slide with every table', async () => {
+    const few = await proposed(move(KOTAK, 10000, [[KOTAK_D, 5000], [HELD, 5000]]));
+    const full = await proposed(move(KOTAK, 10000, [[KOTAK_D, 3000], [HELD, 1000], ['Axis Balanced Advantage Fund(G)-Direct Plan', 1500], ['Axis Gold Fund(G)-Direct Plan', 1500], ['Altiva Equity Long-Short Fund-Reg(G)', 1000], ['2Point2 Capital - Long term Value', 1000], ['Aionios Alpha Fund I', 1000]]), move(BOND, 5000, [[BOND_D, 10000]]));
+    for (const [name, { slides }] of [['few', few], ['full', full]] as const) for (const t of slides) {
+      if (t.includes(`${KOTAK_D}\u2020`)) assert.ok(t.includes(NOTE), `${name}: ${t}`);
+      if (t.includes(HELD)) assert.ok(t.includes(`${HELD}d`) && t.includes(HELD_NOTE), `${name}: ${t}`);
+      assert.doesNotMatch(t, /as for every fund of this table/, 'a bought Direct plan stands in it');
+    }
+    assert.ok(full.slides.join('\n').includes(HELD));
+  });
+  test('the workbook marks the rows its notes speak of', async () => {
+    const { d } = await proposed(move(KOTAK, 10000, [[KOTAK_D, 5000], [HELD, 5000]]));
+    await d.store.exportWorkbook();
+    const rows = sheetTable(sheetByName(readXlsx(d.wiring.last.xlsx!.bytes), 'Proposed Funds')), names = rows.map((r) => String(r[rows[0]!.indexOf('Name')] ?? '')), notes = rows.filter((r) => r[0] === 'Note').map((r) => String(r[1]));
+    assert.ok(names.includes(`${KOTAK_D} \u2020`) && names.includes(`${HELD} d`), names.join(' | '));
+    for (const m of ['\u2020', 'd', 'a']) assert.equal(notes.some((n) => new RegExp(`: ${m}:? `).test(n)), names.some((n) => n.endsWith(` ${m}`)), `the mark ${m}`);
+  });
+  test('a retirement plan that holds shares stands in no debt table, and is named as without returns', async () => {
+    const R = 'HDFC Retirement Fund-Equity Plan(G)-Direct Plan', { slides } = await proposed(move(KOTAK, 10000, [[KOTAK_D, 5000], [R, 5000]])), t = slides.join('\n');
+    assert.doesNotMatch(t, /Debt Oriented|CRISIL/);
+    assert.ok(t.includes(R) && !new RegExp(`${R.replace(/[()]/g, '\\$&')}\\S?\t`).test(t), t);
   });
 });

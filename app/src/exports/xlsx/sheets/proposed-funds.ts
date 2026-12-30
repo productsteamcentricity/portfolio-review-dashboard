@@ -4,7 +4,8 @@
 // it is matched to, whether the family holds it already and the money proposed; then the proposed funds with no performance
 // record and why. Every figure is the view-model's text written as a number (percents as numbers in the percent format, money in
 // the review's unit); a figure the view-model prints as a dash is a blank cell with its status in the Status column. No sheet
-// when the plan proposes no fund (the caller passes none).
+// when the plan proposes no fund (the caller passes none). A marked fund has its mark after its name, as on the screen, for the note that
+// begins with it; the mark of a figure is not printed, so its note stands without one (CR-0077).
 // Columns: Table | Group | Row | Name | Matched To | Already Held | Proposed Amount | Inception | AUM (Cr.) | 1M | 3M | 6M | 1Y |
 // 2Y | 3Y | 5Y | 10Y | SI | Large | Mid | Small | Others | YTM | Avg Mat (yrs) | Mod Dur (yrs) | Status.
 
@@ -16,7 +17,7 @@ import type { DisplayUnit } from '../../../model/review.ts';
 import type { CellDisplay } from '../../../views/format.ts';
 import { unitHeader } from '../../../views/format.ts';
 import type { PerformanceRowVM } from '../../../views/performance.ts';
-import { MCAP_HEADS } from '../../../views/performance.ts';
+import { ABSOLUTE_MARKER, MCAP_HEADS } from '../../../views/performance.ts';
 import { RB, type ProposedPerfVM } from '../../../views/rebalancing-after.ts';
 
 export const PROPOSED_FUNDS_SHEET = SHEETS.proposedFunds;
@@ -57,7 +58,7 @@ export function proposedFundsRows(input: ProposedFundsSheetInput): CellSpec[][] 
     for (const r of b.rows) {
       if (r.kind === 'group') { group = r.name; continue; }
       const row: CellSpec[] = new Array<CellSpec>(width).fill(null);
-      row[0] = strCell(b.title); row[1] = group ? strCell(group) : null; row[2] = strCell(ROW_KIND[r.kind]); row[3] = strCell(r.name);
+      row[0] = strCell(b.title); row[1] = group ? strCell(group) : null; row[2] = strCell(ROW_KIND[r.kind]); row[3] = strCell(r.kind === 'fund' && r.marker ? `${r.name} ${r.marker}` : r.name);
       const dashes: CellDisplay[] = [];
       const take = (d: CellDisplay | undefined): CellDisplay | undefined => { if (d && d.footnoteStatus !== null && numberOf(d.text) === null) dashes.push(d); return d; };
       b.cols.forEach((c) => { row[9 + TENORS.indexOf(c)] = figure(take(r.cells[c]), PCT); });
@@ -92,7 +93,7 @@ export function proposedFundsRows(input: ProposedFundsSheetInput): CellSpec[][] 
       rows.push(row);
     }
   }
-  const notes = [...(proposed.vm?.notes ?? []), ...(proposed.vm?.buckets ?? []).flatMap((b) => b.notes.map((n) => `${b.title}: ${n}`))];
+  const notes = [...(proposed.vm?.notes ?? []), ...(proposed.vm?.buckets ?? []).flatMap((b) => b.notes.map((n) => `${b.title}: ${n.startsWith(`${ABSOLUTE_MARKER}: `) ? n.slice(ABSOLUTE_MARKER.length + 2) : n}`))];
   if (notes.length > 0) { rows.push([]); for (const n of notes) rows.push([strCell('Note'), strCell(n)]); }
   return rows;
 }

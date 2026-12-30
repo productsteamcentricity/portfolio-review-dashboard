@@ -3,7 +3,8 @@
 - **Asked (the Moderator, 30 Dec 2026):** a fault found during [CR-0064](CR-0064-scheme-and-house.md). A Direct plan that the rebalancing plan buys had no returns after the
   plan, though the Direct list of the fund returns has them. A move from the Regular to the Direct plan is common advice, so its page must not be empty.
 - **Status:** in review (W-306, 30 Dec 2026).
-- **Scope:** the new dashboard's after-plan figures: `engine/returns/performance.ts` (which plan's record a holding is read at) and `views/performance.ts` (one note). The current
+- **Scope:** the new dashboard's after-plan figures: `engine/returns/performance.ts` (which plan's record a holding is read at) and `views/performance.ts` (its notes), the 2Y return of the deck's debt table (`data/performance-sources.ts`), the order of a slide's footnote
+  (`C-22-performance-sheet.ts`), and the marks beside the names on the Rebalancing screen and on the workbook's Proposed Funds sheet. The current
   dashboard's `index.html` and its insights bundle are unchanged. No formula changes.
 
 ## 1. The cause
@@ -20,7 +21,7 @@ An invented portfolio; the schemes and their returns are those of the committed 
 | A Regular fund switched to its own Direct plan | before: "-"; now: the Direct plan's | before: "No performance data for"; now: a row at the Direct plan's figures |
 | A new Direct fund | before: "-", or a part of the scheme's value where the family holds its Regular plan; now: the Direct plan's | the same |
 | A new Regular fund | the Regular plan's; not changed | the Regular plan's; not changed |
-| A Direct plan already held | the Direct plan's; not changed | not a proposed fund |
+| A Direct plan already held | the Direct plan's; not changed | not a proposed fund; one that is topped up: section 6 |
 
 The weighted average returns after the plan covered only a part of the value, so the slide said that before and after "cannot be compared". They now cover the lines the plan buys.
 The Rebalancing Holding Sheet (C-28) and Portfolio Actions (C-27) give amounts and no returns: they are not changed.
@@ -30,12 +31,17 @@ The Rebalancing Holding Sheet (C-28) and Portfolio Actions (C-27) give amounts a
 1. A line is read at the plan its name says. For a line bought from the Direct list that is the record of that list, by its own key: no name is matched.
 2. One decision (`mfPlanRead`) for the weighted average returns, the after-plan analytics and Portfolio Quants, and the same one for the performance tables.
 3. On Performance: Proposed Funds the row of a Direct plan bought is marked, and a note says "in the Direct plan: the figures are that plan's", with their date where it is not
-   the table's. The rest of the table is Regular plans.
+   the table's. The rest of the table is Regular plans. The note gives no number of schemes: a slide with several tables prints it once. The note of a mark on a slide stands before the
+   sentences on the benchmarks, so a full slide keeps it. A held Direct plan beside a bought one is not said to be shown "as for every fund of this table".
 4. A scheme that the Regular list itself carries as a Direct plan (12 today) is read as before.
 5. A fund in neither list has no figure. The other plan's figure is never used in its place.
 
 **Over the whole Direct list:** of 1,773 Direct names, 12 are also in the Regular list, 1,737 have one Regular plan of the same name and that plan leads back to the same Direct
-name, and 24 have none (retirement and children's plans mostly). All of them now show their own record when bought.
+name, and 24 have none (retirement and children's plans mostly). Each reads its own record when bought, 26 of them without a return on file. 73 have returns on file and still no row on Performance: Proposed Funds: overseas funds of funds,
+children's and retirement plans, whose kind the lists do not give. Their Regular plans have none either.
+
+6. The 2Y return of a debt fund bought in its Direct plan is the Direct list's.
+7. A retirement plan stays without a table, as its Regular plan does: the Direct list keeps those that hold shares on its sheet "Debt Oriented", where they would stand against a bond index.
 
 ## 4. What does not move
 
@@ -48,5 +54,8 @@ A review without a plan, and a review whose plan buys only Regular plans: the de
 ## 6. Not done
 
 - Performance: Proposed Funds shows a held Direct plan that is topped up at the Regular plan's figures, marked, as the Performance Sheet does (CR-0036). A Direct plan that is bought is shown at its own.
-- The Rebalancing screen prints the note of a marked row under its table, and not the mark beside the name. That was so before.
+- The 73 Direct plans with returns on file and no table (section 3).
+- The date in the note is the Direct list's. Where only one of the two lists is replaced by an upload, it is also said of a scheme the Regular list itself carries as a Direct plan, whose
+  figures are of the Regular list's date. Today both lists are of one date.
+- A move of a scheme to its own Direct plan raises its return by the plan's lower cost alone; no slide says so yet.
 - A Screener pack scores Regular plans, so a Direct plan bought has no score, and the slide says so.

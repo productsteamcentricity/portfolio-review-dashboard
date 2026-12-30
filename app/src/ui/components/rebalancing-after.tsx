@@ -176,7 +176,7 @@ export function RebalancingAfter({ vm }: { vm: AfterPlanScreenVM }) {
                   ? <tr key={i} class="lvl-sub"><th scope="rowgroup" colSpan={b.leadHeads.length + b.cols.length + b.tailHeads.length + 2}>{r.name}</th></tr>
                   : (
                     <tr key={i} class={r.kind === 'bench' ? 'lvl-bench' : undefined}>
-                      <th scope="row">{r.name}{r.kind === 'fund' && proposed.amounts.get(r.name)?.existing ? <span class="chip chip-idle rb-existing"> Existing</span> : null}</th>
+                      <th scope="row">{r.name}{r.kind === 'fund' && r.marker ? <span class="marker"> {r.marker}</span> : null}{r.kind === 'fund' && proposed.amounts.get(r.name)?.existing ? <span class="chip chip-idle rb-existing"> Existing</span> : null}</th>
                       <PerformanceCells b={b} r={r} />
                       <td class="num">{r.kind === 'fund' ? proposed.amounts.get(r.name)?.text ?? '' : ''}</td>
                     </tr>
