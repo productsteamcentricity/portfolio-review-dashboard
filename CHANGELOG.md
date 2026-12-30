@@ -23,7 +23,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   figure; it is kept for the plan in stages.
 - **With Rebalancing is not offered while a Partial Rebalance or a proposed fund has no amount yet;** the check names them.
 - **The AI Analyst's draft makes no cut and no purchase that comes to no unit:** the holding stays, the draft's figures leave it out, and its
-  panel says so once.
+  panel says so once. A cut that it places whole nets to zero in the plan too.
 - The current dashboard is unchanged. Record: [CR-0070](docs/change-requests/CR-0070-plan-in-units.md).
 
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)

@@ -190,6 +190,25 @@ describe('W-178: the pack\'s ranks, and the draft as plan rows', () => {
     assert.equal(aiaOverwriteQuestion({ rows: [], keepUnallocatedAsCash: false }), null);
   });
 
+  test('a cut placed whole in two funds is placed to the paisa: the plan nets to zero, whatever its amounts round to', () => {
+    const { input, refs } = book(), rounded = new Set<number>();
+    for (let k = 0; k < 20; k++) {
+      // Beta is half a crore above its cap, 10% of the portfolio; Gamma has room for half of that and Delta takes the rest: k tenths of a paisa more or less each
+      const total = 10 + k / 1e9, holdings = [hold('b', B, 'Beta', 1.5), hold('c', C, 'Gamma', 0.75), { ...input.holdings[3]!, cmvCr: total - 2.25 }];
+      const inp: AiaInput = { ...input, holdings, totalCMV: total, mfBook: 40, amc: { ...input.amc, rows: input.amc.rows.slice(1) } }, R = aiaCompute(inp, refs);
+      const cut = R.recs.find((r) => r.name === B)!, row = aiaPlanRows(R, null).find((r) => r.action === 'Partial Rebalance')!;
+      assert.ok(row.action === 'Partial Rebalance' && row.redeem.basis === 'amount');
+      assert.deepEqual([cut.destinations.length, Math.round(cut.unfunded * 1e9)], [2, 0]);
+      rounded.add(cut.destinations.reduce((sum, d) => sum + Math.round(d.amount * 1e9), 0) - row.redeem.paise);
+      assert.equal(row.destinations.reduce((sum, d) => sum + (d.share.basis === 'amount' ? d.share.paise : NaN), 0), row.redeem.paise, `k ${k}`);
+      const review = REVIEW({ b: { productClass: 'MF', units: 12_345.678 }, c: { productClass: 'MF', units: 9_876.543 } }, inp);
+      const o = applyScenario({ rows: [{ ...row, id: 'r' as never }] as never, keepUnallocatedAsCash: false }, review.holdings, review.clients);
+      assert.ok(o.kind === 'applied');
+      assert.equal(o.totals.unallocated, 0, `k ${k}: no paise without a fund`);
+    }
+    assert.deepEqual([...rounded].sort((a, b) => a - b), [-1, 0, 1], 'the amounts, each rounded, come to a paisa less, as much and a paisa more');
+  });
+
   test('the question before a plan with rows is overwritten', () => {
     assert.equal(aiaOverwriteQuestion({ rows: [{} as never, {} as never], keepUnallocatedAsCash: false }), 'The rebalancing plan already has 2 rows.\n\nApplying the AI Analyst draft will overwrite that work.\n\nContinue?');
   });
