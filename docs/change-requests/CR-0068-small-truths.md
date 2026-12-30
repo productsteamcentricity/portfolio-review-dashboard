@@ -28,7 +28,8 @@ of the four. One function (`costClassOf` in `engine/cost.ts`) says it for the sc
 | Screen, the assumed fees | "PMS default = 150 bps, AIF default = 250 bps." | the slide's words: "A PMS in the reference data is taken at 150 bps, an AIF at 250 bps." |
 
 **No cost figure moves.** 49 books, 520 runs (both plans, every distributor, typed ratios) and 3,780 lines were worked out by the code before and after this change: the
-weighted cost, the annual cost, the coverage, and the ratio and contribution of every line are the same. A class's subtotal is the sum of the lines now under it.
+weighted cost, the annual cost, the coverage, and the ratio and contribution of every line are the same. A class's subtotal is the sum of the lines now under it. Each class that
+appears has its heading and its subtotal: a test book of fifty holdings the reference data does not know, all of them under "Other" before, takes eight rows and one page more.
 
 Cost Efficiency (C-47) and its sheet do not group by class and already say what their cost covers.
 
