@@ -3,15 +3,20 @@
 // by holding, each opening its lots on one click; then the classes, the roll-ups, the harvest with the analyst's assumptions
 // (edited in place) and the notes. Every figure is the view-model's (views/tax-vm.ts); nothing is computed here.
 
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { aifUploadedOf, planTaxOfState, type AppState, type Store } from '../store.ts';
-import { buildTaxVM, TAX_ADVISER, TAX_NO_CLIENT, type TaxCell, type TaxChoice, type TaxHarvestVM, type TaxHoldingRow, type TaxIssueRow, type TaxRollRow, type TaxVM } from '../../views/tax-vm.ts';
+import { buildTaxVM, TAX_ADVISER, TAX_NO_CLIENT, TAX_NO_IRR, withRates, type ReportRates, type TaxCell, type TaxChoice, type TaxHarvestVM, type TaxHoldingRow, type TaxIssueRow, type TaxRollRow, type TaxVM } from '../../views/tax-vm.ts';
 import type { Figure } from '../../views/overview-vm.ts';
 import { Group } from '../components/group.tsx';
 import { FigureCell, FigureText } from '../components/figure-text.tsx';
 import { NotesFold } from '../components/notes-fold.tsx';
 import { SurchargeField } from '../components/plan-tax-block.tsx'; // D469 (CR-0066)
 import { PLAN_TAX_DETAIL, surchargeBelowOf } from '../../views/plan-tax-detail.ts';
+import { SalesCheck } from '../components/sales-check.tsx'; // CR-0069: the capital gains report, four lines
+import { RealisedGains } from '../components/realised-gains.tsx';
+import { acceptedCg } from '../cg-state.ts';
+import { capitalGainsOf } from '../cg-views.ts';
 
 /** The live input rule (T5): commas and spaces dropped, a rupee sign, Rs or INR before and "/-", INR or Rs after dropped, a
  * trailing % in the slab field; a blank or non-numeric entry clears the entry (null). */
@@ -27,13 +32,24 @@ export function withAssumption(choice: TaxChoice, field: 'slab' | 'used', key: s
   return { ...choice, [field]: value === null ? rest : { ...rest, [key]: value } };
 }
 
+/** CR-0069: the choice with one rate of a person and year of the capital gains report as typed; a blank box clears it. */
+export function withRateEntry(choice: TaxChoice, rates: ReportRates, field: 'slab' | 'surcharge' | 'regime', raw: string, own: boolean): TaxChoice {
+  return withRates(choice, field === 'regime' ? { ...rates, regime: raw === 'old' || raw === 'new' ? raw : null } : { ...rates, [field]: readAssumption(raw, true) }, own);
+}
+
 export function S7Taxation({ store, state }: { store: Store; state: AppState }) {
   const irr = state.irr.stage === 'review' && state.irr.error === null ? state.irr.loaded?.irr ?? null : null;
   // V-180 (4): ONE scope, the review's own (state.scopeKey): the tab, the deck and the other sections agree
-  const vm = buildTaxVM(state.review, irr, state.upload.loaded?.base.latestValuationDate?.day ?? null, state.tax, state.scopeKey, undefined, aifUploadedOf(state.monitors)); // W-190
+  // CR-0069: with the capital gains report accepted, the year's realised gains and the check of its sales; else null
+  const cg = capitalGainsOf(state, aifUploadedOf(state.monitors));
+  const vm = buildTaxVM(state.review, irr, state.upload.loaded?.base.latestValuationDate?.day ?? null, state.tax, state.scopeKey, undefined, aifUploadedOf(state.monitors), acceptedCg(state)?.cg ?? null); // W-190
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  return <TaxView vm={vm} choice={state.tax} onChoice={(choice) => store.dispatch({ type: 'tax-choice', choice })} onScope={(key) => store.dispatch({ type: 'scope-picked', key })}
-    open={open} toggle={(k) => setOpen({ ...open, [k]: !open[k] })} below={surchargeBelowOf(planTaxOfState(state))} />;
+  const toggle = (k: string): void => setOpen({ ...open, [k]: !open[k] });
+  const onChoice = (choice: TaxChoice): void => store.dispatch({ type: 'tax-choice', choice });
+  const onYear = (year: number): void => store.dispatch({ type: 'cg-year', year });
+  return <TaxView vm={vm} choice={state.tax} onChoice={onChoice} onScope={(key) => store.dispatch({ type: 'scope-picked', key })} open={open} toggle={toggle} noReport={acceptedCg(state) === null} below={surchargeBelowOf(planTaxOfState(state))}
+    realised={cg ? <RealisedGains vm={cg.realised} onYear={onYear} onRate={(rates, field, raw) => onChoice(withRateEntry(state.tax, rates, field, raw, cg.realised.year.own))} /> : null}
+    check={cg ? <SalesCheck vm={cg.check} onYear={onYear} open={open} toggle={toggle} /> : null} />;
 }
 
 const Cell = ({ c }: { c: TaxCell }) => ('figure' in c ? <FigureCell figure={c.figure} /> : <td class="num">{c.text}</td>);
@@ -44,16 +60,25 @@ const Tile = ({ label, figure, id, unit }: { label: string; figure: Figure; id: 
   </li>
 );
 
-/** Hook-free (the open rows are the caller's), so a test renders it with any view-model and presses its controls. */
-export function TaxView({ vm, choice, onChoice, onScope, open, toggle, below = {} }: { vm: TaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; onScope: (key: string) => void; open: Readonly<Record<string, boolean>>; toggle: (k: string) => void;
+/** CR-0069: without the capital gains report, where to load it; on the screen only. */
+const LoadReport = () => (
+  <p class="muted" id="cg-where">For the gains already realised this year, with their tax, and a check of the year&rsquo;s sales, load and accept the capital gains report in <a href="#uploads">section 1 (Uploads and inputs)</a>.</p>
+);
+
+/** Hook-free (the open rows are the caller's), so a test renders it with any view-model and presses its controls. `realised`
+ * and `check`: the two blocks of the capital gains report (CR-0069); they stand without a transactions file too. `noReport`:
+ * none is accepted, so the section says where to load it. */
+export function TaxView({ vm, choice, onChoice, onScope, open, toggle, realised = null, check = null, noReport = false, below = {} }: { noReport?: boolean; vm: TaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; onScope: (key: string) => void; open: Readonly<Record<string, boolean>>; toggle: (k: string) => void; realised?: ComponentChildren; check?: ComponentChildren;
   /** D519 (CR-0066): by investor, the line under the surcharge box where the rate entered is below the one the plan's gains reach. */ below?: Readonly<Record<string, string>> }) {
   if (vm.kind === 'none') {
-    return (
+    const none = (
       <Group id="group-tax" title="Taxation">
         <p class="muted">{vm.text.startsWith('Load the IRR') ? <>Load the IRR transaction file in <a href="#uploads">section 1 (Uploads and inputs)</a> to split each holding into long- and short-term capital gains.</> : vm.text}</p>
+        {noReport && vm.text === TAX_NO_IRR ? <LoadReport /> : null}
         {vm.text === TAX_ADVISER || vm.text === TAX_NO_CLIENT ? <button type="button" class="chip-toggle" onClick={() => onScope('family')}>Show the family</button> : null}
       </Group>
     );
+    return realised || check ? <>{none}{realised}{check}</> : none;
   }
   const H = vm.harvest && !('why' in vm.harvest) ? vm.harvest : null;
   const u = vm.unitHead;
@@ -79,6 +104,7 @@ export function TaxView({ vm, choice, onChoice, onScope, open, toggle, below = {
         </ul>
         <details class="notes"><summary>How the split is worked</summary><p>{vm.method}</p></details>
         <NotesFold n={vm.notes.length}><ul class="plain-list notes">{vm.notes.map((n, i) => <li key={`n${i}`}>{n}</li>)}</ul></NotesFold>
+        {noReport ? <LoadReport /> : null}
       </Group>
 
       <Group id="group-tax-holdings" title="By Holding" note="Click a holding to see its lots">
@@ -117,8 +143,10 @@ export function TaxView({ vm, choice, onChoice, onScope, open, toggle, below = {
         {vm.glMissingNote ? <p class="muted">{vm.glMissingNote}</p> : null}
       </Group>
 
+      {realised}
       {vm.harvest && 'why' in vm.harvest ? <Group id="group-tax-harvest" title="Tax Harvesting"><p class="muted">No harvest: {vm.harvest.why}.</p></Group> : null}
       {H ? <Harvest H={H} choice={choice} onChoice={onChoice} u={u} below={below} /> : null}
+      {check}
     </>
   );
 }
@@ -206,7 +234,7 @@ function Harvest({ H, choice, onChoice, u, below }: { H: TaxHarvestVM; choice: T
           <tbody>{H.assumptions.map((a) => (
             <tr key={a.key}><th scope="row">{a.client}</th>
               <td class="num"><input type="text" inputMode="decimal" autocomplete="off" size={5} aria-label={`Slab rate of ${a.client}`} value={a.slab === null ? '' : String(a.slab)} onChange={set('slab', a.key)} /> %{a.slabDefault ? <span class="muted"> (default)</span> : null}{a.slabNote ? <span class="muted"> ({a.slabNote})</span> : null}</td>
-              <td class="num">&#8377; <input type="text" inputMode="decimal" autocomplete="off" size={10} aria-label={`Exemption already used by ${a.client}`} value={a.used === null ? '' : String(a.used)} onChange={set('used', a.key)} />{a.usedDefault ? <span class="muted"> (default)</span> : null}{a.used === null ? <span class="muted"> ({a.usedNote || 'not known'})</span> : null}</td>
+              <td class="num">&#8377; <input type="text" inputMode="decimal" autocomplete="off" size={10} aria-label={`Exemption already used by ${a.client}`} value={a.used === null ? '' : String(a.used)} onChange={set('used', a.key)} />{a.usedDefault ? <span class="muted"> (default)</span> : null}{a.usedFrom ? <span class="muted"> ({a.usedFrom})</span> : null}{a.used === null ? <span class="muted why"> ({a.usedNote || 'not known'})</span> : null}</td>
               <FigureCell figure={a.left} />
               <td class="num"><SurchargeField id={`tax-surcharge-${a.key}`} client={a.client} clientKey={a.key} choice={choice} onChoice={onChoice} noteId={below[a.key] ? `tax-surcharge-below-${a.key}` : undefined} /> %
                 {below[a.key] ? <p class="field-error" id={`tax-surcharge-below-${a.key}`}>{below[a.key]}</p> : null}</td></tr>
