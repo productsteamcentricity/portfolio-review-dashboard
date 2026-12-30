@@ -17,12 +17,12 @@
 
 | Where | Was | Now |
 | --- | --- | --- |
-| Rebalancing section, straight after Cost and Tax Impact | no slide | **What to Sell, and When** (C-32), one slide, in every With Rebalancing deck in which the plan's tax has a figure. On by default; the picker can leave it out |
+| Rebalancing section, straight after Cost and Tax Impact | no slide | **What to Sell, and When** (C-32), one slide, in every With Rebalancing deck in which the plan's tax has a figure and a sale has a later date. The picker can leave it out, and add it where no sale has a later date (D508) |
 | the slide's table | - | "UNITS TO SELL ON EACH DATE, BY FUND (VALUE, GAIN AND TAX IN ₹ LAKH)": instrument, NAV, units and value on each date, units and value on all dates, gain, the tax of each financial year, rationale. A line for each investor of a family over his sales, and a total. A gold outline marks the columns of each date (Q-37) |
 | the slide's text | - | "WHAT THE DATES CHANGE": the tax if everything is sold now, the tax on the dates, and the difference in rupees and as a share of the money that waits; in rupees, the part of the difference that is surcharge alone, with the words that it is not certain; the gains at the slab rate, which have no tax figure and are in neither total; what else is not in the tax; how the dates are set. Where everything is sold now: "THE TAX OF SELLING NOW", the tax and why nothing waits. In a deck without Cost and Tax Impact also how the tax is worked |
 | the slide's footnote | - | what the NAV is and its date ("NAV or price", also over the column, where a sale is no mutual fund), "confirm the dealing day", what is assumed for the year whose rules are not confirmed, how the tax is shared over the funds, the exit load |
 | Rebalance and Why, in a deck where this slide alone gives the tax (Cost and Tax Impact left out, and no room for its basis under Portfolio Actions) | "The tax and the exit load of each sale are not assessed here ..." | "The tax on the sales is estimated on the slide with the date of each sale; the exit load is not assessed ..." (D459: no slide says "not assessed" beside one that gives the tax; the slide is named by what it shows, for the commentary refuses the word "sell" of its title) |
-| the slide picker, C-32 | an analyst's tick, "not built" | on by default; without a figure the reason, as for Cost and Tax Impact (load the transactions file, for one) |
+| the slide picker, C-32 | an analyst's tick, "not built" | on by default; not ticked where no sale has a later date, with the reason under it ("Every sale is set to now: the tax is on Cost and Tax Impact."); without a figure the reason, as for Cost and Tax Impact (load the transactions file, for one) |
 
 "When to sell" in a sale's row on the Rebalancing screen (CR-0070) sets the date of that sale on the slide; it moves no other figure of the
 plan. "Reinvest into" is not on the slide (the brief); where the money goes stays on Portfolio Actions, and the plan keeps the calculation.
@@ -56,7 +56,8 @@ lots that the plan's tax took (`plan-tax.ts`) over the dates, and runs the plan'
    one unit less its cost of one unit. Where a purchase has no price on file the lots are kept in rupees: each date then sells the units its
    share of the value stands for, on the same steps. A holding with no units on file is worked on value alone. The row says either.
 7. **The tax** is worked for each investor and each financial year apart, with the engine's own set-off, exemption, surcharge and cess
-   (CR-0063). The surcharge band of a year is read on that year's own gains.
+   (CR-0063). The surcharge band of a year is read on that year's own gains; where a surcharge rate is entered for the investor, that rate
+   takes its place in every year and for selling everything now, never above the cap on capital gains (D469, D512).
 8. **The next financial year**: by its own rules, with its own exemption, once the rule table holds it. Until then the rates of the
    review's year are used and no exemption is assumed; the column's head says "at today's rates" and the footnote that its rules are not
    confirmed. Where the review's own year is not confirmed there is no tax figure and no slide.
@@ -67,7 +68,8 @@ lots that the plan's tax took (`plan-tax.ts`) over the dates, and runs the plan'
     the row.
 11. **Both ways sell the same units at the same value, and their taxes are compared over the same gains only.** The slide says that later
     amounts move with the market. Where the stages cost more than selling everything now, it says so. Where a loss of this year finds no gain
-    in it and the next year has a taxed gain, it says that the loss is not carried over in these figures.
+    in it and the next year has a taxed gain, or one at the slab rate that a short-term loss could take, it says that the loss is not carried
+    over in these figures.
     - **Gains at the slab rate have no tax figure, and that is not nil.** Units that are at the slab rate if sold now and long term on their
       date (a gold fund in its first 24 months) have a tax figure on the dates alone; set side by side as they are, the dates would look dearer
       by a tax that selling now bears too. So these gains stand apart: the slide gives their amount after losses, says that they are taxed at the
@@ -76,7 +78,9 @@ lots that the plan's tax took (`plan-tax.ts`) over the dates, and runs the plan'
       or taken by losses), the slide says "nil, excluding gains at the slab rate", the words of Portfolio Actions.
     - Where every gain is at the slab rate if sold now, the two ways are **not compared**, and only the tax on the dates is given. Where the
       gains at the slab rate differ for another reason (a loss takes them now and finds other gains on the dates), both taxes are given and
-      not compared.
+      not compared. Where a loss takes another part of the gains on the dates than now, the tax there is given with the gains it is on.
+    - Where every gain on the dates is at the slab rate and the other year holds a loss alone, the dates have **no tax figure**, not nil: the
+      slide says "nil" for the one year and "no figure" for the other, and the line "In stages" of the tax in all stays empty.
     - **The part of the difference that is surcharge alone** is given in rupees, as not certain: each year's band is read on that year's gains
       of the plan alone, other income taken as nil. It is the tax on the dates at the surcharge rate of selling everything now, less that tax at
       each year's own rate, with cess. Where the dates cost more, the slide gives what they would cost at that one rate. A part under ₹500 that
@@ -100,16 +104,25 @@ The worker's choices, confirmed by the Moderator (D485):
 - **A "March" date that is over** is read as no date.
 - **A sale whose purchase lots are not on file** keeps its units and value, on the date the adviser sets, else now, with no gain and no tax. One
   with a lot that has no cost goes by the rules, with no gain and no tax. The row says why ("purchases not on file", "no cost on file").
-- **The slide is drawn also where every unit is sold now:** the brief's slide shows units, NAV and rationale whatever the dates; it then has
-  one block of units and one sentence that waiting gains nothing.
 - **The difference is given beside what waits for it**, as a share of the value sold on the later dates; without the share where gains at the slab
   rate stand apart, for their units wait too. The slide gives no advice.
 - **Room:** where a plan has many sales, first the note on how the dates are set gives way, then the funds' names lose "Regular Plan" and
   "Growth" where they stay apart, then the rationale keeps to the reason for the timing. Units and values never give way. Past that the
   table runs over a further page.
 
-**A question for the owner** (from the financial review): one surcharge rate on both ways, that of selling everything now? Here each year's rate is
-read on that year's gains, and the part of the difference that comes from it is said to be uncertain.
+Decided by the Moderator after the financial review (D508):
+
+- **No sale with a later date: the slide is not in the default deck** (KI-590). Its tax is then the figure of Cost and Tax Impact, and the owner
+  wants fewer slides. The picker keeps it, not ticked, with the reason under it: "Every sale is set to now: the tax is on Cost and Tax Impact."
+  where the plan sets every sale so, "No sale has a later date: the tax is on Cost and Tax Impact." where no unit gains by waiting. Ticked, it
+  is in the full deck, in the section's and in the picked one: one block of units with the NAV, the value and the rationale of each sale, and
+  the tax of selling now. With one later date the deck holds it again. Slides already picked by hand stay as picked.
+- **Units on a deck from the base file alone** (KI-591): no slide of its own; kept for later, as units under the amount on Portfolio Actions.
+- **One surcharge rate on both ways, where the analyst enters one** (D512; the entry is that of CR-0066, D469, beside the slab rate). An investor's
+  rate holds for selling everything now and on every date, the next financial year's too. None of his difference is then surcharge alone: the
+  slide says "surcharge at the rate entered" (with "at most the 15% cap on capital gains" where the entry is above it), calls nothing uncertain
+  and has no line for it. Where a rate is entered for some investors of a family, the slide names them, only the others have the uncertain
+  part, and it says whose it is. Without an entry nothing changes: each year's rate is read on that year's gains.
 
 ## The example worked by hand
 
@@ -204,6 +217,12 @@ Of it 6,71,875 x 10% x 1.04 = **₹69,875** is surcharge alone. Two long-term ga
 now, ₹7,63,750 on the dates, and all of the ₹76,375 is surcharge. Dates that cost more, with a loss of ₹55,00,000 and a gain of ₹60,00,000: ₹1,04,000
 now, ₹8,58,000 in stages, ₹7,54,000 more; at the one rate, nil, ₹6,76,000 more.
 
+**The same three with a surcharge rate of 15% entered.** The first: 8,21,875 x 1.15 x 1.04 = ₹9,82,962.50 now; ₹5,04,562.50 and ₹2,99,000 on the
+dates, ₹1,79,400 less, which is 1,50,000 of tax with the same surcharge and cess. The second: ₹8,78,312.50 either way, so the date changes
+nothing. The third: ₹1,19,600 now, ₹8,97,000 in stages, ₹7,77,400 more. Nothing in any of them is surcharge alone, and an entry of 25% gives the same
+figures, for the cap is 15%. Two investors with the first plan's lots each and 15% entered for one of them: ₹1,79,400 and ₹2,41,475 less, together
+₹4,20,875, of which ₹69,875 is surcharge alone, all of it the other investor's.
+
 **Whole units.** 201 units of an exchange-traded fund, bought as 100.4, 60.3 and 40.3 units: long term now, by March, and from 6 May 2027. 100 go now,
 60 about 25 Mar 2027 and 41 from 6 May 2027: the unit each date falls inside goes later, for its younger part gains by waiting. Where the units
 bought next stand at a loss, that unit goes with the first date: of 161 units, 100.4 long term now, then 20.3 at a loss and 40.3 at a gain,
@@ -221,14 +240,20 @@ empty, never nil, and so is a difference that cannot be worked. The slide C-39 d
 
 - **The column "In stages" on Cost and Tax Impact.** An investor's value here follows that slide's rounding: where its rule for the rounding of
   its investors changes, `printed` in `views/plan-stages-vm.ts` follows it (`spread` of `views/printed-sums.ts` can serve both).
-- **Two points of the financial review for the Moderator,** in the [register](../KNOWN_ISSUES.md): KI-590, the slide where every sale is set to "Now"
-  repeats the tax of Cost and Tax Impact; KI-591, a deck from the base file alone has no units.
+- **Units on a deck from the base file alone,** in the [register](../KNOWN_ISSUES.md) as KI-591.
+- **The field for the surcharge rate** is CR-0066's. The engine and the words here read it (`personYear.surchargePct`); the two meet when the
+  pieces are joined.
 - **A loss booked and bought back** (tax-loss harvesting); **stamp duty**; **gains already booked this year** (the capital gains report is a
   piece of its own); **a loss carried from one year into the next**.
 - **Exit load:** no reference data holds it: "not assessed", said once.
 - **Holidays other than Good Friday.**
 - **The transition plan by tax cost and timing (C-33)**, with thresholds an analyst sets.
 - **The workbook and the screen** show nothing of the stages.
+- **Known, and left as it is** (the financial review of 5f99d3d8):
+  - An amount under a hundredth of a lakh stands in whole rupees beside amounts in lakh in the same sentence.
+  - One exchange-traded fund held under two names on file is two sales, each in whole units of its own.
+  - Cost and Tax Impact gives "gains of 0.00 L" in its headline for an investor whose gains at the slab rate are all taken by losses (its own
+    piece).
 
 ## Tests
 
@@ -236,13 +261,18 @@ empty, never nil, and so is a difference that cannot be worked. The slide C-39 d
   example above, units, values, gains and tax; units at a loss, units no date helps, units long term between March and the year's end, a date on
   a week-end; the adviser's three choices; units to 0.001; the plan's own units; part of a holding; a purchase without a price; no units on
   file; lots not known; a next year the rule table holds; a review year it does not hold. Gains at the slab rate now and long term on the date:
-  alone, beside taxed gains, beside another investor, with losses that take a part or all of them, and what is left out or counted twice
-  (nothing) at four slab rates; the part that is surcharge alone, below zero as well; whole units of an exchange-traded fund. Forty funds of
-  invented lots, exchange-traded ones among them: every unit goes once, on whole steps, oldest first.
+  alone, beside taxed gains, beside another investor, with losses that take a part or all of them, on dates that hold no other gain, and what is
+  left out or counted twice
+  (nothing) at four slab rates; the part that is surcharge alone, below zero as well; a surcharge rate entered: 15%, nil, above the cap, no
+  rate at all, for one of two investors, in a next year with its own rules, beside gains at the slab rate; whole units of an exchange-traded
+  fund. Forty funds of invented lots, exchange-traded ones among them: every unit goes once, on whole steps, oldest first.
 - `tests/unit/views/plan-stages-vm.test.ts`: every row and column adding up as printed, the words of each paragraph and of the footnote,
   stages that cost more, one date, one investor, one sale, twenty sales, each of the four choices of "When to sell" set on the plan through
   the store, sales with no gain on file, a purchase without a price, the lines for Cost and Tax Impact, why there is no slide. Each case of the
   gains at the slab rate and of the surcharge in words, amounts under a hundredth of a lakh, an investor's value against Cost and Tax Impact's.
+  No sale with a later date, both ways: the picker's line and reason, the slides of the full, the section's and the picked deck, before and after
+  the tick, and a date taken off again. The words where a surcharge rate is entered: for the one investor, for one of two, for each of two, in a
+  family of four, above the cap, and where the dates cost more.
 - `tests/exports/pptx/c32-redemption.test.ts`: through the real store and deck: the slide's place, the brief's columns, every cell against the
   table above, the rationale beside Portfolio Actions', the gold outline of each date, one native table and one text box inside the content
   area, twenty sales on one page at 9 pt or more, sixty over several, no slide without the transactions file.

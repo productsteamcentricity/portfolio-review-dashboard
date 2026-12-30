@@ -452,10 +452,11 @@ function aiAnalystAbsent(inp: DeckInputs, scope: DeckScope): string | null {
   return null;
 }
 
-/** Marks slides absent with a reason, and sets each divider again from its section's content (as buildDeckManifest does). */
-function withAbsent(m: DeckManifest, absent: ReadonlyMap<string, string>): DeckManifest {
+/** Marks slides absent with a reason, and sets each divider again from its section's content (as buildDeckManifest does). `ticked` (D508):
+ * slides this review's deck holds only when ticked, as the toggles of client-plan.ts. */
+function withAbsent(m: DeckManifest, absent: ReadonlyMap<string, string>, ticked: readonly string[] = []): DeckManifest {
   const sections = m.sections.map((sec) => {
-    const own = sec.slides.map((s) => (absent.has(s.id) ? { ...s, dataPresent: false, reason: absent.get(s.id) as string } : { ...s }));
+    const own = sec.slides.map((s) => (absent.has(s.id) ? { ...s, dataPresent: false, reason: absent.get(s.id) as string } : { ...s, byDefault: s.byDefault && !ticked.includes(s.id) }));
     const hasContent = own.some((s) => s.role === 'content' && s.dataPresent);
     const slides = own.map((s) => (s.role === 'divider' ? { ...s, dataPresent: hasContent, reason: hasContent ? null : REASON_EMPTY_SECTION } : s));
     return { ...sec, hasContent, slides };
@@ -533,6 +534,9 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const rb = inp.mode === 'RB' ? rebalancingAbsent(inp, scope) : new Map<string, string>();
   for (const [id, reason] of rb) absent.set(id, reason);
   if (inp.mode === 'RB') for (const id of [...RB_SLIDES, ...RB_ANALYTICS, ...RB_TAX]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  // CR-0067 (D508): with no later date for any sale, What to Sell, and When is in a deck only when ticked, and its line says why
+  const stages = data['C-32'] ? inp.scenario?.planStages : undefined, once = stages?.kind === 'stages' ? stages.onlyTicked : null;
+  if (once !== null) notes['C-32'] = once;
   // CR-0052: the portfolio's weighted analytics, once: here, or before and after the plan in the Rebalancing section
   if (scope.kind !== 'family') absent.set('C-54', R_C54_SCOPE);
   else if (!inp.review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0)) absent.set('C-54', R_C54_NONE);
@@ -541,7 +545,7 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   else data['C-54'] = { present: true };
   // W-178: the AI Analyst's draft, With Rebalancing only, whatever the plan's checks (the draft is not the plan)
   if (inp.mode === 'RB') { const why = aiAnalystAbsent(inp, scope); if (why) absent.set('C-40', why); else data['C-40'] = { present: true }; }
-  const built = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
+  const built = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent, once === null ? [] : ['C-32']);
   const manifest = 'why' in market || !market.pictures ? built : withPicturesTitle(built, market.pictures.length);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }

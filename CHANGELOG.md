@@ -9,10 +9,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   in units to three decimals (whole units of what trades on an exchange), with its NAV and value, on the first of at most three dates on which
   the units are long term (the review's date, a few days before 31 March, a day of the next financial year), the oldest units first; its gain,
   its tax by financial year, and the reason. Units at a loss, and units no date makes long term, do not wait. "When to sell" in a sale's row of
-  the plan stands above this.
+  the plan stands above this. Where no sale has a later date the slide is not in the default deck, for its tax is on Cost and Tax Impact: the
+  slide picker says so, and the slide can be ticked there (KI-590).
 - **Under the table** the tax if everything is sold now stands beside the tax on these dates, also where the dates cost more, with the
   value that waits for it. The next financial year is at this year's rates and without an exemption until its rules are confirmed; the
-  slide says so. Where this slide alone gives the tax, it gives its basis and Rebalance and Why points to it.
+  slide says so. A surcharge rate entered for an investor holds both ways, so no part of that investor's difference is called uncertain. Where
+  this slide alone gives the tax, it gives its basis and Rebalance and Why points to it.
 - **What is compared, and what is not certain:** gains at the slab rate have no tax figure and are in neither total; where they are at that rate
   now and long term on a date, their amount and their tax there are named apart, and where every gain is, the two ways are not compared. The
   part of the difference that is surcharge alone is given in rupees, as not certain.

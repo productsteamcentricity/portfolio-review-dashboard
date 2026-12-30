@@ -180,6 +180,11 @@ export const BAND_BOOK: TabBook = withKept({
   book: [hold(ONE, FUND.flexi, 'Flexi Cap Fund', 'Equity', MF, 200000, 5500000, 11000000)],
   flows: [flow(ONE, FUND.flexi, [2021, 6, 15], 'Purchase', 20, -2000000), flow(ONE, FUND.flexi, [2026, 5, 5], 'Purchase', 35, -3500000)],
 });
+/** The same lots for two investors, One in the flexi cap fund and Two in the mid cap fund: a surcharge rate can be entered for one of them (D469, D512). */
+export const BAND_TWO: TabBook = {
+  book: [...BAND_BOOK.book, hold(TWO, FUND.mid, 'Mid Cap Fund', 'Equity', MF, 200000, 5500000, 11000000)],
+  flows: [...BAND_BOOK.flows, flow(TWO, FUND.mid, [2021, 6, 15], 'Purchase', 20, -2000000), flow(TWO, FUND.mid, [2026, 5, 5], 'Purchase', 35, -3500000)],
+};
 /** Two funds with a long-term gain of 30,00,000 each: one of them sold a year later changes the surcharge alone. All now 8,40,125; 3,73,750 and 3,90,000 on the dates; 76,375 between them. */
 export const BAND_ALONE: TabBook = withKept({
   book: [hold(ONE, FUND.flexi, 'Flexi Cap Fund', 'Equity', MF, 100000, 2000000, 5000000), hold(ONE, FUND.mid, 'Mid Cap Fund', 'Equity', MF, 100000, 3000000, 6000000)],

@@ -163,8 +163,9 @@ describe('with the transactions file: What to Sell, and When', () => {
 
 describe('a deck in which this slide alone gives the tax of the plan (D459, D460)', () => {
   test('no room for the basis under Portfolio Actions: the figure stands here with its basis, Rebalance and Why points here, and no slide says "not assessed" of the tax', async () => {
+    // every sale of this plan goes now, so the slide is ticked here (D508)
     const d = await deckOfBook(book(KINDS_BOOK), {
-      channel: 'release', profile: 1, download: { kind: 'picked' }, after: (s) => { deckInputsOf(s.get(), 'compute'); s.dispatch({ type: 'deck-pick', id: 'C-39', on: false }); },
+      channel: 'release', profile: 1, download: { kind: 'picked' }, after: (s) => { deckInputsOf(s.get(), 'compute'); s.dispatch({ type: 'deck-pick', id: 'C-39', on: false }); s.dispatch({ type: 'deck-pick', id: 'C-32', on: true }); },
       rebalance: (s) => { transactions(KINDS_BOOK)(s); sell(KINDS_SALES)(s); topUpRupees(KIND.kept, KINDS_RELEASED)(s); },
     });
     assert.ok(!d.ofSlide.includes('C-39') && d.ofSlide.includes('C-27') && d.ofSlide.includes('C-32') && d.ofSlide.includes('C-55'));
@@ -201,8 +202,9 @@ describe('twenty sales', () => {
 });
 
 describe('one date', () => {
-  test('one block of units, no block "All dates", the headings without the dates', async () => {
-    const d = await deck(STAGES_BOOK, [FUND.bond, FUND.elss], { section: true }), rows = cellsOf(d);
+  test('one block of units, no block "All dates", the headings without the dates; in a deck once it is ticked where that date is now (D508)', async () => {
+    const d = await deck(STAGES_BOOK, [FUND.bond, FUND.elss], { after: (s) => { deckInputsOf(s.get(), 'compute'); s.dispatch({ type: 'deck-pick', id: 'C-32', on: true }); } }), rows = cellsOf(d);
+    assert.equal(d.plan.manifest.slides.find((s) => s.id === 'C-32')!.byDefault, false);
     assertRoom(slidesOf(d)[0]!);
     assert.deepEqual(rows[0], ['Instrument', 'NAV (\u20b9)', 'Now, 30 Sep 2026', '', 'Gain', 'Tax 2026-27', 'Rationale']);
     assert.deepEqual(['C-32 table heading', 'C-32 text heading'].map((n) => text(slidesOf(d)[0]!, n)), ['UNITS TO SELL, BY FUND (VALUE, GAIN AND TAX IN \u20b9 LAKH)', 'THE TAX OF SELLING NOW']);

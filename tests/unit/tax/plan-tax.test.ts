@@ -141,7 +141,7 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
     near(c.redeemed, k.redeemed, 'redeemed'); near(c.ltGains, k.ltGains, 'long term'); near(c.stGains, k.stGains, 'short term'); near(c.lossUsed, k.lossUsed, 'loss set off');
     near(c.exemptionUsed, k.exemption, 'exemption'); near(c.slabGain, k.slab, 'slab-rate gain'); near(c.lossUnused, 0, 'no loss left');
     near(valueOf(c.tax), k.tax, 'tax'); near(valueOf(c.surcharge), k.surcharge, 'surcharge'); near(valueOf(c.cess), k.cess, 'cess'); near(valueOf(c.total), k.total, 'total');
-    assert.deepEqual(c.step, { income: k.income, bandRate: k.rate, rate: k.rate, cap: 0.15, cessRate: 0.04 });
+    assert.deepEqual(c.step, { income: k.income, bandRate: k.rate, rate: k.rate, cap: 0.15, cessRate: 0.04, entered: null });
     near(c.leftOutValue, 0, 'nothing left out');
   });
   test('investor Two: a long-term loss against long-term gains only, no surcharge under the first band, one holding left out with its value', () => {

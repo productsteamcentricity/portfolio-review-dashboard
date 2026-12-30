@@ -29,7 +29,9 @@
 // The tax is plan-tax.ts' own, once for each financial year, on the units sold in it, each with the term it has on its day:
 // set-off, yearly exemption, surcharge and cess per investor. Every date is valued at the review's value per unit. The next
 // financial year goes by its own rules where the rule table holds them; where it does not, by the rates of the review's year
-// and without an exemption (StageYear.rates), which every reader must say (D470). Each year's band is read on its own gains.
+// and without an exemption (StageYear.rates), which every reader must say (D470). Each year's band is read on its own gains; where
+// a surcharge rate is entered for an investor (D469), that rate, at most the law's cap, holds for selling everything now and on every
+// date, the next year's too (D512).
 // The two taxes are set side by side over the same gains only (StageCompare): a gain at the slab rate has no tax figure, so units
 // that are at that rate now and long term on their date are in neither side; and the part of the difference that is surcharge
 // alone is given, for the band is read on the plan's gains alone.
@@ -148,9 +150,12 @@ export type StageCompare = {
   /** All now less on the dates, over the same gains: below zero when the dates cost more. Null unless compared. */
   less: number | null;
   /** The part of `less` that is surcharge alone: the tax on the dates at the surcharge rate of selling everything now, less that tax at each
-   * year's own rate. Each rate is read on the gains alone, other income nil, so this part is not certain. Null unless compared. */
+   * year's own rate. Each rate is read on the gains alone, other income nil, so this part is not certain; none of it where the rate is
+   * entered for the investor, for that one rate holds both ways. Null unless compared. */
   band: number | null;
 };
+/** How the surcharge of an investor is taken: by the size of the gains, at the rate entered for him, or at the law's cap, his entry being above it; null: he has no tax figure either way. */
+export type StageSurcharge = 'by-gains' | 'entered' | 'capped' | null;
 
 export type PlanStages = {
   asOn: DayNumber;
@@ -160,7 +165,7 @@ export type PlanStages = {
   allNow: PlanTax;
   sales: StagedSale[];
   years: StageYear[];
-  clients: Array<StageCompare & { clientId: ClientId | null; clientLabel: string | null }>;
+  clients: Array<StageCompare & { clientId: ClientId | null; clientLabel: string | null; surcharge: StageSurcharge }>;
   /** The investors with a sale worked from lots, added up. */
   family: StageCompare;
 };
@@ -345,10 +350,12 @@ type Turned = { gain: number; left: number; tax: number };
  * and the slab rate on `turned.gain` less `turned.tax`: nothing is left out or counted twice. `rateNow`: the surcharge rate of selling everything now.
  */
 function sideBySide(now: PlanTaxClient, years: readonly PlanTaxClient[], turnedIn: (c: PlanTaxClient) => Turned, rateNow: number): StageCompare {
-  const then = years.filter(figured), allNow = figured(now) ? taxOfClient(now) : null, staged = then.length > 0 ? addKnown(then.map(taxOfClient)) : null;
+  const then = years.filter(figured), allNow = figured(now) ? taxOfClient(now) : null, taxes = addKnown(then.map(taxOfClient));
   const slab = { allNow: slabLeft(now), staged: addKnown(years.map(slabLeft)) };
+  // the dates have a figure as a year has one: a gain of some year has a rate, or none is left at the slab rate in any. A year that holds a loss alone gives none
+  const staged = then.some((c) => ratedPools(c.setOff!).length > 0) || (then.length > 0 && (slab.staged ?? 0) < HALF) ? taxes : null;
   const none = { allNow, staged, slab, turned: { gain: 0, tax: 0 }, less: null, band: null };
-  if (now.setOff === null || (allNow === null && figured(now)) || (staged === null && then.length > 0) || slab.allNow === null || slab.staged === null) return { ...none, ways: 'unknown' };
+  if (now.setOff === null || (allNow === null && figured(now)) || taxes === null || slab.allNow === null || slab.staged === null) return { ...none, ways: 'unknown' };
   const gain = slab.allNow - slab.staged, each = years.map((c) => ({ c, t: turnedIn(c) }));
   if (gain < -HALF || gain > sumOf(each.map((x) => x.t.gain)) + HALF) return { ...none, ways: 'apart' };
   // a loss that takes part of these gains now leaves only the rest of them at the slab rate
@@ -473,9 +480,11 @@ export function planStages(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled
         .map((x) => ({ ...x, gain: sumOf(y.sales.filter((s) => s.leftOut === null).map((s) => pooledGain(s, x.p.cls, 'long', shortNow(s)))) }));
       return { gain: sumOf(own.map((x) => x.gain)), left: sumOf(own.map((x) => (x.left * x.gain) / x.p.gross)), tax: sumOf(own.map((x) => (x.tax * x.gain) / x.p.gross)) };
     };
-    // the band of selling everything now, as plan-tax.ts reads it: also for an investor whose tax has no figure
-    const band = surchargeBandFor(fy, c.step?.income ?? c.slabGain ?? 0);
-    return { clientId: c.clientId, clientLabel: c.clientLabel, ...sideBySide(c, years.flatMap((y) => y.tax.clients.filter((x) => x.clientId === c.clientId)), turnedIn, Math.min(band.status === 'ok' ? band.rate : 0, table.surcharge.capRate)) };
+    const dated = years.flatMap((y) => y.tax.clients.filter((x) => x.clientId === c.clientId)), cap = table.surcharge.capRate;
+    // the rate entered for the investor, as the tax was worked with it; else the band of selling everything now, as plan-tax.ts reads it: also for one whose tax has no figure
+    const step = [c, ...dated].map((x) => x.step).find((x) => x !== null) ?? null, entered = step?.entered ?? null, band = surchargeBandFor(fy, c.step?.income ?? c.slabGain ?? 0);
+    const surcharge: StageSurcharge = step === null ? null : entered === null ? 'by-gains' : entered > cap + EPS ? 'capped' : 'entered';
+    return { clientId: c.clientId, clientLabel: c.clientLabel, surcharge, ...sideBySide(c, dated, turnedIn, Math.min(entered ?? (band.status === 'ok' ? band.rate : 0), cap)) };
   });
   return {
     asOn: ctx.asOn, fy, allNow, sales, years, dates: used.map((key) => ({ key, day: dayOf[RANK[key]]!, fy: key === 'later' ? fy + 1 : fy })),
