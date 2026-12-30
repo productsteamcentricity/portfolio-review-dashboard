@@ -395,6 +395,34 @@
    "field": "^expense ratio$",
    "reference": "CR-0039",
    "note": "The weighted average cost is printed once, in bps; the same figure in % is on the screen."
+  },
+  {
+   "id": "BD-48",
+   "status": "decided",
+   "file": "deck",
+   "kind": "differs",
+   "subject": "cost",
+   "field": "^exp. ratio$",
+   "live": "^—$",
+   "new": "^Not given$",
+   "reference": "CR-0068, D466",
+   "note": "A holding with no fee on record says so in words; the live page prints a dash. No cost figure moves."
+  },
+  {
+   "id": "BD-49",
+   "status": "decided",
+   "file": "deck",
+   "kind": "differs",
+   "subject": "cost",
+   "key": "^(mf|other) subtotal$",
+   "field": "^(cmv|share)$",
+   "live": "^(6\\.29|71\\.97%|0\\.29|3\\.30%)$",
+   "new": "^(6\\.40|73\\.21%|0\\.18|2\\.06%)$",
+   "books": [
+    "family-a"
+   ],
+   "reference": "CR-0068, D466",
+   "note": "A holding stands under its own class whether its fee is known or not: the one mutual fund of family-a with no fee on record (0.11 Cr) is under MF, not under Other. The total and the weighted cost are equal."
   }
  ]
 }

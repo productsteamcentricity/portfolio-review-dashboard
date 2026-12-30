@@ -164,7 +164,7 @@ const perfKey = (g: string, name: string, held: boolean): string => (held ? name
 export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = newSide(), holdingsOf: string | null = null): Promise<Side> {
   const inv = await slideInventory(bytes, loadPptxGenJS().JSZip as never);
   const put = putter(side, 'deck');
-  const bySubject = new Map<string, Array<{ s: Slide; title: string }>>();
+  const bySubject = new Map<string, Array<{ s: Slide; title: string }>>(), marketCharts = new Map<string, number>();
   for (const s of inv.slides) {
     const title = titleOf(s);
     const sub = subjectOf(title);
@@ -180,7 +180,8 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
     const texts = s.shapes.filter((x) => x.kind === 'shape' && x.text.trim()).map((x) => x.text.trim());
     if (sub !== 'market update' && sub !== 'mf analysis') for (let i = 0; i + 1 < texts.length; i++) if (TILE.test(texts[i]!) && !TILE.test(texts[i + 1]!) && texts[i + 1]!.length < 90) put(sub, 'tile', tileLabel(texts[i + 1]!), texts[i]!);
     if (sub !== 'market update' && sub !== 'mf analysis') for (const t of s.tables) if (isStrip(t)) for (const r of t.rows) for (const c of r.cells) { const [v, l] = c.text.split('\n'); if (l) put(sub, 'tile', tileLabel(l), v); }
-    if (sub === 'market update') for (const [i, c] of s.charts.entries()) c.categories.forEach((k, j) => put(sub, `${canon(title)} ${side.subjects.get(sub)} chart ${i + 1}`, k, String(c.values[j])));
+    // CR-0065: two of the month's slides under one title may share a deck slide, so a chart is known by its title and its place among that title's charts
+    if (sub === 'market update') for (const c of s.charts) { const t = canon(title), n = (marketCharts.get(t) ?? 0) + 1; marketCharts.set(t, n); c.categories.forEach((k, j) => put(sub, `${t} chart ${n}`, k, String(c.values[j]))); }
   }
   const tables = (sub: string, pick: (title: string) => boolean = () => true): Table[] => merge((bySubject.get(sub) ?? []).filter((x) => pick(x.title)).flatMap((x) => x.s.tables.filter((t) => !isStrip(t)).map((t) => t.rows.map((r) => r.cells.map((c) => naText(c.text))))));
   const charts = (sub: string) => (bySubject.get(sub) ?? []).flatMap((x) => x.s.charts);
@@ -199,7 +200,8 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
     }
     for (const t of tables(`${p}overlap`)) overlap(t, `${p}overlap`, put);
   }
-  for (const t of tables('cost')) plain(t, 'cost', put, { names: o.names });
+  // CR-0068 (D466): the total's label says how much of the value the cost covers; its figures are compared as before
+  for (const t of tables('cost')) plain(t.map((r) => [r[0]!.replace(/ \(COVERS [\d.]+% OF THE VALUE\)$/i, ''), ...r.slice(1)]), 'cost', put, { names: o.names });
   for (const x of bySubject.get('contributors') ?? []) x.s.tables.forEach((t, i) => {
     // a difference under 1% is in basis points (CR-0035, deckDifference)
     const rows = t.rows.map((r) => r.cells.map((c) => cellText(c.text).replace(/^(-?\d+) bps(?= \(|$)/, (_all, n: string) => `${(Number(n) / 100).toFixed(2)}%`)));

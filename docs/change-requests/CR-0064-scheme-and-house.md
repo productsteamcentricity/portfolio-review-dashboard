@@ -309,3 +309,9 @@ printed otherwise than before.
 
 Test: `tests/unit/match/scheme-key.test.ts`, "a fund of funds keeps its name on a slide" (the three spellings, each in both plans; no listed name ends in
 "of"; the expected gap).
+
+## 10. A portfolio service is no mutual fund, though the names say the same words (review V-278)
+
+The key reads "ICICI Prudential" as the lists' "ICICI Pru" and leaves "Fund" out, so the PMS "ICICI Prudential Large Cap" had the key of the fund
+"ICICI Pru Large Cap Fund(G)". With both held, a plan that sold one marked both "reduced" in Portfolio Analytics, and after any plan the fund took the
+service's name. A holding of another kind than a mutual fund now has its kind in its key. Test: `tests/acceptance/deck-same-words.test.ts`.

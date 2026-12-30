@@ -265,7 +265,7 @@ function markLines(tables: readonly PerformanceBucketVM[], marked: readonly stri
   const one = (x: string): Line => {
     if (countOf(x) > 0) return bought ? { text: '', rank: 1 } : { text: singlePlanNote(single), short: C22_SHORT_NOTES.single, rank: 1 };
     if (!x.startsWith(`${DIRECT_HOLDING_MARKER} `)) return { text: x, rank: 1 };
-    const cut = x.replace(AS_ALL, '');
+    const cut = x.replace(AS_ALL, () => '');
     return { text: every ? x : cut, middle: cut, short: C22_SHORT_NOTES.held, rank: 1 };
   };
   return markerNotes(marked, marks).map(one).filter((l, i, ls) => l.text !== '' && ls.findIndex((k) => k.text === l.text) === i);
