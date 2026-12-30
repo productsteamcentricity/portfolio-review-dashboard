@@ -136,6 +136,42 @@ describe('CR-0071: the plan against the review\'s own limits', () => {
     assert.equal(planLimits(inputOf(d), null), null);
     assert.ok(WORSE_POINTS === 0.1 && CLOSER_POINTS === 5);
   });
+
+  test('at the edges nothing is claimed: a largest line that names nothing, a bought fund without a company list, no look-through after the plan', async () => {
+    const d = await deck('quiet'), i = inputOf(d), after = d.store.get().afterPlan!, scope = after.postScope!;
+    const said = (x: PlanLimits, key: string) => x.notJudged.find((n) => n.key === key);
+    // a line written by hand, 60.00% of its table, at the top of a table of the look-through after the plan
+    const line = (label: string) => ({ key: `made:${label}`, label, kind: 'component', cr: { kind: 'value', v: 1 }, pct: { kind: 'value', v: 60 } });
+    const topped = (block: 'equity' | 'debt', series: 'sectors' | 'companies' | 'issuers', label: string) => {
+      const b = scope[block] as never as Record<string, { lines: unknown[] }>;
+      return { ...after, postScope: { ...scope, [block]: { ...b, [series]: { ...b[series], lines: [line(label), ...b[series]!.lines] } } } } as never;
+    };
+    for (const [block, series, label, key, kind, subject] of [
+      ['equity', 'sectors', 'Cash & Equivalents', 'snSector', 'sector', 'Single Sector exposure ( in Equity allocation )'],
+      ['equity', 'sectors', 'Others', 'snSector', 'sector', 'Single Sector exposure ( in Equity allocation )'],
+      ['equity', 'companies', 'Cash & Equivalents', 'snStock', 'company', 'Single Stock exposure (across the equity portfolio)'],
+      ['debt', 'issuers', 'Clearing Corporation of India Ltd.', 'snIssuer', 'issuer', 'Single Issuer (in debt)'],
+    ] as const) {
+      const x = planLimits(i, topped(block, series, label))!;
+      assert.deepEqual(said(x, key), { key, subject, why: `the largest line after the plan is ${label}, which is no ${kind}` }, label);
+      assert.ok(!x.limits.some((l) => l.key === key), `${label}: no ${kind} is said to be above a limit`);
+    }
+    // the same line with a sector's name is the sector above the limit: not held today, and today's largest sector beside it
+    const named = planLimits(i, topped('equity', 'sectors', 'Made-up Sector'))!.limits.find((l) => l.key === 'snSector')!;
+    assert.deepEqual([named.status, named.kind, named.subject, named.now, named.after, named.was?.subject], ['breaks', 'sector', 'Made-up Sector', null, 60, 'Bank']);
+    // a fund the plan buys, with no company list: it is in no pair, and that is said
+    const bought = { holdingId: 'made:bought', code: 'sleeve-not-in-analytics', reason: 'made up', cmv: { kind: 'value', v: 1 } };
+    const blind = planLimits(i, { ...after, postScope: { ...scope, overlap: { ...scope.overlap, notCovered: [...scope.overlap.notCovered, bought] } } } as never)!;
+    assert.deepEqual(blind.notJudged, [{ key: 'pair', subject: 'The closest pair of funds', why: 'a fund the plan buys has no company list on record, so what it has in common with the other funds is not known' }]);
+    // no look-through of the portfolio after the plan: what today's look-through tests is listed with the reason, and nothing of it is judged
+    const why = 'the look-through of the plan could not be read';
+    const dark = planLimits(i, { ...after, postScope: null, postHoldings: null, ltError: why } as never)!;
+    assert.deepEqual(said(dark, 'snAMC'), { key: 'snAMC', subject: 'Single AMC exposure', why });
+    assert.deepEqual(said(dark, 'pair'), { key: 'pair', subject: 'The closest pair of funds', why });
+    assert.deepEqual(dark.notJudged.map((n) => n.key), ['effEq', 'effDebt', 'reit', 'commodity', 'snStock', 'snSector', 'snIssuer', 'rtSOV', 'rtAAA', 'rtAAp', 'rtAA', 'rtUR', 'snAMC', 'pair']);
+    assert.ok(dark.notJudged.every((n) => n.why.length > 0));
+    assert.deepEqual([dark.limits, dark.count], [[], { breaks: 0, worse: 0, closer: 0, left: 0 }]);
+  });
 });
 
 describe('CR-0071: the closest pair of funds, on overlaps written by hand', () => {

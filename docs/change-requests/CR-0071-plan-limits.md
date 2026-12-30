@@ -122,6 +122,12 @@ not.
 
 ## 8. Tests
 
-`tests/acceptance/deck-plan-limits.test.ts`: seven tests on four decks of the invented book (today's side against the review's facts; the four plans of
+`tests/acceptance/deck-plan-limits.test.ts`: eight tests on four decks of the invented book (today's side against the review's facts; the four plans of
 section 6, with the house's and the scheme's shares worked out a second way and the houses listed held to the Fund Houses table's own marks; the same
-plans with no profile; no plan), and four tests of the closest pair on overlaps written by hand.
+plans with no profile; no plan; the edges of sections 4 and 5), and four tests of the closest pair on overlaps written by hand.
+
+The edges are tested on the look-through after the second plan with one thing changed by hand: a line of 60.00% put at the top of the sectors (named
+cash, then "Others"), of the companies (cash) and of the issuers (the clearing house of tri-party repo) is listed as not judged and no sector, company
+or issuer is said to be above a limit, while the same line with a sector's name is a sector above its limit; a bought fund without a company list is
+listed for the closest pair; without a look-through after the plan the twelve rows the look-through gives today, the fund houses and the closest pair
+are listed with the reason, and nothing of them is judged.
