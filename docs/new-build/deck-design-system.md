@@ -233,6 +233,7 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | C-53 | `cio-stage3-methodology` | Data and methodology, a stage 3 CIO page (W-232), last of the annexure: as C-50 | continuation pages | a ticked line (as C-50) | none | none |
 | C-54 | `weighted-analytics` | Portfolio Analytics; with a plan Pre- and Post-Rebalancing Portfolio Analytics (CR-0052): five tiles (six with a Screener pack) with what each covers, and after the plan the figure before it; the categories with their weighted analytics; every fund with its share, tinted by the plan's action; up to three paragraphs (13 down to 11 pt). Two native tables, one text box. `*` marks a figure that rests on a part of its line's value. The slides before and after a plan always have one arrangement and as many slides: one up to about 16 funds, two up to 30; tables never under 9 pt | now / pre / post; tables side by side, the fund table over the whole column, or the funds on slides of their own | any holding; pre and post: a plan that moves money | 40, 43 of the owner's example | none |
 | C-55 | `rebalance-why` | Rebalance and Why (CR-0052): the composition before and after the plan by class and equity category (funds, value, share, change), and up to four paragraphs; one native table, one text box | continuation pages | a plan that moves money | 44 of the owner's example | none |
+| C-56 | `logo-page` | Logo page (CR-0062): the first page of a deck, before the cover: the chosen logo alone, centred on a white page (a room 5.8 x 1.6 in), an object of its own layout; no band, no text, no preview marker | none | a logo is chosen (always, in the app); ticked by default; not in a single-section download | 1 (the September client deck, without its photograph) | none |
 
 ## 5. Brief slide rules mapped to components
 
@@ -265,7 +266,7 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 Order recommended in Q-32; each line lists components in order. A section appears only with content; its divider
 (C-03) only then.
 
-1. Opening: C-01 cover.
+1. Opening: C-56 logo page (CR-0062), C-01 cover.
 2. Market update: C-03, C-04.
 3. Review Snapshot: C-07 (RO or RB).
 4. Portfolio overview: C-03, C-08, C-09, C-10, C-11, C-12.

@@ -214,8 +214,9 @@ export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnTe
   const all = proseCopy(c27Rows(vm, opts.sold, opts.reasons));
   // a line more between two funds: each stands in a cell of its own, with its margins
   const texts = (r: ActionRow): string[] => (r.funds.length < 2 ? r.cells : r.cells.map((t, c) => (c === FUNDS || c === FUNDS + 1 ? r.funds.map((x) => x[c - FUNDS]).join('\n \n') : t)));
+  // CR-0062: the actions of two pages stand on one when they fit there at the deck's floor for a table
   const table = fitTable<ActionRow>({
-    joined: true, box: CONTENT_AREA, header, rows: all, wrap: [1, FUNDS, REASON, 0], shares: [1.2, 3.2, 1.1, 1.7, 3.2, 1.3], least: { 1: L.holding, [REASON]: L.reason }, rowMax: L.rowMax, bodyFills: L.under, dense: true, measure,
+    joined: true, box: CONTENT_AREA, header, rows: all, wrap: [1, FUNDS, REASON, 0], shares: [1.2, 3.2, 1.1, 1.7, 3.2, 1.3], least: { 1: L.holding, [REASON]: L.reason }, rowMax: L.rowMax, bodyFills: L.under, dense: true, onePage: true, measure,
     cells: (r) => ({ texts: texts(r), bold: r.total }), kinds: { isTotal: (r) => r.total, isGroupHeader: () => false, totalOnce: true },
   });
   const footnote = clientFootnote(proseCopy(c27Lead(vm, opts.asOnText, opts.sold, opts.taxNote)), measure).text;

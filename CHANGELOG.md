@@ -30,12 +30,26 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   not assessed in a deck that gives it. Exit load stays "not assessed".
 - **Worked on the number of units** (the owner's rule of 30 Dec 2026): the plan's amount of each sale is read as units at the value of one unit
   (to 0.001 unit, never more than held; `engine/plan-units.ts`) and the units are taken from the oldest lots first. The slide and Portfolio
-  Actions say so; a holding with no units on file is worked on value and named.
+  Actions say so. A holding whose lots are kept in rupees is worked on value and named under its reason: no units on file, or a purchase
+  without a price in the transactions file (a switch-in, as a rule); with the slide left out the short basis counts such holdings.
+- **No paragraph of the slide's text is ever left off:** the text stands under the table while it has room there, at a smaller type
+  (down to 9 pt) before a slide is added; where it has none, the table keeps its slide whole and the text follows on a slide of its own.
+  "Not included" is said first. A test holds it for families of 1 to 16 investors with the text at its longest.
 - **The figure never stands without its basis:** with the slide left out, Portfolio Actions prints the basis in short beside the figure, or
   no figure where it has no room. Everything the estimate leaves out is named in both places. Lots bought before 1 Feb 2018: the slide says
   that the tax on them may be overstated. A valuation date from 1 Apr 2027, whose rules are not confirmed, has no tax of a plan.
 - Not done: a staged plan over two tax years, a harvest with a buy-back, gains already realised, the figure on the Review Snapshot, the
   screen and the workbook. The current dashboard and its bundle are unchanged. Record: [CR-0063](docs/change-requests/CR-0063-deck-tax-impact.md).
+
+### Changed (W-288, CR-0062, new dashboard's deck and logo chooser; in review)
+- **Every deck opens with a logo page:** the logo chosen in section 1, alone, centred on a white page, before the cover. It can be unticked in the
+  slide picker; a preview build's marker is on every slide but that one; a deck without a logo has no such page.
+- **Section dividers: the logo stands on the white ground,** in its dark form at the cover's place, with no black plate behind it; the thin line starts
+  under it. The content slides are as they were. An uploaded logo with a solid background is placed as it is, and the chooser says what that shows on
+  the black title bars.
+- **Fewer slides:** the tables of Performance: Proposed Funds stand on one slide whenever they fit at the floor for a table (9 pt type, a point above
+  and below a line); the Performance Sheet, a client's Portfolio Holdings and Portfolio Actions by the same rule. No figure and no row changes.
+  Record, with the slide counts before and after and the pairs left as they are: [CR-0062](docs/change-requests/CR-0062-deck-logo-page-and-fewer-slides.md).
 
 ### Fixed (W-282, CR-0056, both dashboards; in review)
 - **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested

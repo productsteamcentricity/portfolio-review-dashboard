@@ -13,7 +13,7 @@ import { buildDeckFromIds, buildSectionsDeck, buildSelectedDeck, type ContentRen
 import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER, disclaimerGuard } from '../../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { C06_NAMES, CLOSING_DEFAULT_TEXT } from '../../../app/src/exports/pptx/components/C-06-closing.ts';
-import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
+import { chromeSlide, LAYOUT_NAMES } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
@@ -95,7 +95,9 @@ function checkPackage(bytes: Uint8Array): void {
 function checkEditable(slides: Slide[]): void {
   for (const s of slides) {
     for (const o of s.shapes) if (o.kind === 'picture') assert.ok(o.name === 'placeholder logo' || o.name === 'chrome logo' || o.name === C06_NAMES.picture, `picture ${o.name}`);
-    assert.ok(s.shapes.some((o) => o.hasText && o.text.trim() !== ''), `slide ${s.index} has editable text`);
+    // CR-0062: the logo page holds the logo of its layout and nothing else; every other slide has editable text
+    if (s.layout.name === LAYOUT_NAMES.logoPage) assert.deepEqual(s.shapes.map((o) => [o.kind, o.name, o.hasText]), [['picture', 'placeholder logo', false]], `slide ${s.index}`);
+    else assert.ok(s.shapes.some((o) => o.hasText && o.text.trim() !== ''), `slide ${s.index} has editable text`);
     assert.doesNotMatch(s.xml, /<a:blipFill[\s\S]*?<p:txBody/, 'no text drawn over a picture fill');
   }
 }
@@ -105,44 +107,45 @@ function checkEditable(slides: Slide[]): void {
 
 // CR-0035: Cost analysis C-25 is an analyst toggle, off by default: it is in a deck of sections only because the Annexure has no
 // other slide here. Full: the default deck.
-const ALL = ['C-01', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:holdings-performance', 'C-21', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
+// CR-0062: the logo page (C-56) opens every deck that has the cover and a logo.
+const ALL = ['C-56', 'C-01', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:holdings-performance', 'C-21', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
 
-test('all sections: 11 slides in plan order; the full deck without the Annexure of toggles; empty sections reported', async () => {
+test('all sections: 12 slides in plan order; the full deck without the Annexure of toggles; empty sections reported', async () => {
   const sel = resolveSelection(M, { scope: 'sections', sectionIds: DOWNLOADABLE });
   assert.deepEqual(sel.ids, ALL);
   assert.deepEqual(resolveSelection(M, { scope: 'full' }).ids, ALL.filter((id) => id !== 'C-03:annexure' && id !== 'C-25'));
   assert.deepEqual(resolveSelection(M, { scope: 'full', include: ['C-25'] }).ids, ALL, 'Cost analysis ticked');
   assert.deepEqual(sel.left, [{ id: 'taxation', reason: REASON_NO_PRODUCIBLE }]);
   const { build, slides } = await deckOf(DOWNLOADABLE);
-  assert.equal(build.slides, 11);
-  assert.equal(slides.length, 11);
+  assert.equal(build.slides, 12);
+  assert.equal(slides.length, 12);
   assert.deepEqual(build.numbering.map((n) => [n.id, n.first, n.pages]), ALL.map((id, i) => [id, i + 1, 1]));
   assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [
-    ['opening', 1, 1], ['market-update', 2, 2], ['portfolio-overview', 4, 2], ['holdings-performance', 6, 2], ['annexure', 8, 2], ['closing', 10, 2],
+    ['opening', 1, 2], ['market-update', 3, 2], ['portfolio-overview', 5, 2], ['holdings-performance', 7, 2], ['annexure', 9, 2], ['closing', 11, 2],
   ]);
-  assert.deepEqual(disclaimerSlides(slides), [10]);
+  assert.deepEqual(disclaimerSlides(slides), [11]);
   // C-08 is the real renderer: a native table and native charts.
-  assert.ok((slides[4] as Slide).tables.length > 0 && (slides[4] as Slide).charts.length > 0);
+  assert.ok((slides[5] as Slide).tables.length > 0 && (slides[5] as Slide).charts.length > 0);
   checkPackage(build.bytes);
   checkEditable(slides);
 });
 
-test('one section: cover, its divider and slide, disclaimer, closing (5 slides)', async () => {
+test('one section: logo page, cover, its divider and slide, disclaimer, closing (6 slides)', async () => {
   const { build, slides } = await deckOf(['holdings-performance']);
-  assert.deepEqual(build.built, ['C-01', 'C-03:holdings-performance', 'C-21', 'C-05', 'C-06']);
-  assert.deepEqual(build.numbering.map((n) => n.first), [1, 2, 3, 4, 5]);
-  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 1], ['holdings-performance', 2, 2], ['closing', 4, 2]]);
-  assert.deepEqual(disclaimerSlides(slides), [4]);
+  assert.deepEqual(build.built, ['C-56', 'C-01', 'C-03:holdings-performance', 'C-21', 'C-05', 'C-06']);
+  assert.deepEqual(build.numbering.map((n) => n.first), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 2], ['holdings-performance', 3, 2], ['closing', 5, 2]]);
+  assert.deepEqual(disclaimerSlides(slides), [5]);
   checkPackage(build.bytes);
   checkEditable(slides);
 });
 
-test('two non-adjacent sections, asked in reverse: plan order, numbered for the subset (7 slides)', async () => {
+test('two non-adjacent sections, asked in reverse: plan order, numbered for the subset (8 slides)', async () => {
   const { build, slides } = await deckOf(['annexure', 'market-update']);
-  assert.deepEqual(build.built, ['C-01', 'C-03:market-update', 'C-04', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
-  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 1], ['market-update', 2, 2], ['annexure', 4, 2], ['closing', 6, 2]]);
-  assert.deepEqual(disclaimerSlides(slides), [6]);
-  assert.deepEqual(slides.map((s) => s.shapes.find((o) => o.name === 'C-03 divider title')?.text ?? null), [null, 'Market Update', null, 'Annexure', null, null, null]);
+  assert.deepEqual(build.built, ['C-56', 'C-01', 'C-03:market-update', 'C-04', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
+  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 2], ['market-update', 3, 2], ['annexure', 5, 2], ['closing', 7, 2]]);
+  assert.deepEqual(disclaimerSlides(slides), [7]);
+  assert.deepEqual(slides.map((s) => s.shapes.find((o) => o.name === 'C-03 divider title')?.text ?? null), [null, null, 'Market Update', null, 'Annexure', null, null, null]);
   checkPackage(build.bytes);
   checkEditable(slides);
 });
@@ -153,8 +156,8 @@ test('a section that is empty: alone it is "nothing selected"; beside another it
   assert.equal(alone.kind === 'nothing-selected' ? alone.reason : '', NOTHING_SELECTED);
   assert.deepEqual(alone.selection.left, [{ id: 'taxation', reason: REASON_NO_PRODUCIBLE }]);
   const { build, slides } = await deckOf(['taxation', 'annexure']);
-  assert.deepEqual(build.built, ['C-01', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
-  assert.deepEqual(disclaimerSlides(slides), [4]);
+  assert.deepEqual(build.built, ['C-56', 'C-01', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
+  assert.deepEqual(disclaimerSlides(slides), [5]);
   checkPackage(build.bytes);
 });
 
@@ -220,7 +223,7 @@ test('(e) one source of truth: the plan derives rule, section and renderer list 
 
 test('(g) disclaimer: the supplied text as native text in the standard chrome, once; the placeholder only in a preview', async () => {
   const { slides } = await deckOf(['annexure']);
-  const d = slides[3] as Slide;
+  const d = slides[4] as Slide;
   const body = d.shapes.find((o) => o.name === C05_NAMES.text)!;
   assert.equal(body.text, 'Synthetic approved disclaimer, paragraph one.\n\nSynthetic paragraph two & <three>.');
   assert.deepEqual([...new Set(body.runs.map((r) => [r.size, r.font, r.colour].join()))], ['14,Cambria,222222']);
@@ -232,9 +235,9 @@ test('(g) disclaimer: the supplied text as native text in the standard chrome, o
   await assert.rejects(buildSectionsDeck(M, ['annexure'], opts({ disclaimer: null }), lib), /final deck is refused/);
   await assert.rejects(buildSectionsDeck(M, ['annexure'], opts({ disclaimer: { text: '  ', source: null } }), lib), /final deck is refused/);
   const pre = await deckOf(['annexure'], { mode: 'preview', disclaimer: null, previewMarker: MARKER });
-  assert.deepEqual(disclaimerSlides(pre.slides), [4]);
-  assert.equal(pre.slides[3]!.shapes.find((o) => o.name === C05_NAMES.placeholder)!.text, DISCLAIMER_PLACEHOLDER);
-  assert.equal(pre.slides[3]!.shapes.some((o) => o.name === 'chrome footnote'), false);
+  assert.deepEqual(disclaimerSlides(pre.slides), [5]);
+  assert.equal(pre.slides[4]!.shapes.find((o) => o.name === C05_NAMES.placeholder)!.text, DISCLAIMER_PLACEHOLDER);
+  assert.equal(pre.slides[4]!.shapes.some((o) => o.name === 'chrome footnote'), false);
   // Never shrunk: a text longer than the box is refused. 14 pt x 1.2 = 16.8 pt a line and one empty line after the first paragraph
   // (CR-0037): n one-line paragraphs need 16.8 (n + 1) of the measured box's 253 pt: 14 need 252, 15 need 268.8.
   const lines = (n: number): string => Array.from({ length: n }, () => 'x').join('\n');
@@ -244,7 +247,7 @@ test('(g) disclaimer: the supplied text as native text in the standard chrome, o
 
 test('(h) closing (CR-0037): native, thin black bands, the photograph on the left, the words 70 pt bold black, the logo under them on the white', async () => {
   const { slides } = await deckOf(['annexure'], { mode: 'preview', previewMarker: MARKER });
-  const c = slides[4] as Slide;
+  const c = slides[5] as Slide;
   const t = c.shapes.find((o) => o.name === C06_NAMES.text)!;
   assert.equal(t.text, CLOSING_DEFAULT_TEXT);
   assert.ok(t.runs.every((r) => r.size === 70 && r.font === 'Cambria' && r.colour === '000000' && r.bold));
@@ -255,5 +258,5 @@ test('(h) closing (CR-0037): native, thin black bands, the photograph on the lef
   assert.equal(c.shapes.find((o) => o.name === 'chrome preview marker')!.text, MARKER);
   assert.deepEqual(c.shapes.filter((o) => o.kind === 'picture').map((o) => o.name), ['placeholder logo', C06_NAMES.picture]); // CR-0022: the logo is the layout's
   const own = await deckOf(['annexure'], { closingText: 'Synthetic closing' });
-  assert.equal(own.slides[4]!.shapes.find((o) => o.name === C06_NAMES.text)!.text, 'Synthetic closing');
+  assert.equal(own.slides[5]!.shapes.find((o) => o.name === C06_NAMES.text)!.text, 'Synthetic closing');
 });

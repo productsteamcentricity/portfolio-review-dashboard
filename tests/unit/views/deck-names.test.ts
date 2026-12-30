@@ -34,7 +34,8 @@ describe('the names', () => {
 
 describe('the store and the deck', () => {
   const book = DECK_BOOKS[0]!();
-  const front = (d: Awaited<ReturnType<typeof deckOfBook>>): string[] => d.inv.slides[0]!.shapes.find((o) => o.name === 'C-01 cover text')!.runs.map((r) => r.text).filter((t) => t.trim() !== '');
+  // CR-0062: the cover is the slide after the logo page
+  const front = (d: Awaited<ReturnType<typeof deckOfBook>>): string[] => { assert.deepEqual(d.ofSlide.slice(0, 2), ['C-56', 'C-01']); return d.inv.slides[1]!.shapes.find((o) => o.name === 'C-01 cover text')!.runs.map((r) => r.text).filter((t) => t.trim() !== ''); };
 
   test('a name of the file only; ticks kept in the file\'s order; a new file and Remove clear them', () => {
     const store = storeOf(book, nodeWiring());

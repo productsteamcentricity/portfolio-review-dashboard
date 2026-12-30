@@ -6,6 +6,10 @@
 //     hashes equal main's pin (0f8f5047...) but for the one sentence decision D270 rewords (below);
 //   - the two-families fixture of W-108d pin 2 (synthetic): its decks equal main's; its workbooks, written without the eight
 //     page sheets (their Read Me rows and Audit Log lines go with them), equal main's pins, byte for byte.
+// CR-0062 (W-288): every deck and workbook digest below is re-taken once from this head, in both zones, the same values in both. A deck moves by
+// its section dividers (the logo on the white ground with no plate, the thin line from under it); where it is built with a logo, by the logo
+// page before the cover; and where tables now share a slide at the floor for a table (Holdings, Performance Sheet), by those slides and the
+// page numbers after them. A workbook moves by its Audit Log line on the deck (its size, digest and slides).
 
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
@@ -106,10 +110,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const MAIN_DECKS = 'e41970b095face434067c0d64b790acc61c4b832063f6b6830c3aa97633281bc';
+const MAIN_DECKS = '76b1688edff082b392b8f5ad1d0e2666218a0c9e8714fc9033716b8439b7c738';
 const MAIN_TWO = [
-  'pptx 5528a6fef71763014b3e425d6f9ed643cb22f0081f2346a8576c5301a030f2ff xlsx 054e3804cfcce257ae4114ca1f5a16a2703e4417d7106ff8c17ad8cc1d3c6da9',
-  'pptx 9d4f6b1d860fcb3d021fb0bcbfd88c74bd05dc2c81373bc0ae2b408a7eb58d64 xlsx f1341314575f561177e775467e47ad7ef887a0a64e628b1aab2f8f8acda0634f',
+  'pptx 87c63d4cff703f044f0c88e448d9dfbdf71485ae2d5b0bfce1463a1be75b2efc xlsx 67650a57bedb49bc0d2546abd00095cf0bfe9cf4d79433a451a7283f0ffcf7a1',
+  'pptx 93b1ed5457441895a8149554c0ebf2d6438952b467e30cb87a1c959d8bff468d xlsx d93bde4b5bf2ff34b3154bdd31321c8ec64383a326264b4d7ad13653fe8f4d8c',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
