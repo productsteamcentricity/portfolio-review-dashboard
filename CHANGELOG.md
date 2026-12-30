@@ -14,7 +14,11 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the bands the analyst changed names these bands alone: the title already says "adjusted by the analyst".
 - **Debt Analytics** says why the issuer shares and the shares by rating of one issuer can differ. Record: [CR-0068](docs/change-requests/CR-0068-small-truths.md).
 
-### Fixed (W-305, the join of the deck's pieces, CR-0065; new dashboard's deck; in review)
+### Fixed (W-305, the join of the deck's pieces, CR-0065 and CR-0064; new dashboard's deck; in review)
+- **One name for one fund in the deck's sentences.** A sentence of the Review Snapshot, the Portfolio Observations, the plan or
+  Portfolio Analytics names a fund as its line in Portfolio Analytics does, without its plan and option. Before, a Direct plan
+  held read "X Fund(G)" in a sentence beside "X" in the table, and a fund of the platform's holdings report "X Fund Growth". No
+  figure changes. Record: [CR-0064](docs/change-requests/CR-0064-scheme-and-house.md), section 8.
 - **A table's header keeps room at the end of its lines.** A header line that filled its cell could be drawn one line lower by the
   program that opens the deck, and the whole table then stood lower than planned. Every table the deck fits is now fitted a second
   time with 0.75 pt, or 0.6% of the line where that is more, free at the end of every header line, and that fit stands where it

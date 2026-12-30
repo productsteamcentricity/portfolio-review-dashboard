@@ -70,7 +70,8 @@ every slide.
 
 | Reader | Why |
 | --- | --- |
-| `commentary/cost-efficiency.ts`, C-45, `views/cio-pages-vm.ts`, `commentary/say.ts`, `combined.ts` | print a name. A Direct plan the family holds is still printed "X Fund(G)" in these sentences |
+| `commentary/cost-efficiency.ts`, C-45, `views/cio-pages-vm.ts` | print a name. A Direct plan the family holds is still printed "X Fund(G)" on these slides (section 8 says why they stay) |
+| `commentary/say.ts` (the sentences of `observations.ts`, `combined.ts`, `snapshot-rows.ts`, `plan.ts`, `rebalancing-analytics.ts`) | printed a name with one ending off when this piece was written; since the join of the deck's pieces they print the scheme's name (section 8) |
 | `engine/overlap.ts` | two funds are one where their list of companies is one; the name is read only for a fund with no list, by the engine's own normaliser, which knows both forms |
 | `engine/returns/performance.ts` | a row of returns is a row of one plan: the plans have different returns, so they stay apart |
 | `commentary/plan.ts` | finds the lines of a finding by the finding's own key, and lists a house's lines by name: it counts no schemes |
@@ -239,7 +240,8 @@ overlap filter, and the category findings of the Observations and the investment
   counts the findings whose effect is not measured.
 - The Review Snapshot has no words of its own for a switch ("Moves this scheme to the Direct plan"): the point stays a next step.
 - The Snapshot's next step on Regular plans ("Weigh the cost against the service") does not say that the plan moves a scheme to its Direct plan.
-- The names in sentences (`commentary/say.ts`): a Direct plan held is printed "X Fund(G)", and a fund of the platform's report "X Fund Growth".
+- The names in sentences (`commentary/say.ts`): a Direct plan held was printed "X Fund(G)", and a fund of the platform's report "X Fund Growth". Done at the join of
+  the deck's pieces: section 8.
 - Other pairs of category names still make two rows: "Floater Fund" and "Floating Rate", "Flexicap" and "Multicap" in one word, "Children's", "Retirement" and "Solution Oriented".
 - Portfolio Actions says "Exit the holding" of a scheme that is sold in full, part into its Direct plan and part into another scheme.
 - A fund house a file writes under two keys ("Zerodha" and "Zerodha Fund House") gives "not known" for a bought fund of it.
@@ -247,3 +249,33 @@ overlap filter, and the category findings of the Observations and the investment
 - **The returns of a bought Direct plan are blank after the plan** on Rebalancing Analytics, though the list has them, so a switch lowers the part of the portfolio the weighted
   returns cover. By reading the code: the bought line carries the key of the Direct list, and `mfPlanRead` (`engine/returns/performance.ts`) then looks for it among the
   Regular plans. It was so before; correcting it changes a figure, so it is a piece of its own (CR-0077).
+
+## 8. One name for one fund in the deck's sentences (the join of the deck's pieces, W-305)
+
+Section 1 left the names in sentences as they were: a sentence took ONE ending off a name (`fundName`). With the scheme key, Portfolio
+Analytics then printed "Axis Large Cap" where Portfolio Observations printed "Axis Large Cap Fund(G)" for the same Direct plan, and a
+fund of the platform's report read "ICICI Prudential Large Cap Fund Growth" in a sentence beside "ICICI Prudential Large Cap" in the table.
+
+**Rule.** A sentence names a fund as its line in Portfolio Analytics does: the scheme without its plan and option (`schemeName`,
+section 1), however the file writes them. The name is no key: no figure, count or order changes.
+
+| Where | Before | Now |
+| --- | --- | --- |
+| `commentary/say.ts`, `Said.fund`: every sentence of the Review Snapshot, the Portfolio Observations, the plan and the paragraphs of Portfolio Analytics that names a fund | `fundName` | `schemeName` |
+
+| The file writes | A sentence said | It says now |
+| --- | --- | --- |
+| "ICICI Prudential Large Cap Fund - Growth" (the platform's report, a Regular plan) | "ICICI Prudential Large Cap Fund Growth" | "ICICI Prudential Large Cap" |
+| "ICICI Pru Large Cap Fund(G)-Direct Plan" (the fund lists, a Direct plan) | "ICICI Pru Large Cap Fund(G)" | "ICICI Pru Large Cap" |
+| "Axis Large Cap Fund-Reg(G)" (the fund lists, a Regular plan) | "Axis Large Cap" | the same |
+
+**Not done here**
+
+- The investment pages (C-45 to C-49, `views/cio-pages-vm.ts`), the cost lines (`commentary/cost-efficiency.ts`) and the plan's stages (C-32) still take one ending
+  off a name: a Regular plan of the platform's report reads "X Fund Growth" there, and a held Direct plan of the fund lists "X Fund(G)". Their funds are the insight
+  engine's, where two plans of a scheme are two funds; the view model also feeds the screen; and the tests find a fund on those pages by that name. A piece of its own.
+- `fundName` itself, the current dashboard's code, is not changed.
+
+Tests: `tests/acceptance/deck-one-fund-name.test.ts` (the function on both spellings; on an invented book with both plans of a
+scheme held, in the platform's spelling and in the lists', every sentence that names the scheme names it as its line in Portfolio
+Analytics does).
