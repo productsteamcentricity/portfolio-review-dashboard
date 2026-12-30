@@ -23,6 +23,7 @@ import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, measuredRowHeight, ta
 import type { HoldingId } from '../../../model/ids.ts';
 import type { AppliedOutcome, HoldSheetVM, ImpactRowVM, ImpactVM, SheetRowVM } from '../../../views/rebalancing-after.ts';
 import { RB, RB_ROW_TOKEN } from '../../../views/rebalancing-after.ts';
+import { REST_COMPANIES_ARBITRAGE, REST_COMPANIES_ARBITRAGE_SHORT } from '../../../engine/lookthrough/equity.ts'; // CR-0076
 import type { WorksheetVM } from '../../../views/worksheet-vm.ts';
 import { WS } from '../../../views/worksheet-vm.ts';
 import { MISSING_MARKER } from '../../../config/formats.ts';
@@ -312,22 +313,24 @@ export const C29_LAYOUT = {
 } as const;
 
 /** The first `most` lines of a table: the lines that are no single name ("Other issuers under 2%", the cash the source does not list by
- * company) close it and are never left out. */
+ * company, the cash of arbitrage funds) close it and are never left out. */
 export function c29Rows(rows: readonly ImpactRowVM[], most: number): string[][] {
-  const rest = rows.filter((r) => /^(?:Others?|Cash and other assets|Cash, repo and other lines)\b/.test(r.label));
+  const rest = rows.filter((r) => r.beside || /^(?:Others?|Cash and other assets|Cash, repo and other lines)\b/.test(r.label));
   const own = rows.filter((r) => !rest.includes(r));
-  return [...own.slice(0, Math.max(0, most - rest.length)), ...rest].map((r) => [r.label, r.cur, r.post, deckChange(r.change)].map(deckText));
+  const nameOf = (r: ImpactRowVM): string => (r.label === REST_COMPANIES_ARBITRAGE ? REST_COMPANIES_ARBITRAGE_SHORT : r.label);
+  return [...own.slice(0, Math.max(0, most - rest.length)), ...rest].map((r) => [nameOf(r), r.cur, r.post, deckChange(r.change)].map(deckText));
 }
 
-/** What the shares are of, and what the lines of a table that leaves some out add to (the printed figures, added). */
-export function c29Lead(part: 'Equity' | 'Debt', tables: ReadonlyArray<{ title: string; rows: readonly string[][] }>): string[] {
+/** What the shares are of, whose cash the equity's line is (`cash`, CR-0076), and what the lines of a table that leaves some out add to (the
+ * printed figures, added). */
+export function c29Lead(part: 'Equity' | 'Debt', tables: ReadonlyArray<{ title: string; rows: readonly string[][] }>, cash?: string): string[] {
   const added = (rows: readonly string[][], c: number): number => rows.reduce((a, r) => a + Math.round(Number(r[c]) * 100), 0);
   const short = tables.flatMap((t) => {
     const [cur, post] = [added(t.rows, 1), added(t.rows, 2)];
     // rounding alone moves a full table by half a hundredth a line at most
     return [cur, post].every((x) => Math.abs(x - 10000) <= Math.max(1, t.rows.length / 2)) ? [] : [`${t.title}: the lines shown add to ${(cur / 100).toFixed(2)}% now and ${(post / 100).toFixed(2)}% after the plan; the smaller ones are left out.`];
   });
-  return [`Shares are of the ${part.toLowerCase()} part of the portfolio, now and after the plan.`, ...short, 'A change reflects a shift in mix, not in value.'];
+  return [`Shares are of the ${part.toLowerCase()} part of the portfolio, now and after the plan.`, ...(cash ? [cash] : []), ...short, 'A change reflects a shift in mix, not in value.'];
 }
 
 export function c29Renderer(vm: ImpactVM, measure: Measure): ContentRenderer {
@@ -360,7 +363,7 @@ export function c29Renderer(vm: ImpactVM, measure: Measure): ContentRenderer {
         placed.push({ ...d, x: A.x + w + L.gap, y: A.y });
       }
       if (placed.some(broken)) throw new Error(`C-29: a table of ${part} does not fit its side of the slide`);
-      const footnote = clientFootnote(proseCopy([...c29Lead(part, placed.map((d) => ({ title: d.t.title, rows: d.table.pages[0]!.rows }))), ...(vm.note ? [vm.note] : [])]), measure).text;
+      const footnote = clientFootnote(proseCopy([...c29Lead(part, placed.map((d) => ({ title: d.t.title, rows: d.table.pages[0]!.rows })), part === 'Equity' ? vm.cash : undefined), ...(vm.note ? [vm.note] : [])]), measure).text;
       const at = chromeSlide(pptx, { title: `${C29_TITLE}: ${part}`, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote });
       for (const d of placed) {
         const page = d.table.pages[0]!;

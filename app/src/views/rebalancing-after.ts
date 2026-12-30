@@ -18,7 +18,7 @@ import type { AssetAllocation, DisplayUnit, Review } from '../model/review.ts';
 import type { Paise, ScenarioAction, ScenarioOutcome, ScenarioPlan } from '../model/scenario.ts';
 import type { HoldingLookthrough, LookthroughSeries, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { PerformanceResult, Tenor } from '../engine/returns/performance.ts';
-import type { DebtVM, EquityVM, LtRow, LtTable } from './lookthrough-vm.ts';
+import { onShares, type DebtVM, type EquityVM, type LtRow, type LtTable } from './lookthrough-vm.ts';
 import type { OverlapVM } from './overlap-vm.ts';
 import type { PerformanceVM } from './performance.ts';
 import type { WorksheetVM } from './worksheet-vm.ts';
@@ -28,6 +28,8 @@ import { formatDay } from '../engine/dates.ts';
 import { isN, mfaFundOf, type MfaResult } from '../engine/mf-analysis.ts';
 import { excelFixed, plainText, unitName } from './format.ts';
 import { fundingLine, moneyText, notAllocatedLine, WS } from './worksheet-vm.ts';
+import { REST_COMPANIES, REST_COMPANIES_ARBITRAGE } from '../engine/lookthrough/equity.ts'; // CR-0076
+import { isArbitrageCashRow } from './insights.ts';
 
 export type AppliedOutcome = Extract<ScenarioOutcome, { kind: 'applied' }>;
 export type RbReview = Pick<Review, 'holdings' | 'clients' | 'displayUnit' | 'assets'>;
@@ -72,6 +74,8 @@ export const RB = {
   impactTitle: 'Rebalancing Impact',
   impactSub: 'Current portfolio vs the portfolio after the rebalancing plan. Each column normalises to 100.00% on its own basis.',
   impactHeads: ['Current %', 'Post-Rebal %', 'Change'],
+  /** CR-0076: whose cash the equity's line is; only where arbitrage funds are held before or after the plan. */
+  impactCash: 'Cash & Equivalents: the shares and cash of arbitrage funds, counted as cash.',
   overlapTitle: 'Post-Rebalancing Overlap Matrix',
   overlapSub: 'Built on the rebalanced holdings; weights are whole-portfolio scheme weights, on the same basis as the pre-rebalancing matrix.',
   allocTitle: 'Allocation before and after the plan',
@@ -319,22 +323,27 @@ export function houseCompareVM(cur: ScopeLookthrough | null, post: ScopeLookthro
 // ---------------------------------------------------------------------------------------------------------------
 // The impact view (live rbCmpTable and the impact slides' pair())
 
-export type ImpactRowVM = { key: string; label: string; cur: string; post: string; change: string; negative: boolean; positive: boolean };
+/** `beside` (CR-0076): the cash of arbitrage funds: no size, sector or company, so it stands last and is never left out of a table that prints its largest lines. */
+export type ImpactRowVM = { key: string; label: string; cur: string; post: string; change: string; negative: boolean; positive: boolean; beside?: true };
 export type ImpactTableVM = { id: string; title: string; rows: ImpactRowVM[] };
-export type ImpactVM = { equity: ImpactTableVM[] | null; debt: ImpactTableVM[] | null; note: string };
+/** `cash`: RB.impactCash, absent where no equity table has that line. */
+export type ImpactVM = { equity: ImpactTableVM[] | null; debt: ImpactTableVM[] | null; note: string; cash?: string };
 
 /** Live pair(): every label of either side, the share on each (0 when absent), largest of the two first. A line one side folds
  * into its "Other" row (it left that side's top list) shows its own share of the whole series, taken out of that row, never 0;
- * so each column still adds up. */
+ * so each column still adds up. CR-0076: the lines with the cash of arbitrage funds stand last (ImpactRowVM); the companies' last line is one
+ * line, by its name with that cash, also where only one side has it. */
 export function pairRows(a: LtTable | null, b: LtTable | null, all: { a?: LookthroughSeries; b?: LookthroughSeries } = {}): ImpactRowVM[] {
   const m = new Map<string, { label: string; a: number; b: number }>();
-  const order: string[] = [];
+  const order: string[] = [], cash = new Set<string>();
+  const inRest = [a, b].some((t) => t?.rows.some((r) => r.label === REST_COMPANIES_ARBITRAGE));
   const take = (t: LtTable | null, side: 'a' | 'b'): void => {
     for (const r of t?.rows ?? []) {
       const v = pctValue(r.pct.value);
       if (v === null) continue;
-      const k = r.label;
-      if (!m.has(k)) { m.set(k, { label: r.label, a: 0, b: 0 }); order.push(k); }
+      const k = inRest && r.label === REST_COMPANIES ? REST_COMPANIES_ARBITRAGE : r.label;
+      if (isArbitrageCashRow(r) || k === REST_COMPANIES_ARBITRAGE) cash.add(k);
+      if (!m.has(k)) { m.set(k, { label: k, a: 0, b: 0 }); order.push(k); }
       m.get(k)![side] = v;
     }
   };
@@ -347,11 +356,11 @@ export function pairRows(a: LtTable | null, b: LtTable | null, all: { a?: Lookth
     for (const l of s.lines) if (l.kind === 'component' && l.pct.kind === 'value' && !listed.has(l.label) && m.has(l.label)) { m.get(l.label)![side] = l.pct.v; m.get(other.label)![side] -= l.pct.v; }
   }
   // a stable sort: equal largest shares keep their first-seen order (live Array.prototype.sort is stable)
-  order.sort((x, y) => Math.max(m.get(y)!.a, m.get(y)!.b) - Math.max(m.get(x)!.a, m.get(x)!.b));
+  order.sort((x, y) => Number(cash.has(x)) - Number(cash.has(y)) || Math.max(m.get(y)!.a, m.get(y)!.b) - Math.max(m.get(x)!.a, m.get(x)!.b));
   return order.map((k) => {
     const l = m.get(k)!;
     const dv = l.b - l.a;
-    return { key: k, label: plainText(l.label), cur: fixed2(l.a), post: fixed2(l.b), change: signed2(dv), negative: dv < -0.005, positive: dv > 0.005 };
+    return { key: k, label: plainText(l.label), cur: fixed2(l.a), post: fixed2(l.b), change: signed2(dv), negative: dv < -0.005, positive: dv > 0.005, ...(cash.has(k) ? { beside: true as const } : {}) };
   });
 }
 
@@ -361,7 +370,9 @@ const hasDebt = (vm: DebtVM | null): vm is DebtVM => !!vm && vm.exposure.value.k
 export function impactVM(cur: { equity: EquityVM | null; debt: DebtVM | null }, post: { equity: EquityVM | null; debt: DebtVM | null }, note: string, whole: { cur: ScopeLookthrough | null; post: ScopeLookthrough | null } = { cur: null, post: null }): ImpactVM {
   const c = whole.cur;
   const p = whole.post;
-  const equity = hasEquity(cur.equity) && hasEquity(post.equity) ? [
+  // CR-0076: with no shares but those of arbitrage funds before and after the plan there is no equity to compare
+  const shares = [cur.equity, post.equity].some((x) => x !== null && hasEquity(onShares(x)));
+  const equity = hasEquity(cur.equity) && hasEquity(post.equity) && shares ? [
     { id: 'rb-impact-mcap', title: 'Market-Cap Allocation', rows: pairRows(cur.equity.marketCap, post.equity.marketCap, { a: c?.equity.marketCap, b: p?.equity.marketCap }) },
     { id: 'rb-impact-sectors', title: 'Top Sectors', rows: pairRows(cur.equity.sectors, post.equity.sectors, { a: c?.equity.sectors, b: p?.equity.sectors }) },
     { id: 'rb-impact-stocks', title: 'Top Underlying Holdings', rows: pairRows(cur.equity.companies, post.equity.companies, { a: c?.equity.companies, b: p?.equity.companies }) },
@@ -371,7 +382,8 @@ export function impactVM(cur: { equity: EquityVM | null; debt: DebtVM | null }, 
     { id: 'rb-impact-dsectors', title: 'Sector', rows: pairRows(cur.debt.sectors, post.debt.sectors, { a: c?.debt.sectors, b: p?.debt.sectors }) },
     { id: 'rb-impact-issuers', title: 'Top Issuers', rows: pairRows(cur.debt.issuers, post.debt.issuers, { a: c?.debt.issuers, b: p?.debt.issuers }) },
   ] : null;
-  return { equity, debt, note };
+  const cash = equity?.some((t) => t.rows.some((r) => r.beside)) ? { cash: RB.impactCash } : {}; // CR-0076
+  return { equity, debt, note, ...cash };
 }
 
 /** Live rbMissNote: the holdings new to the portfolio that the look-through has no record for, and their money; '' when none. */

@@ -25,8 +25,10 @@ import { addAmount, buildSeries, TOP_COMPANIES, TOP_EQUITY_SECTORS, type Amount 
 
 export const MARKET_CAP_ORDER: readonly string[] = ['Large Cap', 'Mid Cap', 'Small Cap', 'Others'];
 export const REST_COMPANIES = 'Cash and other assets the source does not list by company';
-/** CR-0076: the same line where it holds the cash of arbitrage funds: their companies are listed by the source, and are not companies held. */
+/** CR-0076: the same line where it holds the cash of arbitrage funds: their companies are listed by the source, and are not companies held.
+ * The second form is for a table with no room for the first in one line (slide C-29). */
 export const REST_COMPANIES_ARBITRAGE = 'Cash of arbitrage funds, and assets the source does not list by company';
+export const REST_COMPANIES_ARBITRAGE_SHORT = 'Cash of arbitrage funds, and assets not listed by company';
 /** The same line when it is negative: the source lists companies above 100% of a scheme (110 of the 1,161 equity
  * records of the October 2026 data), so the line is no cash; its figure is unchanged. */
 export const REST_COMPANIES_NEGATIVE = 'The source\'s company weights add up to more than the equity exposure';
