@@ -27,6 +27,7 @@
    Synthetic data only. Exit code 1 on any failure.
    ========================================================================== */
 'use strict';
+const { averages } = require('../../tests/fixtures/weighted-totals.cjs');
 const { load } = require('../engine-host.js');
 const { build } = require('../make-sample-base.js');
 
@@ -101,7 +102,8 @@ function checkClient(tag, r, name, to, from, notePart) {
     });
     ok(n > 0 && good === n, tag + ': ' + name + ' holdings take the transaction XIRR of the joined client (' + good + '/' + n + ')');
   } else {
-    ok(hold.length > 1 && g.xirr == null && g.bmxirr == null, tag + ': ' + name + ' Grand Total has no figure: there are no transactions to pool (no join; CR-0036)');
+    const av = averages(cl.rows).at(-1);
+    ok(hold.length > 1 && g.xavg && g.bavg && near(g.xirr / 100, av.x / 100) && near(g.bmxirr / 100, av.b / 100), tag + ': ' + name + ' Grand Total is the average of the base file\'s figures, marked: there are no transactions to pool (no join; CR-0085)');
     const kept = hold.filter(h => { const b = r.baseX[h.client + '|' + h.name]; return b && near(h.xirrFrac, b.x) && near(h.bmxirrFrac, b.b); }).length;
     ok(hold.length > 0 && kept === hold.length, tag + ': ' + name + ' holdings keep the base file\'s XIRR / BMXIRR (' + kept + '/' + hold.length + ')');
   }

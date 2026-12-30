@@ -15,7 +15,9 @@
    After: tools/patches/2026-12-22-cr0028-sleeve-xirr.js. The Grand Total
    follows the same rule since CR-0036 (the owner's brief of 26 Dec 2026, item 8;
    tools/patches/2026-12-26-w260-3-xirr-of-several.js), in place of his ruling
-   of 23 Dec.
+   of 23 Dec. Since CR-0085 (31 Dec 2026) a client's total row the transactions
+   give no figure shows the average by market value, marked (w): the rows this
+   test had as blank. The sentences of the SWOT still need the transactions.
 
    Known answers (tools/sleeve-xirr-book.js, synthetic): two holdings pooled,
    -1 Cr at year 0 and -1 Cr at year 1 against 2.41 Cr at year 2, solve
@@ -35,6 +37,7 @@
 'use strict';
 const { load } = require('../engine-host.js');
 const SB = require('../sleeve-xirr-book.js');
+const { averages } = require('../../tests/fixtures/weighted-totals.cjs');
 
 const H = load(process.env.CR0028_PAGE || undefined);   /* CR0028_PAGE: another copy of the page (the before run) */
 const { XLSX, E } = H;
@@ -59,9 +62,14 @@ console.log('--- with the IRR file: every row of several holdings, the Grand Tot
 /* the Grand Total's answer, by this book's own bisection over every flow of the client in the file */
 const m = run(true);
 for (const c of book.cases) {
-  const cl = m.clients.find((x) => x.name === c.client), want = A[c.client];
+  const cl = m.clients.find((x) => x.name === c.client), want = Object.assign({}, A[c.client]);
   const subs = cl.rows.filter((r) => r.level !== 'item' && r.level !== 'grand'), g = cl.rows.find((r) => r.level === 'grand');
-  const bm = want.bm === undefined ? want.xirr : want.bm, bcov = want.bcov === undefined ? want.cov : want.bcov;
+  let bm = want.bm === undefined ? want.xirr : want.bm, bcov = want.bcov === undefined ? want.cov : want.bcov;
+  /* CR-0085: no figure from the transactions: the average, worked from the rows below (all of the client's rows stand under each of its totals) */
+  const av = averages(cl.rows).at(-1), none = [want.xirr == null, bm == null];
+  if (none[0]) { want.xirr = av.x; want.cov = av.xc; }
+  if (none[1]) { bm = av.b; bcov = av.bc; }
+  ok(cl.rows.every((r) => r.level === 'item' || (r.xavg === (none[0] && av.x != null) && r.bavg === (none[1] && av.b != null))), c.client + ': ' + (none[0] && av.x != null ? 'averages, marked' : 'no average'));
   const same = (a, b) => (b == null ? a == null : near(a, b));
   const share = (r, x, cov, key) => (x != null && cov != null && cov < 1 ? near(r[key], cov * 100) : r[key] == null);
   ok(same(g.xirr, want.xirr) && same(g.bmxirr, bm) && share(g, want.xirr, want.cov, 'xcov') && share(g, bm, bcov, 'bcov'),
@@ -76,18 +84,19 @@ for (const c of book.cases) {
 const nN = m.clients.find((x) => x.name === 'Sample Case Ninety').covNote;
 ok(nN === '† XIRR/BMXIRR of the holdings with transactions only: Equity on 93% of its value; Equity / Mutual Funds on 93% of its value; Grand Total on 93% of its value.', '93%: the note states the share (' + nN + ')');
 const nE = m.clients.find((x) => x.name === 'Sample Case Eighty').covNote;
-ok(nE === 'XIRR/BMXIRR not available for Equity, Equity / Mutual Funds, Grand Total: its holdings with transactions hold 85% of its value, under 90%.', '85%: no figure, the reason (' + nE + ')');
+const W = 'w: weighted by market value, from the XIRR of each holding: its transactions\' where they give one, else the base file\'s XIRR; BMXIRR the same way. Not calculated from transactions for Equity, Equity / Mutual Funds, Grand Total: its holdings with transactions hold ';
+ok(nE === W + '85% of its value, under 90%.', '85%: an average, and why (' + nE + ')');
 const nR = m.clients.find((x) => x.name === 'Sample Case No Rate').covNote;
-ok(/give no rate of return/.test(nR || ''), 'flows of one sign: no figure, the reason (' + nR + ')');
+ok(/^XIRR\/BMXIRR not available for .*give no rate of return.*, and no holding on it has an XIRR or a BMXIRR\.$/.test(nR || ''), 'flows of one sign: no holding has a figure, so no total has one, the reason (' + nR + ')');
 ok(m.clients.find((x) => x.name === 'Sample Case Single').covNote == null, 'one holding: its own figure, no note');
 console.log('--- round 2 (V-217): exactly 90%, a holding with no rate, a benchmark with no rate ---');
 const nX = m.clients.find((x) => x.name === 'Sample Case Exact').covNote;
 ok(nX === '† XIRR/BMXIRR of the holdings with transactions only: Equity on 90% of its value; Equity / Mutual Funds on 90% of its value; Grand Total on 90% of its value.', 'exactly 90.00%: shown, the note says 90% (' + nX + ')');
 const nU = m.clients.find((x) => x.name === 'Sample Case Under').covNote;
-ok(nU === 'XIRR/BMXIRR not available for Equity, Equity / Mutual Funds, Grand Total: its holdings with transactions hold 89% of its value, under 90%.', '89.9996%: blank, the note says 89% (' + nU + ')');
+ok(nU === W + '89% of its value, under 90%.', '89.9996%: an average, the note says 89% (' + nU + ')');
 const nC = m.clients.find((x) => x.name === 'Sample Case No Close').covNote;
-ok(nC === 'XIRR/BMXIRR not available for Equity, Equity / Mutual Funds, Grand Total: its holdings with transactions hold 50% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count.',
-  'a purchase with no Closing row: not covered, 50%, blank with the reason (' + nC + ')');
+ok((nC || '').indexOf(W + '50% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count. † w averages only what has a figure: Equity on 50%') === 0,
+  'a purchase with no Closing row: not covered, 50%, an average of the other holding alone, with the reason (' + nC + ')');
 const nB = m.clients.find((x) => x.name === 'Sample Case Bad Bench').covNote;
 ok(nB === '† XIRR/BMXIRR of the holdings with transactions only: Equity BMXIRR on 92% of its value; Equity / Mutual Funds BMXIRR on 92% of its value; Grand Total BMXIRR on 92% of its value.',
   'a benchmark with no rate leaves the pooled benchmark: BMXIRR on 92% (' + nB + ')');
@@ -95,17 +104,17 @@ const sw = m.clients.find((x) => x.name === 'Sample Case Switch').rows.filter((r
 ok(near(sw[0].xirr, SB.bisectXirr([{ t: Date.UTC(2024, 8, 30), a: -1 }, { t: Date.UTC(2025, 8, 30), a: 0.5 }, { t: Date.UTC(2026, 8, 30), a: 0.66 }]) * 100) && near(sw[1].xirr, 20),
   'the switch: each scheme alone keeps its own flows (' + f4(sw[0].xirr) + ', ' + f4(sw[1].xirr) + '); pooled the switch cancels');
 
-console.log('--- without an IRR file: no average on any row of several holdings, the Grand Total included (CR-0036) ---');
+console.log('--- without an IRR file: the base file\'s figures averaged by market value on every row of several holdings (CR-0085) ---');
 const m0 = run(false);
 for (const c of book.cases) {
   const cl = m0.clients.find((x) => x.name === c.client), subs = cl.rows.filter((r) => r.level !== 'item' && r.level !== 'grand'), g = cl.rows.find((r) => r.level === 'grand');
-  const one = c.hold.length === 1;
-  ok(one ? near(g.xirr, c.hold[0][2]) : g.xirr == null && g.bmxirr == null, c.client + ': Grand Total ' + (one ? 'is its one holding\'s figure' : 'blank, never an average') + ' (' + f4(g.xirr) + ', CR-0036)');
-  ok(subs.every((r) => one ? near(r.xirr, c.hold[0][2]) : r.xirr == null && r.bmxirr == null),
-    c.client + ': ' + (one ? 'its one holding\'s base-file figure' : 'blank (was the holdings\' figures averaged by value)') + ' (' + subs.map((r) => f4(r.xirr)).join(', ') + ')');
+  const one = c.hold.length === 1, avg = c.hold.reduce((s, h) => s + h[1] * h[2], 0) / c.hold.reduce((s, h) => s + h[1], 0);   /* hold: [name, value, XIRR] */
+  ok(near(g.xirr, avg) && g.xavg === !one && g.bavg === (!one && g.bmxirr != null), c.client + ': Grand Total ' + (one ? 'is its one holding\'s figure' : 'the average, marked') + ' (' + f4(g.xirr) + ')');
+  ok(subs.every((r) => near(r.xirr, avg) && r.xavg === !one),
+    c.client + ': ' + (one ? 'its one holding\'s base-file figure' : 'the holdings\' figures averaged by value') + ' (' + subs.map((r) => f4(r.xirr)).join(', ') + ')');
 }
-ok(m0.clients.find((x) => x.name === 'Sample Case Full').covNote === 'XIRR/BMXIRR not available for Equity, Equity / Mutual Funds, Grand Total: no IRR file is loaded, so there are no transactions to pool.',
-  'the reason is stated once per client');
+ok(m0.clients.find((x) => x.name === 'Sample Case Full').covNote === 'w: weighted by market value, from the base file\'s XIRR; BMXIRR the same way.',
+  'the note says so once per client');
 
 console.log('--- the slide and the workbook carry the figure and the note ---');
 const EMU = 914400;
@@ -116,8 +125,8 @@ const EMU = 914400;
     const eq = cs.find((r) => r && r[0] === 'Equity');
     ok(!!eq && near(Number(eq[7]), A['Sample Case Ninety'].xirr) && cs.some((r) => r && r[0] === nN), 'workbook: the 93% sheet prints ' + (eq && eq[7]) + ' and the note');
     const ce = aoa(wb, 'Sample Case Eighty');
-    const e8 = ce.find((r) => r && r[0] === 'Equity');
-    ok(!!e8 && e8[7] === 'NA' && ce.some((r) => r && r[0] === nE), 'workbook: the 85% sheet prints NA and the reason');
+    const e8 = ce.find((r) => r && r[0] === 'Equity (w)');
+    ok(!!e8 && typeof e8[7] === 'number' && ce.some((r) => r && r[0] === nE), 'workbook: the 85% sheet prints the average, marked, and the reason');
   } catch (e) { ok(false, 'workbook builds: ' + (e && e.message)); }
   try {
     const buf = await E.buildPPTX(m, H.Ppt, 'holdings').write({ outputType: 'nodebuffer' });
@@ -129,7 +138,7 @@ const EMU = 914400;
       const pages = xmls.filter((x) => x.indexOf('Portfolio Holdings - ' + who) >= 0 || x.indexOf(('PORTFOLIO HOLDINGS - ' + who).toUpperCase()) >= 0);
       if (!pages.length) { issues.push(who + ': no slide'); continue; }
       pages.forEach((x, i) => {
-        const key = who === 'Sample Case Ninety' ? 'of the holdings with transactions only' : 'not available for Equity';
+        const key = who === 'Sample Case Ninety' ? 'of the holdings with transactions only' : 'Not calculated from transactions for Equity';
         const sp = x.split('<p:sp>').find((s) => s.indexOf(key) >= 0);
         if (!sp) { issues.push(who + ' page ' + (i + 1) + ': no note'); return; }
         const off = /<a:off x="(\d+)" y="(\d+)"\/>/.exec(sp), ext = /<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(sp);

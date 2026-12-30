@@ -57,6 +57,7 @@
    Synthetic data only (make-sample-base.js). Exit code 1 on any failure.
    ========================================================================== */
 'use strict';
+const { averages } = require('../../tests/fixtures/weighted-totals.cjs');
 const { load } = require('../engine-host.js');
 const { build } = require('../make-sample-base.js');
 
@@ -120,11 +121,12 @@ function variant(o) {
 function expected(v) {
   const out = [];
   v.m.clients.forEach(cl => {
+    const avg = averages(cl.rows);
     const hold = v.m.holdings.filter(h => h.client === cl.name);
     const fF = v.irr.fund.filter(t => t.client === cl.name), fB = v.irr.bench.filter(t => t.client === cl.name);
     const ins = [...new Set(fF.map(t => t.instrument))];
     let curA = null;
-    cl.rows.forEach(r => {
+    cl.rows.forEach((r, at) => {
       if (r.level === 'asset') curA = r.label;
       if (r.level === 'item') return;
       const hs = hold.filter(h => (r.level === 'grand' || h.asset === curA) && (r.level !== 'product' || h.product === r.label));
@@ -145,7 +147,11 @@ function expected(v) {
         };
         tx = side(fF); tb = side(fB);
       }
-      out.push({ client: cl.name, level: r.level, asset: curA, label: r.label, row: r, n, tx, tb });
+      /* CR-0085: where the transactions give a side no figure, the average by market value of the figures under the row, marked */
+      const px = tx, pb = tb, wx = tx == null && avg[at].x != null, wb = tb == null && avg[at].b != null;
+      if (wx) tx = avg[at].x;
+      if (wb) tb = avg[at].b;
+      out.push({ client: cl.name, level: r.level, asset: curA, label: r.label, row: r, n, tx, tb, px, pb, marks: r.xavg === wx && r.bavg === wb });
     });
   });
   return out;
@@ -156,7 +162,7 @@ const find = (list, client, level, label, asset) => list.find(s => s.client === 
 
 function allExact(name, v) {
   const S = expected(v);
-  const bad = S.filter(s => !same(s.row.xirr, s.tx) || !same(s.row.bmxirr, s.tb));
+  const bad = S.filter(s => !same(s.row.xirr, s.tx) || !same(s.row.bmxirr, s.tb) || !s.marks);
   ok(bad.length === 0, name + ': every asset / product subtotal and Grand Total XIRR and BMXIRR equals the exact answer' +
     (bad.length ? ' — ' + bad.map(s => s.client.slice(-1) + ' ' + s.level + ' ' + (s.asset || '') + '/' + s.label + ' XIRR ' + f4(s.row.xirr) + ' vs ' + f4(s.tx) +
       ', BMXIRR ' + f4(s.row.bmxirr) + ' vs ' + f4(s.tb)).join('; ') : ' (' + S.length + ' rows)'));
@@ -270,9 +276,9 @@ const heldOnly = (v, client, asset, product, ins) => {
   return { tx: x == null ? null : x * 100, tb: b == null ? null : b * 100 };
 };
 /* CR-0028: the instruments of no holding are in no asset or product row; Client A's Equity rows lose the renamed holding's value (the
-   held part is under 90%), so they are blank with the reason, never a figure over flows the rows do not hold */
-const blankRow = (name, s) => ok(s && s.row.xirr == null && s.row.bmxirr == null && s.tx == null,
-  name + ': blank, the holdings with transactions hold under 90% of its value (held-only pooled ' + f4(heldOnly(vG, A, 'Equity', s && s.level === 'product' ? 'Mutual Funds' : null, [...new Set(vG.irr.fund.filter(t => t.client === A).map(t => t.instrument))]).tx) + ' not shown)');
+   held part is under 90%), so they show the average, marked, with the reason (CR-0085), never a rate over flows the rows do not hold */
+const blankRow = (name, s) => ok(s && s.row.xavg && s.row.bavg && s.px == null && same(s.row.xirr, s.tx),
+  name + ': an average, the holdings with transactions hold under 90% of its value (held-only pooled ' + f4(heldOnly(vG, A, 'Equity', s && s.level === 'product' ? 'Mutual Funds' : null, [...new Set(vG.irr.fund.filter(t => t.client === A).map(t => t.instrument))]).tx) + ' not shown)');
 blankRow('redeemed + unresolved: Client A Equity', find(SG, A, 'asset', 'Equity'));
 blankRow('redeemed + unresolved: Client A Equity / Mutual Funds', find(SG, A, 'product', 'Mutual Funds', 'Equity'));
 treeEqual('consistent labels (the rows equal the Fund IRR rows when every instrument is a holding)', variant({}));
@@ -320,7 +326,7 @@ const pmsRow = find(SE, A, 'product', 'PMS', 'Equity');
 ok(pmsRow && same(pmsRow.row.xirr, pmsRow.tx) && pmsRow.n === 1 && same(pmsRow.row.xirr, fx.book.find(h => h.client === A && h.product === 'PMS').g * 100),
   'CR-0028: a row of one holding is that holding\'s figure, here the base file\'s, as its own row (PMS XIRR ' + (pmsRow ? f4(pmsRow.row.xirr) : '?') + ')');
 const eqE = find(SE, A, 'asset', 'Equity');
-ok(eqE && eqE.row.xirr == null, 'CR-0028: Client A Equity, whose PMS holding has no transactions, is blank: the rest hold under 90% of its value');
+ok(eqE && eqE.px == null && eqE.row.xavg && same(eqE.row.xirr, eqE.tx), 'CR-0085: Client A Equity, whose PMS holding has no transactions, is an average: the rest hold under 90% of its value');
 const clE = vE.m.clients.find(c => c.name === A);
 const pmsItem = clE.rows.find(r => r.level === 'item' && r.label === pmsName);
 const pmsPlan = fx.book.find(h => h.name === pmsName);
@@ -361,8 +367,8 @@ const EMU = 914400;
     const cs = aoa(wb, A);
     ok(!!clE.irrNote && cs.some(r => r && r[0] === clE.irrNote), 'workbook: the client sheet carries the IRR footnote');
     const pmsX = cs.find(r => r && r[0] === 'PMS');
-    const eqX = cs.find(r => r && r[0] === 'Equity');
-    ok(pmsX && typeof pmsX[7] === 'number' && eqX && eqX[7] === 'NA', 'workbook: the PMS row (one holding) prints its figure, the Equity row NA (CR-0036)');
+    const eqX = cs.find(r => r && r[0] === 'Equity (w)');
+    ok(pmsX && typeof pmsX[7] === 'number' && eqX && same(eqX[7], eqE.tx), 'workbook: the PMS row (one holding) prints its figure, the Equity row its average, marked (CR-0085)');
   } catch (e) { ok(false, 'workbook builds: ' + (e && e.message)); }
   try {
     /* the longest note this file builds (Client A, label placement), on every holdings slide of that client */

@@ -79,7 +79,7 @@ const MF = 'Mutual Funds';
   eq([parsed.length, m.holdings.length], [4, 4], 'still one holding each in every count');
   const cl = m.clients[0];
   ok(/2 holdings are listed row by row as in the base file/.test(cl.covNote || ''), 'the note says so');
-  eq(cl.rows.filter(r => r.level !== 'item').map(r => r.xirr), [null, null, null], 'no average anywhere: a row of several holdings stays NA without an IRR file');
+  eq(cl.rows.filter(r => r.level !== 'item').map(r => [Math.round(r.xirr * 1e6) / 1e6, r.xavg]), [1, 2, 3].map(() => [9.478261, true]), 'a row of several holdings: (4x9 + 1x12.5 + 2x18 + 2.5x5 + 2x6) / 11.5 = 109 / 11.5, over the lines with an XIRR (CR-0085); no holding has an average');
   const cs = sheet(m, 'A').filter(r => String(r[0]).trim() === MFS[0]).map(r => [r[2], r2(r[7]), r2(r[8])]);
   eq(cs, [['15 Jan 2023', 12.5, 11], ['10 Mar 2025', 18, 14]], 'workbook, the client\'s sheet: the same rows');
   const bf = sheet(m, 'Base File'), h = bf[0], at = k => h.indexOf(k);

@@ -3,6 +3,7 @@
 // tests/parity/holdings-sheet-ledger.json. Rows are paired by position only when both sides list the same levels and
 // labels in the same order; otherwise the whole client is one 'row-sequence' difference. Test code only.
 
+import { createRequire } from 'node:module';
 import type { LegacyHost } from '../fixtures/make-books.ts';
 import type { ClientHoldingsSheet } from '../../app/src/engine/aggregate/holdings-sheet.ts';
 
@@ -11,6 +12,13 @@ export type HsDiff = { kind: HsKind; fixture: string; client: string; label: str
 /** `labels`, when given, narrows an entry to those rows ("level:label"), as the performance ledger's entries are. */
 export type HsLedgerEntry = { id: string; kind: HsKind | '*'; field: string[] | '*'; fixtures: string[]; labels?: string[]; class: string; reference: string; description: string };
 export type HsLedger = { schema: string; entries: HsLedgerEntry[] };
+
+/** EXPECTED DIFFERENCE (CR-0085, the owner, 31 Dec 2026): a total row the transactions give no figure shows, on the current dashboard, the
+ * average by market value of the figures under it, marked (w); the new one shows none until it follows. Such a cell is no difference when
+ * it is the average worked from the rows under it (tests/fixtures/weighted-totals.cjs), with its share. `fileRows`: a holding under it is
+ * itself calculated from several rows of the file, which the total counts by those rows (tools/regression/CR-0085-weighted-base-xirr.js). */
+export const averaged = { right: 0, fileRows: 0 };
+const { averages } = createRequire(import.meta.url)('../fixtures/weighted-totals.cjs') as { averages: (rows: unknown[]) => Array<{ x: number | null; b: number | null; xc: number; bc: number; marked: boolean } | null> };
 
 const DASH = String.fromCharCode(0x2014);
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
@@ -39,12 +47,21 @@ export function compareSheets(fixture: string, legacy: ReturnType<typeof legacyS
     const la = c.rows.map((r) => `${String(r.level)}:${String(r.label)}`);
     const na = s.rows.map((r) => `${r.level}:${r.label}`);
     if (JSON.stringify(la) !== JSON.stringify(na)) { out.push({ kind: 'row-sequence', fixture, client: c.name, label: '*', field: 'sequence', legacy: la, new: na }); continue; }
+    const avg = averages(c.rows);
     c.rows.forEach((r, i) => {
-      const n = s.rows[i]!;
+      const n = s.rows[i]!, w = avg[i];
+      const isAverage = (flag: unknown, fig: unknown, share: unknown, want: number | null | undefined, part: number | undefined): boolean => {
+        if (flag !== true || num(fig) === null) return false;
+        if (w!.marked) { averaged.fileRows++; return true; }
+        const ok = want != null && Math.abs(num(fig)! - want) < 1e-6 && (part! < 1 - 1e-9 ? num(share) !== null && Math.abs(num(share)! - part! * 100) < 1e-6 : num(share) === null);
+        if (ok) averaged.right++;
+        return ok;
+      };
+      const ax = isAverage(r.xavg, r.xirr, r.xcov, w?.x, w?.xc), ab = isAverage(r.bavg, r.bmxirr, r.bcov, w?.b, w?.bc);
       const pairs: Array<[string, number | null, number | null]> = [
         ['cmv', num(r.cmv), val(n.cmv)], ['invested', num(r.inv), val(n.invested)], ['gain', num(r.gl), val(n.gain)], ['allocation', num(r.alloc), val(n.allocationPct)],
-        ['xirr', num(r.xirr), val(n.xirr)], ['bmXirr', num(r.bmxirr), val(n.bmXirr)],
-        ['xirrCoverage', num(r.xcov), n.xirrCoveragePct ? val(n.xirrCoveragePct) : null], ['bmXirrCoverage', num(r.bcov), n.bmXirrCoveragePct ? val(n.bmXirrCoveragePct) : null],
+        ['xirr', ax ? null : num(r.xirr), val(n.xirr)], ['bmXirr', ab ? null : num(r.bmxirr), val(n.bmXirr)],
+        ['xirrCoverage', ax ? null : num(r.xcov), n.xirrCoveragePct ? val(n.xirrCoveragePct) : null], ['bmXirrCoverage', ab ? null : num(r.bcov), n.bmXirrCoveragePct ? val(n.bmXirrCoveragePct) : null],
       ];
       for (const [field, a, b] of pairs) if (!near(a, b)) out.push({ kind: 'row', fixture, client: c.name, label: `${String(r.level)}:${String(r.label)}`, field, legacy: a, new: b });
     });
