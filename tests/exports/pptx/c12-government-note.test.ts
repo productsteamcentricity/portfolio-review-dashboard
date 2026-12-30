@@ -1,7 +1,8 @@
 // covers: E-51 U-17 KI-577
 // CR-0068 (item 3, D474): government paper counts toward the limit for one issuer (the owner's ruling of 27 Dec 2026), so the Single
 // Issuer row of the IPS table can be above its limit by the Government of India or Treasury Bills. C-12's footnote and the notes of the
-// screen's table then say how to read it, on one line; beside a company's breach not a word, for it would seem to excuse it.
+// screen's table then say how to read it, on one line; beside a company's breach not a word, for it would seem to excuse it. The footnote holds
+// two lines: the mark of a changed band, the amounts that are on no row (CR-0027, D268 A) and this line are never the ones that give way.
 // Made-up holdings and shares.
 
 import { describe, test } from 'node:test';
@@ -11,12 +12,13 @@ import type { ReviewLookthrough } from '../../../app/src/model/lookthrough.ts';
 import { buildSeries } from '../../../app/src/engine/lookthrough/others-rule.ts';
 import { IPS_PROFILES } from '../../../app/src/engine/ips.ts';
 import { NO_IPS_OVERRIDES, type IpsOverrides } from '../../../app/src/engine/ips-profiles.ts';
-import { governmentNote, HYBRID_SPLIT_NOTE, ipsVMOf, RATING_NOTE, REIT_NOTE, type IpsVM } from '../../../app/src/views/ips-vm.ts';
-import { C12_RANGE_NOTE, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
-import { NA_NOTE } from '../../../app/src/exports/pptx/client-table.ts';
+import { arbitrageSentence, governmentNote, HYBRID_SPLIT_NOTE, ipsVMOf, RATING_NOTE, REIT_NOTE, unclassedSentence, unsplitSentence, type IpsVM } from '../../../app/src/views/ips-vm.ts';
+import { C12_RANGE_NOTE, c12Sentences, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
+import { clientFootnote, NA_NOTE } from '../../../app/src/exports/pptx/client-table.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { smallBook } from '../../fixtures/deck-books.ts';
 import { storeOf } from '../../helpers/deck-books-run.ts';
+import { scanTexts } from '../../helpers/deck-engine-text-scan.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { assertContentArea, assertLint, deckOf } from './sheet-deck.ts';
 
@@ -31,7 +33,8 @@ const vmOf = (issuers: ReadonlyArray<readonly [string, number]>, overrides: IpsO
 };
 const row = (vm: IpsVM): [string, string] => { const r = vm.rows.find((x) => x.key === 'snIssuer')!; return [r.actual, r.status]; };
 const draw = (vm: IpsVM) => deckOf((pptx) => renderC12(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
-const GOI = 'Single Issuer: Government of India, counted toward this limit by house rule. It is a limit to note, not a credit risk like that of a company.';
+const GOI = 'The Single Issuer is government paper, state loans included: a limit to note, not the credit risk of a company.';
+const BILLS = 'The Single Issuer is government paper: a limit to note, not the credit risk of a company.';
 
 describe('CR-0068 (D474): the government above the limit for one issuer', () => {
   test('the government only: the line, on the slide and in the notes of the table; the breach and its figure stay', async () => {
@@ -48,24 +51,62 @@ describe('CR-0068 (D474): the government above the limit for one issuer', () => 
   test('a company only: not a word', async () => {
     const vm = vmOf([['Sample Finance Ltd.', 22], ['Government of India', 9]]);
     assert.deepEqual([row(vm), vm.governmentNote], [['22.00%', '+7.00%'], undefined]);
-    assert.ok(!(await draw(vm)).result.footnotes[0]!.includes('house rule'));
+    assert.ok(!(await draw(vm)).result.footnotes[0]!.includes('government'));
   });
 
   test('both: where the row is the government\'s, the line speaks of the government only; where it is the company\'s, there is none', () => {
     assert.deepEqual([24, 18].map((gov) => { const vm = vmOf([['Sample Finance Ltd.', 20], ['Government of India', gov]]); return [row(vm)[0], vm.governmentNote ?? null]; }), [['24.00%', GOI], ['20.00%', null]]);
   });
 
-  test('Treasury Bills are the government\'s too; within the limit, at it, or under a wider one of the analyst\'s, no line', () => {
-    assert.equal(vmOf([['Treasury Bills', 16], ['Government of India', 14]]).governmentNote, GOI.replace('Government of India', 'Treasury Bills'));
-    assert.equal(governmentNote('Treasury Bills'), GOI.replace('Government of India', 'Treasury Bills'));
+  test('Treasury Bills are the government\'s too, a line of their own that holds no state loan; within the limit, at it, or under a wider one of the analyst\'s, no line', () => {
+    assert.equal(vmOf([['Treasury Bills', 16], ['Government of India', 14]]).governmentNote, BILLS);
+    assert.deepEqual([governmentNote('Government of India'), governmentNote('Treasury Bills'), governmentNote('Sample Finance Ltd.')], [GOI, BILLS, null]);
     const wide = { ...NO_IPS_OVERRIDES, limits: { snIssuer: { min: 0, max: 30 } } } as IpsOverrides;
     for (const vm of [vmOf([['Government of India', 9]]), vmOf([['Government of India', 15]]), vmOf([['Government of India', 22]], wide)]) assert.deepEqual([row(vm)[1], vm.governmentNote], ['Within', undefined], row(vm)[0]);
   });
 
-  test('beside the notes a full book has, the two lines of the footnote hold it and every one of them', async () => {
-    const arbitrage = 'Arbitrage funds counted as debt for these rows: Rs 112.05 Cr (10.00% of the portfolio).';
-    const vm: IpsVM = { ...vmOf([['Government of India', 22]]), hybridSplit: true, arbitrage, ratingNote: RATING_NOTE, reitNote: REIT_NOTE };
+  test('the words are a client\'s: none of the marks the deck never prints', () => {
+    for (const text of [GOI, BILLS, RATING_NOTE, REIT_NOTE]) assert.deepEqual(scanTexts([{ part: 'a footnote', slide: 1, c14: false, text }], []).hits, [], text);
+  });
+});
+
+describe('CR-0068: what the two lines of the footnote hold', () => {
+  const rupee = (s: string): string => s.replace('Rs ', () => '\u20b9');
+  const amounts = { unsplit: unsplitSentence({ cr: 12.45, share: 0.0835 })!, unclassed: unclassedSentence({ cr: 10.6, share: 0.0735 })!, arbitrage: arbitrageSentence({ cr: 14.4, share: 0.0983 })! };
+  /** The government above a limit the analyst has set, the band of the Single Issuer row or that of the Single Scheme row. */
+  const changed = (limits: object): IpsVM => vmOf([['Government of India', 32]], { ...NO_IPS_OVERRIDES, limits } as IpsOverrides);
+  const own = changed({ snIssuer: { min: 0, max: 20 } });
+  const mark = c12Sentences(own)[0]!;
+
+  test('the analyst\'s mark, an amount on no row and the government\'s line, on the slide', async () => {
+    assert.match(mark, /^Balanced profile, adjusted by the analyst\. A band marked a is the analyst's own\. Changed by the analyst: Single Issuer/);
+    const vm: IpsVM = { ...own, unsplit: amounts.unsplit, hybridSplit: true, ratingNote: RATING_NOTE, reitNote: REIT_NOTE };
+    const { inv, result: r } = await draw(vm);
+    const foot = r.footnotes[0]!;
+    for (const s of [mark, rupee(amounts.unsplit), GOI, HYBRID_SPLIT_NOTE]) assert.ok(foot.includes(s), `${s} | ${foot}`);
+    assert.equal(r.pages, 1);
+    assertContentArea(inv.slides[0]!); assertLint(inv.slides[0]!);
+  });
+
+  test('beside the notes a full book has, without a changed band, it holds every one of them', async () => {
+    const vm: IpsVM = { ...vmOf([['Government of India', 22]]), hybridSplit: true, arbitrage: amounts.arbitrage, ratingNote: RATING_NOTE, reitNote: REIT_NOTE };
     const foot = (await draw(vm)).result.footnotes[0]!;
-    for (const s of [GOI, HYBRID_SPLIT_NOTE, C12_RANGE_NOTE, NA_NOTE, arbitrage.replace('Rs ', () => '\u20b9'), RATING_NOTE, REIT_NOTE]) assert.ok(foot.includes(s), `${s} | ${foot}`);
+    for (const s of [rupee(amounts.arbitrage), GOI, HYBRID_SPLIT_NOTE, C12_RANGE_NOTE, NA_NOTE, RATING_NOTE, REIT_NOTE]) assert.ok(foot.includes(s), `${s} | ${foot}`);
+  });
+
+  test('whatever a book has to say, 512 ways: the mark, the amounts and the government\'s line are never left out', () => {
+    const plain = vmOf([['Government of India', 32]]), full = { hybridSplit: true, ...amounts, ratingNote: RATING_NOTE, reitNote: REIT_NOTE, governmentNote: GOI } as const, keys = Object.keys(full) as Array<keyof typeof full>;
+    const known = (vm: IpsVM): IpsVM => ({ ...vm, rows: vm.rows.map((r) => ({ ...r, actual: r.actual === '\u2014' ? '0.00%' : r.actual, status: r.status === '\u2014' ? 'Within' : r.status })) });
+    let least = 9;
+    for (let ways = 0; ways < 512; ways++) {
+      const base = ways & 256 ? own : plain, has = keys.filter((_k, i) => ways & (1 << i));
+      const off: IpsVM = { ...base, hybridSplit: false, unsplit: null, unclassed: null, arbitrage: null, governmentNote: undefined, ratingNote: undefined, reitNote: undefined };
+      const vm = { ...(ways & 128 ? off : known(off)), ...Object.fromEntries(has.map((k) => [k, full[k]])) } as IpsVM;
+      const said = c12Sentences(vm), { kept } = clientFootnote(said, cambria), firm = [...(ways & 256 ? [mark] : []), ...has.flatMap((k) => (k in amounts ? [rupee(amounts[k as keyof typeof amounts])] : k === 'governmentNote' ? [GOI] : []))];
+      assert.equal(said.length, has.length + 1 + (ways & 256 ? 1 : 0) + (ways & 128 ? 1 : 0), `every sentence is there once: ${said.join(' ')}`);
+      for (const s of firm) assert.ok(kept.includes(s), `${has.join(', ')}: left out: ${s}`);
+      least = Math.min(least, kept.length - firm.length);
+    }
+    assert.equal(least, 0, 'and there are books where nothing else has room');
   });
 });

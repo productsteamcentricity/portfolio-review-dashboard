@@ -18,10 +18,18 @@ import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { largeBook, smallBook, type DeckBook } from '../../fixtures/deck-books.ts';
 import { storeOf } from '../../helpers/deck-books-run.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
+import { familyWiring, xlsxOf } from '../../helpers/two-families.ts';
+import { BONDS_HEADER } from '../../fixtures/make-client-uploads.ts';
 import { assertContentArea, deckOf } from './sheet-deck.ts';
 
-const read = (b: DeckBook) => {
-  const store = storeOf(b, nodeWiring() as never), st = store.get();
+/** `rated`: the bonds the analyst's bonds file gives a rating. */
+const read = (b: DeckBook, rated: readonly string[] = []) => {
+  const store = storeOf(b, (rated.length > 0 ? familyWiring().w : nodeWiring()) as never);
+  if (rated.length > 0) {
+    store.dispatch({ type: 'client-upload-picked', kind: 'bonds', fileName: 'bonds.xlsx', bytes: xlsxOf(['Bonds'], { Bonds: [BONDS_HEADER, ...rated.map((name) => [name, 100, 'CRISIL AAA', 'Sample Bond Issuer Ltd.'])] }) });
+    assert.ok(store.get().clientUploads.bonds?.loaded, 'the bonds file is read');
+  }
+  const st = store.get();
   assert.ok(deckInputsOf(st, 'compute'), 'the look-through is computed');
   const lookthrough = st.lookthrough.result!, family = lookthrough.scopes.find((s) => s.basis.scope.kind === 'family')! as ScopeLookthrough;
   return { family, lookthrough, vm: debtVM(family, { unit: 'crore', holdingLabel: () => 'a holding' }), ips: ipsVMOf({ review: st.review!, lookthrough, choice: st.cost, erTable: null, profile: IPS_PROFILES.indexOf('Balanced') }) };
@@ -57,6 +65,18 @@ describe('CR-0068: two shares of one issuer, and the words that say why', () => 
     const b = largeBook(), bonds = b.book.filter((r) => /NCD|Bond/i.test(r.product) || /\bNCD\b/.test(r.name));
     const { vm } = read({ ...b, id: 'large', book: [b.book.find((r) => r.asset === 'Equity')!, bonds[0]!] });
     assert.match(vm.directBonds!, /^The issuer shares are of 1 bond held directly \(\d+\.\d\d Crore\) that has no rating or issuer type on file\.$/);
+  });
+
+  test('a bonds file that rates some of them: the ratings hold those, so the note speaks of the others; with all of them rated there is none', async () => {
+    const b = largeBook(), names = b.book.filter((r) => /NCD|Bond/i.test(r.product) || /\bNCD\b/.test(r.name)).map((r) => r.name);
+    assert.equal(names.length, 3);
+    const none = read(largeBook()), one = read(largeBook(), names.slice(0, 1)), all = read(largeBook(), names);
+    // 8.00, 7.00 and 5.00 Cr of bonds beside 20.00 Cr of debt in funds: a rated bond is in the ratings and their total
+    const rated = (x: ReturnType<typeof read>): string => { const l = x.family.debt.ratings.lines.find((y) => y.label === 'CRISIL AAA'); return l ? v(l.cr).toFixed(2) : 'none'; };
+    assert.deepEqual([none, one, all].map((x) => [rated(x), v(x.family.debt.exposure).toFixed(2)]), [['none', '20.00'], ['8.00', '28.00'], ['20.00', '40.00']]);
+    assert.deepEqual([none, one, all].map((x) => [x.family.debt.issuerBase.directBonds.holdingIds.length, x.ips.ratingNote]), [[3, RATING_NOTE], [2, RATING_NOTE], [0, undefined]]);
+    assert.equal(RATING_NOTE, 'The credit ratings leave out the bonds held directly that have no rating on file.');
+    assert.ok((await c12Foot(one.ips)).includes(RATING_NOTE));
   });
 
   test('no bond held directly: not a word, on either', async () => {

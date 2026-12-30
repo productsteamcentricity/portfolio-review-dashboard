@@ -346,11 +346,14 @@ export const REIT_NOTE = 'A REIT or an InvIT held by a fund counts with the fund
 const REIT_NAME = /\breits?\b|\binvits?\b|\b(?:realty|highways|infra(?:structure)?(?:\s+investment)?)\s+trust\b/i;
 export const namesReit = (issuer: string): boolean => REIT_NAME.test(issuer);
 /** CR-0068: the rating rows and the Single Issuer row are on two bases where a bond is held directly (CR-0040, item 4). */
-export const RATING_NOTE = 'The credit ratings leave out bonds held directly, which have no rating on file.';
+export const RATING_NOTE = 'The credit ratings leave out the bonds held directly that have no rating on file.';
 /** CR-0068 (D474): government paper counts toward the limit for one issuer (the owner's ruling of 27 Dec 2026, KI-577), so it can be the breach of the
- * Single Issuer row; the words stand where the breach does. Only where the row's own figure is the government's: beside a company's they would excuse it. */
-export const governmentNote = (issuer: string): string => `Single Issuer: ${issuer}, counted toward this limit by house rule. It is a limit to note, not a credit risk like that of a company.`;
-const GOVERNMENT_PAPER = ['Government of India', 'Treasury Bills'];
+ * Single Issuer row; the words stand where the breach does. Only where the row's own figure is the government's: beside a company's they would excuse it.
+ * D496: the source gives the state loans a fund holds under "Government of India", so the line names the paper, not one issuer; Treasury Bills are a
+ * line of their own (KI-577). No word of a rule: the deck prints none (tests/helpers/deck-engine-text-scan.ts). */
+const GOVERNMENT_PAPER: Readonly<Record<string, string>> = { 'Government of India': 'government paper, state loans included', 'Treasury Bills': 'government paper' };
+export const governmentNote = (issuer: string): string | null => (Object.hasOwn(GOVERNMENT_PAPER, issuer)
+  ? `The Single Issuer is ${GOVERNMENT_PAPER[issuer]}: a limit to note, not the credit risk of a company.` : null);
 /** Whether a hybrid fund is counted by its parts: its portfolio is on file, and it is no arbitrage fund (which counts as debt). */
 const splitsHybrid = (inp: IpsInput): boolean => inp.holdings.filter(isIncluded).some((h) => {
   const lt = inp.lookthroughs?.get(h.id);
@@ -374,7 +377,8 @@ export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'ass
   const issuers = (family?.debt.issuers.lines ?? []).filter((l) => l.kind === 'component');
   const above = one !== null && one * 100 > out.resolved.limits.snIssuer.max && out.rows.some((r) => r.key === 'snIssuer' && r.state === 'breach');
   const largest = above ? issuers.find((l) => l.pct.kind === 'value' && l.pct.v / 100 === one) : undefined; // the line the row reads: the first with its share
-  if (largest && GOVERNMENT_PAPER.includes(largest.label)) out.governmentNote = governmentNote(largest.label);
+  const government = largest ? governmentNote(largest.label) : null;
+  if (government !== null) out.governmentNote = government;
   if (family && family.debt.issuerBase.directBonds.holdingIds.length > 0) out.ratingNote = RATING_NOTE;
   if (issuers.some((l) => namesReit(l.label))) out.reitNote = REIT_NOTE;
   out.notes = [...out.notes, ...[out.governmentNote, out.ratingNote, out.reitNote].filter((x): x is string => x !== undefined)];
