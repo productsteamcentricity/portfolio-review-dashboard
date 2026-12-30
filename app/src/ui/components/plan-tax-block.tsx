@@ -4,12 +4,16 @@
 // Where the figure cannot be given, the one line that says what to load. D469: the surcharge rate of an investor can be
 // entered in place; empty, the surcharge follows the plan's own gains. Hookless: every figure and word is the view-model's
 // (views/plan-tax-vm.ts, views/plan-tax-detail.ts); nothing is computed here.
+// CR-0082: where a sale of the plan has a later date, the two ways under the table, "All now" beside "In stages": the lines of all
+// investors as Cost and Tax Impact prints them, each investor's tax both ways as the two slides print it, and the basis of the dates
+// in the words of What to Sell, and When (views/plan-two-ways.ts). The analyst sees here what the client's slides will say.
 
 import type { PlanTaxVM } from '../../views/plan-tax-vm.ts';
 import { PLAN_TAX, planRate } from '../../views/plan-tax-vm.ts';
 import type { TaxChoice } from '../../views/tax-vm.ts';
 import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxDetail, planTaxLines, readSurcharge, surchargeBelow, withSurcharge, type PlanTaxInvestor, type PlanTaxSaleLine } from '../../views/plan-tax-detail.ts';
 import { formatIndian } from '../../views/format.ts';
+import { PLAN_TWO_WAYS, type PlanTwoWays, type TwoWaysLine } from '../../views/plan-two-ways.ts';
 import { Group } from './group.tsx';
 
 const NA = PLAN_TAX_WORDS.unknown;
@@ -54,10 +58,19 @@ function Sales({ sales, family, open, onOpen }: { sales: readonly PlanTaxSaleLin
                 <td class="num">{rupees(s.value)}</td><td class="num">{s.way === 'left-out' ? '' : rupees(s.gain)}</td>
                 <td colSpan={2}>{s.wayText}</td>
               </tr>,
+              // D539: the units still inside their lock-in are no part of the sale: on a line of their own
+              ...(s.locked ? [
+                <tr key={`${s.key}-locked`} id={`plan-tax-sale-${s.key}-locked`}>
+                  {family ? <td /> : null}
+                  <td class="rb-indent-2">{PLAN_TAX_DETAIL.locked}</td><td />
+                  <td class="num">{units(s.locked.units)}</td><td class="num" /><td class="num" /><td class="num" />
+                  <td class="num">{rupees(s.locked.value)}</td><td class="num" /><td colSpan={2} />
+                </tr>,
+              ] : []),
               ...s.lots.map((l, j) => (
                 <tr key={`${s.key}-${j}`} id={`plan-tax-sale-${s.key}-lot-${j}`}>
                   {family ? <td /> : null}
-                  <td class="rb-indent-2">{PLAN_TAX_DETAIL.lot}</td>
+                  <td class="rb-indent-2">{l.term === 'locked' ? PLAN_TAX_DETAIL.lotLocked : PLAN_TAX_DETAIL.lot}</td>
                   <td>{l.boughtOnText}</td>
                   <td class="num">{units(l.units)}</td><td class="num">{each(l.unitCost)}</td><td class="num">{each(l.unitValue)}</td>
                   <td class="num">{rupees(l.cost)}</td><td class="num">{rupees(l.value)}</td><td class={`num${l.gain !== null && l.gain < 0 ? ' neg' : ''}`}>{rupees(l.gain)}</td>
@@ -72,8 +85,42 @@ function Sales({ sales, family, open, onOpen }: { sales: readonly PlanTaxSaleLin
   );
 }
 
-/** The block, as drawn for the plan's tax and the analyst's entries. `open`: the fold of the sales is open (the section keeps it). */
-export function PlanTaxBlock({ vm, choice, onChoice, open = false, onOpen = () => undefined }: { vm: PlanTaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; open?: boolean; onOpen?: (open: boolean) => void }) {
+/** CR-0082: the two ways under the plan's table: the lines of all investors, each investor's tax both ways (a family only), the basis. */
+function TwoWays({ ways }: { ways: PlanTwoWays }) {
+  const W = PLAN_TWO_WAYS;
+  const row = (l: TwoWaysLine, id: string) => (
+    <tr key={l.key} id={`${id}-${l.key}`} class={l.total ? 'lvl-grand' : undefined}>
+      <th scope="row">{l.cells[0]}</th>
+      {l.cells.slice(1).map((c, i) => <td key={i} class="num">{c}</td>)}
+    </tr>
+  );
+  return (
+    <div id="plan-tax-ways">
+      <div class="table-scroll" tabIndex={0} role="region" aria-labelledby="plan-tax-ways-caption">
+        <table class="data" id="plan-tax-ways-table">
+          <caption id="plan-tax-ways-caption">{W.caption}</caption>
+          <thead><tr>{W.heads.map((h, i) => <th key={h} scope="col" class={i === 0 ? undefined : 'num'}>{h}</th>)}</tr></thead>
+          <tbody>{ways.lines.map((l) => row(l, 'plan-tax-way'))}</tbody>
+        </table>
+      </div>
+      {ways.investors ? <div class="table-scroll" tabIndex={0} role="region" aria-labelledby="plan-tax-ways-investors-caption">
+        <table class="data" id="plan-tax-ways-investors">
+          <caption id="plan-tax-ways-investors-caption">{W.investorsCaption}</caption>
+          <thead><tr>{ways.investors.heads.map((h, i) => <th key={h} scope="col" class={i === 0 ? undefined : 'num'}>{h}</th>)}</tr></thead>
+          <tbody>{ways.investors.rows.map((l) => row(l, 'plan-tax-way-investor'))}</tbody>
+        </table>
+      </div> : null}
+      <details class="notes-fold" id="plan-tax-ways-basis" open>
+        <summary>{`${W.basisTitle} (${ways.notes.length})`}</summary>
+        {ways.notes.map((p) => <p key={p.id} class="muted" id={`plan-tax-ways-p-${p.id}`}><strong>{p.lead}</strong>{` ${p.text}`}</p>)}
+      </details>
+    </div>
+  );
+}
+
+/** The block, as drawn for the plan's tax and the analyst's entries. `open`: the fold of the sales is open (the section keeps it).
+ * `ways` (CR-0082): the two ways, where a sale has a later date (views/plan-two-ways.ts planTwoWays); null: nothing of them. */
+export function PlanTaxBlock({ vm, choice, onChoice, open = false, onOpen = () => undefined, ways = null }: { vm: PlanTaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; open?: boolean; onOpen?: (open: boolean) => void; ways?: PlanTwoWays | null }) {
   if (vm.kind === 'none') {
     return (
       <Group id="group-plan-tax" title={PLAN_TAX_DETAIL.title}>
@@ -110,6 +157,7 @@ export function PlanTaxBlock({ vm, choice, onChoice, open = false, onOpen = () =
         </table>
       </div>
       <p class="field-help" id="plan-tax-surcharge-help">{PLAN_TAX_DETAIL.surchargeHelp}</p>
+      {ways ? <TwoWays ways={ways} /> : null}
       <details class="notes-fold" id="plan-tax-basis" open>
         <summary>{`${PLAN_TAX_DETAIL.basisTitle} (${vm.paragraphs.length})`}</summary>
         {vm.paragraphs.map((p) => <p key={p.id} class="muted" id={`plan-tax-p-${p.id}`}><strong>{p.lead}</strong>{` ${p.text}`}</p>)}

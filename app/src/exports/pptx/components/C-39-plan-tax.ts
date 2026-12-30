@@ -5,7 +5,8 @@
 // One native table and one text box, sized to the page with the deck's own helpers (fit.ts, client-table.ts), as C-55.
 // No paragraph of the text is ever left off: it stands under the table while every paragraph has room there, the type going down to
 // the least of a dense table before a slide is added; where it has no room even then, the table keeps its page whole and the text
-// follows on a slide of its own.
+// follows on a slide of its own. CR-0082 (V-274): under the table the text gives way before the figures: it is set no larger than
+// the table's type, down to 10 pt for that reason (C39_LAYOUT.textFloor).
 // CR-0067: where the plan has sales with a later date, the two ways of the same sales stand here side by side, "All now" beside "In
 // stages", in a second native table. Its lines are the plan in stages' own (views/plan-stages-vm.ts stageCompare); this file prints
 // them and computes none. D529: in a deck that also holds What to Sell, and When, which gives the same comparison, the second table
@@ -27,10 +28,10 @@ import { xmlSafe } from '../postprocess.ts';
 import { slideProse } from '../prose.ts';
 import type { Box } from '../units.ts';
 import type { TableRowKind } from '../table-style.ts';
-import { formatIndian } from '../../../views/format.ts';
 import { PLAN_TAX, type PlanTaxVM } from '../../../views/plan-tax-vm.ts';
 import { stagesAlone, type PlanStagesVM, type StageCompareLine } from '../../../views/plan-stages-vm.ts'; // CR-0067, D529
 import { planTaxLines, planTaxPrinted, type PlanTaxPrinted } from '../../../views/plan-tax-detail.ts';
+import { PLAN_TWO_WAYS, twoWaysLines } from '../../../views/plan-two-ways.ts'; // CR-0082: one printing for the slide, the screen and the sheet
 import { drawBullets, fitBullets, type BulletPage, type RichBullet } from './C-44-portfolio-observations.ts';
 import { C54_LAYOUT, goldHeading, textNeed } from './C-54-weighted-analytics.ts';
 
@@ -49,6 +50,9 @@ export const C39_LAYOUT = {
   textSizes: [12, 11, 10, 9],
   /** The least type the paragraphs are drawn at while they were measured at 11 pt or more (as C-54 draws its own). */
   textMin: 11,
+  /** CR-0082 (V-274): the figures are not to be the smallest thing on the slide. Where the table's type would be under the text's, the
+   * text gives way first, down to this type and no further for that reason: under it the text goes only to save a slide (textSizes). */
+  textFloor: 10,
 } as const;
 
 type TaxOn = Extract<PlanTaxVM, { kind: 'tax' }>;
@@ -58,22 +62,19 @@ export type C39Line = { key: string; kind: TableRowKind; cells: string[] };
 export const C39_TABLE_HEAD = `${PLAN_TAX.tableHead} (${deckUnitName('lakh').toUpperCase()})`;
 
 /** CR-0067: over the table of the two ways, with the one unit of its amounts; and its column heads. */
-export const C39_STAGES = { head: 'ALL NOW, OR IN STAGES', heads: ['Metric', 'All now', 'In stages', 'Difference'] } as const;
+export const C39_STAGES = { head: 'ALL NOW, OR IN STAGES', heads: PLAN_TWO_WAYS.heads } as const;
 export const C39_STAGES_HEAD = `${C39_STAGES.head} (${deckUnitName('lakh').toUpperCase()})`;
 export type C39StageLine = { key: string; kind: TableRowKind; cells: string[] };
 /**
- * The lines of the two ways as the slide prints them: each amount is the line's own, in hundredths of a ₹ Lakh. A figure that is not
- * known reads "NA": never "Nil", and never the mark of nothing. A line gives its figures as printed, so one that comes to nothing in
- * the slide's unit reads 0.00, which is true of an amount of nothing and of one that only rounds to it. The one amount that is
- * nothing by its meaning reads "-": what selling everything now sells, and is taxed, in a later year. A side that has no figure of its
- * kind is empty (the part of the difference that is surcharge alone; the tax apart on gains that are at the slab rate if sold now).
- * `fy`: the review's financial year (the year everything falls in if sold now).
+ * The lines of the two ways as the slide prints them: the cells of views/plan-two-ways.ts twoWaysLines, which the screen and the
+ * sheet print too (CR-0082), in the slide's words for what is not known and for nothing. "NA" is never "Nil". An amount of exactly
+ * nothing has the mark the table of the investors gives it on this slide (V-274: "Nil" on a line of a tax, "-" on any other line);
+ * one that only rounds to nothing in the slide's unit reads 0.00; "-" stands too for what selling everything now sells, and is
+ * taxed, in a later year; a side that has no figure of its kind is empty. `fy`: the review's financial year (the year everything
+ * falls in if sold now).
  */
 export function c39StageLines(compare: readonly StageCompareLine[], fy: number): C39StageLine[] {
-  const apart = (id: string): boolean => id === 'band' || id === 'turned';
-  const laterYear = (id: string): boolean => /^(value|tax)-\d+$/.test(id) && Number(id.slice(id.indexOf('-') + 1)) !== fy;
-  const cell = (l: StageCompareLine, v: number | null, now = false): string => (v === null ? (apart(l.id) ? '' : DECK_EMPTY.unknown) : now && v === 0 && laterYear(l.id) ? DECK_EMPTY.none : formatIndian(v / 100));
-  return compare.map((l): C39StageLine => ({ key: l.id, kind: l.id === 'tax' ? 'grandTotal' : 'body', cells: [l.label, cell(l, l.allNow, true), cell(l, l.staged), cell(l, l.difference)].map(slideProse) }));
+  return twoWaysLines(compare, fy, { unknown: DECK_EMPTY.unknown, none: DECK_EMPTY.none, nil: C39_NIL }).map((l): C39StageLine => ({ key: l.key, kind: l.total ? 'grandTotal' : 'body', cells: l.cells.map(slideProse) }));
 }
 /** The two ways for a deck. `alone` (D529): the deck does not hold What to Sell, and When, so the comparison stands nowhere else in
  * it: it is drawn whatever room it takes, and `notes`, that slide's own words on the dates and the tax (views/plan-stages-vm.ts
@@ -151,7 +152,13 @@ export function renderC39(pptx: PptxPresentation, vm: TaxOn, opts: { logo: Logo 
       const f = fit(Math.max(textNeed(paragraphs, wText, z, measure) + L.heading + 4, stageNeed) + L.gap);
       if (f.pages.length > 1 && f.pages.length > bare().pages.length) continue; // the text may not cost the table a slide
       if (under(f).h < stageNeed) continue; // nor may the two ways stand lower than the page
-      const fitted = fitBullets(bullets, inside(beside(under(f))), C39_LAYOUT.textMax, INDENT, measure, Math.min(z, C39_LAYOUT.textMin));
+      // CR-0082 (V-274): nor may the text make the figures the smallest thing on the slide. Where the table's type comes out under the
+      // text's, the text gives way first: it is measured at the next smaller type, which leaves the table more room, down to the floor;
+      // and it is drawn no larger than the table's type, though never under the floor for that alone. (A text measured above the
+      // floor stands under a table of at least its own type, so the most it is drawn at is never under the least.)
+      if (z > C39_LAYOUT.textFloor && f.size < z) continue;
+      const most = Math.min(C39_LAYOUT.textMax, Math.max(C39_LAYOUT.textFloor, f.size));
+      const fitted = fitBullets(bullets, inside(beside(under(f))), most, INDENT, measure, Math.min(z, C39_LAYOUT.textMin));
       if (fitted.length === 1) { kept = f; below = fitted[0]!; break; }
     }
     // 2. No room for the text under the table at the least type: the text goes to a slide of its own (to more, if it must). The two

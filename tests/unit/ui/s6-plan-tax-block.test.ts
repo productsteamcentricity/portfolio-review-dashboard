@@ -3,6 +3,8 @@
 // cell, the sentences on how the estimate is made, every sale with the units sold and the purchases they are taken from, the
 // one line of what to load where there is no figure, and the surcharge rate entered in place (D469). The block is drawn in
 // Node (tests/helpers/render-tsx.ts) from the view-model of the synthetic books (tests/helpers/plan-tax-book.ts).
+// CR-0082: under the table, where a sale has a later date, the two ways: the lines of all investors, each investor's tax both ways,
+// the basis of the dates; nothing of them where no sale has a later date (tests/helpers/plan-stages-book.ts, through the store).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,13 +13,15 @@ import { h } from 'preact';
 import { REPO } from '../../helpers/sheetjs.ts';
 import type { PlanChange } from '../../../app/src/engine/tax/plan-tax.ts';
 import { PLAN_TAX, noPlanTax, planTaxOfReview, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
-import { planTaxOfState } from '../../../app/src/ui/store.ts';
+import { planStagesOfState, planTaxOfState } from '../../../app/src/ui/store.ts';
 import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxDetail, planTaxLines, surchargeBelow, surchargeBelowOf } from '../../../app/src/views/plan-tax-detail.ts';
 import { buildTaxVM, clientKeyOf, NO_TAX, type TaxChoice } from '../../../app/src/views/tax-vm.ts';
-import { worksheetVM } from '../../../app/src/views/worksheet-vm.ts';
+import { PLAN_TWO_WAYS, planTwoWays } from '../../../app/src/views/plan-two-ways.ts';
+import { withWhen, worksheetVM } from '../../../app/src/views/worksheet-vm.ts';
 import { loadTsx, render } from '../../helpers/render-tsx.ts';
 import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
 import { FUND, KIND, KINDS_BOOK, KINDS_SALES, ONE, PLAN_TAX_BOOK, SALES, TWO, sell } from '../../helpers/plan-tax-book.ts';
+import { FUND as STAGE_FUND, SOLD, STAGES_BOOK, sellWhole } from '../../helpers/plan-stages-book.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 type VNode = { type: unknown; props: Record<string, unknown> };
@@ -103,6 +107,18 @@ describe('the block "Tax of this plan"', () => {
     assert.ok(r.byId.get(`plan-tax-sale-${old.key}-lot-0`)!.endsWith(`(${PLAN_TAX_DETAIL.old})`));
     const elss = d.sales.find((s) => s.name === KIND.elss)!;
     assert.ok(r.byId.get(`plan-tax-sale-${elss.key}-lot-1`)!.includes('In lock-in: in no figure'));
+    // D539: the tax saver fund, 200 units worth Rs 150 each, of which the 100 bought on 15 Jan 2024 are still in their lock-in. What
+    // is sold is the other 100 units, Rs 15,000: the sale's own line says so, the units in lock-in stand on a line of their own, and
+    // their purchase is not called taken
+    assert.ok(r.byId.get(`plan-tax-sale-${elss.key}`)!.startsWith(`${KIND.elss} Sold 100.000 150.0000 15,000.00 `), r.byId.get(`plan-tax-sale-${elss.key}`));
+    assert.equal(r.byId.get(`plan-tax-sale-${elss.key}-locked`), 'In lock-in: not sold, in no figure 100.000 15,000.00');
+    assert.ok(r.byId.get(`plan-tax-sale-${elss.key}-lot-0`)!.startsWith('Purchase taken 15 Jan 2023 100.000 100.0000 150.0000 10,000.00 15,000.00 5,000.00 Long term'), r.byId.get(`plan-tax-sale-${elss.key}-lot-0`));
+    assert.ok(r.byId.get(`plan-tax-sale-${elss.key}-lot-1`)!.startsWith('Purchase in lock-in 15 Jan 2024 100.000 100.0000 150.0000 10,000.00 15,000.00 5,000.00 In lock-in: in no figure'), r.byId.get(`plan-tax-sale-${elss.key}-lot-1`));
+    assert.equal(r.byId.get(`plan-tax-sale-${noCost.key}-locked`), undefined, 'no such line where nothing is in a lock-in');
+    // and the table counts what can be sold, as the slide: 19,20,000 of sales less the 15,000 in lock-in
+    const own = planTaxLines(on, PLAN_TAX_WORDS)[0]!;
+    assert.equal(own.cells[1], '19.05');
+    assert.ok(r.byId.get(`plan-tax-row-${own.key}`)!.startsWith(`${own.cells[0]} 19.05 `), r.byId.get(`plan-tax-row-${own.key}`));
     assert.equal(r.byId.get('plan-tax-row-total'), undefined, 'one investor has no total row');
   });
   test('D469: the surcharge rate of an investor, typed in place: the choice it gives, and what stands beside the field', async () => {
@@ -181,6 +197,54 @@ describe('where the figure cannot be given: one line, never silence, never an es
   test('the plan sells nothing: the block says that no tax arises', async () => {
     const r = await draw(noPlanTax('sale'));
     assert.equal(r.byId.get('plan-tax-none'), 'No holding is sold, so no tax or exit load arises.');
+  });
+});
+
+describe('CR-0082: the two ways under the table, where a sale of the plan has a later date', () => {
+  test('a family: the lines of all investors as the slide prints them, each investor both ways, and the basis of the dates', async () => {
+    const store = tabStore(STAGES_BOOK);
+    sellWhole(SOLD)(store);
+    const s = store.get(), tax = planTaxOfState(s)!, ways = planTwoWays(tax, planStagesOfState(s))!; // as the section asks (ui/sections/s6-rebalancing.tsx)
+    const { PlanTaxBlock } = await loadTsx(BLOCK) as { PlanTaxBlock: unknown };
+    const r = render(h(PlanTaxBlock as never, { vm: tax, choice: s.tax, onChoice: () => undefined, ways }));
+    // the lines of all investors: the second table of Cost and Tax Impact, cell for cell (a side with no figure of its kind is empty)
+    assert.equal(r.byId.get('plan-tax-ways-caption'), PLAN_TWO_WAYS.caption);
+    assert.ok(r.byId.get('plan-tax-ways-table')!.startsWith(`${PLAN_TWO_WAYS.caption} ${PLAN_TWO_WAYS.heads.join(' ')} Value sold in 2026-27 210.50 190.00 -20.50`), r.byId.get('plan-tax-ways-table'));
+    for (const l of ways.lines) assert.equal(r.byId.get(`plan-tax-way-${l.key}`), l.cells.filter((c) => c !== '').join(' '));
+    assert.equal(r.byId.get('plan-tax-way-tax'), 'Tax with surcharge and cess 10.98 10.71 -0.27');
+    // by investor: the tax if sold now (Cost and Tax Impact) beside the tax of each year in stages (What to Sell, and When), by hand
+    // in tests/helpers/plan-stages-book.ts; the total is drawn as the plan's total
+    assert.equal(r.byId.get('plan-tax-ways-investors-caption'), PLAN_TWO_WAYS.investorsCaption);
+    assert.ok(r.byId.get('plan-tax-ways-investors')!.includes('Investor All now: Tax with surcharge and cess In stages: Tax 2026-27 In stages: Tax 2027-28, at today\'s rates'), r.byId.get('plan-tax-ways-investors'));
+    assert.deepEqual(['c0', 'c1', 'total'].map((k) => r.byId.get(`plan-tax-way-investor-${k}`)), [`${ONE} 9.28 8.98 0.08`, `${TWO} 1.70 1.59 0.06`, 'Total 10.98 10.57 0.14']);
+    assert.equal(r.elements.filter((e) => e === 'tr.lvl-grand').length, 3, 'the total of the plan\'s table, of the lines and of the investors');
+    // the basis, open under the tables: the dates and how they are set, the value of a unit for every date, next year's rates as an assumption
+    assert.ok(r.byId.get('plan-tax-ways-basis')!.startsWith(`${PLAN_TWO_WAYS.basisTitle} (2) In stages. The dates: now, 30 Sep 2026; about 25 Mar 2027; from 6 May 2027.`), r.byId.get('plan-tax-ways-basis'));
+    for (const p of ways.notes) assert.equal(r.byId.get(`plan-tax-ways-p-${p.id}`), `${p.lead} ${p.text}`);
+    const dates = r.byId.get('plan-tax-ways-p-dates')!;
+    for (const said of ['Each unit is sold on the first of these dates on which it is long term, the oldest units first.', 'NAV: market value over units on 30 Sep 2026, used for every date; later amounts move with the market.',
+      '2027-28: its rules are not confirmed; this year\'s rates are used and no exemption is assumed for that year.']) assert.ok(dates.includes(said), said);
+    // after the plan's own table and its fields, before the folds of the plan's basis and of its sales
+    const ids = [...r.byId.keys()], at = (id: string): number => ids.indexOf(id);
+    assert.ok(at('plan-tax-table') >= 0 && at('plan-tax-table') < at('plan-tax-ways-table') && at('plan-tax-ways-table') < at('plan-tax-ways-investors') && at('plan-tax-ways-investors') < at('plan-tax-ways-basis')
+      && at('plan-tax-ways') < at('plan-tax-basis'), ids.join(' '));
+  });
+  test('a date set by the adviser is said in the basis; with every sale set to now the block shows nothing of the two ways', async () => {
+    const store = tabStore(STAGES_BOOK);
+    sellWhole(SOLD)(store);
+    const { PlanTaxBlock } = await loadTsx(BLOCK) as { PlanTaxBlock: unknown };
+    const setNow = (only: number | null): void => store.get().scenario.plan.rows.forEach((row, i) => { const to = only === null || i === only ? withWhen(row, 'now') : null; if (to) store.dispatch({ type: 'plan-row-change', id: row.id, row: to }); });
+    const drawn = () => { const s = store.get(), tax = planTaxOfState(s)!, ways = planTwoWays(tax, planStagesOfState(s)); return { ways, r: render(h(PlanTaxBlock as never, { vm: tax, choice: s.tax, onChoice: () => undefined, ways })) }; };
+    setNow(0);
+    const one = drawn();
+    assert.ok(one.r.byId.get('plan-tax-ways-basis')!.startsWith(`${PLAN_TWO_WAYS.basisTitle} (3)`));
+    assert.equal(one.r.byId.get('plan-tax-ways-p-set'), `When to sell, as set in the plan. Now: ${STAGE_FUND.flexi}.`);
+    assert.match(one.r.byId.get('plan-tax-ways-p-dates')!, /Where the plan sets a date, that date stands/);
+    setNow(null);
+    const all = drawn();
+    assert.equal(all.ways, null);
+    assert.ok(all.r.byId.get('plan-tax-table') !== undefined && all.r.byId.get('plan-tax-ways') === undefined && all.r.byId.get('plan-tax-ways-table') === undefined);
+    assert.equal(all.r.elements.filter((e) => e === 'tr.lvl-grand').length, 1, 'the plan\'s own total alone');
   });
 });
 

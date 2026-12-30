@@ -4,6 +4,37 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Added (W-312, CR-0082, new dashboard's Rebalancing screen and workbook; in review: figures on the screen and in a file, merged only with the financial review's GO and the owner's yes)
+- **"All now, or in stages" under the block "Tax of this plan" of section 6,** where a sale of the plan has a later date: the lines
+  the slide Cost and Tax Impact prints (the value sold and the tax of each financial year, the gains by term, the tax with surcharge
+  and cess, the difference), for a family each investor's tax if everything is sold now beside his tax of each year in stages, and
+  the basis: the dates and how they are set, the value of a unit used for every date, next year's rates as an assumption. Where the
+  adviser has set "When to sell" on a sale, the basis names the sale. The analyst sees before the export what the client's slides say.
+- **The same on the sheet "Tax of the plan",** a line a figure, and behind it each sale, what it sells on each date, and every
+  purchase sold on that date with its units and its term on that date; then the tax that falls to the sale in each financial year,
+  in rupees. A figure the slides do not have ("NA", a tax at the slab rate) is a blank cell with the slide's word beside it, never
+  a zero.
+- **Nothing of it where no sale has a later date:** the block and the sheet are then as they were.
+- No figure is worked anew: the lines are the plan in stages' own, printed by one function for the slide, the screen and the sheet
+  (`views/plan-two-ways.ts`). Record: `docs/change-requests/CR-0082-two-ways-screen-workbook.md`.
+
+### Changed (W-312, CR-0082, six points from the financial review of the tax join, on the slides Cost and Tax Impact and What to Sell, and When, the block of section 6 and the sheet "Tax of the plan"; in review as above)
+- **Units still inside a lock-in are in no value (D539).** "Value redeemed" counts what can be sold, as the second table of the
+  slide and What to Sell, and When already did: an investor reads one value in both tables and on both slides, and the sentence
+  that such units are in no figure is true of every figure. On the screen and on the sheet a sale is what is sold; the units in a
+  lock-in stand on a line of their own, outside every total, and a purchase among them is named "Purchase in lock-in".
+- **One mark for nothing on Cost and Tax Impact:** in the second table a tax of exactly nothing reads "Nil" and another amount of
+  exactly nothing "-", as in the investors' table above it; 0.00 stays for a figure that only rounds to nothing.
+- **The years of the tax in stages add up by the rule of the investors:** the hundredth their roundings miss is taken by the year
+  nearest to rounding the other way, not by the largest year (a tax of ₹62,400 and ₹9,490, ₹71,890 in all, reads 0.62 and 0.10
+  for 0.72; before 0.63 and 0.09).
+- **"Of these, at the slab rate, in no tax figure"** is the name of the line under "Short-term gains", which holds those gains
+  already (before: "Gains at the slab rate, in no tax figure").
+- **The text of Cost and Tax Impact gives way before the figures:** it is set a type smaller while the investors' table would
+  stand under it, down to 10 pt, and above 10 pt it is no larger than that table's figures.
+- **A deck without What to Sell, and When** no longer carries that slide's sentence on the value of a unit ("NAV: ..."), the name
+  of a column Cost and Tax Impact does not have. The screen and the sheet keep it.
+
 ### Added (W-293, CR-0066, new dashboard's Rebalancing screen, workbook and Taxation tab; in review: a calculation on the screen and in a file, merged only with the financial review's GO and the owner's yes)
 - **"Tax of this plan", a block under the plan's table of section 6:** what the slide Cost and Tax Impact shows, for each investor and
   the family (the same table, cell for cell, and the same sentences on how the estimate is made and what it leaves out), and one click

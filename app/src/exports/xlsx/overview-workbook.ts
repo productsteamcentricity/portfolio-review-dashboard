@@ -497,7 +497,7 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   if (input.proposedFunds) sheets.push(proposedFundsSheet(input.proposedFunds)); // W-191
   if (input.rebalancingAnalytics) sheets.push(rebalancingAnalyticsSheet(input.rebalancingAnalytics)); // CR-0052
   const planTax = input.planTax?.vm ?? null; // CR-0066: with its figures only (else the Read Me names the sheet as left out)
-  if (planTax !== null && planTax.kind === 'tax') sheets.push(planTaxSheet(planTax));
+  if (planTax !== null && planTax.kind === 'tax') sheets.push(planTaxSheet(planTax, input.planTax?.stages ?? null));
   if (input.aiAnalyst) sheets.push(aiAnalystSheet(input.aiAnalyst)); // W-178
   sheets.push(auditLogSheet(ctx));
   return { ctx, sheets };

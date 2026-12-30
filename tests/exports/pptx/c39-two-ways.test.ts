@@ -8,12 +8,15 @@
 // What to Sell, and When in the deck: on the right of the text under the table (1, 2, 4 investors); not at all where they would cost a
 // slide (8, 12: one slide, as without them, and no sentence points to the other slide); beside the text on the slide the text has of
 // its own anyway (16). Without that slide: wherever they have room, whatever it takes. Every paragraph is drawn in each case, and
-// every cell of the second table is the line's own. Invented books (tests/helpers/plan-tax-book.ts).
+// every cell of the second table is the line's own. (4) CR-0082, from the review of the join (V-274): units still in a lock-in are in
+// no value of either table (D539); a tax of exactly nothing reads "Nil" in both tables and another amount of nothing "-"; the text is
+// set no larger than the investors' figures, down to 10 pt; and a deck without What to Sell, and When has no sentence on that slide's
+// column of the value of a unit. Invented books (tests/helpers/plan-tax-book.ts, tests/helpers/plan-stages-book.ts).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckInputsOf, type Store } from '../../../app/src/ui/store.ts';
-import { C39_LAYOUT, C39_STAGES, C39_STAGES_HEAD, c39StageLines, c39StagesOf } from '../../../app/src/exports/pptx/components/C-39-plan-tax.ts';
+import { C39_LAYOUT, C39_STAGES, C39_STAGES_HEAD, c39Printed, c39StageLines, c39StagesOf } from '../../../app/src/exports/pptx/components/C-39-plan-tax.ts';
 import { richLines } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
 import { FIT } from '../../../app/src/exports/pptx/fit.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -23,7 +26,8 @@ import type { PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
 import { FUND_HEADER, toWorkbook } from '../../fixtures/make-irr-files.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
 import { deckOfBook, type BookDeck } from '../../helpers/deck-books-run.ts';
-import { AMBER, KINDS_VALUE_BOOK, KINDS_VALUE_SALES, familyOf, sell } from '../../helpers/plan-tax-book.ts';
+import { AMBER, ELM, JOIN, JOIN_BOOK, KINDS_VALUE_BOOK, KINDS_VALUE_SALES, familyOf, sell } from '../../helpers/plan-tax-book.ts';
+import { COSTS_MORE, FUND as STAGE_FUND, ONE, SOLD, STAGES_BOOK, TWO } from '../../helpers/plan-stages-book.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import type { TabBook } from '../../helpers/tax-tab-book.ts';
 import { assertContentArea } from './sheet-deck.ts';
@@ -71,13 +75,16 @@ describe('the lines of the two ways as the slide prints them', () => {
     } as unknown as PlanStagesVM);
     const lines = [{ key: 'tax', kind: 'grandTotal', cells: ['Tax with surcharge and cess', '0.96', '0.70', '-0.26'] }];
     assert.deepEqual(c39StagesOf(stages(null), true), { lines, alone: false, notes: [] }, 'with that slide in the deck: the lines, and nothing to say here');
-    // without it: the dates, how they are set, and the lines of that slide's footnote on the value of a unit and on the later year, in
-    // one paragraph; then its paragraph on the tax. Its lines on the funds' shares and on the exit load stay with it, and what neither
-    // total has is not repeated (Cost and Tax Impact names it for its own figures)
-    assert.deepEqual(c39StagesOf(stages(null), false), { lines, alone: true, notes: [
-      { id: 'dates', lead: 'In stages.', text: `The dates: now, 30 Sep 2026; from 6 May 2027. Each unit is sold once it is long term, the oldest units first. ${foot[0]} ${foot[1]}` },
+    // without it: the dates, how they are set, and the line of that slide's footnote on the later year, in one paragraph; then its
+    // paragraph on the tax. Its lines on the funds' shares and on the exit load stay with it, and what neither total has is not
+    // repeated (Cost and Tax Impact names it for its own figures). V-274: nor is its line on the value of a unit, which opens with the
+    // name of a column this slide does not have (before: that sentence stood here, "Value of one unit: ...")
+    const alone = c39StagesOf(stages(null), false)!;
+    assert.deepEqual(alone, { lines, alone: true, notes: [
+      { id: 'dates', lead: 'In stages.', text: `The dates: now, 30 Sep 2026; from 6 May 2027. Each unit is sold once it is long term, the oldest units first. ${foot[1]}` },
       tax,
     ] });
+    assert.ok(!alone.notes.some((p) => p.text.includes('Value of one unit') || p.text.includes('market value over units')), 'no sentence on a column the slide does not have');
     for (const withDates of [true, false]) {
       assert.equal(c39StagesOf(stages('Every sale is set to now: the tax is on Cost and Tax Impact.'), withDates), null, 'no sale has a later date: the two ways are one');
       assert.equal(c39StagesOf({ kind: 'none', reason: 'nothing to sell yet' }, withDates), null);
@@ -175,7 +182,54 @@ describe('where the two ways stand: the second table has its place, and still no
     const d = await family(n, true), r = assertWays(d, n, true);
     assert.deepEqual([r.slides, r.place], [pages, place], JSON.stringify(r));
     assert.ok(r.size >= least, `the text at ${r.size} pt, measured at ${least}`);
+    // V-274: no sentence on the value of a unit, which the other slide's footnote says under the name of its own column
+    assert.ok(textsOf(slidesOf(d)).every((o) => !/\bNAV\b|market value over units/.test(o.text)), 'no sentence on a column this slide does not have');
+    assert.ok(stagesOf(d).foot.some((t) => /^NAV( or price)?: market value over units/.test(t)), 'the other slide\'s footnote has it');
     // the same figures as the deck that holds the other slide prints there: the lines are the plan's, whatever the deck holds
     assert.deepEqual(stagesOf(d).compare, stagesOf(await family(n)).compare);
+  });
+});
+
+/** The cells of a table of the slide, by its name. */
+const cellsOf = (slides: Slides, name: string): string[][] => slides.flatMap((sl) => sl.tables.filter((t) => t.name === name)).flatMap((t) => t.rows.map((r) => r.cells.map((c) => c.text)));
+/** The type a table's figures are set in: its first row of figures. */
+const typeOf = (t: Slides[number]['tables'][number]): number => t.rows[1]!.cells[1]!.runs[0]!.size as number;
+
+describe('V-274, on the slide: one value in both tables, one mark for nothing, and the text gives way before the figures', () => {
+  test('D539, units still in a lock-in: the investors\' table and the two ways count what can be sold, and the sentence that they are in no figure is true', async () => {
+    // by hand (tests/helpers/plan-stages-book.ts): One sells 1,71,50,000. Two's plan names 42,60,000, of which the tax saver fund's 4,000
+    // units of 20 Nov 2025, 3,60,000, are still in their lock-in: 39,00,000 can be sold. In all 2,10,50,000, 1,90,00,000 of it in 2026-27
+    // in stages (before: 42.60 and 214.10 in the first table beside 210.50 in the second)
+    const d = await deckOf(STAGES_BOOK, 2, SOLD.map((n) => [n, 10000] as const)), slides = slidesOf(d);
+    assert.deepEqual(cellsOf(slides, 'C-39 table').slice(1).map((r) => r.slice(0, 2)), [[ONE, '171.50'], [TWO, '39.00'], ['Total', '210.50']]);
+    assert.deepEqual(cellsOf(slides, 'C-39 stages table')[1], ['Value sold in 2026-27', '210.50', '190.00', '-20.50']);
+    assert.ok(textsOf(slides).some((o) => o.text.includes(slideProse('₹3.60 L of the sales is in units still inside their lock-in, which cannot be sold yet and are in no figure.'))), 'the first paragraph names what is in no figure');
+    // and What to Sell, and When, the next slide, has the same value for each investor and in all (hundredths of a lakh)
+    assert.deepEqual(stagesOf(d).rows.filter((r) => r.kind !== 'sale').map((r) => [r.name, r.value]), [[ONE, 17150], [TWO, 3900], ['Total', 21050]]);
+    assert.deepEqual(c39Printed(vmOf(d)).map((p) => p.at.redeemed), [17150, 3900, 21050]);
+  });
+  test('a tax of exactly nothing reads "Nil" in both tables, another amount of nothing "-", and no cell of them 0.00', async () => {
+    // invented (tests/helpers/plan-stages-book.ts COSTS_MORE): sold now, a short-term loss of 5,00,000 takes the gain of 4,00,000, so no
+    // tax; in stages the gain waits for May 2027, long term by then: 4,00,000 x 12.5% and cess, 52,000
+    const d = await deckOf(COSTS_MORE, 1, [[STAGE_FUND.value, 10000], [STAGE_FUND.flexi, 10000]]), slides = slidesOf(d);
+    assert.deepEqual(cellsOf(slides, 'C-39 table').slice(1), [[ONE, '35.00', '-', '4.00', '4.00', '-', '-', 'Nil', 'Nil', 'Nil']]);
+    const ways = cellsOf(slides, 'C-39 stages table');
+    assert.deepEqual(ways.slice(1), [
+      ['Value sold in 2026-27', '35.00', '15.00', '-20.00'], ['Value sold in 2027-28', '-', '20.00', '20.00'],
+      ['Long-term gains', '-', '4.00', '4.00'], ['Short-term gains', '4.00', '-', '-4.00'],
+      ['Tax 2026-27', 'Nil', 'Nil', 'Nil'], [slideProse('Tax 2027-28, at today\'s rates'), '-', '0.52', '0.52'], ['Tax with surcharge and cess', 'Nil', '0.52', '0.52'],
+    ]);
+    for (const r of ways) assert.ok(!r.includes('0.00'), r.join(' | '));
+  });
+  /** Invented (tests/helpers/plan-tax-book.ts, the fifth book): each investor sells an exchange-traded fund bought in three lots, so
+   * the plan has later dates and the slide its second table; the text is short, so both stand under the investors' table. */
+  const short = (n: number): Promise<BookDeck> => deckOf(familyOf(JOIN_BOOK, ELM, n), n, [[JOIN.etf, 10000]]);
+  for (const n of [2, 8]) test(`${n} investors, the two ways on the slide: the text is set no larger than the investors' figures, and for that no smaller than 10 pt`, async () => {
+    const slides = slidesOf(await short(n));
+    const main = slides[0]!.tables.find((t) => t.name === 'C-39 table')!, ways = slides[0]!.tables.find((t) => t.name === 'C-39 stages table'), text = textsOf(slides)[0]!;
+    assert.ok(slides.length === 1 && ways !== undefined && slides[0]!.shapes.includes(text), 'one slide: the table, the two ways and the text');
+    const figures = typeOf(main), size = text.runs[0]!.size as number;
+    assert.ok(size <= Math.max(C39_LAYOUT.textFloor, figures) + 1e-9, `${n} investors: the text at ${size} pt, the investors' figures at ${figures} pt, the two ways at ${typeOf(ways)} pt`);
+    assert.ok(size >= C39_LAYOUT.textFloor, `${n} investors: the text at ${size} pt`);
   });
 });
