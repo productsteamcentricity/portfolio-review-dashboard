@@ -10,6 +10,7 @@ import { STATUS } from '../model/status.ts';
 import { STATUS_PHRASE, plainText, plural } from './format.ts';
 import { buildMatchingSection, type MatchingVM } from './matching.ts';
 import type { MatchReport } from '../engine/match/resolve-holdings.ts';
+import type { ConfirmedNames } from '../engine/match/near-names.ts';
 
 
 export type ImportCount = { id: string; label: string; value: number };
@@ -100,8 +101,8 @@ function question(q: XirrUnitQuestion): QuestionVM {
   };
 }
 
-/** The import report of one base file. */
-export function buildImportReport(source: SourceFile, base: BaseFileImport, match: MatchReport | null = null): ImportReportVM {
+/** The import report of one base file. `names` (CR-0075): the fund names the analyst confirmed. */
+export function buildImportReport(source: SourceFile, base: BaseFileImport, match: MatchReport | null = null, names: ConfirmedNames = {}): ImportReportVM {
   const c = base.counts;
   const sheet = base.sheet;
   const summary = sheet
@@ -156,6 +157,6 @@ export function buildImportReport(source: SourceFile, base: BaseFileImport, matc
     skipped,
     excluded,
     questions: base.questions.map(question),
-    matching: buildMatchingSection(match, base.holdings),
+    matching: buildMatchingSection(match, base.holdings, names),
   };
 }

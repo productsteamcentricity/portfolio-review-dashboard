@@ -91,6 +91,16 @@ export function auditEdit(now: Clock, field: 'family-label' | 'client-labels' | 
   return { at: now(), kind: 'edit', summary: EDIT_SUMMARY[field](count), detail: { field, count } };
 }
 
+/** CR-0075: a misspelt fund name of the file confirmed as a fund of the lists, or taken back: how many holdings it names, never the name. */
+export function auditFundName(now: Clock, e: { action: 'confirmed' | 'taken-back'; holdings: number }): Omit<AuditEntry, 'id'> {
+  const of = `${e.holdings} ${e.holdings === 1 ? 'holding' : 'holdings'}`;
+  return {
+    at: now(), kind: 'edit',
+    summary: e.action === 'confirmed' ? `The analyst confirmed the fund of a misspelt name (${of}).` : `The analyst took back a confirmed fund name (${of}).`,
+    detail: { field: 'fund-name', action: e.action, count: e.holdings },
+  };
+}
+
 /** W-132: a committed change of the analyst's rebalancing plan; CR-0073: the plan saved to a file, and a saved plan loaded. */
 export type PlanEditAction = 'row-added' | 'row-changed' | 'row-removed' | 'cash-on' | 'cash-off' | 'saved' | 'loaded';
 

@@ -24,7 +24,8 @@ import { auditExport } from '../../app/src/services/audit-log.ts';
 import { deckFileName, workbookFileName } from '../../app/src/views/labels.ts';
 import { buildOverviewVM } from '../../app/src/views/overview.ts';
 import { loadSheetJS } from './sheetjs.ts';
-import { committedMatchContext } from './match-blocks.ts';
+import { committedMatchContext, committedNearContext } from './match-blocks.ts';
+import { withNearNames } from '../../app/src/engine/match/near-names.ts';
 import { matchLoaded } from '../../app/src/engine/match/resolve-holdings.ts';
 import { loadMonitor, type MonitorSheetJS } from '../../app/src/ingest/load-monitor.ts';
 import { loadPaPerformance } from '../../app/src/ingest/pa-performance.ts'; // W-190
@@ -132,7 +133,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
     // M3a returns (NB-03): the transactions (IRR) file reader, as the browser wiring has it.
     loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, xlsx, { now }),
     loadCgFile: (bytes, fileName, opts) => loadCgFile(bytes, fileName, xlsx, { ...opts, now }), // CR-0069, as ui/wiring.ts
-    matchHoldings: (loaded, overrides) => matchLoaded(loaded, committedMatchContext(overrides)),
+    matchHoldings: (loaded, overrides) => { const ctx = committedMatchContext(overrides); return withNearNames(matchLoaded(loaded, ctx), () => committedNearContext(ctx, overrides)); }, // CR-0075, as ui/wiring.ts
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null, FILE_BLOCK_TEXT), // as ui/wiring.ts (W-67)
     fundList: (holdings, uploads, overrides) => worksheetFundList(performanceSourcesFrom(uploads, FILE_BLOCK_TEXT), lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT), holdings, packCodesByName(FILE_BLOCK_TEXT).codesByName), // as ui/wiring.ts (W-136)
     loadMonitor: (kind, bytes, fileName, regular) => kind === 'pms-aif'

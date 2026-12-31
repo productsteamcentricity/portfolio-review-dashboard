@@ -4,6 +4,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Added (W-303, CR-0075, new dashboard, section 1 and the Downloads panel; in review)
+- **A fund name the app cannot match:** the import report offers the nearest name of the app's own lists beside it, at most three, with the word
+  that differs ("The file says "Stategy", the list "Strategy"."), and a button "Use this fund". Nothing is matched without the click, and it can be
+  taken back. Near means one slip in one word: never another plan, index, year, series or theme.
+- **A name whose slip leaves it with another fund of the house** is listed apart, "Matched, but the spelling points to another fund", with the same
+  button; the match stays until the click.
+- A confirmed name has the list's spelling everywhere, in the transactions file too: the review is the one of a file that spells the name right. The
+  import report says that the analyst confirmed it.
+- **Beside the downloads** a quiet block names each fund still unmatched, whatever its size, its share of the portfolio and what the deck has nothing
+  to show of for it; a second one, only when there is such a fund, a fund whose spelling points to another one than the deck has the figures of. They
+  hold up no download.
+- The owner's matching rule, the deck's slides and the current dashboard are unchanged. Not done: a confirmed name kept for later reviews.
+  Record: [CR-0075](docs/change-requests/CR-0075-fund-name-not-matched.md).
+
 ### Changed (W-300, CR-0072, new dashboard: slides, workbook and screen; in review)
 - **Portfolio Holdings: "Total Gain/Loss" is headed "Unrealised Gain/Loss"** on the slide, the screen and in the workbook's client sheets. The figure is as it was:
   market value less the amount invested in the units still held. The foot says that the file's XIRR also counts units sold earlier, so the two can differ in sign.
