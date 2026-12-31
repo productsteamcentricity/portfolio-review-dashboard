@@ -269,8 +269,8 @@ const shortCaption = (caption: string): string => {
 };
 /** A note in fewer words: what a date is implied by, and how many holdings a note counts, stay on the screen and in the workbook. */
 const brief = (x: string): string => (x.startsWith('\u2021 ') && x.includes(': ') ? `${x.slice(0, x.indexOf(': '))}.`
-  : x.replace(/ \(the portfolio file's rows imply more than one valuation date\)|, the valuation date implied by the portfolio file/, '')
-    .replace(', and its benchmark the same way, computed from', ', from').replace("file's purchase rows", "file's rows"));
+  : x.replace(/ \(the portfolio file's rows imply more than one valuation date\)|, the valuation date implied by the portfolio file/, () => '')
+    .replace(', and its benchmark the same way, computed from', () => ', from').replace("file's purchase rows", () => "file's rows"));
 
 /** A row's texts as the client deck prints them, column by column; `marks` are the name markers whose note the slide prints. */
 function deckTexts(r: HoldingsRowVM, cols: readonly Col[], marks: ReadonlySet<string>, partMark: boolean): string[] {
