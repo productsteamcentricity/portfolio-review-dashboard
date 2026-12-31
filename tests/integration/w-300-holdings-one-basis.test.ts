@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import type { BookRow } from '../fixtures/make-books.ts';
 import type { Holding } from '../../app/src/model/holding.ts';
 import type { Review } from '../../app/src/model/review.ts';
-import { ABSOLUTE_NOTE_DECK, buildHoldingsVM, UNITS_SOLD, xirrCaption, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { absoluteNoteDeck, buildHoldingsVM, UNITS_SOLD, xirrCaption, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { withMark } from '../../app/src/views/note-mark.ts';
 import { BOTH_LISTS, buildBaseContributionsVM, LAGGARDS_NOTE, NO_CONTRIBUTOR_TEXT, WEIGHTED_FOLIOS } from '../../app/src/views/returns.ts';
 import type { ReturnsScopeVM } from '../../app/src/views/returns-vm.ts';
 import { FUND_ROWS_KEPT, renderC21, rowsBeforeSameFund } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
@@ -60,7 +61,7 @@ describe('CR-0072 (1): the gain of the units still held, under its own name, and
   test('the caption says it once on the screen, and the foot of the slide has it in its two lines', async () => {
     assert.equal(screen.clients[0]!.caption, `${xirrCaption('base')} ${UNITS_SOLD}`);
     const { inv } = await deckOf((p) => renderC21(p, deck, { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Sep 2026' }));
-    assert.equal(footOf(inv.slides[0]!), `Portfolio as on 30 Sep 2026. ${xirrCaption('base', true)} ${UNITS_SOLD} w: weighted by market value, from the portfolio file's XIRR; benchmark XIRR the same way.`);
+    assert.equal(footOf(inv.slides[0]!), `Portfolio as on 30 Sep 2026. ${xirrCaption('base', true)} ${UNITS_SOLD} * Total rows: XIRR and benchmark XIRR are averages of the portfolio file's figures, weighted by market value.`);
     assertLint(inv.slides[0]!);
   });
 
@@ -83,13 +84,14 @@ describe('CR-0072 (1): the gain of the units still held, under its own name, and
     const vm = buildHoldingsVM(three, { deck: true });
     const { inv } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Sep 2026' }));
     const f = footOf(inv.slides[0]!);
-    for (const s of ['c: XIRR (annualised) computed from the portfolio file\'s purchase rows, to 30 Sep 2026, the valuation date implied by the portfolio file.', ABSOLUTE_NOTE_DECK, 'each holding\'s from the portfolio file; a row of several holdings is their average weighted by market value (w).', UNITS_SOLD]) assert.ok(f.includes(s), `${s} not in: ${f}`);
+    // CR-0086: each note names its rows; the date the file implies is the as-on date, so it stands without that word
+    for (const s of ["* XIRR (annualised) computed from the portfolio file's rows, to 30 Sep 2026: Bandhan Flexi Cap Fund-Reg(G).", absoluteNoteDeck('Axis Flexi Cap Fund-Reg(G)'), "each holding's from the portfolio file.", "* Beside a total row's figure: its holdings' average, weighted by market value.", UNITS_SOLD]) assert.ok(f.includes(s), `${s} not in: ${f}`);
     assert.ok(footnoteFits(f, cambria));
     // on the screen and in the workbook, where there is room, each mark keeps its whole note
-    assert.ok(buildHoldingsVM(three).clients[0]!.notes.some((x) => x.startsWith('a: absolute return (held under one year), and its benchmark the same way, computed from the base file\'s purchase rows, to 30 Sep 2026')));
-    // with the mark `a` alone, the slide's note names the rows and the date itself
+    assert.ok(buildHoldingsVM(three).clients[0]!.notes.some((x) => x.startsWith('* Absolute return (held under one year), and its benchmark the same way, computed from the base file\'s purchase rows, to 30 Sep 2026')));
+    // with the absolute return alone, the slide's note names the rows and the date itself
     const alone = buildHoldingsVM(computed(['absolute', 'absolute']), { deck: true }).clients[0]!.notes;
-    assert.ok(alone.some((x) => x.startsWith('a: ') && x.includes('computed from the portfolio file\'s purchase rows, to 30 Sep 2026')), alone.join(' | '));
+    assert.ok(alone.some((x) => x.startsWith('* ') && x.includes('computed from the portfolio file\'s purchase rows, to 30 Sep 2026')), alone.join(' | '));
   });
 });
 
@@ -182,7 +184,7 @@ describe('CR-0072 (2): one fund\'s folios stand together', () => {
 describe('CR-0072 (3): contributors and laggards, one line for a fund across its folios, every laggard on one basis', () => {
   const family = (review: Review, performance: unknown = null): ReturnsScopeVM => buildBaseContributionsVM(review, performance as never).scopes.find((s) => s.kind === 'family')!;
   const rows = (s: ReturnsScopeVM, id: 'contributors' | 'laggards'): string[][] => s.lists.find((l) => l.id === id)!.rows
-    .map((r) => [r.label, r.allocation.display.text, r.xirr.display.text, (id === 'laggards' ? r.against! : r.contribution).display.text]);
+    .map((r) => [r.label, r.allocation.display.text, withMark(r.xirr.display.text, r.xirr.display.marker), (id === 'laggards' ? r.against! : r.contribution).display.text]);
   const slide = async (s: ReturnsScopeVM) => {
     const { inv, result } = await deckOf((p) => renderC24(p, s, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
     assert.equal(result.pages, 1);
@@ -229,9 +231,9 @@ describe('CR-0072 (3): contributors and laggards, one line for a fund across its
     // average of the two rates, 12.29%, would give 3.86. The benchmark of both is 13%: 0.93 behind
     const axis: Array<[number, number, number, number]> = [[40, 48.4, 10, 13], [10, 14.4, 20, 13]];
     const s = family(fits(axis)), one = family(fits(axis, 'Alpha'));
-    assert.deepEqual(rows(s, 'contributors'), [['Mirae Asset Large Cap Fund-Reg(G)', '36.00%', '20.00%', '7.20 pp'], ['Axis Flexi Cap Fund-Reg(G)', '31.40%', '12.07% (c)', '3.79 pp'], ['HSBC Corporate Bond Fund-Reg(G)', '32.60%', '4.24%', '1.38 pp']]);
+    assert.deepEqual(rows(s, 'contributors'), [['Mirae Asset Large Cap Fund-Reg(G)', '36.00%', '20.00%', '7.20 pp'], ['Axis Flexi Cap Fund-Reg(G)', '31.40%', '12.07%*', '3.79 pp'], ['HSBC Corporate Bond Fund-Reg(G)', '32.60%', '4.24%', '1.38 pp']]);
     assert.equal(((Math.sqrt(62.8 / 50) - 1) * 100 * 0.314).toFixed(2), '3.79');
-    assert.deepEqual(rows(s, 'laggards'), [['HSBC Corporate Bond Fund-Reg(G)', '32.60%', '4.24%', '-1.76 pp'], ['Axis Flexi Cap Fund-Reg(G)', '31.40%', '12.07% (c)', '-0.93 pp']]);
+    assert.deepEqual(rows(s, 'laggards'), [['HSBC Corporate Bond Fund-Reg(G)', '32.60%', '4.24%', '-1.76 pp'], ['Axis Flexi Cap Fund-Reg(G)', '31.40%', '12.07%*', '-0.93 pp']]);
     assert.ok(!by(s).includes(WEIGHTED_FOLIOS));
     const d = await slide(s);
     assert.ok(d.foot.includes(C24_BASIS.xirr) && d.foot.includes(C24_ONE_ROW) && !d.foot.includes(C24_FOLIOS), d.foot);

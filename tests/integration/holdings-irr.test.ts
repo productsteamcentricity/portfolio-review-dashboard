@@ -35,10 +35,10 @@ describe('section 5 and the client sheets with an accepted IRR file', () => {
     for (const h of store.get().review!.issues.filter((i) => i.severity === 'High' && i.status === 'open')) store.dispatch({ type: 'acknowledge', resultId: h.id });
     assert.equal(store.get().review!.gate.canExport, true);
     const row = await equityRow();
-    assert.equal(row.basis, 'Average by market value (w)');
+    assert.equal(row.basis, 'Average by market value');
     assert.ok(Math.abs((row.xirr as number) - (0.625 * 14.25 + 0.452 * 11.8) / 1.077) < 1e-9, String(row.xirr));
     assert.equal(row.status, null);
-    assert.ok(row.notes.includes("w: weighted by market value, from the base file's XIRR; BMXIRR the same way."), JSON.stringify(row.notes));
+    assert.ok(row.notes.some((n) => /^Total rows: .*weighted by market value/.test(String(n))), JSON.stringify(row.notes));
   });
 
   test('with it, at 58% cover: the average with the holding\'s own transactions in it, and one reason, on screen and in the sheet', async () => {
@@ -48,11 +48,12 @@ describe('section 5 and the client sheets with an accepted IRR file', () => {
     assert.ok(s.irr.returns !== null);
     const screen = buildHoldingsVM(s.review!, { returns: s.irr.returns }).clients[0]!;
     const row = await equityRow();
-    assert.equal(row.basis, 'Average by market value (w)');
+    assert.equal(row.basis, 'Average by market value');
     assert.ok(Math.abs((row.xirr as number) - 9.457461) < 1e-6, String(row.xirr));
-    assert.equal(screen.rows.find((r) => r.level === 'asset' && r.name === 'Equity')!.cells.xirr.text, '9.46% (w)');
+    assert.equal(screen.rows.find((r) => r.level === 'asset' && r.name === 'Equity')!.cells.xirr.text, '9.46%');
     assert.match(screen.notes[1]!, /hold 58% of its value, under 90%/);
-    assert.deepEqual(row.notes.slice(1), screen.notes, 'the sheet carries the screen\'s notes after its caption');
+    assert.deepEqual(screen.byCategory.notes.slice(-1), ["* From the IRR file's transactions for this client: every category but Equity / Flexi Cap Fund."]);
+    assert.deepEqual(row.notes.slice(1), [...new Set([...screen.notes, ...screen.byCategory.notes])].map((n) => n.replace(/^\* /, '')), 'the sheet carries the screen\'s notes after its caption');
     assert.equal(row.notes[0], screen.caption);
   });
 });

@@ -119,6 +119,8 @@ export type S2TableVM = {
   id: string; title: string;
   /** Every column of the model's table, header with its unit; `visible` of them are on screen, the rest under "More columns". */
   head: string[]; keys: string[]; visible: number;
+  /** The headers without their units, as the notes name a column. */
+  names: string[];
   rows: Array<{ kind: 'total' | 'line' | 'row'; cells: S2CellVM[] }>;
   /** The reasons behind the dashes, each once, in the order they first appear; `who`: the columns or rows it is about. */
   notes: Array<{ code: string; text: string; who: string }>;
@@ -217,6 +219,16 @@ const LONG_LIST = 60;
 /** The note of a reason, on the screen and the slide. */
 export const reasonNote = (n: { who: string; text: string }): string => noted(`Not read, ${n.who}: ${n.text}${/[.?!]$/.test(n.text) ? '' : '.'}`);
 
+/** The reasons with what each is about (reasonsAbout), "the other marked cells" last. */
+function aboutNotes(notes: ReadonlyArray<{ code: string; text: string }>, heads: readonly string[], rows: ReadonlyArray<{ cells: readonly S2CellVM[] }>, visible = heads.length): S2TableVM['notes'] {
+  const who = reasonsAbout(notes.map((n) => n.code), heads, rows.map((r) => ({ name: r.cells.find((c) => !c.num && c.code === undefined && c.text !== '')?.text ?? '', codes: r.cells.slice(0, visible).map((c) => c.code) })));
+  const all = notes.map((n, i) => ({ code: n.code, text: n.text, who: who[i]! })), rest = (n: { who: string }): boolean => n.who === 'the other marked cells';
+  return [...all.filter((n) => !rest(n)), ...all.filter(rest)];
+}
+/** The notes of a slide's table: of the reasons with a cell in the columns the slide shows. */
+export const slideNotes = (t: S2TableVM): S2TableVM['notes'] =>
+  aboutNotes(t.notes.filter((n) => t.rows.some((r) => r.cells.slice(0, t.visible).some((c) => c.code === n.code))), t.names, t.rows, t.visible);
+
 /** A table's view-model (W-232: exported, so the stage-3 pages lay out their tables the same way; `order`, the on-screen column
  * order, defaults to this page's). */
 export function tableVM(t: EvidenceTable, order: readonly string[] = ORDER[t.id] ?? []): S2TableVM {
@@ -240,9 +252,8 @@ export function tableVM(t: EvidenceTable, order: readonly string[] = ORDER[t.id]
       return x.gap !== undefined ? { text: x.text, num: false, code: noteOf(x.gap, x.code), title: cap(x.gap) } : { text: x.text, num: x.num };
     }),
   }));
-  const who = reasonsAbout(notes.map((n) => n.code), cols.map((c) => c.header), rows.map((r) => ({ name: r.cells.find((c) => !c.num && c.code === undefined && c.text !== '')?.text ?? '', codes: r.cells.map((c) => c.code) })));
   return {
-    id: t.id, title: t.title, head: cols.map(headerOf), keys: cols.map((c) => c.key), visible: Math.min(S2_VISIBLE_COLUMNS, cols.length), rows, notes: notes.map((n, i) => ({ ...n, who: who[i]! })),
+    id: t.id, title: t.title, head: cols.map(headerOf), names: cols.map((c) => c.header), keys: cols.map((c) => c.key), visible: Math.min(S2_VISIBLE_COLUMNS, cols.length), rows, notes: aboutNotes(notes, cols.map((c) => c.header), rows),
     bases: `Read on: ${cols.filter((c) => c.base).map((c) => `${c.header}, ${c.base}`).join('; ')}.`,
     link: shown && shown.drop.length > 0 ? { href: shown.href, text: shown.text } : null,
   };

@@ -100,7 +100,7 @@ function overviewK(book: Map<string, string>): Map<string, [string | undefined, 
   }
   return out;
 }
-const COUNT_1_OF_2 = 'p: invested value, gain and absolute return cover the 1 of 2 holdings that has an invested value.';
+const COUNT_1_OF_2 = '* Invested value, gain and absolute return cover the 1 of 2 holdings that has an invested value.';
 
 test('pctOf: a base below zero gives no percent, as a base of 0 (D186 (1)); a positive base unchanged', () => {
   for (const [p, b] of [[1, -2], [20, -30], [-50, -30]] as const) {
@@ -127,9 +127,9 @@ test('X4: coverage of a total below zero is a dash; the note counts holdings; Re
   const all = [...slides.flatMap((x) => [x.footnote, x.notes, ...x.texts]), ...book.values()].join('\n');
   assert.ok(!all.includes('33.33'), 'no 10 / 30 share anywhere');
   assert.ok(!all.includes('% of market value'), 'no percent form of the partial note');
-  // CR-0038: a slide prints no marker letter, so its footnote gives the note without it.
-  assert.ok(slides.some((x) => x.footnote.includes(COUNT_1_OF_2.replace('p: invested', () => 'Invested'))));
-  assert.equal([...book.values()].filter((v) => v === COUNT_1_OF_2).length, 1, 'Read Me note once');
+  // CR-0038, CR-0086: this slide's figure has no mark, nor has the workbook's, so their note stands without one.
+  assert.ok(slides.some((x) => x.footnote.includes(COUNT_1_OF_2.slice(2))));
+  assert.equal([...book.values()].filter((v) => v === COUNT_1_OF_2.slice(2)).length, 1, 'Read Me note once');
   const k = overviewK(book);
   for (const label of ['Debt', 'Mutual Funds', 'Grand Total']) {
     const [cell, status] = k.get(label) ?? [];
@@ -174,7 +174,7 @@ test('cases: a line of exactly 0 keeps its reason; a line of -400 rupees is belo
   const pt = p3.get().review.totals.investedCoveragePct;
   assert.equal(pt.kind === 'value' && Math.round(pt.v * 100) / 100, 33.33, '10 / 30');
   assert.equal(covOf(p3).get('Grand Total'), '33.33%');
-  assert.equal(noteOf(p3, 'partial-invested'), 'p: invested value, gain and absolute return cover 33.33% of market value; 1 holding has no invested value.');
+  assert.equal(noteOf(p3, 'partial-invested'), '* Invested value, gain and absolute return cover 33.33% of market value; 1 holding has no invested value.');
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
