@@ -34,6 +34,7 @@ const HOLDING_IRR_BASIS = 'IRR file';
 const AVERAGE_BASIS = 'Average by market value (w)';
 function basisText(r: HoldingsSheetRow): string {
   const own = r.holdingSource === 'irr-file' ? HOLDING_IRR_BASIS : BASIS_TEXT[r.xirrSource]; // W-186 (D213): a holding joined to its transactions
+  if (r.xirrSource === 'irr' && r.xirr.kind === 'missing' && r.bmXirr.kind === 'missing') return ''; // no figure, no basis
   const mark = averageMark(r);
   return mark === '' ? own : mark === '(w)' ? AVERAGE_BASIS : r.xirrAverage ? `XIRR: average (w); BMXIRR: ${own}` : `XIRR: ${own}; BMXIRR: average (w)`;
 }
@@ -60,7 +61,7 @@ export function clientHoldingsSheet(ctx: BuildContext, client: HoldingsClientVM,
       ...valueCells(r.allocationPct),
       ...valueCells(r.xirr),
       ...valueCells(r.bmXirr),
-      strCell(basisText(r)),
+      opt(basisText(r)),
       ...valueCells(r.absReturnPct),
     ]);
     rowStyles.push(ROW_STYLE[r.level]);

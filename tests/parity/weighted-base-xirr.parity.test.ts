@@ -155,6 +155,24 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
     assert.match(wNotes(m, P), /Equity \(BMXIRR\): its holdings with benchmark flows hold 50% of its value, under 90%/);
   });
 
+  test('V-280 M1: an XIRR on part of the value beside an averaged BMXIRR: its share is said of the XIRR alone', async () => {
+    const m = run((p) => { none('e')(p); p.a.bench = []; }, true);
+    const g = totals(m, P)[5]!;
+    assert.deepEqual([g[0], g[3], g[4]], ['Grand Total', 'b', 95]); /* 9.5 of 10 with transactions; 6.5 of 10 with a benchmark series */
+    const said = 'of the holdings with transactions only: Grand Total XIRR on 95% of its value.';
+    assert.ok(of(m, P).notes.includes(`${DAGGER} XIRR and BMXIRR ${said}`), JSON.stringify(of(m, P).notes));
+    assert.ok(liveOf(m, P).covNote.includes(`${DAGGER} XIRR/BMXIRR ${said}`), liveOf(m, P).covNote);
+    const foot = (await deckOf((p: never) => renderC21(p, buildHoldingsVM(m.review, { returns: m.returns, deck: true }), { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Nov 2026' }))).inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text;
+    assert.ok(!foot.includes('Grand Total on 95%'), foot);
+  });
+
+  test('V-280 M2: the workbook names no basis for a total row with no figure', () => {
+    const m = run((p) => { p.f.base[0].mv = 0; p.g.base[0].mv = 0; }, false);
+    const t = sheetTable(sheetByName(readXlsx(buildOverviewWorkbook({ ...workbookInputFrom(m.review, buildOverviewVM(m.review)), clientHoldings: buildHoldingsVM(m.review) })), Q)) as Any[][];
+    const sheet = t.filter((r) => ['Asset class', 'Product', 'Grand Total'].includes(r[0]));
+    assert.deepEqual(sheet.map((r) => ['XIRR (%)', 'BMXIRR (%)', 'XIRR Basis'].map((k) => r[t[0]!.indexOf(k)] ?? null)), [[null, null, null], [null, null, null], [null, null, null]]);
+  });
+
   test('the slide and the workbook: the same figures, each marked', async () => {
     const vm = buildHoldingsVM(base.review, { deck: true });
     const { inv } = await deckOf((p: never) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Nov 2026' }));

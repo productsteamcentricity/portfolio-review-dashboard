@@ -79,8 +79,10 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   file's XIRR and BMXIRR averaged by market value, marked (w), on the screen, the slide and the workbook, where they were NA. With a cash flow report they stay
   calculated from the transactions; the average stands, marked and with the reason, only where these give no figure. The two dashboards agree on every
   figure, mark and share.
-- Unchanged: each holding's row, the Fund IRR pages, the AI Analyst and every sentence that ranks asset classes by XIRR. `index.html` and `data/` are
-  untouched. Record: [CR-0085](docs/change-requests/CR-0085-weighted-base-xirr.md).
+- **One note corrected on both dashboards:** where a row's XIRR is calculated on part of its value and its BMXIRR is an average, the note gives that share for
+  the XIRR alone ("Grand Total XIRR on 95% of its value"). The workbook of the new dashboard names no basis for a row with no figure. No figure moves.
+- Unchanged: each holding's row, the Fund IRR pages, the AI Analyst and every sentence that ranks asset classes by XIRR. The page: MD5
+  `9E096F5E8906E585D012B844BE1F48D5` -> `CD6D2978117BA28A6298A5DFC640BF38` (the note only); `data/` is untouched. Record: [CR-0085](docs/change-requests/CR-0085-weighted-base-xirr.md).
 
 ### Changed (W-316, CR-0085, current dashboard; in review)
 - **With only the base file loaded, the asset class, product and Grand Total rows show an XIRR and a BMXIRR again,** the base file's own averaged by

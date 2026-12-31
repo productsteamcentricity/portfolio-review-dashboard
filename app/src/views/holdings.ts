@@ -230,7 +230,8 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
       const xp = !r.xirrAverage && short(r.xirrCoveragePct) ? sleevePct((r.xirrCoveragePct as { v: number }).v / 100, true) : null;
       const bp = !r.bmXirrAverage && short(r.bmXirrCoveragePct) ? sleevePct((r.bmXirrCoveragePct as { v: number }).v / 100, true) : null;
       /* round 2: the benchmark side named apart only when its share differs from the XIRR's */
-      if (xp !== null) parts.push(`${p} on ${xp} of its value${bp !== null && bp !== xp ? ` (${bm} on ${bp})` : ''}`);
+      /* CR-0085: beside an averaged benchmark side the share is the XIRR's alone */
+      if (xp !== null) parts.push(`${p}${r.bmXirrAverage ? ' XIRR' : ''} on ${xp} of its value${bp !== null && bp !== xp ? ` (${bm} on ${bp})` : ''}`);
       else if (bp !== null) parts.push(`${p} ${bm} on ${bp} of its value`);
     }
     if (parts.length > 0) notes.push(`${DAGGER} XIRR and ${bm} of the holdings with transactions only: ${parts.join('; ')}.`);

@@ -163,7 +163,7 @@ describe('CR-0028: syn-standard with the irr-standard transactions file', () => 
     assert.equal(eq.cells.xirr.text.replace(/[^0-9.%]/g, ''), '7.76%');
     assert.equal(eq.cells.xirr.marker, 'p');
     assert.ok(eq.markers.includes(DAGGER));
-    assert.ok(c.notes.includes(`${DAGGER} XIRR and BMXIRR of the holdings with transactions only: Equity on 92% of its value; Equity / Mutual Funds on 92% of its value; Grand Total on 96% of its value.`), JSON.stringify(c.notes));
+    assert.ok(c.notes.includes(`${DAGGER} XIRR and BMXIRR of the holdings with transactions only: Equity on 92% of its value; Equity / Mutual Funds on 92% of its value; Grand Total XIRR on 96% of its value.`), JSON.stringify(c.notes));
   });
 });
 
