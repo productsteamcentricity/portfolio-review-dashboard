@@ -63,7 +63,8 @@ CIO pages): they still need the transactions.
 - **Screen:** "11.00% (w)", with the dagger where the average stands on part of the value; the notes on the averages are the current page's, word for word.
 - **Slide:** the same figures and marks. The footnote has two lines: the caption says that (w) is the average weighted by market value, and the dagger has its own
   sentence; the shares row by row are printed where they fit. A dagger is never printed without its sentence, and a figure on part of a row's value, calculated or averaged,
-  never without its dagger: where the shares have no room a sentence without them stands.
+  never without its dagger: where the shares have no room a sentence without them stands,
+  then the caption in fewer words, then every note in fewer words (the date an XIRR runs to stays; that the file implies it is on the screen and in the workbook).
 - **Workbook:** the client's sheet has the mark in its Marker column ("(w)", "(XIRR: w)", "(BMXIRR: w)", with the dagger) and "Average by market value (w)" as the basis;
   a row of several holdings with no figure has no basis.
 - **Two notes say more than the current page's**, and only these two (follow-ups F1, F2 and F5 of the financial review V-277): where both sides are averages for different

@@ -47,7 +47,7 @@ const none = (...ks: string[]) => (p: Record<string, Any>): void => ks.forEach((
 type Total = [string, number | null, number | null, string, number | null, number | null];
 type Both = { live: Any; review: Review; returns: ReviewReturns | null; clients: HoldingsClientVM[] };
 /** Both dashboards on one book, with or without its report. */
-function run(change: ((p: Record<string, Any>) => void) | null, report: boolean): Both {
+function run(change: ((p: Record<string, Any>) => void) | null, report: boolean, asOn?: number): Both {
   const p = parts();
   change?.(p);
   const f = T.files(host.XLSX, T.join(Object.values(p)));
@@ -57,7 +57,7 @@ function run(change: ((p: Record<string, Any>) => void) | null, report: boolean)
   const irr = report ? E.parsers.parseIRR(iw.SheetNames, (s: string) => host.XLSX.utils.sheet_to_json(iw.Sheets[s], { header: 1, raw: true })) : null;
   const live = E.computeReview(E.parseBaseRows(E.baseAoa(host.XLSX, wb.Sheets['Base File'])), irr ? { ...(host.REF as Any), IRR: irr } : host.REF, { familyName: 'Sample Family', asOnDate: T.AS_ON });
   const w = nodeWiring();
-  let review = reviewOf(w, { id: 'cr-0085', bytes: new Uint8Array(f.base) } as never).review as Review;
+  let review = reviewOf(w, { id: 'cr-0085', bytes: new Uint8Array(f.base) } as never, asOn === undefined ? {} : { asOn }).review as Review;
   let returns: ReviewReturns | null = null;
   if (report) {
     const l = w.loadIrrFile!(new Uint8Array(f.irr), 'report.xlsx');
@@ -180,6 +180,35 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
     assert.ok(foot.includes(`${DAGGER} beside a name: the figure without (w) is from its holdings with transactions only, 90% or more of its value.`), foot);
     const names = s.tables[0]!.rows.map((r) => r.cells[0]!.text);
     for (const n of ['Equity', 'Mutual Funds', 'Grand Total']) assert.ok(names.some((x) => x.startsWith(`${n}${DAGGER}`)), JSON.stringify(names));
+  });
+
+  test('V-282 M4: nor beside a fund computed from the file\'s rows ("a", "c"), whose note takes its own room', async () => {
+    /* the same Equity rows; the two holdings outside the report are on several rows of the file, each with its own XIRR, so the page computes theirs;
+       the others state their true XIRR, as the page reads the file's valuation date off them */
+    const long = (name: string, mv: number, rate: number, bench: number): Any => T.held(P, name, 'alpha', mv * CR / (1 + rate / 100) ** 3, rate, bench);
+    const lots = (kind: 'a' | 'c', shift: number, name: string): Any => {
+      const h = long(name, 0.4, 8, 5), r = h.base[0];
+      const days = kind === 'a' ? [200, 150, 90] : [700, 400], xs = [8, 14, 5];
+      return { ...h, fund: [], bench: [], base: days.map((d, i) => ({ ...r, days: d, mv: 0.4 * CR / days.length, x: xs[i], b: xs[i]! - 3, inv: 0.4 * CR / days.length / (kind === 'a' ? 1 + xs[i]! / 100 : (1 + xs[i]! / 100) ** ((d - shift) / 365)) })) };
+    };
+    for (const [kind, shift] of [['a', 0], ['c', 0], ['c', 3]] as const) {
+      const m = run((p) => {
+        for (const k of ['c', 'd', 'e', 'f', 'g']) delete p[k];
+        p.a = long(FUND.flexi, 6, 20, 10);
+        p.b = { ...long(FUND.mid, 3.2, 25, 15), bench: [] };
+        p.d = long(FUND.debt, 2, 7, 6);
+        p.e = lots(kind, shift, FUND.value);
+        p.f = lots(kind, shift, 'Zinnia Flexi Cap Fund - Regular Plan - Growth');
+      }, true, Date.UTC(2026, 10, 30) / 86400000);
+      const s = (await deckOf((p: never) => renderC21(p, buildHoldingsVM(m.review, { returns: m.returns, deck: true }), { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Nov 2026' }))).inv.slides[0]!;
+      const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+      const rows = s.tables[0]!.rows.map((r) => r.cells.map((c) => c.text));
+      const at = `${kind} ${shift}: ${foot}`;
+      assert.ok(rows.some((r) => r[0]!.endsWith(kind)) && foot.includes(` ${kind}: `), at);
+      for (const n of ['Equity', 'Mutual Funds', 'Grand Total']) assert.ok(rows.some((r) => r[0]!.startsWith(`${n}${DAGGER}`) && r.some((x) => x.endsWith(`% (w)${DAGGER}`))), at);
+      assert.ok((foot.includes(`${DAGGER} beside a name: the figure without (w)`) && foot.includes(`${DAGGER} w averages only what has a figure`)) || foot.includes(`${DAGGER} counts only part of its row; beside a name, 90% or more of the value.`), at);
+      assert.ok(rows.some((r) => r.includes('NA')) && foot.includes('NA: not available.'), at);
+    }
   });
 
   test('V-280 M2: the workbook names no basis for a total row with no figure', () => {

@@ -13,7 +13,7 @@
 import type { CellDisplay } from '../../../views/format.ts';
 import { STATUS_PHRASE } from '../../../views/format.ts';
 import type { HoldingsColumnId, HoldingsRowVM, HoldingsVM } from '../../../views/holdings.ts';
-import { AVERAGE_PART_LEAD, CLIENT_NEGATIVE_TOTAL_NOTE, DAGGER } from '../../../views/holdings.ts';
+import { AVERAGE_PART_LEAD, CLIENT_NEGATIVE_TOTAL_NOTE, DAGGER, xirrCaption } from '../../../views/holdings.ts';
 import { ZERO_TOTAL_NOTE } from '../../../views/notes.ts';
 import type { MissingStatus } from '../../../model/status.ts';
 import { STATUS } from '../../../model/status.ts';
@@ -255,6 +255,22 @@ const cellText = (d: CellDisplay, partMark: boolean): string => figureText(d) + 
 const pooledPart = (besideAverages: boolean): string =>
   `${DAGGER} beside a name: ${besideAverages ? 'the figure without (w) is ' : ''}from its holdings with transactions only, 90% or more of its value.`;
 
+/** One sentence for the two daggers, after a name and after "(w)", where two have no room. */
+const bothParts = (besideName: boolean): string => `${DAGGER} counts only part of its row${besideName ? '; beside a name, 90% or more of the value' : ''}.`;
+/** The caption in fewer words, saying the same, for a slide whose notes would not fit beside the full one. */
+const shortCaption = (caption: string): string => {
+  const kind = (['base', 'all', 'rows'] as const).find((k) => xirrCaption(k, true) === caption);
+  if (kind === undefined) return caption;
+  const lead = 'XIRR and benchmark XIRR (BMXIRR): ';
+  const average = 'their average weighted by market value (w)';
+  if (kind === 'base') return `${lead}each holding's from the portfolio file; a row of several holdings is ${average}.`;
+  return `${lead}${kind === 'all' ? "each holding's from the transactions file" : "marked \u00a7 from the transactions file, other holdings' from the portfolio file"}; a row of several holdings pools their transactions (90% cover, else ${average}).`;
+};
+/** A note in fewer words: what a date is implied by, and how many holdings a note counts, stay on the screen and in the workbook. */
+const brief = (x: string): string => (x.startsWith('\u2021 ') && x.includes(': ') ? `${x.slice(0, x.indexOf(': '))}.`
+  : x.replace(/ \(the portfolio file's rows imply more than one valuation date\)|, the valuation date implied by the portfolio file/, '')
+    .replace(', and its benchmark the same way, computed from', ', from').replace("file's purchase rows", "file's rows"));
+
 /** A row's texts as the client deck prints them, column by column; `marks` are the name markers whose note the slide prints. */
 function deckTexts(r: HoldingsRowVM, cols: readonly Col[], marks: ReadonlySet<string>, partMark: boolean): string[] {
   const item = r.level === 'item';
@@ -368,22 +384,37 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     const others = markerNotes(client.notes, nameMarks).filter((x) => !parts.includes(x));
     const reasons = client.notes.filter((x) => x.startsWith('Not calculated from transactions for '));
     const naNote = missing(client.rows) ? [NA_NOTE] : [];
-    // the dagger after a name: the figure calculated on part of the row's value. Where the shares do not fit, the sentence without them,
-    // and before the notes that can wait: such a figure never stands on the slide unmarked (V-281)
+    // the dagger after a name: the figure calculated on part of the row's value. A mark is never printed without its sentence, and a figure
+    // on part of a value never without its mark: where the notes do not fit, shorter ones that say the same, step by step (V-281, V-282)
     const isPooled = (x: string): boolean => x.startsWith(`${DAGGER} `) && !x.startsWith(AVERAGE_PART_LEAD);
     const pooled = others.filter(isPooled);
     const pooledRule = pooled.length === 0 ? [] : [pooledPart(averaged.length > 0)];
     const rest = others.filter((x) => !isPooled(x));
-    const footnotes = [
+    const both = pooled.length > 0 && parts.length > 0 ? [bothParts(true)] : [...pooledRule, ...partRule];
+    const orders: string[][] = [
       [...averaged, ...parts, ...naNote, ...others], [...averaged, ...partRule, ...naNote, ...others], [...partRule, ...naNote, ...averaged, ...others],
       [...pooledRule, ...parts, ...naNote, ...averaged, ...rest], [...pooledRule, ...partRule, ...naNote, ...averaged, ...rest],
-    ].map((own) => clientFootnote([opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, ...computed, client.caption, ...own, ...reasons], measure));
-    const saysPart = (f: { kept: string[] }): boolean => f.kept.some((x) => x.startsWith(AVERAGE_PART_LEAD));
-    const says = (f: { kept: string[] }, k: number): boolean => (parts.length === 0 || (k === 0 || k === 3 ? parts.every((x) => f.kept.includes(x)) : saysPart(f)))
-      && (pooled.length === 0 || f.kept.some(isPooled)) && naNote.every((x) => f.kept.includes(x));
-    const foot = parts.length + pooled.length === 0 ? footnotes[0]! : footnotes.find(says) ?? footnotes[pooled.length === 0 ? 2 : 4]!;
+    ];
+    const date = opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '';
+    const caption = shortCaption(client.caption);
+    const briefRest = rest.map(brief);
+    const briefComputed = computed.map(brief);
+    const tries: string[][] = [
+      ...orders.map((own) => [date, ...essential, ...computed, client.caption, ...own, ...reasons]),
+      ...orders.map((own) => [date, ...essential, ...computed, caption, ...own, ...reasons]),
+      [date, ...essential, ...briefComputed, caption, ...pooledRule, ...partRule, ...naNote, ...briefRest, ...reasons],
+      [date, ...essential, ...briefComputed, caption, ...both, ...naNote, ...briefRest, ...reasons],
+      [...essential, ...briefComputed, caption, ...(parts.length > 0 ? [bothParts(pooled.length > 0)] : both), ...naNote, ...briefRest, date, ...reasons],
+    ];
+    const footnotes = tries.map((x) => clientFootnote(x, measure));
+    const has = (f: { kept: string[] }, xs: readonly string[]): boolean => xs.every((x) => f.kept.includes(x));
+    const saysPart = (f: { kept: string[] }): boolean => f.kept.some((x) => x.startsWith(AVERAGE_PART_LEAD) || x === bothParts(true) || x === bothParts(false));
+    const says = (f: { kept: string[] }, k: number): boolean => (f.kept.includes(client.caption) || f.kept.includes(caption)) && has(f, essential) && has(f, naNote)
+      && (has(f, computed) || has(f, briefComputed)) && (has(f, rest) || has(f, briefRest)) && (pooled.length === 0 || f.kept.some(isPooled))
+      && (parts.length === 0 || (k % 5 === 0 || k % 5 === 3) && k < 10 ? has(f, parts) : saysPart(f));
+    const foot = footnotes.find(says) ?? footnotes[footnotes.length - 1]!;
     const partMark = saysPart(foot);
-    const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept.filter((x) => !x.startsWith(AVERAGE_PART_LEAD)), [m]).length > 0));
+    const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept.filter((x) => !x.startsWith(AVERAGE_PART_LEAD) && x !== bothParts(false)), [m]).length > 0));
     const table = fitTable<HoldingsRowVM>({
       // CR-0062: a client's table of two pages stands on one when it fits there at the deck's floor for a table (9 pt, a point above and below a line)
       joined: true, box: CONTENT_AREA, header, rows: client.rows, dense: true, onePage: true, measure,
