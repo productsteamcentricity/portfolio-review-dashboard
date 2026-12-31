@@ -47,13 +47,14 @@ const OPTS = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 
 // layout's, not the slide's (tests/exports/pptx/w243-cio-slides-layout.test.ts).
 // W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
 // the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
+// W-323 (CR-0086): liquidity, points and methodology re-pinned: "NA*" for a cell that is not read and the reasons in words, no figure moved (read line by line).
 const PINS: Readonly<Record<string, string>> = {
   // CR-0040: re-pinned from the printed value; the slide's stocks count one company's partly paid shares with its stock, and its issuers follow the rating map
   lookthrough: '7fc2fdbbf3c08ea1dc8114efb545614988a17dd3338601c420f9d1d33045760a',
-  liquidity: '324b112e85c03a0774dfc3629a96bc99cdb89a77455aef331d774013de5b81c8',
-  points: '638ffffd97f2aa46864dbd9d569e240be91ca823af594eaf12685415e6615161',
+  liquidity: 'bf70b26f49d7f42a2660bcac30059bf8b33a8161a113b83aa067c1dd673c3ba5',
+  points: '6099339e02c18da8ac317b220b6d79c36794c59e1569299abd927b343db031c0',
   // CR-0044: re-pinned from the printed value; one fund of funds of this book that holds index funds is read as an index fund, so it leaves the funds without enough history
-  methodology: '1caf3b199f098ce8110ecf0420e5551a138e3881b211ae0c8ebcba896e81486c',
+  methodology: '5b1321bcf5b6f3303e829f6590f9b0c63e3875ba1d607731e7ec284990eaf229',
 };
 
 const b = sweep1();

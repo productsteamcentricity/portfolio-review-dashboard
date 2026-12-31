@@ -20,6 +20,9 @@
 **Gone:** the dagger, the double dagger, the section sign, (w) with (XIRR: w) and (BMXIRR: w), the letters a, c, d, p and s as marks, the letters in square
 brackets of the CIO pages ([a], [b] ...), `**` and `***` on the tax pages, and "marked a", "marked p" in sentences.
 
+On the CIO pages a cell that is not read prints "NA*" on the slide, with "* Not read, column Manager: ..." under the table, only for the columns the
+slide shows.
+
 **What the notes say more than before**, where the mark had none: on the tax harvesting slide and page, "* Estimated tax and saving: ..." says why these
 figures are marked.
 
@@ -41,4 +44,7 @@ the client's table).
 - `tests/unit/views/holdings-by-category.test.ts`: an invented book worked by hand, with and without transactions, in the figures, the notes and the screen.
 - `tests/integration/one-note-mark.test.ts`: reads every text of the decks, the workbooks and the page of the fixture books; fails on any other mark, and on a
   mark with no note beside it.
+- The decks, workbooks and views of 14 books and settings against d7161b45, part by part with the marks and notes set aside: no figure is gone or changed,
+  no figure is new on a slide; the workbooks' only new figures are those of the category table.
+- On the owner's own file the category table was checked against an independent calculation, with and without the cash flow report (kept outside the repository).
 - The parity tests compare the notes with the current page by meaning: has a note or not, of which kind, on what share of the value.

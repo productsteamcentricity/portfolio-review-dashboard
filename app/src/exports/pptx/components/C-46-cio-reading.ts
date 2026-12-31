@@ -28,7 +28,7 @@ import { deckSetAsideSentences } from '../deck-reasons.ts';
 import type { Stage2PageId } from '../../../insights/pages-stage2.ts';
 import type { PostprocessSpec } from '../postprocess.ts';
 import { renderTables } from './C-46-cio-tables.ts';
-import { reasonNote, type S2ChartVM, type S2DeckPage, type S2TableVM } from '../../../views/cio-stage2-vm.ts';
+import { reasonNote, slideNotes, type S2ChartVM, type S2DeckPage, type S2TableVM } from '../../../views/cio-stage2-vm.ts';
 import { DECK_EMPTY } from '../deck-format.ts';
 import { withMark } from '../../../views/note-mark.ts';
 
@@ -140,7 +140,7 @@ export function renderC46(pptx: PptxPresentation, id: string, source: CioDeckPag
   // a "not read" cell prints its reason's code alone (D-029: a dash stands alone in its cell; the code says why), the reasons
   // once under the table
   const rowsOf = (t: S2TableVM): Row[] => t.rows.map((r) => ({ cells: colsOf(t).map((i) => s2SlideCell(r.cells[i]!)), total: r.kind === 'total', num: colsOf(t).map((i) => r.cells[i]!.num) }));
-  const notesOf = (t: S2TableVM): string => t.notes.map(reasonNote).join(' ');
+  const notesOf = (t: S2TableVM): string => slideNotes(t).map(reasonNote).join(' ');
   const height = (t: S2TableVM, cells: readonly string[], bold: boolean): number => { const w = widthsOf(t); return measuredRowHeight(cells, w, w.map(() => margin), bold, measure); };
   const blocks: Array<FlowBlock<Row>> = tables.map((t) => {
     const rows = rowsOf(t);

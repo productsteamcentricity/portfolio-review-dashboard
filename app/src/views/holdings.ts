@@ -278,7 +278,7 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
     title: CATEGORY_TITLE, columns: ['Asset class', 'Category', `Market Value ${unitHeader(review.displayUnit)}`, 'XIRR %', 'BMXIRR %'],
     rows: catRows.map((r, i) => ({ asset: plainText(s.categories[i]!.assetLabel), category: r.name, kinds: r.markers, cells: { cmv: r.cells.cmv, xirr: r.cells.xirr, bmXirr: r.cells.bmXirr } })),
     notes: [...partNotes(cats, bm), ...averageNotes(cats, s.rows, 'Categories of several holdings', itemIrr > 0, deck), ...blankNotes(cats, bm, deck),
-      ...sourceNotes(catRows.map((r, i) => ({ name: cats[i]!.path, total: false, markers: r.markers })), onText, deck)],
+      ...sourceNotes(catRows.map((r, i) => ({ name: cats[i]!.path, total: false, markers: r.markers })), onText, deck).map((n) => n.replace(': every holding', () => ': every category'))],
   };
   return { key: s.clientId ?? `no-client-${index}`, title, caption, rows, notes, byCategory, sheet: s };
 }

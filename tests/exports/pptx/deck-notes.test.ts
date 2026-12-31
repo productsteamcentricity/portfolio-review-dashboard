@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { cutToWidth, deckFootnote, headerUnit, plainFigure, plainInsight, plainNote, plainReading, proposedTitle, staleSentence, uploadSentence } from '../../../app/src/exports/pptx/deck-notes.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { fig, missing } from './sample-vm.ts';
+import { PARTIAL_NOTE } from '../../../app/src/views/note-mark.ts';
 
 test('the footnote: each sentence once, in order, in its fullest form that fits; the rest reported', () => {
   assert.deepEqual(deckFootnote(['One.', null, 'Two.', 'One.', ''], cambria), { text: 'One. Two.', dropped: [] });
@@ -17,11 +18,11 @@ test('the footnote: each sentence once, in order, in its fullest form that fits;
 });
 
 test('no marker beside a figure, and none explained; a dash is "NA"', () => {
-  assert.equal(plainInsight('Largest is 41.25% (p) and 8.77% (s) (partial coverage, stale data).'), 'Largest is 41.25% and 8.77%.');
-  assert.equal(plainNote('p marks a figure from part of the data.'), null);
+  assert.equal(plainInsight('Largest is 41.25%* and 8.77%* (partial coverage, stale data).'), 'Largest is 41.25% and 8.77%.');
+  assert.equal(plainNote(PARTIAL_NOTE), null);
   assert.equal(plainNote('A dash marks a figure that is missing.'), 'NA marks a figure that is missing.');
   assert.equal(plainNote('Why a dash: no date.'), 'Why NA: no date.');
-  assert.equal(plainNote('s: the data is old.'), 'The data is old.');
+  assert.equal(plainNote('* The data is old.'), 'The data is old.');
   assert.equal(plainFigure(fig('a', 1.5, '1.50', { marker: 'p' })), '1.50');
   assert.equal(plainFigure(missing('b', 'NOT AVAILABLE IN SUPPLIED DATA')), 'NA');
   assert.equal(staleSentence([fig('a', 1, '1.00', { marker: 's' })]), 'Some figures rest on older data.');

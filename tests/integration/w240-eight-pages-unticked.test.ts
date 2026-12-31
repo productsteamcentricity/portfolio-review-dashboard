@@ -133,10 +133,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // of its row (CR-0072, section 3), which moves one cell of the parity book family-a (cio-batch4-step2-pins.json) at the ninth decimal.
 // CR-0076 on the January join (W-321): the workbook digests below that moved are re-taken once from the joined head, in both zones: the sentence on how a hybrid fund is measured
 // (Overlap sheet) loses "or arbitrage" (D495). With the old sentence put back every digest of before stood, in both zones, so nothing else moved.
-const MAIN_DECKS = '9301a6b285c16235ca009493fb65cde6c250f078a5b43d8d4ccc32598ce17e9c';
+// W-323 (CR-0086): the deck and workbook digests below that moved are re-taken once from this head, in both zones. Compared part by part with d7161b45 on 14 books and
+// settings with the marks and notes set aside: the mark of a note is "*" alone, the notes say in words what they are about, a client's sheet has "XIRR by category". No figure moved.
+const MAIN_DECKS = '8d44f5b6345fb63768c2bf971ff490eafae471487d23c431b6ff8425f0276cbd';
 const MAIN_TWO = [
-  'pptx f5a3fef682a0d56433d430edb513eda3026ba9593d76d7540d91047eedd56844 xlsx c62aee15861ebd65bcfb927123cb030cb22e7754b881eb965e9870454910e16e',
-  'pptx a4c026626fdaf47286af2ea5dcc697331703b565aea1c90a5ed3d0e80eb90f3f xlsx 29fdf9872a48928991513811bf6f31d2b1bd1424e8466779745e334f37405b87',
+  'pptx 8143ca78228b2b45cad1cc7535b03a1618ce3bbae284e9ca6d53329526483ef5 xlsx 427ccfa5ae986d2f17a65e5b2335629fa07273f9e7b11a2efa4397bc37cc507f',
+  'pptx 6b6ccc7f93eea619e7861580abd2522e3844340852734441b245e63122efd993 xlsx d87d89704ef5de3ff6415297a974f5c13a71bf505fcb7574f2e9a38328add7c9',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
