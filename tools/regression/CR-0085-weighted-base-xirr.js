@@ -118,6 +118,13 @@ eq([client(M, Q).covNote, client(M, Q).irrNote], ["w: weighted by market value, 
   ok(client(m, P).covNote.indexOf('a holding whose transactions give none is left out') >= 0, 'and the note says so');
 }
 
+/* ---- 5c. an XIRR on part of the value beside an averaged BMXIRR: its share is said of the XIRR alone (V-280) ---- */
+{
+  const r = read(book(p => { none('e')(p); p.a.bench = []; })), m = review(r.rows, r.irr), g = totals(m, P)[5];
+  eq([g[0], g[3], g[4]], ['Grand Total', 'b', 95], 'P Grand Total: the XIRR from the transactions of 9.5 of 10, the BMXIRR an average');
+  ok(client(m, P).covNote.indexOf('† XIRR/BMXIRR of the holdings with transactions only: Grand Total XIRR on 95% of its value.') === 0, 'the note: ' + client(m, P).covNote);
+}
+
 /* ---- 6. what ranks asset classes still needs the transactions ---- */
 ok(!/sleeve[^"]*XIRR|XIRR[^"]*sleeve/i.test(JSON.stringify([M.observations, M.swot])), 'no sentence ranks an asset class by an average');
 

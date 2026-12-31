@@ -12,9 +12,8 @@
 // The new dashboard (engine/returns/sleeve-xirr.ts through computeHoldingsSheets and the SWOT view) and the current
 // dashboard (index.html, computeReview's client sheets and observations through tools/engine-host.js) give the same
 // figure and share on every row, with and without the transactions file; the answers are checked to four decimals.
-// EXPECTED DIFFERENCE (CR-0085, the owner, 31 Dec 2026): where the transactions give no figure, the current dashboard shows the
-// average by market value of the figures under the row, marked (w) (tests/fixtures/weighted-totals.cjs works it apart from the page);
-// the new dashboard shows NA with the reason until it follows in a later piece.
+// CR-0085 (the owner, 31 Dec 2026): where the transactions give no figure, both dashboards show the average by market value of the
+// figures under the row, marked (w) (tests/fixtures/weighted-totals.cjs works it apart from the pages).
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -101,7 +100,7 @@ describe('CR-0028: the sleeve XIRR on both dashboards', () => {
     assert.equal(sleevePct(2.41 / 2.67779, false), '89%');
   });
 
-  test('with the transactions file: every asset and product row of several holdings on both pages equals the answer, with its share, both sides; where there is none the current page shows the average', () => {
+  test('with the transactions file: every asset and product row of several holdings on both pages equals the answer, with its share, both sides; where there is none both show the average', () => {
     for (const c of SB.CASES as Array<{ client: string }>) {
       const want = W[c.client]!;
       const bm = want.bm === undefined ? want.xirr : want.bm;
@@ -114,35 +113,37 @@ describe('CR-0028: the sleeve XIRR on both dashboards', () => {
         const at = `${c.client} ${neu[i]!.label}`;
         const { r, avg } = live[i]!, lx = want.xirr ?? avg.x, lb = bm ?? avg.b;
         assert.deepEqual([r.xavg, r.bavg], [want.xirr === null && avg.x !== null, bm === null && avg.b !== null], `${at}: marked where it is an average`);
-        assert.ok(close(r.xirr, lx) && close(num(neu[i]!.xirr), want.xirr), `${at}: live ${r.xirr}, new ${num(neu[i]!.xirr)}, want ${want.xirr}`);
-        assert.ok(close(r.bmxirr, lb) && close(num(neu[i]!.bmXirr), bm), `${at} BMXIRR: live ${r.bmxirr}, new ${num(neu[i]!.bmXirr)}, want ${bm}`);
+        assert.deepEqual([neu[i]!.xirrAverage === true, neu[i]!.bmXirrAverage === true], [r.xavg, r.bavg], `${at}: marked the same on the new`);
+        assert.ok(close(r.xirr, lx) && close(num(neu[i]!.xirr), lx), `${at}: live ${r.xirr}, new ${num(neu[i]!.xirr)}, want ${lx}`);
+        assert.ok(close(r.bmxirr, lb) && close(num(neu[i]!.bmXirr), lb), `${at} BMXIRR: live ${r.bmxirr}, new ${num(neu[i]!.bmXirr)}, want ${lb}`);
         for (const [side, fig, cov, lc, nc] of [['XIRR', want.xirr, want.cov, r.xcov, neu[i]!.xirrCoveragePct], ['BMXIRR', bm, bcov, r.bcov, neu[i]!.bmXirrCoveragePct]] as const) {
           const partial = fig !== null && cov !== null && cov < 1, ac = side === 'XIRR' ? avg.xc : avg.bc;
-          assert.ok(partial ? close(lc, cov! * 100) && nc !== undefined && close(num(nc), cov! * 100) : (fig === null && ac > 0 && ac < 1 ? close(lc, ac * 100) : lc == null) && nc === undefined,
+          const share = partial ? cov! * 100 : fig === null && ac > 0 && ac < 1 ? ac * 100 : null;
+          assert.ok(close(lc, share) && close(nc ? num(nc) : null, share),
             `${at} ${side} share: live ${lc}, new ${nc ? num(nc) : 'none'}`);
         }
       }
     }
   });
 
-  test('the reasons on both pages, beside a blank on the new and an average on the current one; a share refused never reads 90%', () => {
+  test('the reasons on both pages, beside an average; a share refused never reads 90%', () => {
     const reason = (client: string, level: string) => {
       const n = next.find((s) => s.clientLabel === client)!.rows.find((r) => r.level === level)!;
       const l = liveIrr.find((x) => x.name === client).rows.find((r: Any) => r.level === level);
-      return { n: n.xirr.kind === 'missing' ? n.xirr : null, nb: n.bmXirr.kind === 'missing' ? n.bmXirr : null, l: l.xwhy as string | null, avg: l.xavg as boolean, note: liveIrr.find((x) => x.name === client).covNote as string };
+      return { n: n.xirrAverageWhy ?? null, na: n.xirr.kind === 'missing' ? n.xirr : null, nb: n.bmXirrAverageWhy ?? null, l: l.xwhy as string | null, avg: l.xavg as boolean, note: liveIrr.find((x) => x.name === client).covNote as string };
     };
     const e = reason('Sample Case Eighty', 'asset');
-    assert.ok(e.n && e.n.status === STATUS.NOT_AVAILABLE && /hold 85% of its value, under 90%/.test(e.n.reason) && e.l === null && e.avg && e.note.includes(e.n.reason), JSON.stringify(e));
+    assert.ok(e.n && e.na === null && /hold 85% of its value, under 90%/.test(e.n) && e.l === null && e.avg && e.note.includes(e.n), JSON.stringify(e));
     const u = reason('Sample Case Under', 'product');
-    assert.ok(u.n && /hold 89% of its value, under 90%/.test(u.n.reason) && u.l === null && u.avg && u.note.includes(u.n.reason), JSON.stringify(u));
+    assert.ok(u.n && /hold 89% of its value, under 90%/.test(u.n) && u.l === null && u.avg && u.note.includes(u.n), JSON.stringify(u));
     const nc = reason('Sample Case No Close', 'asset');
-    assert.ok(nc.n && nc.n.reason === 'its holdings with transactions hold 50% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count', JSON.stringify(nc));
-    assert.ok(nc.l === null && nc.avg && nc.note.includes(nc.n.reason), JSON.stringify(nc));
+    assert.ok(nc.n && nc.n === 'its holdings with transactions hold 50% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count', JSON.stringify(nc));
+    assert.ok(nc.l === null && nc.avg && nc.note.includes(nc.n), JSON.stringify(nc));
     const bb = reason('Sample Case Bad Bench', 'asset');
     assert.equal(bb.n, null, 'the XIRR is shown');
     assert.equal(bb.nb, null, 'the BMXIRR is shown on 92% of the value');
     const nr = reason('Sample Case No Rate', 'product');
-    assert.ok(nr.n && nr.n.reason === 'the transactions of its holdings give no rate of return, each on its own' && nr.l === `${nr.n.reason}, and no holding on it with a market value above zero has an XIRR or a BMXIRR`, JSON.stringify(nr));
+    assert.ok(nr.n === null && nr.na && nr.na.status === STATUS.NOT_AVAILABLE && nr.na.reason === 'the transactions of its holdings give no rate of return, each on its own, and no holding on it with a market value above zero has an XIRR or a BMXIRR' && nr.l === nr.na.reason, JSON.stringify(nr));
     assert.match(liveIrr.find((x) => x.name === 'Sample Case Eighty').covNote, /hold 85% of its value, under 90%/);
   });
 
@@ -157,14 +158,14 @@ describe('CR-0028: the sleeve XIRR on both dashboards', () => {
     assert.match(liveIrr.find((y) => y.name === 'Sample Case Exact').covNote, /Equity on 90% of its value/);
   });
 
-  test('without the transactions file: the current page averages the base file\'s figures by market value, the new one shows none; one holding keeps its own figure', () => {
+  test('without the transactions file: both pages average the base file\'s figures by market value; one holding keeps its own figure', () => {
     for (const c of SB.CASES as Array<{ client: string; hold: Array<[string, number, number]> }>) {
       const live = liveRows(liveNone, c.client);
       const neu = nextNone.find((s) => s.clientLabel === c.client)!.rows.filter((r) => r.level !== 'item' && r.level !== 'grand');
       const one = c.hold.length === 1 ? c.hold[0]![2] : null;
       /* hold: [name, value, XIRR] */
       const avg = c.hold.reduce((s, h) => s + h[1] * h[2], 0) / c.hold.reduce((s, h) => s + h[1], 0);
-      for (let i = 0; i < 2; i++) assert.ok(close(live[i]!.r.xirr, avg) && live[i]!.r.xavg === (one === null) && close(num(neu[i]!.xirr), one), `${c.client} ${neu[i]!.label}`);
+      for (let i = 0; i < 2; i++) assert.ok(close(live[i]!.r.xirr, avg) && live[i]!.r.xavg === (one === null) && close(num(neu[i]!.xirr), avg) && (neu[i]!.xirrAverage === true) === (one === null), `${c.client} ${neu[i]!.label}`);
     }
   });
 

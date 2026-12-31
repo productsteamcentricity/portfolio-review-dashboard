@@ -2,12 +2,11 @@
 // CR-0036 (the owner's brief of 26 Dec 2026, section 6.1 item 8; it replaces his ruling of 23 Dec 2026, "Keep the Grand Total as it
 // is today", CR-0028 round 6): on both dashboards, on every synthetic book of the side-by-side kit and of
 // tools/sleeve-xirr-book.js, with and without the transactions file, a client's Grand Total XIRR and BMXIRR follow the rule of
-// every row of several holdings: the pooled transactions at 90% cover or more, else NA; never an average of XIRRs. The asset
+// every row of several holdings: the pooled transactions at 90% cover or more. The asset
 // class rows still equal those of the sleeve rule's head 2c39c37f (grand-total-pins.json, whose `grand` values are the rule
 // before CR-0036).
-// EXPECTED DIFFERENCE (CR-0085, the owner, 31 Dec 2026): where the transactions give a total row no figure, the current dashboard shows
-// the average by market value of the figures under it, marked (w); tests/fixtures/weighted-totals.cjs works it apart from the page. The
-// new dashboard shows NA until it follows in a later piece.
+// CR-0085 (the owner, 31 Dec 2026): where the transactions give a total row no figure, both dashboards show the average by market value of
+// the figures under it, marked (w); tests/fixtures/weighted-totals.cjs works it apart from the pages.
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,6 +15,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import type { Value } from '../../app/src/model/value.ts';
 import { applyHoldingReturns } from '../../app/src/engine/returns/holding-returns.ts';
+import { sleeveXirr } from '../../app/src/engine/returns/sleeve-xirr.ts';
 import { returnsForReview, type ReviewReturns } from '../../app/src/engine/returns/review-returns.ts';
 import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
 import { loadLegacyHost } from '../fixtures/make-books.ts';
@@ -29,7 +29,7 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Cell = number | string | null;
 type Pin = { client: string; grand: [Cell, Cell]; assets: Record<string, [Cell, Cell]> };
 type Avg = { x: number | null; b: number | null; marked: boolean };
-type Row = { level: string; label: string; x: Cell; b: Cell; xavg?: boolean; bavg?: boolean; avg?: Avg | null };
+type Row = { level: string; label: string; x: Cell; b: Cell; xavg?: boolean; bavg?: boolean; avg?: Avg | null; pooled?: [Cell, Cell] };
 type Side = Array<{ client: string; rows: Row[]; model?: Any }>;
 const { averages } = require(path.join(REPO, 'tests', 'fixtures', 'weighted-totals.cjs')) as { averages: (rows: Any[]) => Array<Avg | null> };
 const PINS = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'grand-total-pins.json'), 'utf8')) as { books: Record<string, { live: Pin[]; next: Pin[] }> };
@@ -50,17 +50,28 @@ function run(id: string, base: Uint8Array, irr: Uint8Array | null): void {
     review = applyHoldingReturns(review, l.irr);
     returns = returnsForReview(review, l.irr);
   }
-  const next: Side = buildHoldingsVM(review, { returns }).clients.map((c) => ({ client: c.title, rows: c.sheet.rows.map((r) => ({ level: r.level, label: r.label, x: of(r.xirr), b: of(r.bmXirr) })) }));
+  const next: Side = buildHoldingsVM(review, { returns }).clients.map((c) => ({ client: c.title, rows: c.sheet.rows.map((r) => ({ level: r.level, label: r.label, x: of(r.xirr), b: of(r.bmXirr), xavg: r.xirrAverage === true, bavg: r.bmXirrAverage === true })) }));
+  /* each side's average is worked from its own rows; the pooled figure is the sleeve rule's own */
+  const byId = new Map(review.holdings.map((h) => [h.id, h]));
+  const sheets = buildHoldingsVM(review, { returns }).clients.map((c) => c.sheet);
+  const n = (v: Value<number>): number | null => (v.kind === 'value' ? v.v : null);
+  const own = sheets.map((s) => averages(s.rows.map((r) => ({ level: r.level, cmv: n(r.cmv), xirr: n(r.xirr), bmxirr: n(r.bmXirr) }))));
+  next.forEach((c, i) => c.rows.forEach((r, k) => {
+    r.avg = own[i]![k]!;
+    if (r.level !== 'grand') return;
+    const p = sleeveXirr(sheets[i]!.rows[k]!.holdingIds.map((id) => byId.get(id)!), returns?.holdingFlows ?? null);
+    r.pooled = [of(p.fund), of(p.bench)];
+  }));
   sides[id] = { live, next, m };
 }
 
-/** Whether the current dashboard's total row shows what it must: the pooled figure, unmarked, or where there is none the average, marked. */
+/** Whether a total row shows what it must: the pooled figure, unmarked, or where there is none the average, marked. */
 let averaged = 0;
 function shows(r: Row, pooled: readonly [Cell, Cell]): boolean {
   return (['x', 'b'] as const).every((k, i) => {
     const p = pooled[i]!, marked = k === 'x' ? r.xavg : r.bavg, w = r.avg![k];
     if (typeof p === 'number') return same(r[k], p) && !marked;
-    if (w === null) return r[k] === null && !marked;
+    if (w === null) return typeof r[k] !== 'number' && !marked;
     assert.ok(!r.avg!.marked, 'no book here has a holding calculated from several rows');
     averaged++;
     return same(r[k], w) && marked === true;
@@ -79,7 +90,7 @@ before(() => {
 });
 
 describe('CR-0028: the Grand Total on both dashboards', () => {
-  test('the new dashboard: a Grand Total its transactions cannot give is NA, by the reason in its note, and carries no section sign', () => {
+  test('the new dashboard: a Grand Total its transactions cannot give is an average, marked (w), by the reason in its note, and carries no section sign', () => {
     const w = nodeWiring();
     const c = syntheticCases('sample-grand-total').find((x) => x.id === 'syn-standard-irr-standard')!;
     const l = w.loadIrrFile!(c.input.irrBytes!, 'irr.xlsx');
@@ -87,9 +98,9 @@ describe('CR-0028: the Grand Total on both dashboards', () => {
     const review = applyHoldingReturns(reviewOf(w, { id: c.id, bytes: c.input.baseBytes } as never).review, l.irr);
     const vm = buildHoldingsVM(review, { returns: returnsForReview(review, l.irr) }).clients[0]!;
     const g = vm.rows.at(-1)!;
-    assert.deepEqual([g.cells.xirr.text, g.cells.bmXirr.text], ['NA', 'NA']);
+    for (const c of [g.cells.xirr, g.cells.bmXirr]) assert.match(c.text, /^-?\d+\.\d\d% \(w\)$/);
     assert.ok(!g.markers.includes(String.fromCharCode(0x00a7)));
-    assert.ok(vm.notes.some((n) => /Grand Total: XIRR is NA\. Its holdings with transactions hold \d+% of its value, under 90%\.$/.test(n)), JSON.stringify(vm.notes));
+    assert.ok(vm.notes.some((n) => /^Not calculated from transactions for .*Grand Total: its holdings with transactions hold \d+% of its value, under 90%/.test(n)), JSON.stringify(vm.notes));
   });
 
   test('every synthetic book of the pins is run, with every client', () => {
@@ -99,28 +110,35 @@ describe('CR-0028: the Grand Total on both dashboards', () => {
 
   for (const s of ['live', 'next'] as const) {
     const page = s === 'live' ? 'the current dashboard' : 'the new dashboard';
-    test(`${page}: every asset class row keeps the sleeve rule's figure`, () => {
+    test(`${page}: every asset class row keeps the sleeve rule's figure, and shows the average where that has none`, () => {
       const bad: string[] = [];
       for (const [id, p] of Object.entries(PINS.books)) p[s].forEach((want, i) => {
         const rows = sides[id]![s][i]!.rows.filter((r) => r.level === 'asset');
         assert.deepEqual(rows.map((r) => r.label), Object.keys(want.assets), `${id} ${want.client}`);
-        for (const r of rows) if (s === 'live' ? !shows(r, want.assets[r.label]!) : !same(r.x, want.assets[r.label]![0]) || !same(r.b, want.assets[r.label]![1])) bad.push(`${id} ${want.client} ${r.label}: ${r.x} / ${r.b}, pinned ${want.assets[r.label]!.join(' / ')}`);
+        for (const r of rows) if (!shows(r, want.assets[r.label]!)) bad.push(`${id} ${want.client} ${r.label}: ${r.x} / ${r.b}, pinned ${want.assets[r.label]!.join(' / ')}`);
       });
       assert.deepEqual(bad, []);
     });
   }
 
-  test('the two dashboards give one Grand Total on every book and client; where the new one has none the current one shows the average', () => {
+  test('the two dashboards give one Grand Total on every book and client: the pooled figure, else the average, marked', () => {
     const bad: string[] = [];
     let figures = 0;
     let blanks = 0;
+    const apart = new Set<string>();
+    const blank = (c: Cell): Cell => (typeof c === 'number' ? c : null);
+    const alike = (a: Row, b: Row): boolean => same(blank(a.x), blank(b.x)) && same(blank(a.b), blank(b.b));
     for (const [id, x] of Object.entries(sides)) x.next.forEach((n, i) => {
       const g = n.rows.at(-1)!, l = x.live[i]!.rows.at(-1)!;
-      for (const k of ['x', 'b'] as const) if (typeof g[k] === 'number') figures++; else blanks++;
-      if (!shows(l, [g.x, g.b])) bad.push(`${id} ${n.client}: ${l.x} / ${l.b} on the current dashboard, ${g.x} / ${g.b} on the new, the average ${l.avg!.x} / ${l.avg!.b}`);
+      for (const k of ['x', 'b'] as const) if (typeof g.pooled![k === 'x' ? 0 : 1] === 'number') figures++; else blanks++;
+      if (!shows(l, g.pooled!) || !shows(g, g.pooled!)) bad.push(`${id} ${n.client}: ${l.x} / ${l.b} on the current dashboard, ${g.x} / ${g.b} on the new, pooled ${g.pooled!.join(' / ')}, the average ${l.avg!.x} / ${l.avg!.b}`);
+      if (alike(l, g)) return;
+      /* a total differs only where a holding under it already does */
+      if (n.rows.some((r, k) => r.level === 'item' && !alike(r, x.live[i]!.rows[k]!))) apart.add(id); else bad.push(`${id} ${n.client}: ${l.x} / ${l.b} on the current dashboard, ${g.x} / ${g.b} on the new`);
     });
     assert.deepEqual(bad, []);
-    assert.ok(figures >= 10 && blanks >= 10 && averaged >= 10, `${figures} figures, ${blanks} blanks, ${averaged} averages`);
+    assert.deepEqual([...apart], ['syn-standard-irr-variant'], 'the one book whose holdings the two dashboards join to the report differently (its pins differ too)');
+    assert.ok(figures >= 10 && blanks >= 10 && averaged >= 10, `${figures} figures, ${blanks} without a pooled one, ${averaged} averages`);
   });
 
   test('the rule: a client of several holdings with no transactions file has the average of the base file\'s XIRRs as its Grand Total; a client of one holding has that holding\'s', () => {

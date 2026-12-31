@@ -154,15 +154,14 @@ describe('CR-0036 item 8: the XIRR of several holdings', () => {
     assert.deepEqual(g.live, g.new);
     for (const c of g.new) for (const v of c) assert.match(v, /^-?\d+\.\d\d%$/);
   });
-  /* EXPECTED DIFFERENCE (CR-0085, the owner, 31 Dec 2026): the current dashboard shows the average by market value, marked (w); the new one
-     follows in a later piece and is NA until then */
-  test('under 90% cover, and with no transactions at all: the average by market value on the current dashboard, NA on the new', async () => {
+  /* CR-0085 (the owner, 31 Dec 2026) */
+  test('under 90% cover, and with no transactions at all: the average by market value, marked (w), the same on both', async () => {
     for (const k of ['partial', 'base'] as const) {
       const g = await grand(k), avg = (await run(k)).averages;
       assert.equal(g.new.length, avg.length, k);
-      assert.deepEqual(g.new[0], ['NA', 'NA'], k);
-      if (k === 'base') assert.ok(g.new.every((c) => c[0] === 'NA' && c[1] === 'NA'));
-      assert.deepEqual(g.live, g.new.map((c, i) => (c[0] === 'NA' ? avg[i]! : c)), k);
+      assert.deepEqual(g.live, g.new, k);
+      assert.deepEqual(g.new[0], avg[0], k);
+      assert.deepEqual(g.new, g.new.map((c, i) => (k === 'base' || /\(w\)/.test(c[0]!) ? avg[i]! : c)), k);
     }
   });
 });

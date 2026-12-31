@@ -14,6 +14,7 @@
 import type { BuildContext } from '../overview-workbook.ts';
 import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import type { HoldingsClientVM } from '../../../views/holdings.ts';
+import { averageMark, DAGGER } from '../../../views/holdings.ts';
 import type { HoldingsSheetRow } from '../../../engine/aggregate/holdings-sheet.ts';
 import type { Value } from '../../../model/value.ts';
 import { numCell, strCell, valueCells } from '../spec.ts';
@@ -29,6 +30,14 @@ const LEVEL_TEXT: Readonly<Record<HoldingsSheetRow['level'], string>> = { asset:
  *  IRR file); on the Grand Total the client's figure from the IRR file ('IRR file'). */
 const BASIS_TEXT: Readonly<Record<HoldingsSheetRow['xirrSource'], string>> = { holding: 'Base file', irr: 'Pooled transactions (IRR file)' };
 const HOLDING_IRR_BASIS = 'IRR file';
+/** CR-0085: a total row's averages; the mark beside the row says which side is one when only one is. */
+const AVERAGE_BASIS = 'Average by market value (w)';
+function basisText(r: HoldingsSheetRow): string {
+  const own = r.holdingSource === 'irr-file' ? HOLDING_IRR_BASIS : BASIS_TEXT[r.xirrSource]; // W-186 (D213): a holding joined to its transactions
+  if (r.xirrSource === 'irr' && r.xirr.kind === 'missing' && r.bmXirr.kind === 'missing') return ''; // no figure, no basis
+  const mark = averageMark(r);
+  return mark === '' ? own : mark === '(w)' ? AVERAGE_BASIS : r.xirrAverage ? `XIRR: average (w); BMXIRR: ${own}` : `XIRR: ${own}; BMXIRR: average (w)`;
+}
 /** Asset rows bold on grey, the Grand Total white bold on black (the overview's colour key). */
 const ROW_STYLE: Readonly<Record<HoldingsSheetRow['level'], StyleSpec | undefined>> = {
   asset: { font: 'bold', fill: 'grey75' }, product: { font: 'bold' }, item: undefined, grand: { font: 'boldWhite', fill: 'ink' },
@@ -45,14 +54,14 @@ export function clientHoldingsSheet(ctx: BuildContext, client: HoldingsClientVM,
     const vm = client.rows[i]!;
     const date: CellSpec = r.level === 'item' && r.purchaseDate && r.purchaseDate.kind === 'value' ? numCell(dayToExcelSerial(r.purchaseDate.v)) : null;
     rows.push([
-      strCell(LEVEL_TEXT[r.level]), strCell(vm.name), opt(vm.markers.join(' ')), opt(vm.distributor), date,
+      strCell(LEVEL_TEXT[r.level]), strCell(vm.name), opt([...vm.markers, averageMark(r), vm.cells.xirr.marker === DAGGER || vm.cells.bmXirr.marker === DAGGER ? DAGGER : ''].filter((m, k, all) => m !== '' && all.indexOf(m) === k).join(' ')), opt(vm.distributor), date,
       ...valueCells(money(r.invested)),
       ...valueCells(money(r.cmv)),
       ...valueCells(money(r.gain)),
       ...valueCells(r.allocationPct),
       ...valueCells(r.xirr),
       ...valueCells(r.bmXirr),
-      strCell(r.holdingSource === 'irr-file' ? HOLDING_IRR_BASIS : BASIS_TEXT[r.xirrSource]), // W-186 (D213): a holding joined to its transactions
+      opt(basisText(r)),
       ...valueCells(r.absReturnPct),
     ]);
     rowStyles.push(ROW_STYLE[r.level]);

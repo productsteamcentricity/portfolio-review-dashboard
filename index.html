@@ -3353,7 +3353,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var _sNote=function(lab,s){ if(s.one) return;
         /* round 2: the benchmark side named apart only when its share differs from the XIRR's */
         var _xp=(s.f!=null&&!s.xavg&&s.cov!=null&&s.cov<1)?sleevePct(s.cov,true):null, _bp=(s.b!=null&&!s.bavg&&s.bc!=null&&s.bc<1)?sleevePct(s.bc,true):null;
-        if(_xp!=null) _sv.push(lab+" on "+_xp+" of its value"+((_bp!=null&&_bp!==_xp)?(" (BMXIRR on "+_bp+")"):""));
+        if(_xp!=null) _sv.push(lab+(s.bavg?" XIRR":"")+" on "+_xp+" of its value"+((_bp!=null&&_bp!==_xp)?(" (BMXIRR on "+_bp+")"):""));
         else if(_bp!=null) _sv.push(lab+" BMXIRR on "+_bp+" of its value");
         if(s.xavg||s.bavg){ _aN++; var _ax=(s.xavg&&s.cov<1)?_aPct(s.cov):null, _ab=(s.bavg&&s.bc<1)?_aPct(s.bc):null;
           if(_ax!=null) _aS.push(lab+" on "+_ax+((s.bavg&&_ab!==_ax)?" (BMXIRR on "+(_ab||"100%")+")":"")); else if(_ab!=null) _aS.push(lab+" BMXIRR on "+_ab);

@@ -7,11 +7,13 @@
 //     allocation is a row's CMV over the client's CMV;
 //   - CR-0028 (the owner's rulings of 22 Dec 2026; KI-535): an asset or product row's XIRR and BMXIRR are the sleeve rule's
 //     (engine/returns/sleeve-xirr.ts): the XIRR of the pooled IRR-file flows of its holdings that have transactions,
-//     shown when they hold at least 90% of its market value (the share as its coverage below 100%, for the † note),
-//     else blank with the reason; a row of one holding is that holding's figure; never a CMV-weighted average;
+//     shown when they hold at least 90% of its market value (the share as its coverage below 100%, for the † note);
+//     a row of one holding is that holding's figure;
 //   - CR-0036 (the owner's brief of 26 Dec 2026, section 6.1 item 8): the Grand Total is a row of several holdings like any
-//     other, so the same rule gives it: the pooled transactions of the client's holdings on the sheet, 90% cover, else NA.
-//     No XIRR on the sheet is ever an average of XIRRs. What the client redeemed is in the Fund IRR figures, not here;
+//     other, so the same rule gives it: the pooled transactions of the client's holdings on the sheet, 90% cover.
+//     What the client redeemed is in the Fund IRR figures, not here;
+//   - CR-0085 (the owner, 31 Dec 2026): where the transactions give one of these rows no figure (no IRR file, or cover under 90%), it
+//     is the XIRR of its holdings averaged by market value (sleeve-xirr.ts totalXirr), flagged `xirrAverage`, `bmXirrAverage`;
 //   - a holding's row is the holding's own XIRR and BMXIRR as the review carries them (W-186, D213: the IRR file's for a
 //     holding joined to its transactions, else the base file's; engine/returns/holding-returns.ts);
 //   - CR-0056: a holding whose base-file rows state different XIRRs, with no transactions to pool, is listed row by row,
@@ -30,7 +32,7 @@ import { groupFigures, isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
 import { moneyTotal } from './sum.ts';
 import { holdingReturnsSource, printedLinesOf } from '../returns/holding-returns.ts';
-import { sleeveXirr, type HoldingFlowIndex } from '../returns/sleeve-xirr.ts';
+import { totalXirr, type HoldingFlowIndex } from '../returns/sleeve-xirr.ts';
 import type { HoldingReturnsSource } from '../returns/holding-returns.ts';
 
 export type HoldingsRowLevel = 'asset' | 'product' | 'item' | 'grand';
@@ -47,9 +49,14 @@ export type HoldingsSheetRow = {
   allocationPct: Value<number>;
   xirr: Value<number>;
   bmXirr: Value<number>;
-  /** The CMV share the row's figure rests on, percent: its holdings with transactions, when below 100%. */
+  /** The CMV share the row's figure rests on, percent, when below 100%: its holdings with transactions; of an average, what has a figure. */
   xirrCoveragePct?: Value<number>;
   bmXirrCoveragePct?: Value<number>;
+  /** CR-0085: the side is an average by market value, marked (w); why it is not the transactions' figure, where there is a reason. */
+  xirrAverage?: true;
+  bmXirrAverage?: true;
+  xirrAverageWhy?: string;
+  bmXirrAverageWhy?: string;
   /** 'irr': a row of several holdings, by the sleeve rule; 'holding': a holding's own figure (its row, or a row of one). */
   xirrSource: 'holding' | 'irr';
   /** Item rows: where the holding's XIRR and BMXIRR come from (W-186, D213: engine/returns/holding-returns.ts). */
@@ -70,6 +77,7 @@ export type ClientHoldingsSheet = {
 };
 
 const COVERAGE = "engine: CMV of the row's holdings with transactions, as a percent of its CMV";
+const AVERAGE_COVERAGE = "engine: CMV of what has a figure on the row, as a percent of its CMV without signs";
 
 function cmvOf(h: Holding): number {
   return h.cmv.kind === 'value' ? h.cmv.v : Number.NEGATIVE_INFINITY;
@@ -114,14 +122,18 @@ export function computeHoldingsSheets(holdings: readonly Holding[], opts: { flow
         level, label: rowLabel, holdingIds: ms.map((h) => h.id), cmv: f.cmv, invested: f.invested, gain: f.gain, absReturnPct: f.absReturnPct,
         allocationPct: pctOf(f.cmv, total.cmv), withoutInvested: f.withoutInvested,
       };
-      /* CR-0028: the sleeve rule, whether or not an IRR file is loaded; never a CMV-weighted average */
-      const r = sleeveXirr(ms, opts.flows ?? null, { deck: opts.deck === true });
+      /* CR-0028: the sleeve rule, whether or not an IRR file is loaded; CR-0085: the average where it gives none */
+      const r = totalXirr(ms, opts.flows ?? null, { deck: opts.deck === true });
       if (r.one) return { ...base, xirr: r.fund, bmXirr: r.bench, xirrSource: 'holding', holdingSource: holdingReturnsSource(ms[0]!) };
-      const shareOf = (c: number | null) => (c !== null && c < 1 ? present(c * 100, 'pct', { sources: sourcesOf(ms), method: COVERAGE }) : undefined);
+      const shareOf = (c: number | null, average: boolean) => (c !== null && c < 1 ? present(c * 100, 'pct', { sources: sourcesOf(ms), method: average ? AVERAGE_COVERAGE : COVERAGE }) : undefined);
       /* round 2: each side its own share (a holding whose own benchmark flows give no rate is off the benchmark side only) */
-      const xs = r.fund.kind === 'value' ? shareOf(r.coverage) : undefined;
-      const bs = r.bench.kind === 'value' ? shareOf(r.benchCoverage) : undefined;
-      return { ...base, xirr: r.fund, bmXirr: r.bench, ...(xs ? { xirrCoveragePct: xs } : {}), ...(bs ? { bmXirrCoveragePct: bs } : {}), xirrSource: 'irr' };
+      const xs = r.fund.kind === 'value' ? shareOf(r.coverage, r.fundAverage) : undefined;
+      const bs = r.bench.kind === 'value' ? shareOf(r.benchCoverage, r.benchAverage) : undefined;
+      return { ...base, xirr: r.fund, bmXirr: r.bench, ...(xs ? { xirrCoveragePct: xs } : {}), ...(bs ? { bmXirrCoveragePct: bs } : {}),
+        ...(r.fundAverage ? { xirrAverage: true as const, ...(r.fundWhy !== null ? { xirrAverageWhy: r.fundWhy } : {}) } : {}),
+        ...(r.benchAverage ? { bmXirrAverage: true as const, ...(r.benchWhy !== null ? { bmXirrAverageWhy: r.benchWhy } : {}) } : {}),
+        /* one holding on several rows of the file, with an XIRR of its own beside an averaged BMXIRR */
+        ...(ms.length === 1 && !r.fundAverage ? { xirrSource: 'holding' as const, holdingSource: holdingReturnsSource(ms[0]!) } : { xirrSource: 'irr' as const }) };
     };
 
     const byAsset = groupBy(members, assetKeyOf);

@@ -117,8 +117,8 @@ test('the standard book: one page per client, the view-model\'s rows, columns an
   assert.deepEqual([t.rows[1]!.cells[0]!.fill, t.rows[2]!.cells[0]!.fill, t.rows[3]!.cells[0]!.fill, t.rows[8]!.cells[0]!.fill], ['BFBFBF', 'D9D9D9', 'FFFFFF', '000000']);
   assert.equal(t.rows[3]!.cells[0]!.align, 'l');
   assert.equal(t.rows[3]!.cells[4]!.align, 'ctr');
-  // The footnote: the client's caption (KI-121), from the view-model, then what "NA" says; no slide notes.
-  assert.equal(footOf(a), `${vm.clients[0]!.caption} NA: not available.`);
+  // The footnote: the client's caption (KI-121), from the view-model, then what "(w)" says (CR-0085); no slide notes.
+  assert.equal(footOf(a), `${vm.clients[0]!.caption} w: weighted by market value, from the base file's XIRR; BMXIRR the same way.`);
   assert.deepEqual([a.notes, b.notes], ['', '']);
 });
 
@@ -244,7 +244,7 @@ test('CR-0039: the footnote takes two lines at most, whatever the notes; a missi
   const { inv } = await deckOf((p) => renderC21(p, vm, { ...opts, asOnText: '30 Sep 2026' }));
   const s = inv.slides[0]!;
   const f = footOf(s);
-  assert.ok(f.startsWith(`Portfolio as on 30 Sep 2026. ${a.caption} NA: not available.`), f);
+  assert.ok(f.startsWith(`Portfolio as on 30 Sep 2026. ${a.caption} w: weighted by market value, from the base file's XIRR; BMXIRR the same way. NA: not available.`), f);
   assert.ok(cambria.lines(f, typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES);
   const xirr = vm.columns.findIndex((c) => c.id === 'xirr');
   for (const i of items) assert.equal(s.tables[0]!.rows.find((r) => r.cells[0]!.text === i.name)!.cells.at(xirr - vm.columns.length)!.text, 'NA');

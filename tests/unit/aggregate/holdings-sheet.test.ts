@@ -33,6 +33,7 @@ const H = holdings([
   ['Sample Client B', 'Fund B1', 'Equity', 'Mutual Funds', null, 20, 12, 11],
   ['Sample Client B', 'No Value B2', 'Equity', 'Mutual Funds', 1, null, 5, 5],
 ]);
+const near = (a: number | null, b: number): boolean => a !== null && Math.abs(a - b) < 1e-9;
 const v = (x: { kind: string; v?: number }): number | null => (x.kind === 'value' ? x.v! : null);
 
 describe('computeHoldingsSheets', () => {
@@ -76,35 +77,39 @@ const FLOWS: HoldingFlowIndex = {
 };
 
 describe('CR-0028: the sleeve rule on the sheets', () => {
-  test('without transactions a row of several holdings is blank with the reason; a row of one holding is that holding', () => {
+  test('without transactions a row of several holdings is the average by market value over what has a figure (CR-0085); a row of one holding is that holding', () => {
     const a = computeHoldingsSheets(H)[1]!;
     const eq = a.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
-    assert.ok(eq.xirr.kind === 'missing' && eq.xirr.status === STATUS.NOT_AVAILABLE && /no IRR file is loaded/.test(eq.xirr.reason));
+    /* A1 2 Cr at 10 and 8, A2 3 Cr at none and 9, A4 1 Cr at 20 and 15: (20 + 20) / 3 on 3 of 6 Cr; (16 + 27 + 15) / 6 on the whole */
+    assert.ok(near(v(eq.xirr), 40 / 3) && near(v(eq.xirrCoveragePct!), 50) && near(v(eq.bmXirr), 58 / 6), JSON.stringify(eq));
+    assert.deepEqual([eq.xirrAverage, eq.bmXirrAverage, eq.bmXirrCoveragePct, eq.xirrAverageWhy], [true, true, undefined, undefined]);
     assert.equal(eq.xirrSource, 'irr');
     const shares = a.rows.find((r) => r.level === 'product' && r.label === 'Shares')!;
     assert.equal(shares.xirrSource, 'holding');
     assert.equal(v(shares.xirr), 20);
-    /* CR-0036 (item 8): the Grand Total too, never the average by market value, (2 x 10 + 4 x 7 + 1 x 20) / 7 = 9.71 */
+    assert.equal(shares.xirrAverage, undefined);
+    /* the Grand Total too: (2 x 10 + 4 x 7 + 1 x 20) / 7 = 9.71 on 7 of 10 Cr; (16 + 27 + 24 + 15) / 10 */
     const grand = a.rows.find((r) => r.level === 'grand')!;
     assert.equal(grand.xirrSource, 'irr');
-    assert.ok(grand.xirr.kind === 'missing' && /no IRR file is loaded/.test(grand.xirr.reason) && grand.bmXirr.kind === 'missing');
+    assert.ok(near(v(grand.xirr), 68 / 7) && near(v(grand.xirrCoveragePct!), 70) && near(v(grand.bmXirr), 8.2), JSON.stringify(grand));
   });
 
-  test('CR-0036: the Grand Total pools the client\'s holdings by the same rule: 7 of 10 Cr have transactions, none; all of them, one XIRR', () => {
+  test('CR-0036: the Grand Total pools the client\'s holdings by the same rule: 7 of 10 Cr have transactions, the average with the reason; all of them, one XIRR', () => {
     const grand = (hs: typeof H) => computeHoldingsSheets(hs, { flows: FLOWS }).at(-1)!.rows.find((r) => r.level === 'grand')!;
     const part = grand(H);
-    assert.ok(part.xirr.kind === 'missing' && /hold 70% of its value, under 90%/.test(part.xirr.reason), JSON.stringify(part.xirr));
+    assert.ok(part.xirrAverage && near(v(part.xirr), 68 / 7) && /hold 70% of its value, under 90%/.test(part.xirrAverageWhy!), JSON.stringify(part));
     /* A1, A4 and A3: -300 on day 0, 110 + 120 + 107 = 337 a year later: 337 / 300 - 1 = 12.3333% (their average by value is 9.71%) */
     const all = grand(H.filter((h) => ['Fund A1', 'Stock A4', 'Bond A3'].includes(h.instrumentName)));
     assert.ok(Math.abs(v(all.xirr)! - 37 / 3) < 1e-9, JSON.stringify(all.xirr));
     assert.equal(all.xirrSource, 'irr');
     assert.equal(all.xirrCoveragePct, undefined);
+    assert.equal(all.xirrAverage, undefined);
   });
 
-  test('Equity: A1 and A4 hold 3 of 6 Cr: under 90%, blank; Equity / Mutual Funds: A1 holds 2 of 5: blank', () => {
+  test('Equity: A1 and A4 hold 3 of 6 Cr: under 90%, the average with the reason', () => {
     const a = computeHoldingsSheets(H, { flows: FLOWS })[1]!;
     const eq = a.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
-    assert.ok(eq.xirr.kind === 'missing' && /hold 50% of its value, under 90%/.test(eq.xirr.reason));
+    assert.ok(eq.xirrAverage && near(v(eq.xirr), 40 / 3) && /hold 50% of its value, under 90%/.test(eq.xirrAverageWhy!));
   });
 
   test('a sleeve at 100%: the pooled XIRR (-200, +230 a year later: 15%), not the base-file figures 10% (2 Cr) and 20% (1 Cr) averaged by value (13.33%)', () => {
@@ -113,8 +118,8 @@ describe('CR-0028: the sleeve rule on the sheets', () => {
     const eq = s.rows.find((r) => r.level === 'asset')!;
     assert.ok(Math.abs(v(eq.xirr)! - 15) < 1e-9);
     assert.equal(eq.xirrCoveragePct, undefined);
-    /* round 2 (V-217): the benchmark side has its own share: only A1 (2 of 3 Cr) has benchmark flows, so 66%, blank */
-    assert.ok(eq.bmXirr.kind === 'missing' && eq.bmXirr.reason === 'its holdings with benchmark flows hold 66% of its value, under 90%', JSON.stringify(eq.bmXirr));
+    /* round 2 (V-217): the benchmark side has its own share: only A1 (2 of 3 Cr) has benchmark flows, so 66%: (2 x 8 + 1 x 15) / 3, marked */
+    assert.ok(near(v(eq.bmXirr), 31 / 3) && eq.bmXirrAverage && eq.xirrAverage === undefined && eq.bmXirrAverageWhy === 'its holdings with benchmark flows hold 66% of its value, under 90%', JSON.stringify(eq));
   });
 
   test('a sleeve at 92%: the figure of the covered part carries the share, the cell its partial marker, the sheet its dagger', () => {
@@ -131,10 +136,12 @@ describe('CR-0028: the sleeve rule on the sheets', () => {
     assert.notEqual(s.partial, null);
   });
 
-  test('a market value below zero gives no share and so no figure (NOT COMPARABLE)', () => {
+  test('a market value below zero gives no share, so no pooled figure, and has no weight in the average', () => {
     const neg = H.filter((h) => h.instrumentName === 'Fund A1' || h.instrumentName === 'Stock A4').map((h, i) => ({ ...h, product: 'Mutual Funds',
       cmv: { ...h.cmv, v: i === 0 ? 2 : -1 } as typeof h.cmv }));
     const eq = computeHoldingsSheets(neg, { flows: FLOWS })[0]!.rows.find((r) => r.level === 'asset')!;
-    assert.ok(eq.xirr.kind === 'missing' && eq.xirr.status === STATUS.NOT_COMPARABLE);
+    assert.ok(eq.xirrAverage && near(v(eq.xirr), 10) && near(v(eq.xirrCoveragePct!), 200 / 3) && /negative market value/.test(eq.xirrAverageWhy!), JSON.stringify(eq));
+    const none = computeHoldingsSheets(neg.map((h) => ({ ...h, cmv: { ...h.cmv, v: -1 } as typeof h.cmv })), { flows: FLOWS })[0]!.rows.find((r) => r.level === 'asset')!;
+    assert.ok(none.xirr.kind === 'missing' && none.xirr.status === STATUS.NOT_COMPARABLE && /no holding on it with a market value above zero has an XIRR or a BMXIRR$/.test(none.xirr.reason), JSON.stringify(none.xirr));
   });
 });
