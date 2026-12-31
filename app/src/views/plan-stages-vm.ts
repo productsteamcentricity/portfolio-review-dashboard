@@ -20,7 +20,7 @@ import { planStages, stageDays, type PlanStages, type StageCompare, type StageDa
 import type { PlanLeftOutKind, PlanTax } from '../engine/tax/plan-tax.ts';
 import { TAX_RULES_V1 } from '../engine/tax/rules.ts';
 import { displayRounded, formatIndian } from './format.ts';
-import { planTaxContextOf, realisedLiftOf, type PlanTaxVM } from './plan-tax-vm.ts';
+import { NO_MARGINAL_RELIEF, planTaxContextOf, realisedLiftOf, realisedOverCap, type PlanTaxVM } from './plan-tax-vm.ts';
 import { planTaxColumn } from './plan-tax-detail.ts';
 import { spread } from './printed-sums.ts';
 import { taxAsOnOf, taxOfReport, taxOfReview, type AifTable, type FromReport, type TaxChoice } from './tax-vm.ts';
@@ -231,10 +231,11 @@ function changeText(s: PlanStages, waits: Cents, gap: string, one: boolean, of: 
  * too, with its amounts where both are known; empty where it adds nothing, or the same both ways. `when`: "on these dates".
  */
 function realisedLiftText(s: PlanStages, when: string): string {
-  const of = (cs: PlanTax['clients']) => cs.flatMap((c) => { const v = realisedLiftOf(c); return v === undefined ? [] : [{ id: c.clientId, rate: c.step!.rate, v }]; });
+  const of = (cs: PlanTax['clients']) => cs.flatMap((c) => { const v = realisedLiftOf(c); const over = v === undefined && realisedOverCap(c); return v === undefined && !over ? [] : [{ id: c.clientId, rate: v === undefined || v === null ? c.step!.bandRate : c.step!.rate, v: v ?? null, over }]; });
   const now = of(s.allNow.clients), then = of(s.years.filter((y) => y.fy === s.fy).flatMap((y) => y.tax.clients));
   if (now.length === then.length && now.every((a) => then.some((b) => b.id === a.id && b.rate === a.rate))) return '';
   const lead = ' The gains already realised this year reach a higher surcharge band too', all = 'if everything is sold now', dated = `if sold ${when}`;
+  if ([...now, ...then].every((x) => x.over)) return ` The gains already realised this year at the slab rate can reach a surcharge band above the ${formatIndian(TAX_RULES_V1.surcharge.capRate * 100, 0)}% cap on capital gains${then.length === 0 ? ` ${all}, and not ${dated}` : now.length === 0 ? ` ${dated}, and not ${all}` : ', not the same one both ways'}: what this adds to their tax is in no figure here.`; // D549
   if ([...now, ...then].some((x) => x.v === null)) return `${lead}${then.length === 0 ? ` ${all}, and not ${dated}` : now.length === 0 ? ` ${dated}, and not ${all}` : ', not the same one both ways'}: the surcharge this adds to their tax is in no figure here.`;
   const ways = [{ v: sum(now.map((x) => x.v ?? 0)), at: all }, { v: sum(then.map((x) => x.v ?? 0)), at: dated }], first = ways.findIndex((w) => w.v >= HALF);
   return `${lead}, which is in no figure here: ${ways.map((w, i) => `${w.v < HALF ? 'none' : `about ${said(w.v)}`}${i === first ? ' more tax on them' : ''} ${w.at}`).join(', ')}.`;
@@ -243,6 +244,12 @@ function realisedLiftText(s: PlanStages, when: string): string {
 /** The words on the tax of the two ways, each figure as the slide prints it. `dates`: the value sold on each date, `years`: the tax of each year, as the table prints them. `booked` (CR-0069):
  * an investor of the plan has gains of this year already realised and still taxed, which a loss of the plan could meet: such a loss is said to find no gain of the plan. */
 function taxText(s: PlanStages, dates: readonly Cents[], years: ReadonlyArray<Cents | null>, labelOf: (id: ClientId | null) => string, booked = false): string {
+  const text = waysText(s, dates, years, labelOf, booked);
+  // D548: just past a limit the law takes a part of the surcharge back; said wherever a surcharge is in a figure here, or in what a figure leaves out
+  const some = [s.allNow, ...s.years.map((y) => y.tax)].some((t) => t.clients.some((c) => c.surcharge.kind === 'value' && c.surcharge.v >= HALF));
+  return some || text.includes('surcharge band') ? `${text} ${NO_MARGINAL_RELIEF}` : text;
+}
+function waysText(s: PlanStages, dates: readonly Cents[], years: ReadonlyArray<Cents | null>, labelOf: (id: ClientId | null) => string, booked: boolean): string {
   const f = s.family, p = printedWays(f), later = s.dates.filter((d) => d.key !== 'now'), one = s.dates.length === 1, rate = rateWords(s, labelOf);
   const TAX = `the estimated tax with surcharge${rate.at} and cess`, SLAB = 'taxed at the investor\'s slab rate', both = later.length > 0 ? ', so the two ways are not compared' : '';
   const gains = `${said(f.slab.allNow ?? 0)}${lossesTake([s.allNow]) ? ' after losses' : ''}`;

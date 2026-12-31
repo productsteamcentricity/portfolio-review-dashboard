@@ -15,6 +15,7 @@
 //   3. section 7 without a transactions file: the year's sales by scheme, a scheme opened with the keyboard;
 //   4. with it: "1 of 4 sales agrees; ...", the three sales that need a look before the fold with the one that agrees; the two
 //      links at the top of the section say so in short and scroll to the blocks, clear of what is pinned on top; the section stays;
+//      with the keyboard, and with the mouse at a desktop's and a phone's width; the mouse on section 1's link leads here too;
 //   5. the gains realised, the tax before surcharge, and with 15% typed in the box, the tax with it; 25% gives the same, and says
 //      that the surcharge is limited to 15% on this tax; the harvest says why the exemption the investor has used is not known: the
 //      transactions file has a sale that the report leaves out;
@@ -212,6 +213,29 @@ try {
     check(at.section === 'taxation' && at.clear >= 0 && at.top < at.of * 0.75, `4. the link to ${id} scrolls to it, clear of what is pinned on top, and the section stays`, at);
     if (SHOTS) await page.screenshot(path.join(SHOTS, `4c-${id}.png`));
   }
+  // the same links pressed with the mouse: the middle of the link's own box, once it is seen to be on top there
+  const middle = (sel) => page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.scrollIntoView({ block: 'center' }); const r = el.getClientRects()[0], x = r.left + r.width / 2, y = r.top + r.height / 2; return { x, y, on: el.contains(document.elementFromPoint(x, y)) }; })()`);
+  for (const [w, h, name] of [[1366, 900, 'desktop'], [390, 800, 'phone']]) {
+    await page.viewport(w, h);
+    for (const id of ['group-cg-realised', 'group-cg-sales']) {
+      await page.eval('scrollTo(0, 0)');
+      const at = await middle(`#cg-links a[href="#${id}"]`);
+      await sleep(300);
+      await page.click(at);
+      await sleep(600);
+      const got = await page.eval(`(() => { const g = document.getElementById('${id}'), r = g.getBoundingClientRect(); return { top: Math.round(r.top), seen: g.contains(document.elementFromPoint(innerWidth / 2, r.top + 14)), section: document.querySelector('section.panel')?.id }; })()`);
+      check(at.on && got.seen && got.top < h * 0.75 && got.section === 'taxation', `4. the mouse on the link leads to ${id}, clear of what is pinned on top (${name})`, { at, got });
+      await page.press('Tab');
+      check(await page.eval(`document.getElementById('${id}').contains(document.activeElement)`), `4. and the next Tab goes into it (${name})`);
+    }
+  }
+  await page.viewport(1366, 900);
+  await go('uploads');
+  const toTax = await middle('#cg-to-tax');
+  await sleep(300);
+  await page.click(toTax);
+  await sleep(600);
+  check(toTax.on && await page.eval('location.hash') === '#taxation', '4. the mouse on section 1\u2019s link leads to section 7', toTax);
 
   // 5
   const gains = await page.eval(TEXT('#cg-realised-line'));

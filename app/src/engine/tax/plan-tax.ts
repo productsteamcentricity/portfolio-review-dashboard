@@ -117,7 +117,9 @@ export type PlanSurcharge = {
   /** CR-0069 (D508): the gains he has already realised this tax year (the capital gains report), and the rate of the band they reach on
    * their own, at most the cap; absent without any. `lift`: what the plan adds to their OWN tax by taking them to a higher band, rupees,
    * with cess: it is in no figure of the plan; 0 where it adds nothing, null where it is not known whole. */
-  realised?: { gain: number; rate: number; lift: number | null };
+  /* `overCap` (D549): alone they are at the cap already, a part of them is at the slab rate, which no cap holds, and the plan takes the income
+   * to a higher band: what that adds is not known here (the other income and the tax regime decide). */
+  realised?: { gain: number; rate: number; lift: number | null; overCap?: true };
   /** The rate of the band that income reaches (0 below the first band). */
   bandRate: number;
   /** The rate applied to the gains the cap covers: the rate entered, else the band's, at most the cap on capital gains. */
@@ -283,18 +285,18 @@ const PROV: Provenance = { sources: [], method: 'the tax of a plan: its sales ol
 
 /** CR-0069 (D508): the gains a client has already realised in a tax year, rupees: after their own set-off, before the exemption
  * (report-year.ts gainsAfterSetOff); `tax`: the tax on them before surcharge and cess, held to the cap on the surcharge or not
- * (report-year.ts taxBySurcharge), null or absent where it is not known whole. */
-export type RealisedGain = { clientId: ClientId; fy: number; gain: number; tax?: { capped: number; open: number } | null };
+ * (report-year.ts taxBySurcharge), null or absent where it is not known whole; `open`: a part is at the slab rate, or may be (hasOpenGain). */
+export type RealisedGain = { clientId: ClientId; fy: number; gain: number; tax?: { capped: number; open: number } | null; open?: true };
 
 /**
  * The surcharge band of a client in a tax year, every income not known here nil: read at the gains of the plan after set-off and at
  * those he has already realised in that year, his own alone. The ONE place the band of a plan is read, here and on its dates
  * (plan-stages.ts): a rate entered for the client takes its place in surchargeOf.
  */
-export function planBand(clientId: ClientId | null, fy: number, gains: number, realisedGains: readonly RealisedGain[] = []): { income: number; realised: number; band: SurchargeBandLookup; realisedTax: RealisedGain['tax'] } {
+export function planBand(clientId: ClientId | null, fy: number, gains: number, realisedGains: readonly RealisedGain[] = []): { income: number; realised: number; band: SurchargeBandLookup; realisedTax: RealisedGain['tax']; realisedOpen: boolean } {
   const own = clientId === null ? undefined : realisedGains.find((x) => x.clientId === clientId && x.fy === fy);
   const realised = own !== undefined && Number.isFinite(own.gain) && own.gain > EPS ? own.gain : 0;
-  return { income: gains + realised, realised, band: surchargeBandFor(fy, gains + realised), realisedTax: own?.tax ?? null };
+  return { income: gains + realised, realised, band: surchargeBandFor(fy, gains + realised), realisedTax: own?.tax ?? null, realisedOpen: own?.open === true };
 }
 
 /**
@@ -318,7 +320,7 @@ function surchargeOf(h: HarvestLocal, fy: number, table: TaxRuleTable, enteredPc
   };
   if (tax.kind === 'missing') return na(tax.reason);
   if (h.pools.some((p) => p.left === null)) return na('the gains after set-off are not known');
-  const { income, realised, band, realisedTax } = planBand(h.clientId, fy, sumOf(h.pools.map((p) => p.left as number)), realisedGains);
+  const { income, realised, band, realisedTax, realisedOpen } = planBand(h.clientId, fy, sumOf(h.pools.map((p) => p.left as number)), realisedGains);
   const cess = cessRateFor(table, fy);
   if (band.status !== 'ok') return na('the surcharge bands of this tax year are not in the rule table');
   if (cess.status !== 'ok') return na('the cess of this tax year is not in the rule table');
@@ -339,11 +341,12 @@ function surchargeOf(h: HarvestLocal, fy: number, table: TaxRuleTable, enteredPc
   const c = (tax.v + s) * cess.rate;
   // a rate entered is the rate of the gains already realised too (one entry): the plan lifts nothing
   const alone = bandRateOf(fy, realised), lift = entered !== null ? 0 : realisedLift(realisedTax, alone, band.rate, cap, cess.rate);
+  const overCap = entered === null && realisedOpen && alone >= cap - EPS && band.rate > alone + EPS;
   const of = (v: number, what: string): Value<number> => present(v, 'inr', { ...PROV, method: `${PROV.method}; ${what}` }, tax.coverage === undefined ? undefined : { coverage: tax.coverage });
   return {
     surcharge: of(s, entered === null ? `surcharge at the band the gains${realised > 0 ? ' and those already realised this year' : ' alone'} reach, at most the cap` : 'surcharge at the rate entered for the person and the tax year, at most the cap on the gains it covers'),
     cess: of(c, 'cess on tax and surcharge'), total: of(tax.v + s + c, 'tax, surcharge and cess'),
-    step: { income, bandRate: band.rate, rate, cap, cessRate: cess.rate, entered, ...(realised > 0 ? { realised: { gain: realised, rate: Math.min(alone, cap), lift } } : {}) },
+    step: { income, bandRate: band.rate, rate, cap, cessRate: cess.rate, entered, ...(realised > 0 ? { realised: { gain: realised, rate: Math.min(alone, cap), lift, ...(overCap ? { overCap: true as const } : {}) } } : {}) },
   };
 }
 

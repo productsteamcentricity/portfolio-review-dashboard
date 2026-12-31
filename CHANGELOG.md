@@ -278,7 +278,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   rate typed for an investor is one entry in section 6, in the harvest table and beside the realised gains.
 - **Workbook:** the sheet Tax and Transactions, and the report in the Source Register, the Read Me and the Audit Log. Without a report no figure changes, in the page, the deck or the workbook.
 - **Words put right, with and without a report:** section 7 says what each entry of the analyst serves (the slab rate and the exemption the harvest and the tax of the plan, the surcharge rate the
-  tax of the plan); "Total Gain/Loss" reads "Unrealised Gain/Loss" on the Taxation slide and its tile in section 7; a reason why no exemption is applied is said once, with the names it holds for.
+  tax of the plan); What to Sell, and When says that marginal relief is not applied, wherever a surcharge is in its figures; a plan that takes gains already realised at the slab rate past
+  2 crore of income says that their surcharge can rise, without an amount; "Total Gain/Loss" reads "Unrealised Gain/Loss" on the Taxation slide and its tile in section 7; a reason why no exemption is applied is said once, with the names it holds for.
   Record: [CR-0069](docs/change-requests/CR-0069-capital-gains-report.md).
 
 ### Fixed (W-282, CR-0056, both dashboards; in review)

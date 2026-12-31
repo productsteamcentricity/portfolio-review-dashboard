@@ -225,6 +225,10 @@ export function realisedLiftOf(c: Pick<PlanTaxClient, 'step'>): number | null | 
   const r = c.step?.realised;
   return r === undefined || r.rate >= c.step!.rate - 1e-9 || (r.lift !== null && r.lift < 0.5) ? undefined : r.lift;
 }
+/** D549: his gains already realised are at the cap already, and the plan can take the part of them at the slab rate to a band above it. */
+export const realisedOverCap = (c: Pick<PlanTaxClient, 'step'>): boolean => c.step?.realised?.overCap === true;
+/** The rule this app leaves out, said wherever a surcharge is (D548). */
+export const NO_MARGINAL_RELIEF = 'Marginal relief is not applied.';
 /** Such an amount in a sentence: "about ₹0.57 L", "under ₹0.01 L". */
 export const planAbout = (v: number): string => (v < 500 ? `under ${planMoney(1000)}` : `about ${planMoney(v)}`);
 
@@ -257,10 +261,12 @@ function surchargeText(t: PlanTax, labelOf: (id: ClientId | null) => string): st
     // every name once: two or three each with its amount; one, or a longer family, by name with one amount
     const each = known.length === 2 || known.length === 3;
     const more = each ? list(known.map((u, i) => `${planAbout(u.v)}${i === 0 ? ' more tax on them' : ''} for ${u.who}`)) : `${planAbout(known.reduce((a, u) => a + u.v, 0))} more tax on them${known.length > 1 ? ' in all' : ''}`;
-    return `${known.length > 0 ? raised(each ? [] : known.map((u) => u.who), `${more},`) : ''}${open.length > 0 ? raised(open.map((u) => u.who), 'the surcharge this adds to their tax is') : ''}`;
+    const over = own.filter(realisedOverCap).map((c) => labelOf(c.clientId));
+    const above = over.length === 0 ? '' : ` The plan can take the gains already realised at the slab rate${steps.length > 1 ? ` by ${list(over)}` : ''} to a surcharge band above the ${planRate(cap)} cap on capital gains: what this adds to their tax is not in this figure.`;
+    return `${known.length > 0 ? raised(each ? [] : known.map((u) => u.who), `${more},`) : ''}${open.length > 0 ? raised(open.map((u) => u.who), 'the surcharge this adds to their tax is') : ''}${above}`;
   };
   const byGains = (own: readonly PlanTaxClient[]): string => `${sizeOf(own)}, after losses and before the exemption (${scale ? `${scale}; ` : ''}here ${here(own)}); other income, not known here, can raise it to the ${planRate(cap)} cap on capital gains.${lifts(own)}`;
-  const tail = `Cess of ${planRate(cessRate)} is added on tax and surcharge. Marginal relief is not applied.`;
+  const tail = `Cess of ${planRate(cessRate)} is added on tax and surcharge. ${NO_MARGINAL_RELIEF}`;
   // D469: the rate an analyst entered for an investor takes the band's place; the text says which of the two was used, per investor where they differ
   const typed = steps.filter((c) => c.step!.entered !== null), banded = steps.filter((c) => c.step!.entered === null);
   if (typed.length === 0) return `Surcharge is taken ${byGains(banded)} ${tail}`;

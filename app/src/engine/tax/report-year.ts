@@ -125,6 +125,13 @@ export function taxBySurcharge(py: Pick<RollupPersonYear, 'buckets' | 'estimate'
   return out;
 }
 
+/** Whether a part of the person's gains of the year is taxed at the slab rate, or may be (the rate is not entered): the part no cap on the
+ * surcharge holds, so that a band above the cap can reach it (D549). */
+export function hasOpenGain(py: Pick<RollupPersonYear, 'buckets' | 'fy'>, table: TaxRuleTable = TAX_RULES_V1): boolean {
+  return py.buckets.some((b) => surchargeCapFor(table, py.fy, (b.surchargeCategory ?? 'slab') as SurchargeCategory).status === 'not-capped'
+    && (b.tax === null ? b.gain.kind !== 'value' || b.gain.v > (b.loss ?? 0) : b.tax > 0));
+}
+
 /** The review's investors behind each tax person of the report, over all its rows (as the roll-up joins them, by PAN). */
 function clientsOf(imp: CgImport): Map<string, ClientId[]> {
   const out = new Map<string, ClientId[]>();

@@ -241,8 +241,18 @@ What the same plan (gains of 10,50,000 after losses) adds to the tax on the gain
 | long term, 39,50,100 | none | 50,00,100: 10% | (39,50,100 - 1,25,000) x 12.5% = 4,78,137.50 | x 10% x 1.04 = 49,726.30 |
 | long term, 95,00,000 | 10% | 1,05,50,000: 15% | (95,00,000 - 1,25,000) x 12.5% = 11,71,875 | x 5% x 1.04 = 60,937.50 |
 | long term, 1,95,00,000 | 15% | 2,05,50,000: 25%, held to 15% on these gains | 24,21,875 | nil: nothing is said |
+| at the slab rate, 1,95,00,000, the rate entered or not | 15% | 2,05,50,000: 25%, which no cap holds on these gains | known or not | not known: said without an amount (D549) |
 | at the slab rate, 45,00,000, the rate not entered | none | 55,50,000: 10% | not known | the sentence without an amount |
 | the same, 30% entered | none | 55,50,000: 10% | 13,50,000 | x 10% x 1.04 = 1,40,400 |
 
 On the dates of the plan of CR-0067 (14,00,000 of gains sold now, 13,50,000 of them this tax year on the dates), 36,20,000 realised, long term: now 50,20,000, the 10% band: (36,20,000 - 1,25,000) x 12.5% x 10% x 1.04 =
 45,435; on the dates 49,70,000, no band: nil.
+
+## 9. At the join (W-319, 31 Dec 2026)
+
+- **D548: "Marginal relief is not applied."** stands at the end of the paragraph on the tax of What to Sell, and When wherever a surcharge is in one of its figures, or a higher band on the gains already realised is
+  named. Just past a limit the law takes a part of the surcharge back, and the app does not. Where the paragraph follows on Cost and Tax Impact (a deck without the other slide), that slide says it once.
+- **D549: gains at the slab rate past 2 crore.** Where an investor's realised gains alone are at the 15% cap already and a part of them is taxed at the slab rate, the plan can take that part to the
+  25% band, which no cap holds. Before, nothing was said. Now: "The plan can take the gains already realised at the slab rate to a surcharge band above the 15% cap on capital gains: what this adds to their
+  tax is not in this figure." On What to Sell, and When the same is said where the two ways differ in it. No amount, as the other income and the tax regime decide it. No figure changes.
+- The browser test presses the links with the mouse too, at a desktop's and a phone's width.

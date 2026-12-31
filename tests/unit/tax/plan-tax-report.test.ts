@@ -161,6 +161,20 @@ describe('the plan\u2019s tax with the capital gains report, by hand', () => {
     assert.deepEqual(real(typed, TWO), [4500000, 0, 140400]);
     assert.ok(text(typed, 'surcharge').includes('about \u20b91.40 L more tax on them, not in this figure.'), text(typed, 'surcharge'));
   });
+  test('past 2 crore: the part at the slab rate is held by no cap, so it is said, without an amount (D549)', () => {
+    // 1,95,00,000 realised with a debt fund, alone in the 15% band; with the plan's 10,50,000 it is 2,05,50,000: the 25% band. The plan's own tax stays at the 15% cap:
+    // the exemption is whole, as nothing long term is realised: (8,75,000 x 12.5% + 10,000) x 1.15 x 1.04 = 1,42,772.50
+    const p = planOf(), key = clientKeyOf(p.idOf(TWO)), bond = [lot(SALE.BOND, [2026, 7, 8], 1000, [2025, 6, 2], 500, 20000, { client: TWO, asset: 'Debt', category: 'Corporate Bond Funds' })];
+    const said = ` The plan can take the gains already realised at the slab rate by ${TWO} to a surcharge band above the 15% cap on capital gains: what this adds to their tax is not in this figure. Cess of 4%`;
+    for (const choice of [NO_TAX, { ...NO_TAX, slab: { [key]: 30 } }]) {
+      const vm = p.run(bond, choice);
+      assert.deepEqual([real(vm, TWO), of(vm, TWO).step!.bandRate, of(vm, TWO).step!.rate, v(of(vm, TWO).total)], [[19500000, 0.15, null], 0.25, 0.15, 142772.5]);
+      assert.ok(text(vm, 'surcharge').includes(said), text(vm, 'surcharge'));
+    }
+    // a slab rate of nil, a rate typed for the investor, or a gain the cap holds: nothing to say; 2,10,00,000 alone are past 2 crore before the plan
+    const past = [lot(SALE.BOND, [2026, 7, 8], 1000, [2025, 6, 2], 500, 21500, { client: TWO, asset: 'Debt', category: 'Corporate Bond Funds' })];
+    for (const vm of [p.run(bond, { ...NO_TAX, slab: { [key]: 0 } }), p.run(bond, { ...NO_TAX, surcharge: { [key]: 25 } }), p.run([sold(19500000)]), p.run(past)]) assert.ok(!text(vm, 'surcharge').includes('above the 15% cap'), text(vm, 'surcharge'));
+  });
   test('the step from band to band, by hand: never half a figure', () => {
     const at = (tax: { capped: number; open: number } | null, alone: number, both: number): number | null => { const x = realisedLift(tax, alone, both, 0.15, 0.04); return x === null ? null : Math.round(x * 100) / 100; };
     // 1,00,000 of tax held to the cap and 50,000 that is not; cess 4%

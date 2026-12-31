@@ -107,6 +107,14 @@ describe('the capital gains report in every figure of the plan\u2019s tax', () =
     assert.ok(!text(same.stages, 'tax').includes('reach a higher surcharge band'), text(same.stages, 'tax'));
     assert.ok(text(same.deck.planTax, 'surcharge').includes('reach a higher surcharge band too: about \u20b90.48 L more tax on them, not in this figure.'), text(same.deck.planTax, 'surcharge'));
   });
+  test('"Marginal relief is not applied" stands with every surcharge and every higher band (D548); the slab-rate part past 2 crore (D549)', () => {
+    const NONE = 'Marginal relief is not applied.', words = (): string => { const { stages } = seen(s, TWO); return stages.kind === 'stages' ? text(stages, 'tax') : ''; };
+    load(s, [sold(3620000)]);
+    assert.ok(words().endsWith(`none if sold on these dates. ${NONE}`) && words().split(NONE).length === 2, words());
+    // 1,86,20,000 at the slab rate: with everything sold now 2,00,20,000, the 25% band; on this year's dates 1,99,70,000, the 15% one, as alone
+    load(s, [lot(SALE.BOND, [2026, 7, 8], 1000, [2025, 6, 2], 500, 19120, { client: TWO, asset: 'Debt', category: 'Corporate Bond Funds' })]);
+    assert.ok(words().endsWith(` The gains already realised this year at the slab rate can reach a surcharge band above the 15% cap on capital gains if everything is sold now, and not if sold on these dates: what this adds to their tax is in no figure here. ${NONE}`), words());
+  });
   test('one entry for an investor\u2019s surcharge rate: typed beside the realised gains it is the plan\u2019s too, and the other way round', () => {
     load(s, [sold(200000)]);
     const key = clientKeyOf(s.get().review!.clients.find((c) => c.label === TWO)!.id);
