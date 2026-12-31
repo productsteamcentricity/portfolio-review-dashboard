@@ -35,9 +35,13 @@ import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { RebalancingSheetInput } from '../exports/xlsx/sheets/rebalancing.ts'; // W-177
 import type { Holding } from '../model/holding.ts';
 import { buildMatchContext, matchLoaded, type MatchContext, type MatchReport } from '../engine/match/resolve-holdings.ts';
+import { nearContext, withNearNames, type NearContext } from '../engine/match/near-names.ts'; // CR-0075
 import { loadMonitor, type LoadedMonitor, type MonitorBlocks, type MonitorLoadError, type MonitorSheetJS, type MonitorUploadKind } from '../ingest/load-monitor.ts';
 import type { MonitorScheme } from '../ingest/vendor/mf-monitor.ts';
 import { buildIrrTemplate, IRR_TEMPLATE_FILE_NAME } from '../exports/xlsx/irr-template.ts'; // PLAN-05: the blank IRR file template (NB-03)
+import { buildCgTemplate, CG_TEMPLATE_FILE_NAME } from '../exports/xlsx/cg-template.ts'; // CR-0069: the capital gains report's blank template
+import { loadCgFile } from '../ingest/load-cg.ts'; // CR-0069
+import type { CgReader } from './cg-state.ts'; // CR-0069
 import { buildBaseTemplate, BASE_TEMPLATE_FILE_NAME } from '../exports/xlsx/base-template.ts'; // the blank base file template (NB-05)
 import { buildBondsTemplate, buildSoaTemplate, BONDS_TEMPLATE_FILE_NAME, SOA_TEMPLATE_FILE_NAME } from '../exports/xlsx/client-templates.ts'; // W-190
 // M4b V3 (W-29): the look-through of every scope of a review, on the page's blocks (data/lookthrough-sources.ts).
@@ -64,6 +68,7 @@ import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
 import type { ProposedFundsSheetInput } from '../exports/xlsx/sheets/proposed-funds.ts'; // W-191
 import type { RebalancingAnalyticsInput } from '../exports/xlsx/sheets/rebalancing-analytics.ts'; // CR-0052
 import type { PlanTaxSheetInput } from '../exports/xlsx/sheets/plan-tax.ts'; // CR-0066
+import type { TaxTransactionsInput } from '../exports/xlsx/sheets/tax-transactions.ts'; // CR-0069
 import { aiAnalystRefsFrom } from '../data/ai-analyst-sources.ts';
 
 /** A15: the client uploads in use (what the readers returned); either may be absent. */
@@ -91,7 +96,7 @@ export type FrameDeckExport =
 
 /** The workbook's inputs beside the review, the view-model and the returns. W-118b2 (D19, D24): `scope`, the scope picked on the
  * page (deckScopeOf; absent: the family) and `overlap`, section 4's overlap choice (absent: the page's first one). */
-export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; cioPages?: CioPagesExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput /* W-178 */; proposedFunds?: ProposedFundsSheetInput /* W-191 */; rebalancingAnalytics?: RebalancingAnalyticsInput /* CR-0052 */; planTax?: PlanTaxSheetInput /* CR-0066 */ };
+export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; cioPages?: CioPagesExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput /* W-178 */; proposedFunds?: ProposedFundsSheetInput /* W-191 */; rebalancingAnalytics?: RebalancingAnalyticsInput /* CR-0052 */; planTax?: PlanTaxSheetInput /* CR-0066 */; taxTransactions?: TaxTransactionsInput /* CR-0069 */ };
 
 export type Wiring = {
   loadBaseFile(bytes: Uint8Array, fileName: string, answers: Partial<Record<'xirr' | 'bmXirr', XirrUnitChoice>>): LoadedBaseFile | LoadError;
@@ -107,16 +112,22 @@ export type Wiring = {
   now(): string;
   /** M3a returns (NB-03): reads a transactions (IRR) file; optional, so the test fakes stay valid. TODO(I-41): the IRR file joins ReviewRequest. */
   loadIrrFile?(bytes: Uint8Array, fileName: string): LoadedIrrFile | LoadError;
+  /** CR-0069: reads a capital gains report against the review's investors; optional, so the test fakes stay valid. */
+  loadCgFile?: CgReader;
   /** M2.1: the holdings matched to the reference data the page carries (E-19); absent in fakes that do not match. */
   matchHoldings?(loaded: LoadedBaseFile, overrides?: MonitorBlocks): { loaded: LoadedBaseFile; report: MatchReport | null };
   /** M2.1: reads an uploaded monitor (U-08, U-09, U-10); `regular` maps a Direct issue's sheets. */
   loadMonitor?(kind: MonitorUploadKind, bytes: Uint8Array, fileName: string, regular?: Readonly<Record<string, MonitorScheme>>): LoadedMonitor | MonitorLoadError;
   /** PLAN-05 (NB-03): saves the blank transactions (IRR) file template; optional, so the test fakes stay valid. */
   downloadIrrTemplate?(): void;
+  /** CR-0069: saves the blank capital gains template; optional, so the test fakes stay valid. */
+  downloadCgTemplate?(): void;
   /** NB-05: saves the blank base file template; optional, so the test fakes stay valid. */
   downloadBaseTemplate?(): void;
   /** W-190: the blank PMS/AIF statement and bonds templates (headings only, as the live page's). */
   downloadClientTemplate?(kind: 'soa' | 'bonds'): void;
+  /** CR-0073: saves the rebalancing plan's file (views/plan-file.ts); optional, so the test fakes stay valid. */
+  savePlanFile?(text: string, fileName: string): void;
   /** M3b: section 5's performance tables of the matched holdings, the uploaded monitors standing in for their blocks.
    * W-67: the accepted MF Screener data pack, when there is one, is the last fund-return source (data/performance-sources.ts). */
   performance?(holdings: readonly Holding[], uploads: MonitorUploads, pack?: AcceptedPack | null): PerformanceResult;
@@ -154,6 +165,17 @@ function pageMatchContext(overrides?: MonitorBlocks): MatchContext | null {
   });
   if (!up) pageContext = ctx;
   return ctx;
+}
+
+/** CR-0075: the lists the nearest names come from: the match context's, and the Direct plans' names beside them. Built at the first name that matches nothing. */
+let nearNamesContext: { match: MatchContext; direct: unknown; ctx: NearContext } | null = null;
+function pageNearContext(overrides?: MonitorBlocks): NearContext | null {
+  const match = pageMatchContext(overrides), direct = overrides?.MF_PERF_DIRECT;
+  if (match === null) return null;
+  if (nearNamesContext?.match !== match || nearNamesContext.direct !== direct) {
+    nearNamesContext = { match, direct, ctx: nearContext(match, { MF: Object.keys(direct ?? readBlock('MF_PERF_DIRECT') ?? {}), SIF: Object.keys(readBlock('SIF_PERF_DIRECT') ?? {}) }) };
+  }
+  return nearNamesContext.ctx;
 }
 
 /** The look-through context: the blocks parsed once, the context built once for the embedded data and once per set of
@@ -208,6 +230,7 @@ export function browserWiring(build: BuildStamp): Wiring {
         ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), // W-118b2: the scope and the overlap choice
         ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), // W-118b2 fix 1 (D45)
         ...(extra?.rebalancing ? { rebalancing: extra.rebalancing } : {}), // W-177: With Rebalancing only
+        ...(extra?.taxTransactions ? { taxTransactions: extra.taxTransactions } : {}), // CR-0069: the Tax and Transactions sheet
         ...(extra?.aiAnalyst ? { aiAnalyst: extra.aiAnalyst } : {}), // W-178: With Rebalancing only
         ...(extra?.proposedFunds ? { proposedFunds: extra.proposedFunds } : {}), // W-191: with a plan that proposes a fund only
         ...(extra?.rebalancingAnalytics ? { rebalancingAnalytics: extra.rebalancingAnalytics } : {}), // CR-0052
@@ -225,13 +248,16 @@ export function browserWiring(build: BuildStamp): Wiring {
     now,
     // M3a returns (NB-03). TODO(I-41): the loaded IRR file becomes ReviewRequest.irr, and its returns Review.returns (computeReview)
     loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, XLSX as SheetJSLike, { now }),
-    matchHoldings: (loaded, overrides) => matchLoaded(loaded, pageMatchContext(overrides)),
+    loadCgFile: (bytes, fileName, opts) => loadCgFile(bytes, fileName, XLSX as SheetJSLike, { ...opts, now }), // CR-0069
+    matchHoldings: (loaded, overrides) => withNearNames(matchLoaded(loaded, pageMatchContext(overrides)), () => pageNearContext(overrides)),
     loadMonitor: (kind, bytes, fileName, regular) => kind === 'pms-aif'
       ? loadPaPerformance(bytes, fileName, XLSX as unknown as ClientSheetJS, { PMS_PERF: readBlock('PMS_PERF'), AIF_PERF: readBlock('AIF_PERF') }) // W-190; D226 F5: the embedded categories
       : loadMonitor(kind, bytes, fileName, XLSX as unknown as MonitorSheetJS, regular ?? readBlock('MF_PERF') ?? undefined),
     downloadIrrTemplate: () => downloadBytes(buildIrrTemplate(), IRR_TEMPLATE_FILE_NAME, XLSX_MIME), // PLAN-05 (NB-03): no client data, no audit entry
+    downloadCgTemplate: () => downloadBytes(buildCgTemplate(), CG_TEMPLATE_FILE_NAME, XLSX_MIME), // CR-0069: no client data, no audit entry
     downloadBaseTemplate: () => downloadBytes(buildBaseTemplate(), BASE_TEMPLATE_FILE_NAME, XLSX_MIME), // NB-05: no client data, no audit entry
     downloadClientTemplate: (kind) => (kind === 'soa' ? downloadBytes(buildSoaTemplate(), SOA_TEMPLATE_FILE_NAME, XLSX_MIME) : downloadBytes(buildBondsTemplate(), BONDS_TEMPLATE_FILE_NAME, XLSX_MIME)), // W-190
+    savePlanFile: (text, fileName) => downloadBytes(new TextEncoder().encode(text), fileName, 'application/json'), // CR-0073
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null),
     fundList: (holdings, uploads, overrides) => worksheetFundList(performanceSourcesFrom(uploads), lookthroughSourcesFrom(overrides), holdings, packCodesByName().codesByName),
     lookthrough: (review, overrides, uploads) => {

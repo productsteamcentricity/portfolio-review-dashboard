@@ -13,7 +13,7 @@ import { buildReturnsVM, ppFigure } from '../../../app/src/views/returns.ts';
 import type { ReturnsScopeVM } from '../../../app/src/views/returns-vm.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { C24_MARKED, C24_METHOD, C24_NAMES, c24Included, c24Renderer, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { C24_BASIS, C24_METHOD, C24_NAMES, c24Included, c24Renderer, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { buildDeckManifest, isBuilt, planDrift } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { resolveSelection } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { buildDeckFromIds } from '../../../app/src/exports/pptx/frame-build.ts';
@@ -42,9 +42,9 @@ const tableOf = (s: Slide, name: string) => s.tables.find((t) => t.name === name
 const HEAD = ['Instrument', 'Market Value (₹ Cr)', '% Allocation', 'Fund XIRR (%)', 'Contribution (%)'];
 /** The last column: a contribution as a percentage; a laggard's difference from its benchmark, in bps under 1% (CR-0036). */
 const last = (f: { shown: { kind: string; v?: number }; display: { text: string } }): string => (Math.abs(f.shown.v!) < 1 && f.display.text.startsWith('-') ? `${Math.round(f.shown.v! * 100)} bps` : f.display.text.replace(' pp', '%'));
-/** A list's lines as the deck prints them: the view-model's figures, the contribution's "pp" as a percentage. */
+/** A list's lines as the deck prints them: the view-model's figures, the contribution's "pp" as a percentage; a laggard's reason under its name (CR-0072). */
 const deckLines = (scope: ReturnsScopeVM, id: string): string[][] => scope.lists.find((l) => l.id === id)!.rows
-  .map((r) => [r.label, r.cmv!.display.text, r.allocation.display.text, r.xirr.display.text, last(id === 'laggards' ? r.against! : r.contribution)]);
+  .map((r) => [id === 'laggards' && r.reason ? `${r.label}\n${r.reason}` : r.label, r.cmv!.display.text, r.allocation.display.text, r.xirr.display.text, last(id === 'laggards' ? r.against! : r.contribution)]);
 /** The lines of a list on the slides: its table's rows under the title row and the column heads. */
 const drawn = (slides: readonly Slide[], id: 'contributors' | 'laggards'): string[][] =>
   slides.flatMap((s) => tableOf(s, C24_NAMES.table(id))?.rows.slice(2).map((r) => r.cells.map((c) => c.text)) ?? []);
@@ -81,7 +81,7 @@ test('the family: five contributors over the one line behind its benchmark that 
     for (const x of r.cells.slice(1)) assert.equal(x.align, 'ctr');
     for (const x of r.cells) assert.deepEqual(x.borders.T, { width: 0.5, colour: 'D9D9D9' });
   }
-  assert.equal(foot(s), `Laggards: 1 fund of funds that holds index funds or ETFs and 1 line with no return against a benchmark are not ranked. ${C24_METHOD}`, 'the family needs no scope label');
+  assert.equal(foot(s), `${C24_BASIS.xirr} ${C24_METHOD} Laggards: 1 fund of funds that holds index funds or ETFs and 1 line with no such figure are not ranked.`, 'the family needs no scope label');
   assert.equal(s.notes, '');
   assertContentArea(s);
   assertLint(s);
@@ -101,7 +101,7 @@ test('a client with no laggard: the list\'s sentence in its table; the footnote 
 
 test('CR-0039: a fund with a negative return: its XIRR red; the drags list stays on the screen', async () => {
   // Client A of the standard family with the Flexi Cap fund's XIRR set to -5.00%: known answer, the view-model's:
-  // 22.91% x -5.00% = -1.15%. The same line, 17.10 behind its benchmark's 12.10%, is the first laggard (CR-0036).
+  // 22.91% x -5.00% = -1.15%, a drag and no contributor (CR-0072). The line, 17.10 behind its benchmark's 12.10%, is the first laggard (CR-0036).
   const w2 = nodeWiring();
   const { review: r2 } = reviewOf(w2, fixtureById('syn-standard'));
   for (const h of r2.holdings) if (h.instrumentName.startsWith('Sample Flexi')) h.xirr = { ...h.xirr, v: -5 } as typeof h.xirr;
@@ -111,10 +111,11 @@ test('CR-0039: a fund with a negative return: its XIRR red; the drags list stays
   const { inv } = await deckOf((p) => renderC24(p, a, opts));
   assert.deepEqual(inv.slides[0]!.tables.map((t) => t.name), [C24_NAMES.table('contributors'), C24_NAMES.table('laggards')]);
   for (const id of ['contributors', 'laggards'] as const) if (a.lists.find((l) => l.id === id)!.rows.length > 0) assert.deepEqual(drawn(inv.slides, id), deckLines(a, id));
-  const line = inv.slides[0]!.tables.flatMap((t) => t.rows).find((r) => r.cells[0]!.text.startsWith('Sample Flexi'))!;
-  assert.deepEqual(line.cells.slice(1).map((c) => c.text), ['0.45', '22.91%', '-5.00%', '-1.15%']);
-  assert.equal(line.cells[3]!.runs[0]!.colour, '931621');
-  assert.deepEqual(drawn(inv.slides, 'laggards')[0]!.slice(1), ['0.45', '22.91%', '-5.00%', '-17.10%']);
+  const lines = inv.slides[0]!.tables.flatMap((t) => t.rows).filter((r) => r.cells[0]!.text.startsWith('Sample Flexi'));
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0]!.cells[3]!.runs[0]!.colour, '931621');
+  assert.deepEqual([drawn(inv.slides, 'contributors').length, drawn(inv.slides, 'laggards')[0]], [2, [lines[0]!.cells[0]!.text, '0.45', '22.91%', '-5.00%', '-17.10%']]);
+  assert.deepEqual(a.lists[2]!.rows.map((r) => [r.label, r.contribution.display.text]), [[lines[0]!.cells[0]!.text, '-1.15 pp']]);
 });
 
 test('F1: a list that does not fit one slide continues on a further slide, "(n/N)", never a line dropped', async () => {
@@ -192,14 +193,14 @@ test('through the frame builder: the preview marker; two builds byte-identical',
 });
 
 const drawnRows = (scope: ReturnsScopeVM, id: string) => scope.lists.find((l) => l.id === id)!.rows;
-test('CR-0036: the laggards\' ranking, line by line: what is left out is counted by its reason; a line ranked by its 3Y return is marked and explained', async () => {
+test('CR-0036, CR-0072: the laggards\' ranking: what is left out is counted by its reason; a list ranked by the 3Y return says so in its title, its head and the foot', async () => {
   const scope = structuredClone(family) as ReturnsScopeVM;
-  const row = drawnRows(scope, 'laggards')[0]!;
-  row.against = { ...row.against!, display: { ...row.against!.display, text: `${row.against!.display.text} (3Y)` } };
-  scope.laggardsNotRankedText = 'Laggards: 1 liquid or overnight fund, 2 index funds or ETFs and 3 lines with no return against a benchmark are not ranked.';
+  Object.assign(scope.lists.find((l) => l.id === 'laggards')!, { basis: '3Y', lastHead: '3Y Return less Benchmark' });
+  scope.laggardsNotRankedText = 'Laggards: 1 liquid or overnight fund, 2 index funds or ETFs and 3 lines with no such figure are not ranked.';
   const { inv } = await deckOf((p) => renderC24(p, scope, opts));
-  assert.match(drawn(inv.slides, 'laggards')[0]![4]!, /\(3Y\)$/);
-  assert.equal(foot(inv.slides[0]!), `${scope.laggardsNotRankedText} ${C24_MARKED} ${C24_METHOD}`);
+  const l = tableOf(inv.slides[0]!, C24_NAMES.table('laggards'))!;
+  assert.deepEqual([l.rows[0]!.cells[0]!.text, l.rows[1]!.cells[4]!.text], ['TOP 1 LAGGARD (By 3Y Return Against Category Benchmark)', '3Y Return less Benchmark']);
+  assert.equal(foot(inv.slides[0]!), `${C24_BASIS['3Y']} ${C24_METHOD} ${scope.laggardsNotRankedText}`);
   assertLint(inv.slides[0]!);
 });
 

@@ -46,6 +46,7 @@ import { clean, num, r4, type Aoa } from './vendor/cells.ts';
 import { cellKey, headingKey, isClientUploadError, nearNameGroups, readClientSheets, type ClientSheetJS, type ClientUploadError, type PercentCells } from './client-workbook.ts';
 import type { EquityLookThrough } from './vendor/analytics.ts';
 import { sha256Hex } from '../services/sha256.ts';
+import { fundKindIn } from '../engine/match/product-class.ts';
 
 export type SoaClass = 'PMS' | 'AIF';
 
@@ -142,12 +143,10 @@ function holdingOf(raw: unknown): number | null {
 }
 
 /** The class of one Product Category text by the base file's rule (engine/match/product-class.ts holdingClass): contains
- * PMS, else contains AIF. Null when it is neither. */
+ * PMS, else contains AIF, short or written out (KI-599). Null when it is neither. */
 export function soaClassOf(category: unknown): SoaClass | null {
-  const p = String(category ?? '').toUpperCase();
-  if (p.includes('PMS')) return 'PMS';
-  if (p.includes('AIF')) return 'AIF';
-  return null;
+  const kind = fundKindIn(category);
+  return kind === 'SIF' ? null : kind;
 }
 
 type Locate = { ok: true; cols: Record<keyof typeof SOA_HEADINGS, number>; start: number } | { ok: false; reason: string };

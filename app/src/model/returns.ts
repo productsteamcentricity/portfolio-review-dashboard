@@ -140,7 +140,7 @@ export type UnassignedFlows = {
 
 /** One line of contributors and laggards (E-29): allocation times XIRR, an approximation, not an attribution. */
 export type ContributionRow = {
-  /** Unique within the list; the holdings of one instrument are one line. */
+  /** Unique within the list; the holdings of one fund are one line, across folios and plans (CR-0072). */
   key: string;
   label: string;
   holdingIds: HoldingId[];
@@ -150,20 +150,21 @@ export type ContributionRow = {
   allocationPct: Value<number>;
   /** The line's XIRR ('pct'). */
   xirr: Value<number>;
-  /** CR-0056: no transactions file and no one XIRR: the file's own XIRRs of the line's base-file rows, as printed. */
+  /** CR-0056: no one XIRR: the XIRRs of the line's folios, as printed. */
   xirrText?: string;
   /** CR-0056: the figure is computed from the base file's rows (engine/returns/rows-xirr.ts): an XIRR, or the absolute return of a line
    * wholly under a year. */
   rowsKind?: 'annual' | 'absolute';
-  /** allocationPct x xirr / 100, percentage points ('pp'), summed holding by holding. */
+  /** allocationPct x xirr / 100, percentage points ('pp'); summed holding by holding where the line has no one XIRR (CR-0072). */
   contributionPp: Value<number>;
 };
 
 /** CR-0036 (item 6): a line ranked on its return against its benchmark. */
 export type LaggardRow = Omit<ContributionRow, 'contributionPp'> & {
-  /** XIRR less benchmark XIRR, or the 3Y (else 1Y) return less the category benchmark's ('pp'). */
+  /** On the list's one basis (`laggardBasis`): XIRR less benchmark XIRR, or the 3Y return less the category benchmark's ('pp'). */
   againstPp: Value<number>;
-  basis: 'xirr' | '3Y' | '1Y';
+  /** CR-0072: the folios have no one figure on the basis: their own gaps, weighted by market value. */
+  weighted?: true;
 };
 
 export type Contributions = {
@@ -176,7 +177,9 @@ export type Contributions = {
   /** CR-0036 (item 6): the five lines furthest behind their benchmark, the furthest first; only lines behind it. A line can
    * also be a contributor: the two lists answer different questions. */
   laggards: LaggardRow[];
-  /** Lines with a market value that have no return against a benchmark, so are not ranked as laggards; liquid and overnight
+  /** CR-0072: the one basis every laggard is ranked on: since purchase (XIRR less benchmark XIRR), or over 3 years. */
+  laggardBasis: 'xirr' | '3Y';
+  /** Lines with a market value that have no return against a benchmark on that basis, so are not ranked as laggards; liquid and overnight
    * funds (`parked`) are left out of the ranking and counted apart. */
   notRanked: number;
   parked: number;

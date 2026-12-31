@@ -450,6 +450,7 @@ describe('refused files (§2.1, §2.2, §11)', () => {
       ['xirr-not-used', 'Information', undefined],
       ['no-lots', 'Blocking', undefined],
     ]));
+    assert.equal(issue(imp, 'no-lots')!.message, 'The file is blank: the sheet "Capital Gains" has its column headings and no row under them.');
     assert.deepEqual(imp.sheet, { name: 'Capital Gains', headerRow: 1 });
   });
 });

@@ -117,6 +117,13 @@ describe('W-138 worksheet view-model: the hand example, figure by figure', () =>
     assert.deepEqual([r1!.n, r1!.name, r1!.clientText, r1!.amount], [1, 'Charlie Large Cap Fund', 'Sample Client B', { kind: 'exit', text: '2.00', pct: '100.00' }]);
     assert.deepEqual([r2!.amount, r2!.ofText, r2!.clientSelect?.value], [{ kind: 'qty', basis: 'pct', amount: '2.50', pct: '50.00' }, 'of 5.00', 'combined']);
     assert.equal(r2!.clientText, 'All clients (combined)');
+    // CR-0073: a narrow list: "All clients" and how many; the client chosen stands whole under it where the list is too narrow for the name
+    assert.deepEqual([r2!.clientSelect!.options.map((x) => x.label), r2!.clientSelect!.whole], [['All clients (2)', 'Sample Client A (4.00 Crore)', 'Sample Client B (1.00 Crore)'], null]);
+    const one = (label: string): unknown => {
+      const s = stateOf(FAMILY, [{ ...HAND()[1]!, holdingIds: ['h1'], client: A } as never]);
+      return reviewVM({ ...s, review: { ...s.review!, clients: [{ ...CLIENTS[0]!, label }, CLIENTS[1]!] } } as AppState).rows[0]!.clientSelect!.whole;
+    };
+    assert.deepEqual([one('Sample Client A'), one('Sample Fern')], ['Sample Client A', null]);
     assert.deepEqual([r3!.amount, r3!.ofText], [{ kind: 'qty', basis: 'amount', amount: '1.00', pct: '33.33' }, 'of 3.00']);
     assert.deepEqual(boxLine(vm), [
       'Exit|1 instrument|2.00|20.00% of portfolio', 'Retain|0 instruments|0.00|0.00% of portfolio',
@@ -293,14 +300,25 @@ describe('CR-0070: the units behind the amounts, read only (D467; the owner: "sh
   test('the text: Indian grouping, three decimals', () => {
     assert.deepEqual([32400.123, 1234567.8, 0.5].map(unitsLine), ['32,400.123 units', '12,34,567.800 units', '0.500 units']);
   });
-  test('each row: sold; bought at the review\'s value per unit; nothing for a Retain, a New Addition, no units on file or no money', () => {
+  test('each row: sold; bought at the review\'s value per unit; no units on file says so (CR-0073); nothing for a Retain, a New Addition or no money', () => {
     // Exit h4: all 10,000. Alpha 50 % of both: 10,000 of 20,000. Top-Up h3 1.00 Crore: 3,333.333. Sigma 25 % in rupees.
     const vm = reviewVM(stateOf([...FAMILY, none, tango], [
       ...HAND(), row('Retain', 't1'), { action: 'New Addition', fund: GILT, client: 'cl_a', add: { basis: 'amount', paise: CR }, rationale: '' }, row('Partial Rebalance', 'p1', { client: 'cl_b', redeem: pct(2500) }),
     ] as never));
-    assert.deepEqual(vm.rows.map((r) => r.units), ['10,000.000 units', '10,000.000 units', '3,333.333 units', null, null, null]);
+    assert.deepEqual(vm.rows.map((r) => r.units), ['10,000.000 units', '10,000.000 units', '3,333.333 units', null, null, WS.noUnits]);
     assert.equal(vm.unitsNote, `${WS.units} ${WS.unitsNone} ${WS.unitsNew}`);
     assert.equal(reviewVM(stateOf(FAMILY, [row('Partial Rebalance', 'h3', { redeem: { basis: 'amount', paise: 0 } })] as never)).rows[0]!.units, null);
+  });
+  test('CR-0073: worked in rupees, under the amount: a sale, a top-up, money into a fund its client holds; in part; not before an amount, nor for a fund new to the client', () => {
+    const part = mk('t2', 'Tango Value Fund', B, 1, 'Equity', { units: missing(STATUS.NOT_AVAILABLE, 'blank') }), into = (id: string) => [{ fund: { kind: 'held', holdingIds: [id] }, share: pct(4000) }];
+    const said = (r: object): unknown[] => reviewVM(stateOf([...FAMILY, none, tango, part], [r] as never)).rows.flatMap((x) => [x.units, ...(x.dests ?? []).map((d) => d.units)]);
+    assert.equal(WS.noUnits, 'no units on file: worked in rupees');
+    assert.deepEqual([
+      row('Exit', 'p1', { client: 'cl_b' }), row('Top-Up', 't2', { client: 'cl_b', add: pct(1000) }), row('Partial Rebalance', 'h4', { client: 'cl_b', redeem: pct(2500), destinations: into('p1') }),
+      row('Partial Rebalance', 'h3', { redeem: pct(2500), destinations: into('p1') }), { action: 'New Addition', fund: { kind: 'held', holdingIds: ['p1'] }, client: 'cl_a', add: pct(100), rationale: '' },
+    ].map(said), [[WS.noUnits], [WS.noUnits], ['2,500.000 units', WS.noUnits], ['2,500.000 units', null], [null]]);
+    assert.deepEqual(said(row('Exit', 't1', { holdingIds: ['t1', 't2'], client: 'combined' })), [`in part, ${WS.noUnits}`]);
+    assert.deepEqual(said(row('Partial Rebalance', 'p1', { client: 'cl_b', redeem: pct(0) })), [null]);
   });
   test('a proposed fund held already shows what it buys, a new one none; the holdings before and after, in units', () => {
     // 25 % of h3 is 2,500 units, 0.75 Crore: 40 % (0.30) into Alpha of the same client is 750 units, 60 % (0.45) into a new fund
@@ -556,7 +574,7 @@ describe('D487: whole units said at the row and at the fund, a difference never 
     assert.deepEqual(vm.moves.map((m) => [m.name, m.held, m.perUnit, m.sold, m.left, m.note]), [
       ['Kilo Industries Limited', 50, 130_000, 7, 43, 'whole units'], ['Sigma Strategy', null, null, null, null, '0.001 unit is worth more than \u20b9100: worked in rupees'],
     ]);
-    assert.deepEqual([vm.rows[1]!.units, vm.unitsNote], [null, `${WS.units} ${WS.unitsWhole} ${WS.unitsLarge}`]);
+    assert.deepEqual([vm.rows[1]!.units, vm.unitsNote], ['a few large units: worked in rupees', `${WS.units} ${WS.unitsWhole} ${WS.unitsLarge}`]);
   });
   test('the workbook: the true sums with every digit, the same line, the units and the sentence on whole ones', () => {
     const vm = vmOf([sale(97_000_000, [{ fund: GILT, share: amt(95_000_000) }]), { action: 'Exit', holdingIds: ['e1'], client: 'cl_a', destinations: [], rationale: '' }]);
@@ -974,7 +992,7 @@ describe('W-139: the New Addition row (E6, money between clients, D120 (b))', ()
     assert.equal(vm.rows.length, 2, 'no row vanishes');
     assert.deepEqual(vm.rows.map((r) => r.refusal), [`Row 1: ${REASON.addBelowZero}.`, 'Row 2: choose the client.']);
     assert.deepEqual(vm.rows[0]!.amount, { kind: 'add', basis: 'amount', amount: '0.00', pct: '0.00' });
-    assert.deepEqual(vm.rows[1]!.clientSelect, { options: [{ value: '', label: 'Choose the client' }, ...vm.clients], value: '' });
+    assert.deepEqual(vm.rows[1]!.clientSelect, { options: [{ value: '', label: 'Choose the client' }, ...vm.clients], value: '', whole: null });
     // the typed amount through the same commit rule and parser as part 1
     const c = commitField(vm.rows[0]!.amount, 'amount', '0.5', 'crore');
     assert.deepEqual(c, { kind: 'change', q: { basis: 'amount', paise: 500_000_000 } });

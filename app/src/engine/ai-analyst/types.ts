@@ -117,6 +117,8 @@ export type AiaDestination = {
   heldCmv: number;
   desc: AiaDesc | null;
   capped?: boolean;
+  /** What its caps, 10% of the portfolio and 20% of the mutual-fund book for its house, leave it after the whole draft, in Crore (apply.ts). */
+  room?: number;
   /** Top-Up: the held position's holdings; New Addition: none (the MF_PERF key is `name`). */
   holdingIds: HoldingId[];
 };

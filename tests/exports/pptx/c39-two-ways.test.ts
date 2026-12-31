@@ -23,6 +23,7 @@ import type { PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
 import { FUND_HEADER, toWorkbook } from '../../fixtures/make-irr-files.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
 import { deckOfBook, type BookDeck } from '../../helpers/deck-books-run.ts';
+import { BAND_BOOK, FUND } from '../../helpers/plan-stages-book.ts';
 import { AMBER, KINDS_VALUE_BOOK, KINDS_VALUE_SALES, familyOf, sell } from '../../helpers/plan-tax-book.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import type { TabBook } from '../../helpers/tax-tab-book.ts';
@@ -177,5 +178,13 @@ describe('where the two ways stand: the second table has its place, and still no
     assert.ok(r.size >= least, `the text at ${r.size} pt, measured at ${least}`);
     // the same figures as the deck that holds the other slide prints there: the lines are the plan's, whatever the deck holds
     assert.deepEqual(stagesOf(d).compare, stagesOf(await family(n)).compare);
+  });
+  test('"Marginal relief is not applied" (D548): on both slides where a surcharge is in the tax, and once where the other slide\'s words follow here', async () => {
+    const RELIEF = 'Marginal relief is not applied.', count = (t: string): number => t.split(RELIEF).length - 1;
+    const d = await deckOf(BAND_BOOK, 1, [[FUND.flexi, 10000]], (s) => { deckInputsOf(s.get(), 'compute'); s.dispatch({ type: 'deck-pick', id: 'C-32', on: false }); });
+    const text = textsOf(slidesOf(d)).map((o) => o.text).join('\n'), stages = stagesOf(d);
+    assert.equal(count(stages.paragraphs.find((p) => p.id === 'tax')!.text), 1);
+    assert.ok(text.includes('is not certain: it is surcharge'), text);
+    assert.equal(count(text), 1, text);
   });
 });

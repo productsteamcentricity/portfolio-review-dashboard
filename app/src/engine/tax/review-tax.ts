@@ -69,14 +69,14 @@ import type { TaxLotsResult, TaxPositionRecord } from './lots.ts';
 import { rollupHoldings } from './holdings-rollup.ts';
 import type { HoldingsTaxRollup } from './holdings-rollup.ts';
 import { buildHarvests } from './harvest.ts';
-import type { FamilyHarvest, HarvestLocal } from './harvest.ts';
+import type { FamilyHarvest, HarvestLocal, RealisedLoss } from './harvest.ts';
 import { deriveRealisedGains } from './realised-irr.ts';
 import type { DerivedRealised } from './realised-irr.ts';
 import { realiseLots } from './realised.ts';
 import { rollupPersonYears } from './rollup.ts';
 import type { RollupFamilyYear } from './rollup.ts';
 import { realisedForYear, reconcileRealised } from './reconcile.ts';
-import type { RealisedFY, RealisedReconciliation, StatementSide } from './reconcile.ts';
+import type { HeldScheme, RealisedFY, RealisedReconciliation, StatementSide } from './reconcile.ts';
 import { repeatEvidence } from './repeat-evidence.ts';
 import type { RepeatEvidence } from './repeat-evidence.ts';
 import { financialYearOf } from './rules.ts';
@@ -100,6 +100,10 @@ export type ReviewTaxInput = {
    * slab rate and the exemption already used also serve the harvest (Q-52: the analyst's entry comes first).
    */
   inputs: TaxInputs;
+  /** CR-0069: the losses of the as-on year already realised, for the harvest (harvest.ts HarvestContext.realisedLosses). */
+  realisedLosses?: readonly RealisedLoss[];
+  /** CR-0069 (F16): the schemes of the IRR file that the statement holds in the as-on year under another name: F-1 does not count them as left out. */
+  heldSchemes?: readonly HeldScheme[];
   /** Reference-data facts for the classification of one holding (lots.ts, realised-irr.ts). */
   classifyContext?: (h: Holding) => Omit<ClassifyContext, 'refDay'>;
 };
@@ -415,7 +419,7 @@ export function reviewTax(input: ReviewTaxInput, opts: ReviewTaxOptions): Review
 
   // 7. The realised figure of each year shown.
   const years = yearsShown(derived, stmt?.realised ?? null, fy);
-  const fyFigures = derived || side ? years.map((y) => realisedForYear(y, derived, side)) : null;
+  const fyFigures = derived || side ? years.map((y) => realisedForYear(y, derived, side, y === fy ? input.heldSchemes : undefined)) : null;
 
   // 3. The harvest (Q-52: the analyst's entry, else the statement's person-year of the as-on year where the as-on year's
   // realised figure is known and complete (F-1), else not applied).
@@ -426,6 +430,7 @@ export function reviewTax(input: ReviewTaxInput, opts: ReviewTaxOptions): Review
       asOn: asOnDay,
       inputs: { personYear: inputs.personYear, exemptionUsed: inputs.exemptionUsed },
       statement: offered ? { years: offered.years } : null,
+      ...(input.realisedLosses ? { realisedLosses: input.realisedLosses } : {}),
     });
     // The label of a client whose statement figure was withheld and who has no analyst entry (labels only, no figure).
     for (const c of h.clients) if (c.clientId !== null && c.exemption.source === null && offered?.withheld.includes(c.clientId)) c.labels.push(EXEMPTION_WITHHELD);

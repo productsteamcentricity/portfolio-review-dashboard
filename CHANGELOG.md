@@ -4,6 +4,43 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-319, KI-599, new dashboard; in review)
+- **A product written out is what it says:** "Portfolio Management Services", "Alternative Investment Fund" and "Specialised Investment Fund" (singular or plural, "Specialized" too) are a PMS, an AIF and
+  a SIF. They were looked up among the mutual funds, so such a holding stood without its own returns, look-through and tax class. The current dashboard keeps its rule.
+- **An AIF written out is close-ended** in the liquidity of the portfolio, as "AIF" is (W-320); it was counted as open-ended where the file gives no liquidity label.
+- **Loading a saved plan** says when a tax entry on the screen that the plan does not have stays and counts in its tax (W-320, CR-0073).
+- **Portfolio Holdings** keeps the date it is as on in its foot before the sentence on units sold earlier (W-320, CR-0072).
+- IPS Compliance, where one category target alone was changed: the foot says "the category target for large cap funds", so that no one takes it for the row "Large Cap". The longest name with a range drops the word "category" and "funds", so that no amount and no line on government paper is left out (W-320).
+
+### Added (W-303, CR-0075, new dashboard, section 1 and the Downloads panel; in review)
+- **A fund name the app cannot match:** the import report offers the nearest name of the app's own lists beside it, at most three, with the word
+  that differs ("The file says "Stategy", the list "Strategy"."), and a button "Use this fund". Nothing is matched without the click, and it can be
+  taken back. Near means one slip in one word: never another plan, index, year, series or theme.
+- **A name whose slip leaves it with another fund of the house** is listed apart, "Matched, but the spelling points to another fund", with the same
+  button; the match stays until the click.
+- A confirmed name has the list's spelling everywhere, in the transactions file and the capital gains report too: the review is the one of a file that spells the name right. The
+  import report says that the analyst confirmed it.
+- **Beside the downloads** a quiet block names each fund still unmatched, whatever its size, its share of the portfolio and what the deck has nothing
+  to show of for it; a second one, only when there is such a fund, a fund whose spelling points to another one than the deck has the figures of. They
+  hold up no download.
+- The owner's matching rule, the deck's slides and the current dashboard are unchanged. Not done: a confirmed name kept for later reviews.
+  Record: [CR-0075](docs/change-requests/CR-0075-fund-name-not-matched.md).
+
+### Changed (W-300, CR-0072, new dashboard: slides, workbook and screen; in review)
+- **Portfolio Holdings: "Total Gain/Loss" is headed "Unrealised Gain/Loss"** on the slide, the screen and in the workbook's client sheets. The figure is as it was:
+  market value less the amount invested in the units still held. The foot says that the file's XIRR also counts units sold earlier, so the two can differ in sign.
+- **A fund's folios stand together,** at two distributors or in two plans too: the funds of a product are in the order of their whole value, a fund's holdings
+  next to each other, and a page of the slide does not end inside a fund of up to eight rows unless that takes a slide more.
+- **Contributors and Laggards: one line for a fund** across its folios and plans. Where they have one XIRR together, the contribution is the allocation times
+  that XIRR, as the row prints it, no longer the sum of the folios at their own.
+- **Every laggard is ranked on one basis,** named in the title, the last column and the foot: XIRR less benchmark XIRR, both since purchase; over three years
+  only where the lines with both hold less than half of the value that can be ranked. A one-year return ranks nothing. Folios with no one XIRR are
+  ranked by their own gaps, weighted by market value.
+- **A laggard that is a contributor too says why** under its name; a line that adds nothing, or takes away, is no contributor. A long name is measured in the bold
+  it prints in, so the table keeps clear of its foot.
+- **The download panel says what a transactions file would add** while the review has none: one quiet line; no download waits for it.
+- Not done: a total gain that counts units sold. The current dashboard and its bundle are unchanged. Record: [CR-0072](docs/change-requests/CR-0072-holdings-one-basis.md).
+
 ### Changed (W-295, CR-0068, new dashboard: the deck, the workbook and the screen; in review)
 - **Portfolio Cost** (section 9 and C-25): a line stands under its own class whether its fee is known or not, so a class has the value the asset allocation gives; a
   fee that is not on record is "Not given", and the total's label says how much of the value the cost covers. No cost, coverage, ratio or contribution moves.
@@ -199,6 +236,17 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   panel says so once. A cut that it places whole nets to zero in the plan too.
 - The current dashboard is unchanged. Record: [CR-0070](docs/change-requests/CR-0070-plan-in-units.md).
 
+### Added (W-301, CR-0073, new dashboard; in review)
+- **"Save plan" and "Load plan" in Rebalancing.** The page keeps client data in its memory only, so a reload, or a newer version of the page,
+  loses the plan. It can now be saved to a small file on the analyst's own computer, on the click, and loaded onto the same family again: every
+  row as it was typed, with "When to sell", the proposed funds and the rationale, the risk profile, the cash tick and the tax entries typed
+  for a client (slab rate, exemption already used, surcharge rate). A row finds its holdings by
+  client, fund, product and distributor, never by its place; what is no longer there is named, row by row, and left out. A plan on the
+  screen is replaced only after a question. The file names clients and holds no folio and no PAN; nothing goes to the browser's storage.
+- The plan's table keeps to a screen of 1280 px with a new addition in it: the list of clients in a row is narrower, and a longer name stands
+  whole under it. Under the amount of a holding that is worked in rupees, such as a PMS, it now says so: "no units on file: worked in rupees".
+- No figure, slide or sheet changes. The current dashboard is unchanged. Record: [CR-0073](docs/change-requests/CR-0073-save-the-plan.md).
+
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
   file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption
@@ -244,6 +292,29 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **After its review:** the slide picker says "Every slide but the logo page carries ..."; the line under an uploaded logo is also shown for a 32-bit
   PNG with a painted ground (the picture's corner pixels are read) and names the white pages where the ground is not white; two slides of Performance:
   Proposed Funds carry "(1/2)" and "(2/2)"; tables that share a slide have one width for their first column.
+
+### Added (W-297, CR-0069, new dashboard; in review: a calculation on the screen, on the deck and in the workbook)
+
+- **Section 1 has a place for the capital gains report,** beside the transactions (IRR) file: read, preview, accept, replace, remove, and the blank template. It
+  says how many sales it holds, for whom, in which financial years, what was left out and why, and whether the rows add up to the report's own totals. The report stays in the
+  browser's memory; a PAN in it is removed as it is read. A PAN in the name of any of the family's files (base file, transactions file, statement, bonds file) is removed too,
+  before the page keeps the name.
+- **Section 7, "Check of the year's sales":** each sale of the report against the transactions file, units first and then the amount, with one line that answers, the differences
+  first, and the reason where a sale is in one file only. A sale that stands in the two files under two dates or, a fund or its house renamed, under two names is pointed out on both rows
+  ("perhaps this one"). Without the transactions file: the year's sales of the report with totals per scheme.
+- **Section 7, "Gains already realised in the year":** gains and losses by term, the exemption used and left, and the indicative tax for each investor, with the slab
+  rate and the surcharge rate asked for in place and never assumed. The harvest table starts from the exemption the report leaves. Without a report one line says where to load it;
+  with one, two links at the top of the section lead to its two blocks, the second with the number of sales that do not agree, and a link beside the accepted report leads to the section.
+- **The report counts in the tax of every sale still to come this year:** the harvest and its slide, Cost and Tax Impact with its two ways, the block and the sheet of the
+  plan's tax, the sentence under Portfolio Actions, and What to Sell, and When. Three things of it, for the same investor and this tax year alone, each said where it counts:
+  the exemption already used, a loss left after its own set-off (set off before the exemption), and for the surcharge band the size of the gains already realised. Where the plan
+  takes those gains to a higher band, the slide says how much more tax that is on them, outside its own figure; where their tax is not known whole, it says so without an amount. A surcharge
+  rate typed for an investor is one entry in section 6, in the harvest table and beside the realised gains.
+- **Workbook:** the sheet Tax and Transactions, and the report in the Source Register, the Read Me and the Audit Log. Without a report no figure changes, in the page, the deck or the workbook.
+- **Words put right, with and without a report:** section 7 says what each entry of the analyst serves (the slab rate and the exemption the harvest and the tax of the plan, the surcharge rate the
+  tax of the plan); What to Sell, and When says that marginal relief is not applied, wherever a surcharge is in its figures, and so do section 7 and the sheet Tax and Transactions; a plan whose own gains at the slab rate take
+  those already realised past 2 crore says that their surcharge can rise, without an amount; "Total Gain/Loss" reads "Unrealised Gain/Loss" on the Taxation slide and its tile in section 7; a reason why no exemption is applied is said once, with the names it holds for.
+  Record: [CR-0069](docs/change-requests/CR-0069-capital-gains-report.md).
 
 ### Fixed (W-282, CR-0056, both dashboards; in review)
 - **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested

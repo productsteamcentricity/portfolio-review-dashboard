@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { Review } from '../../../app/src/model/review.ts';
-import { buildHoldingsVM, type HoldingsVM } from '../../../app/src/views/holdings.ts';
+import { buildHoldingsVM, UNITS_SOLD, type HoldingsVM } from '../../../app/src/views/holdings.ts';
 import type { CellDisplay } from '../../../app/src/views/format.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
@@ -250,6 +250,24 @@ test('CR-0039: the footnote takes two lines at most, whatever the notes; a missi
   for (const i of items) assert.equal(s.tables[0]!.rows.find((r) => r.cells[0]!.text === i.name)!.cells.at(xirr - vm.columns.length)!.text, 'NA');
   assert.ok(!s.xml.includes(MISSING_MARKER));
   assert.equal(s.notes, '');
+});
+
+test('the date goes last of all: no form of the footnote keeps the sentence on units sold and drops the date (V-284); a mark keeps its note', async () => {
+  const DATE = 'Portfolio as on 30 Sep 2026.', kinds = new Set<string>();
+  for (let n = 1; n <= 60; n++) {
+    const vm = structuredClone(buildHoldingsVM(sampleReview('standard'))), a = vm.clients[0]!;
+    if (!a.caption.endsWith(UNITS_SOLD)) a.caption = `${a.caption} ${UNITS_SOLD}`;
+    const note = `\u2021 Synthetic note of the mark after a name${' and more of it'.repeat(n)}.`, row = a.rows.find((r) => r.level === 'item')!;
+    row.markers = ['\u2021']; a.notes = [...a.notes.filter((x) => !x.startsWith('\u2021')), note];
+    const { inv } = await deckOf((p) => renderC21(p, vm, { ...opts, asOnText: '30 Sep 2026' })), f = footOf(inv.slides[0]!);
+    const [date, units, said] = [f.includes(DATE), f.includes(UNITS_SOLD), f.includes(note)];
+    assert.ok(date || !units, `${n}: ${f}`);
+    assert.equal(inv.slides[0]!.tables[0]!.rows.some((r) => r.cells[0]!.text === `${row.name}\u2021`), said, `${n}: the mark stands with its note`);
+    assert.ok(cambria.lines(f, typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES);
+    kinds.add(`${date}|${units}|${said}`);
+  }
+  // as the note grows: all three, then without the sentence on units sold, with the date still there
+  assert.ok(kinds.has('true|true|true') && kinds.has('true|false|true'), [...kinds].join(' '));
 });
 
 test('merges are listed only when the distributor column is drawn', async () => {

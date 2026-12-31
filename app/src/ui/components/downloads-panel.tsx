@@ -7,6 +7,7 @@
 // page flow under the bar, inside the pinned block (shell.css .top-bar), with its own scroll; it stays mounted while closed
 // (hidden), so a saved or refused message and the picks survive a close; it stays open across a section change.
 
+import { useMemo } from 'preact/hooks';
 import { exportGateOf, rbChecksOf, type AppState, type Store } from '../store.ts';
 import { MODE_LABEL } from '../../views/observations-vm.ts';
 import { Group } from './group.tsx';
@@ -14,6 +15,13 @@ import { Downloads } from './downloads.tsx';
 import { DeckPicker } from './deck-picker.tsx'; // A31 (M9a, W-7): the deck picker and the deck downloads
 import { SectionBoundary } from './error-card.tsx'; // U-56 (M13)
 import { PICKER_TITLE } from '../../views/deck-picker-vm.ts';
+// CR-0075: the funds the lists do not know, beside the downloads
+import { readBlock } from '../../data/refdata.ts';
+import { mfaSources } from '../../data/mfa-sources.ts';
+import { bookCost } from '../../engine/cost.ts';
+import { mfAnalysis } from '../../engine/mf-analysis.ts';
+import { hasUnmatchedFunds, otherFundInDeck, unmatchedInDeck, type FundsBeside } from '../../views/matching.ts';
+import { mfaAsOn } from '../../views/mfa-vm.ts';
 
 /** The panel's region in the error card and the downloads' reason: not a numbered section (views/error-card.ts, n null). */
 export const DOWNLOADS_REGION = Object.freeze({ id: 'downloads', n: null, title: 'Downloads panel' });
@@ -37,6 +45,38 @@ function ReviewKind({ store, state }: { store: Store; state: AppState }) {
   );
 }
 
+/** CR-0075: a long list is folded after its largest funds, so the downloads stay in reach. */
+const FUNDS_SHOWN = 6;
+function FundsToCheck({ id, vm }: { id: string; vm: FundsBeside | null }) {
+  if (vm === null) return null;
+  const shown = vm.rows.length > FUNDS_SHOWN + 2 ? FUNDS_SHOWN : vm.rows.length;
+  const line = (r: FundsBeside['rows'][number]) => <li key={r.name}>{r.name} ({r.share} of the portfolio): {r.deck}.</li>;
+  return (
+    <Group id={`group-${id}`} title={vm.title} note={vm.note}>
+      <ul class="plain-list" id={`${id}-in-deck`}>{vm.rows.slice(0, shown).map(line)}</ul>
+      {shown < vm.rows.length ? (
+        <details class="deck-left">
+          <summary>The {vm.rows.length - shown} smaller ones</summary>
+          <ul class="plain-list">{vm.rows.slice(shown).map(line)}</ul>
+        </details>
+      ) : null}
+      {vm.near ? <p class="field-help">{vm.near}</p> : null}
+    </Group>
+  );
+}
+
+/** CR-0075: each fund that matched nothing, its share of the portfolio and what the deck has nothing of for it, and each fund whose
+ * figures may be another's: said, never in the way of a download. Worked while the panel is open, from the results the deck prints. */
+function FundNames({ state, open }: { state: AppState; open: boolean }) {
+  const { review, match, performance, cost } = state;
+  const lookthrough = state.lookthrough.result;
+  const other = useMemo(() => (!open || review === null ? null : otherFundInDeck(match, review)), [open, review, match]);
+  const unmatched = useMemo(() => (!open || review === null || !hasUnmatchedFunds(match, review.holdings) ? null : unmatchedInDeck(match, review, {
+    performance, lookthrough, ratios: mfAnalysis({ holdings: review.holdings, ...mfaSources(mfaAsOn(review)) }), cost: bookCost(review.holdings, cost, readBlock('MF_ER_TABLE')),
+  })), [open, review, match, performance, lookthrough, cost]);
+  return <><FundsToCheck id="other-fund" vm={other} /><FundsToCheck id="unmatched" vm={unmatched} /></>;
+}
+
 /** The panel's content: the downloads, then (with a review) the deck picker. Inside the panel's own error boundary. */
 export function DownloadsContent({ store, state, open = true }: { store: Store; state: AppState; open?: boolean }) {
   const { vm, review } = state;
@@ -48,6 +88,7 @@ export function DownloadsContent({ store, state, open = true }: { store: Store; 
   ) : null;
   return (
     <>
+      <FundNames state={state} open={open} />
       {picker}
       <Group id="group-downloads" title="Workbook and single slide">
         {/* keyed by the review, as a section is (App.tsx resetToken): a refusal of the last family's files never stays */}

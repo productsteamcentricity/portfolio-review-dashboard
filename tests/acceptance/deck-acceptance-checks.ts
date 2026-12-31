@@ -286,18 +286,19 @@ export function deckFacts(d: Deck): Fact[] {
   });
   const totals = /^(?:TOTAL|Total|Grand Total|All |.* Subtotal$|Portfolio cost)|^(?:MF|SIF|PMS|AIF|Other)$/;
   value('C-19', /C-19 table/, /^Fund$/, /^CMV/, null, totals);
+  const nameOf = (cell: string): string => cell.split('\n')[0]!; // CR-0072: a laggard's cell may say under the name why it is in both lists
   for (const which of ['contributors', 'laggards']) {
     const t = wholeTable(d, 'C-24', new RegExp(which));
     if (!t || t.rows.length < 3) continue;
     const head = t.rows[1]!.cells.map((c) => c.text);
     for (const r of t.rows.slice(2)) {
-      const c = r.cells.map((x) => x.text);
+      const c = r.cells.map((x, i) => (i === 0 ? nameOf(x.text) : x.text));
       put(`value of ${fund(c[0]!)}`, c[1]!, 'C-24', unitOf(head[1]!));
       put(`weight of ${fund(c[0]!)}`, c[2]!, 'C-24', '%');
       put(`xirr of ${fund(c[0]!)}`, c[3]!, 'C-24', '%');
     }
     const first = t.rows[2]!.cells[4]?.text ?? '';
-    if (which === 'laggards') for (const r of t.rows.slice(2)) if (r.cells[4]) put(`behind its benchmark ${company(fund(r.cells[0]!.text))}`, inPercent(r.cells[4].text), 'C-24', '%');
+    if (which === 'laggards') for (const r of t.rows.slice(2)) if (r.cells[4]) put(`behind its benchmark ${company(fund(nameOf(r.cells[0]!.text)))}`, inPercent(r.cells[4].text), 'C-24', '%');
     if (which === 'laggards' && /%$/.test(first)) put('furthest behind its benchmark', first.replace(/^\D+/, ''), 'C-24', '%');
   }
   value('C-25', /C-25 table/, /^Instrument$/, /^CMV/, /^Weight$/, totals);

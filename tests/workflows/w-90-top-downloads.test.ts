@@ -16,6 +16,10 @@ import { loadTsx, render } from '../helpers/render-tsx.ts';
 import type { Wiring } from '../../app/src/ui/wiring.ts';
 import { createStore, EXPORT_STALE, type Store } from '../../app/src/ui/store.ts';
 import { fixtureById, nodeWiring } from '../helpers/node-wiring.ts';
+import { TAB_BOOK, tabFiles } from '../helpers/tax-tab-book.ts';
+import { dateCell, fundRow } from '../fixtures/make-irr-files.ts';
+import { NO_TRANSACTIONS_NOTE } from '../../app/src/views/deck-picker-vm.ts';
+import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
 import { memoryPrefs } from '../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
@@ -99,9 +103,9 @@ async function view(store: Store, draw: (n: unknown) => unknown): Promise<View> 
 const newDrawer = async () => drawer((await loadTsx(ENTRY)) as unknown as Panel);
 
 /** A store with a base file accepted (as the analyst does it in section 1), optionally the catalogue acknowledged. */
-function reviewed(id: string, o: { ack?: boolean; wiring?: Wiring } = {}): Store {
+function reviewed(id: string, o: { ack?: boolean; wiring?: Wiring; bytes?: Uint8Array } = {}): Store {
   const store = createStore({ wiring: o.wiring ?? nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
-  const f = fixtureById(id);
+  const f: { bytes: Uint8Array; answers?: object } = o.bytes ? { bytes: o.bytes } : fixtureById(id);
   store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: f.bytes });
   for (const [k, v] of Object.entries(f.answers ?? {})) store.dispatch({ type: 'answer', field: k as 'xirr', choice: v as never });
   store.dispatch({ type: 'accept' });
@@ -175,6 +179,29 @@ describe('ticket W90: the Downloads panel, five hand-worked states', () => {
       store.dispatch({ type: 'section-shown', sectionId });
       assert.equal((await view(store, await newDrawer())).text, v.text, sectionId);
     }
+  });
+
+  test('CR-0072: no transactions file: one quiet line says what one would add, and no download waits for it; with one accepted the line goes', async () => {
+    // the book of section 7's tests, its transactions with their closing values on the as-on date
+    const closing = TAB_BOOK.book.map((r) => fundRow(r.client, r.name, '', r.asset, dateCell(2026, 9, 30), null, 'Closing', null, r.mv, r.dist));
+    const { base, irr } = tabFiles({ ...TAB_BOOK, flows: [...TAB_BOOK.flows, ...closing] }), store = reviewed('tab-book', { bytes: base });
+    /** Whether each client's Grand Total on Portfolio Holdings prints a return: the portfolio's own, of all its transactions together. */
+    const whole = (): boolean[] => buildHoldingsVM(store.get().review!, { returns: store.get().irr.returns, deck: true }).clients.map((c) => /\d%$/.test(c.rows.find((r) => r.level === 'grand')!.cells.xirr.text));
+    const v = await view(store, await newDrawer());
+    assert.deepEqual(whole(), [false, false]);
+    assert.equal(v.byId.get('deck-no-transactions'), NO_TRANSACTIONS_NOTE);
+    assert.equal(v.el('deck-no-transactions')?.props['class'], 'muted');
+    assert.equal(v.el('deck-download-full')?.props['aria-disabled'], undefined);
+    assert.ok(!(v.byId.get('deck-gate') ?? '').includes('transactions'));
+    store.dispatch({ type: 'irr-picked', fileName: 'tab-irr.xlsx', bytes: irr });
+    assert.ok((await view(store, await newDrawer())).el('deck-no-transactions'), 'read, not yet accepted: the deck is still made without it');
+    store.dispatch({ type: 'irr-accept' });
+    assert.notEqual(store.get().irr.returns, null);
+    const w = await view(store, await newDrawer());
+    assert.equal(w.el('deck-no-transactions'), undefined);
+    // what the line promises is what the deck then gains: the portfolio's return, and slides that were out of it for want of the file
+    assert.deepEqual(whole(), [true, true]);
+    for (const id of ['C-34', 'C-36']) assert.deepEqual([v, w].map((x) => x.el(`deck-pick-${id}`)?.props['disabled']), [true, false], id);
   });
 
   test('3. a High check open (syn-standard, not acknowledged): every download not available, both gates list the reason; a click does nothing', async () => {

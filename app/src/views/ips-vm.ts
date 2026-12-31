@@ -119,15 +119,26 @@ export function adjustedSlideSentence(r: ResolvedIps): string | null {
   const bands = IPS_KEYS_ORDER.map((k) => r.limits[k]).filter((x) => x.own).map((x) => `${IPS_PARTICULARS[x.key]} ${x.profileBand} to ${x.band}`);
   return bands.length > 0 ? `A band marked ${IPS_OWN_MARKER} is the analyst's own: ${bands.join('; ')}.` : null;
 }
+/** The longest sentence of targetSlideSentence that leaves the footnote's two lines room for the three amounts on no row and the government's line, which are never left out: a longer one is said shorter (W-320). */
+const TARGET_SENTENCE_MAX = 147;
 /** Slide C-12 where the analyst changed category targets and no band (review V-278): the title says "adjusted by the analyst" and no row shows what. One
  * target by its name and new value, more by their number and classes; null where a band is changed, which the mark explains, or nothing is. */
 export function targetSlideSentence(r: ResolvedIps): string | null {
   const own = r.categories.filter((c) => c.own), group = (c: (typeof own)[number]): string => CATEGORY_ROWS.find((x) => x.id === c.id)!.group;
   if (own.length === 0 || IPS_KEYS_ORDER.some((k) => r.limits[k].own)) return null;
-  const name = (label: string): string => label.replace(/ \(.*\)$/, () => '').replace(/^(Equity|Debt): (.*)$/, (_all, g: string, x: string) => `${x} (${g.toLowerCase()})`);
+  const bareOf = (label: string): string => label.replace(/ \(.*\)$/, () => '');
+  // CR-0068, review V-279: "category target" and "funds", so that no one takes it for the slide's own row "Large Cap"
+  const name = (label: string): string => {
+    const bare = bareOf(label), m = /^(Equity|Debt): (.*)$/.exec(bare);
+    if (!m) return bare;
+    return /funds|held directly/.test(m[2]!) ? m[2]! : `${m[2]} funds`;
+  };
   const classes = [...new Set(own.map((c) => (group(c) === 'Other' ? 'other classes' : group(c).toLowerCase())))];
-  const what = own.length === 1 ? `the target for ${name(own[0]!.label)}, now ${categoryText(own[0]!.value)}` : `${own.length} category targets (${classes.join(', ')})`;
-  return `Changed by the analyst: ${what}.`;
+  const said = (what: string): string => `Changed by the analyst: ${what}.`;
+  if (own.length > 1) return said(`${own.length} category targets (${classes.join(', ')})`);
+  const { label, value } = own[0]!, full = said(`the category target for ${name(label)}, now ${categoryText(value)}`);
+  // a name this long is no row of the slide, so the two words that tell them apart can go
+  return full.length <= TARGET_SENTENCE_MAX ? full : said(`the target for ${bareOf(label).replace(/^(Equity|Debt): /, () => '')}, now ${categoryText(value)}`);
 }
 
 const NOT_LOADED = (name: string): string => `Model allocation not loaded for the ${name} profile: the owner's model portfolio has not been entered yet.`;

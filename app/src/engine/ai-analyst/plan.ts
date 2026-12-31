@@ -717,7 +717,6 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
           rem = clean(rem - add);
         }
       }
-      for (const pk of picks) delete pk.cand;
       s.destinations = picks;
       s.unfunded = Math.max(0, rem);
     } else {
@@ -781,6 +780,13 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
     }
   }
   sources = sources.filter((s) => s.release > 0);
+  const into = new Map<Cand, number>();
+  for (const s of sources) for (const d of s.destinations ?? []) into.set(d.cand!, (into.get(d.cand!) ?? 0) + d.amount);
+  for (const s of sources) for (const d of s.destinations ?? []) {
+    const c = d.cand!;
+    d.room = Math.min((AIA_WT_MAX / 100) * total - c.cmv - into.get(c)!, c.amcKey ? capCr - amcLive.get(c.amcKey)! : Number.POSITIVE_INFINITY);
+    delete d.cand;
+  }
 
   for (const it of assessable) for (const s of it.signals) if (s.id === 'impact') s.text = s.text.replace(weightReason(it.wt), weightReason(it.wt, it)); // KI-589
   for (const it of assessable) it.rationale = rationale(it, unit, eps, total, book);

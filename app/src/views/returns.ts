@@ -235,19 +235,29 @@ export const NO_CONTRIBUTOR_DECK_TEXT = 'No line has contributed positively sinc
 /** The empty state of section 4. */
 export const RETURNS_EMPTY = 'The returns of the family, each client and each distributor appear here once a transactions (IRR) file is accepted in section 1.';
 
-/** CR-0036: the heads of the lists' last column. */
+/** CR-0036: the heads of the lists' last column; the laggards' by their one basis (CR-0072). */
 export const CONTRIBUTION_HEAD = 'Contribution';
-export const AGAINST_HEAD = 'XIRR less Benchmark';
+export const AGAINST_HEADS: Readonly<Record<ScopeReturns['contributions']['laggardBasis'], string>> = { xirr: 'XIRR less Benchmark', '3Y': '3Y Return less Benchmark' };
+/** CR-0072: a line without a return against a benchmark on the laggards' basis. */
+const NO_RETURN_AGAINST: typeof AGAINST_HEADS = { xirr: 'no return since purchase against a benchmark', '3Y': 'no 3Y return against a benchmark' };
+/** CR-0072: why a contributor is among the laggards too, in its row there. */
+export const BOTH_LISTS: typeof AGAINST_HEADS = {
+  xirr: 'Also a contributor: its return is positive, but below its benchmark.',
+  '3Y': 'Also a contributor since purchase; behind its category benchmark over 3 years.',
+};
+/** CR-0072: how a laggard is ranked whose folios have no one XIRR together. */
+export const WEIGHTED_FOLIOS = "a fund whose row shows several XIRRs is ranked by its folios' own gaps, weighted by market value";
 /** CR-0036: the id and text of the note on how the laggards are ranked. */
 export const LAGGARDS_NOTE = 'laggards-basis';
-export function laggardsText(c: Pick<ScopeReturns['contributions'], 'laggards' | 'notRanked' | 'parked' | 'indexFunds' | 'indexFofs'>, any: boolean): string {
-  const other = c.laggards.some((x) => x.basis !== 'xirr') ? ', or by 3Y (else 1Y) return less the category benchmark where marked' : '';
+export function laggardsText(c: Pick<ScopeReturns['contributions'], 'laggards' | 'laggardBasis' | 'notRanked' | 'parked' | 'indexFunds' | 'indexFofs'>, any: boolean): string {
+  const by = c.laggardBasis === 'xirr' ? 'XIRR less benchmark XIRR, both since purchase' : "3Y return less the category benchmark's (less than half of the value ranked has an XIRR and a benchmark XIRR)";
   const out = [
     ...(c.parked > 0 ? [`${plural(c.parked, 'liquid or overnight fund is', 'liquid or overnight funds are')} not ranked`] : []),
     ...(c.indexFunds > 0 ? [`${trackersNamed(c.indexFunds, c.indexFofs ?? 0)} ${c.indexFunds === 1 ? 'is' : 'are'} not ranked, as the gap to ${c.indexFunds === 1 ? 'its' : 'their'} own index is cost and tracking difference`] : []),
-    ...(c.notRanked > 0 ? [`${plural(c.notRanked, 'line has', 'lines have')} no return against a benchmark`] : []),
+    ...(c.notRanked > 0 ? [`${plural(c.notRanked, 'line has', 'lines have')} ${NO_RETURN_AGAINST[c.laggardBasis]}`] : []),
+    ...(c.laggards.some((x) => x.weighted) ? [WEIGHTED_FOLIOS] : []),
   ];
-  return `Laggards: ${any ? `ranked by XIRR less benchmark XIRR${other}, furthest behind first` : 'no line is behind its benchmark'}${out.length > 0 ? `; ${out.join('; ')}` : ''}.`;
+  return `Laggards: ${any ? `ranked by ${by}, furthest behind first` : 'no line is behind its benchmark'}${out.length > 0 ? `; ${out.join('; ')}` : ''}.`;
 }
 
 /** The " pp" suffix of a contribution in percentage points. */
@@ -406,13 +416,14 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
       : s.scope.kind === 'client' ? CLIENT_NEGATIVE_TOTAL_NOTE : NEGATIVE_TOTAL_NOTE;
   const shareNote = (x: Value<number>): string[] => (noShareText === null ? reasonNote(book, x) : []);
   const rowByKey = new Map<string, ReturnsContributionRow>();
+  const holdingsOf = (row: { holdingIds: readonly unknown[] }): { holdings?: number } => (row.holdingIds.length > 1 ? { holdings: row.holdingIds.length } : {}); // CR-0072
   // W-56c N1: the holdings without flows keep the base file's XIRR (D11); the line's source follows its holdings.
   const noFlow = new Set<string>(r.reconciliation.holdingsWithoutFlows as readonly string[]);
   c.rows.forEach((row, i) => {
     const base = row.holdingIds.filter((id) => noFlow.has(id as string)).length;
     const xirrSource = base === 0 ? 'irr' as const : base === row.holdingIds.length ? 'base' as const : 'mixed' as const;
     rowByKey.set(row.key, {
-      xirrSource,
+      xirrSource, ...holdingsOf(row),
       key: row.key,
       label: cellLabel(row.label),
       cmv: { key: `returns.${key}.contrib.${i}.cmv`, value: row.cmv, shown: scaleMoney(row.cmv, unit), display: displayMoney(row.cmv, unit), notes: [] }, // W-186 (W184-4)
@@ -421,28 +432,28 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
       contribution: ppFigure(`returns.${key}.contrib.${i}.contribution`, row.contributionPp, shareNote(row.contributionPp)),
     });
   });
+  // CR-0072: a line that adds nothing, or takes away, is no contributor, however few the others are
+  const contributors = c.contributors.filter((k) => c.rows.some((x) => x.key === k && x.contributionPp.kind === 'value' && Number(x.contributionPp.v.toFixed(2)) > 0));
   // CR-0036 (item 6): the laggards, ranked on their return against their benchmark; a line of theirs may have no XIRR
   const laggardRows = c.laggards.map((row, i): ReturnsContributionRow => {
     const k = `returns.${key}.laggards.${i}`;
     const src = row.holdingIds.filter((id) => noFlow.has(id as string)).length;
-    const d = displayPct(row.againstPp);
-    const against: Figure = { ...ppFigure(`${k}.against`, row.againstPp, []) };
-    if (row.basis !== 'xirr' && d.footnoteStatus === null) against.display = { ...against.display, text: `${against.display.text} (${row.basis})` };
+    const against = ppFigure(`${k}.against`, row.againstPp, []);
     const known = rowByKey.get(row.key);
     const base: ReturnsContributionRow = known ?? {
-      xirrSource: src === 0 ? 'irr' : src === row.holdingIds.length ? 'base' : 'mixed', key: row.key, label: cellLabel(row.label),
+      xirrSource: src === 0 ? 'irr' : src === row.holdingIds.length ? 'base' : 'mixed', ...holdingsOf(row), key: row.key, label: cellLabel(row.label),
       cmv: { key: `${k}.cmv`, value: row.cmv, shown: scaleMoney(row.cmv, unit), display: displayMoney(row.cmv, unit), notes: [] },
       allocation: { key: `${k}.allocation`, value: row.allocationPct, shown: row.allocationPct, display: displayPct(row.allocationPct), notes: [] },
       xirr: lineXirrFigure(book, `${k}.xirr`, row),
       contribution: ppFigure(`${k}.contribution`, missing(STATUS.NOT_AVAILABLE, 'the line has no XIRR'), []),
     };
-    return { ...base, against };
+    return { ...base, against, ...(contributors.includes(row.key) ? { reason: BOTH_LISTS[c.laggardBasis] } : {}) };
   });
   const listOf = (id: ReturnsList['id'], keys: readonly string[], emptyText: string): ReturnsList => ({
-    id, title: LIST_TITLE[id], lastHead: id === 'laggards' ? AGAINST_HEAD : CONTRIBUTION_HEAD, rows: keys.map((k) => rowByKey.get(k)).filter((x): x is ReturnsContributionRow => x !== undefined), emptyText,
+    id, title: LIST_TITLE[id], lastHead: id === 'laggards' ? AGAINST_HEADS[c.laggardBasis] : CONTRIBUTION_HEAD, ...(id === 'laggards' ? { basis: c.laggardBasis } : {}), rows: keys.map((k) => rowByKey.get(k)).filter((x): x is ReturnsContributionRow => x !== undefined), emptyText,
   });
   const lists = noShareText !== null ? [listOf('contributors', [], noShareText)] : [
-    listOf('contributors', c.contributors, c.allNegative && c.rows.length > 0 ? NO_CONTRIBUTOR_TEXT : 'No line has an XIRR.'),
+    listOf('contributors', contributors, c.rows.length > 0 ? NO_CONTRIBUTOR_TEXT : 'No line has an XIRR.'),
     { ...listOf('laggards', [], c.notRanked > 0 ? 'No ranked line is behind its benchmark.' : 'No line is behind its benchmark.'), rows: laggardRows },
     listOf('drags', c.drags, 'No line has a negative contribution.'),
   ];
@@ -465,10 +476,12 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
   const leftOutText = (n: number, without: string): string[] => (n === 0 ? [] : [`${plural(n, 'holding', 'holdings')} without ${without} ${n === 1 ? 'is' : 'are'} not ranked.`]);
   const notRankedText = leftOut.length === 0 ? null
     : [...leftOutText(leftOut.length - valued, 'a positive market value'), ...leftOutText(valued, 'an XIRR').map((x) => `Contributors: ${x}`)].join(' ');
+  // CR-0072: on the slide the count follows the sentence that names the laggards' basis (C-24), which stands where a line is ranked
+  const lacking = c.laggards.length > 0 ? 'no such figure' : NO_RETURN_AGAINST[c.laggardBasis];
   const laggardsOut = noShareText !== null ? [] : [
     ...(c.parked > 0 ? [plural(c.parked, 'liquid or overnight fund', 'liquid or overnight funds')] : []),
     ...(c.indexFunds > 0 ? [trackersNamed(c.indexFunds, c.indexFofs ?? 0)] : []),
-    ...(c.notRanked > 0 ? [plural(c.notRanked, 'line with no return against a benchmark', 'lines with no return against a benchmark')] : []),
+    ...(c.notRanked > 0 ? [plural(c.notRanked, `line with ${lacking}`, `lines with ${lacking}`)] : []),
   ];
   const laggardsNotRankedText = laggardsOut.length === 0 ? null
     : `Laggards: ${[laggardsOut.slice(0, -1).join(', '), ...laggardsOut.slice(-1)].filter((x) => x !== '').join(' and ')} ${c.parked + c.indexFunds + c.notRanked === 1 ? 'is' : 'are'} not ranked.`;
@@ -645,7 +658,7 @@ export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 
 /** CR-0056: what the marks of the listed lines mean: the live page's sentences. */
 export const ROWS_NOTE = 'rows-xirr';
 export function rowsNote(c: ScopeReturns['contributions'], on: string | null): Array<{ id: string; text: string }> {
-  const listed = [...c.contributors.map((k) => c.rows.find((r) => r.key === k)), ...c.laggards];
+  const listed = [...[...c.contributors, ...c.drags].map((k) => c.rows.find((r) => r.key === k)), ...c.laggards];
   return on === null ? [] : (['annual', 'absolute'] as const).filter((k) => listed.some((r) => r?.rowsKind === k)).map((k) => ({ id: `${ROWS_NOTE}-${k}`, text: rowsMarkNote(k, on) }));
 }
 

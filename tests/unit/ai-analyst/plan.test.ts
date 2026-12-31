@@ -190,7 +190,7 @@ describe('W-178: the pack\'s ranks, and the draft as plan rows', () => {
     assert.equal(aiaOverwriteQuestion({ rows: [], keepUnallocatedAsCash: false }), null);
   });
 
-  test('a cut placed whole in two funds is placed to the paisa: the plan nets to zero, whatever its amounts round to', () => {
+  test('a cut placed whole in two funds is placed to the paisa: the plan nets to zero, whatever its amounts round to; the fund at its cap stays there', () => {
     const { input, refs } = book(), rounded = new Set<number>();
     for (let k = 0; k < 20; k++) {
       // Beta is half a crore above its cap, 10% of the portfolio; Gamma has room for half of that and Delta takes the rest: k tenths of a paisa more or less each
@@ -200,13 +200,34 @@ describe('W-178: the pack\'s ranks, and the draft as plan rows', () => {
       assert.ok(row.action === 'Partial Rebalance' && row.redeem.basis === 'amount');
       assert.deepEqual([cut.destinations.length, Math.round(cut.unfunded * 1e9)], [2, 0]);
       rounded.add(cut.destinations.reduce((sum, d) => sum + Math.round(d.amount * 1e9), 0) - row.redeem.paise);
-      assert.equal(row.destinations.reduce((sum, d) => sum + (d.share.basis === 'amount' ? d.share.paise : NaN), 0), row.redeem.paise, `k ${k}`);
+      const parts = row.destinations.map((d) => (d.share.basis === 'amount' ? d.share.paise : NaN));
+      assert.equal(parts.reduce((sum, p) => sum + p, 0), row.redeem.paise, `k ${k}`);
+      assert.ok(cut.destinations[0]!.name === C && parts[0]! + 750_000_000 <= 1_000_000_000 + k / 10 + 0.5, `k ${k}: Gamma is filled to a tenth of the portfolio, to the nearest paisa`);
       const review = REVIEW({ b: { productClass: 'MF', units: 12_345.678 }, c: { productClass: 'MF', units: 9_876.543 } }, inp);
       const o = applyScenario({ rows: [{ ...row, id: 'r' as never }] as never, keepUnallocatedAsCash: false }, review.holdings, review.clients);
       assert.ok(o.kind === 'applied');
       assert.equal(o.totals.unallocated, 0, `k ${k}: no paise without a fund`);
     }
     assert.deepEqual([...rounded].sort((a, b) => a - b), [-1, 0, 1], 'the amounts, each rounded, come to a paisa less, as much and a paisa more');
+  });
+
+  test('the paisa that rounding leaves goes to the largest fund with room for it; where none has, to the last one placed', () => {
+    const rec = book().input.holdings[0]!, member = { id: rec.id, name: A, client: 'Synthetic Client', cmv: 5, plan: '', xirr: null };
+    /** Amounts in paise, each with what its caps leave it: a cut of their sum, and the parts of its plan row. */
+    const placed = (funds: [amount: number, room?: number][], unplaced = 0): unknown => {
+      const destinations = funds.map(([p, room], i) => ({ kind: 'New Addition', name: `Fund ${i}`, amount: p / 1e9, holdingIds: [], ...(room === undefined ? {} : { room: room / 1e9 }) }));
+      const release = (funds.reduce((sum, [p]) => sum + p, 0) + unplaced) / 1e9, row = aiaPlanRows({ ok: true, recs: [{ action: 'Partial Rebalance', members: [member], release, destinations, rationale: [] }] } as never, null)[0]!;
+      return row.action === 'Partial Rebalance' && row.destinations.map((d) => d.share.basis === 'amount' && d.share.paise);
+    };
+    // 900.4 + 500.4 + 300.4 = 1,701.2: 1,701 is sold, and the amounts round to 1,700
+    assert.deepEqual(placed([[900.4, 0], [500.4, 50], [300.4, 90]]), [900, 501, 300], 'the largest is full');
+    assert.deepEqual(placed([[900.4, 0], [500.4, 0.5], [300.4, 90]]), [900, 500, 301], 'half a paisa is no room for one');
+    assert.deepEqual(placed([[900.4, 5], [500.4, 50], [300.4, 90]]), [901, 500, 300]);
+    assert.deepEqual(placed([[900.4, 0], [500.4, 0], [300.4, 0]]), [900, 500, 301], 'none has room');
+    assert.deepEqual(placed([[900.4], [500.4], [300.4]]), [900, 500, 301], 'not known');
+    assert.deepEqual(placed([[500.4, 0], [500.4, 50]]), [500, 501], 'two of one size');
+    // money without a fund stays so; what rounds past the sale comes off the largest, as before
+    assert.deepEqual([placed([[900.4, 5], [500.4, 50]], 40), placed([[900.6, 5], [500.6, 50]])], [[900, 500], [900, 501]]);
   });
 
   test('the question before a plan with rows is overwritten', () => {

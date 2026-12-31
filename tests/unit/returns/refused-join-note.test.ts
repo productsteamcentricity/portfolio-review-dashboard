@@ -133,7 +133,7 @@ describe('W-152: a refused join has its own true note (screen, sheet, slide); th
   });
 
   test('Contributors slide (CR-0039): the footnote says a holding may be not matched; the notes are the screen\'s', async () => {
-    const { fam } = vmOf(holdings, fund);
+    const { fam } = vmOf(holdings, [...A(R), ...A(CTRL)]); // the matched holding at 12.00%: with B's -5.00% it is no contributor (CR-0072)
     const { inv } = await deckOf((p) => renderC24(p, fam, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
     const s: Any = inv.slides[0];
     const foot = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');

@@ -88,5 +88,8 @@ describe('auditPlanEdit (W-132)', () => {
     assert.equal(auditPlanEdit(now, { action: 'row-removed', row: 3, rows: 2 }).summary, 'Rebalancing plan: row 3 removed.');
     assert.deepEqual(auditPlanEdit(now, { action: 'cash-on', rows: 0 }).detail, { field: 'rebalancing-plan', action: 'cash-on', row: null, rows: 0, actionWord: null });
     assert.equal(auditPlanEdit(now, { action: 'cash-off', rows: 0 }).summary, 'Rebalancing plan: the unallocated balance is no longer kept as cash.');
+    // CR-0073: client data leaves the page, or enters it, on the analyst's click
+    assert.deepEqual((['saved', 'loaded'] as const).map((action) => auditPlanEdit(now, { action, rows: 4 }).summary),
+      ['Rebalancing plan: saved to a file on the analyst\'s computer.', 'Rebalancing plan: a saved plan loaded in place of the rows before.']);
   });
 });

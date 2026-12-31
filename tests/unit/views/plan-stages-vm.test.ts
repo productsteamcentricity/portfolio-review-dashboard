@@ -81,6 +81,8 @@ function redeemedOnC39(s: Store): Array<number | null> {
 }
 /** What the words say of the surcharge part of the difference. */
 const ALONE = 'only because each year\'s gains are read alone, with other income taken as nil.';
+/** D548: after the words on the tax wherever a surcharge is in it. */
+const RELIEF = ' Marginal relief is not applied.';
 
 describe('the plan of the synthetic book: two investors, three dates, two years', () => {
   const store = planned(STAGES_BOOK, sellWhole(SOLD)), vm = on(stagesOf(store));
@@ -138,7 +140,7 @@ describe('the plan of the synthetic book: two investors, three dates, two years'
   test('the words on the two ways: both taxes, the years, the difference and what waits for it, and the part of it that is surcharge alone', () => {
     // One's 7,500 of 2027-28 bears no surcharge there and 10% if everything is sold now: 7,500 x 10% x 1.04 = 780 of the 26,988
     assert.equal(said(vm, 'tax'), 'Tax, all now or on these dates. If everything is sold now, the estimated tax with surcharge and cess is \u20b910.98 L; sold on these dates it is \u20b910.71 L: \u20b910.57 L for 2026-27 and \u20b90.14 L for 2027-28. '
-      + `That is \u20b90.27 L less, 0.67% of the \u20b940.50 L that stays invested until the later dates and moves with the market. \u20b9780 of the \u20b90.27 L is not certain: it is surcharge, lower on these dates ${ALONE}`);
+      + `That is \u20b90.27 L less, 0.67% of the \u20b940.50 L that stays invested until the later dates and moves with the market. \u20b9780 of the \u20b90.27 L is not certain: it is surcharge, lower on these dates ${ALONE}${RELIEF}`);
   });
   test('what is in neither total, how the dates are set, the basis', () => {
     // the bond fund's 2,50,000 less the losses of 1,05,000
@@ -287,17 +289,17 @@ describe('the part of the difference that is surcharge alone (V-260), in rupees,
   const at = (book: TabBook, names: readonly string[], when: Readonly<Record<string, SaleWhen>> = {}): string => { const vm = dated(planned(book, sellWhole(names)), when); addsUp(vm); plainWords(vm); return said(vm, 'tax'); };
   test('a part of it', () => {
     assert.equal(at(BAND_BOOK, [FUND.flexi]), 'Tax, all now or on these dates. If everything is sold now, the estimated tax with surcharge and cess is \u20b99.40 L; sold on these dates it is \u20b96.99 L: \u20b94.39 L for 2026-27 and \u20b92.60 L for 2027-28. '
-      + `That is \u20b92.41 L less, 4.39% of the \u20b955.00 L that stays invested until the later date and moves with the market. \u20b90.70 L of the \u20b92.41 L is not certain: it is surcharge, lower on these dates ${ALONE}`);
+      + `That is \u20b92.41 L less, 4.39% of the \u20b955.00 L that stays invested until the later date and moves with the market. \u20b90.70 L of the \u20b92.41 L is not certain: it is surcharge, lower on these dates ${ALONE}${RELIEF}`);
   });
   test('all of it', () => {
-    assert.ok(at(BAND_ALONE, [FUND.flexi, FUND.mid], { [FUND.mid]: 'later' }).endsWith(`That is \u20b90.76 L less, 1.27% of the \u20b960.00 L that stays invested until the later date and moves with the market. All of it is uncertain: it is surcharge, lower on these dates ${ALONE}`));
+    assert.ok(at(BAND_ALONE, [FUND.flexi, FUND.mid], { [FUND.mid]: 'later' }).endsWith(`That is \u20b90.76 L less, 1.27% of the \u20b960.00 L that stays invested until the later date and moves with the market. All of it is uncertain: it is surcharge, lower on these dates ${ALONE}${RELIEF}`));
   });
   test('dates that cost more, a part of it surcharge: what they would cost at the one rate', () => {
     assert.ok(at(COSTS_MORE_BAND, [FUND.value, FUND.flexi]).includes(`That is \u20b97.54 L more than selling everything now. At the surcharge rate of selling everything now, these dates would cost \u20b96.76 L more: the rate differs ${ALONE} A loss of \u20b955.00 L `));
   });
   test('a part under a hundredth of a lakh: named beside a small difference, not beside one a hundred times as large', () => {
-    assert.ok(at(bandSmall(false), [FUND.flexi]).endsWith(`That is \u20b90.03 L less, 0.40% of the \u20b96.00 L that stays invested until the later date and moves with the market. \u20b9312 of the \u20b90.03 L is not certain: it is surcharge, lower on these dates ${ALONE}`));
-    assert.ok(at(bandSmall(true), [FUND.flexi]).endsWith('That is \u20b90.37 L less, 1.41% of the \u20b926.00 L that stays invested until the later dates and moves with the market.'));
+    assert.ok(at(bandSmall(false), [FUND.flexi]).endsWith(`That is \u20b90.03 L less, 0.40% of the \u20b96.00 L that stays invested until the later date and moves with the market. \u20b9312 of the \u20b90.03 L is not certain: it is surcharge, lower on these dates ${ALONE}${RELIEF}`));
+    assert.ok(at(bandSmall(true), [FUND.flexi]).endsWith('That is \u20b90.37 L less, 1.41% of the \u20b926.00 L that stays invested until the later dates and moves with the market.' + RELIEF));
   });
   test('dates that cost more by the same figure as printed at either rate: it is said once', () => {
     // One: 52,000 more on the dates. Two: 60,00,000 long term now, 45,000 in May 2027: 8,50,421 now; 8,40,125 and 5,850 on the dates, 585 of the 4,446 less surcharge alone. Together 47,554 more, 48,139 at one rate.
@@ -328,14 +330,14 @@ describe('a surcharge rate entered for an investor (D469, D512): one rate both w
   test('15% both ways: the words name the rate, nothing is called uncertain, and no line is surcharge alone', () => {
     const vm = atRates(BAND_BOOK, [FUND.flexi], { [ONE]: 15 });
     assert.equal(said(vm, 'tax'), 'Tax, all now or on these dates. If everything is sold now, the estimated tax with surcharge at the rate entered and cess is \u20b99.83 L; sold on these dates it is \u20b98.04 L: \u20b95.05 L for 2026-27 and \u20b92.99 L for 2027-28. '
-      + 'That is \u20b91.79 L less, 3.26% of the \u20b955.00 L that stays invested until the later date and moves with the market.');
+      + 'That is \u20b91.79 L less, 3.26% of the \u20b955.00 L that stays invested until the later date and moves with the market.' + RELIEF);
     assert.ok(!lines(vm).includes('band'));
     assert.deepEqual(vm.compare.at(-1), { id: 'tax', label: 'Tax with surcharge and cess', allNow: 983, staged: 804, difference: -179 });
     const none = atRates(BAND_BOOK, [FUND.flexi], {});
     assert.deepEqual([said(none, 'tax'), lines(none).at(-1)], [said(on(stagesOf(planned(BAND_BOOK, sellWhole([FUND.flexi])))), 'tax'), 'band'], 'without an entry the words are those of the slide');
   });
   test('a long-term fund that waits a year: at one rate the date changes nothing', () => {
-    assert.ok(said(atRates(BAND_ALONE, [FUND.flexi, FUND.mid], { [ONE]: 15 }, { [FUND.mid]: 'later' }), 'tax').endsWith('is \u20b98.78 L; sold on these dates it is \u20b98.78 L: \u20b94.30 L for 2026-27 and \u20b94.48 L for 2027-28. The dates change nothing in it.'));
+    assert.ok(said(atRates(BAND_ALONE, [FUND.flexi, FUND.mid], { [ONE]: 15 }, { [FUND.mid]: 'later' }), 'tax').endsWith('is \u20b98.78 L; sold on these dates it is \u20b98.78 L: \u20b94.30 L for 2026-27 and \u20b94.48 L for 2027-28. The dates change nothing in it.' + RELIEF));
   });
   test('a rate above the law\'s cap: the words say that it is held to it', () => {
     assert.ok(said(atRates(BAND_BOOK, [FUND.flexi], { [ONE]: 25 }), 'tax').includes('the estimated tax with surcharge at the rate entered, at most the 15% cap on capital gains, and cess is \u20b99.83 L; sold on these dates it is \u20b98.04 L'));
@@ -343,12 +345,12 @@ describe('a surcharge rate entered for an investor (D469, D512): one rate both w
   test('two investors, one with a rate: whose it is, and whose part is not certain', () => {
     const vm = atRates(BAND_TWO, [FUND.flexi, FUND.mid], { [ONE]: 15 });
     assert.equal(said(vm, 'tax'), `Tax, all now or on these dates. If everything is sold now, the estimated tax with surcharge (for ${ONE} at the rate entered) and cess is \u20b919.23 L; sold on these dates it is \u20b915.02 L: \u20b99.43 L for 2026-27 and \u20b95.59 L for 2027-28. `
-      + `That is \u20b94.21 L less, 3.83% of the \u20b9110.00 L that stays invested until the later date and moves with the market. \u20b90.70 L of the \u20b94.21 L is not certain: it is surcharge of ${TWO}, lower on these dates ${ALONE}`);
+      + `That is \u20b94.21 L less, 3.83% of the \u20b9110.00 L that stays invested until the later date and moves with the market. \u20b90.70 L of the \u20b94.21 L is not certain: it is surcharge of ${TWO}, lower on these dates ${ALONE}${RELIEF}`);
     assert.deepEqual(vm.compare.at(-1), { id: 'band', label: 'Of the difference, surcharge alone', allNow: null, staged: null, difference: -70 });
   });
   test('two investors with a rate each: nothing is uncertain', () => {
     const vm = atRates(BAND_TWO, [FUND.flexi, FUND.mid], { [ONE]: 15, [TWO]: 10 });
-    assert.ok(said(vm, 'tax').includes('the estimated tax with surcharge at the rate entered for each investor and cess is') && said(vm, 'tax').endsWith('until the later date and moves with the market.'));
+    assert.ok(said(vm, 'tax').includes('the estimated tax with surcharge at the rate entered for each investor and cess is') && said(vm, 'tax').endsWith('until the later date and moves with the market.' + RELIEF));
     assert.ok(!lines(vm).includes('band'));
   });
   test('dates that cost more, one investor with a rate: whose rate differs', () => {
@@ -482,7 +484,7 @@ describe('"When to sell", each of its four choices set on the plan through the s
   const NOW = 'If everything is sold now, the estimated tax with surcharge and cess is \u20b99.00 L; sold';
   // 2026-27: (62,00,000 - 1,25,000) x 12.5% = 7,59,375, with surcharge and cess 8,68,725; 2027-28: 60,000 x 12.5% and cess = 7,800; together 8,76,525
   const TWO_YEARS = 'on these dates it is \u20b98.77 L: \u20b98.69 L for 2026-27 and \u20b90.08 L for 2027-28. That is \u20b90.23 L less,';
-  const BAND = ` \u20b9780 of the \u20b90.23 L is not certain: it is surcharge, lower on these dates ${ALONE}`;
+  const BAND = ` \u20b9780 of the \u20b90.23 L is not certain: it is surcharge, lower on these dates ${ALONE}${RELIEF}`;
   test('"As soon as long term", the choice of every new row: each unit on the first date on which it is; also once another choice is taken off', () => {
     const s = plan(), want = [
       [['Now, 30 Sep 2026', 200000], ['About 25 Mar 2027', 40000], ['From 6 May 2027', 30000]], [869, 8],
@@ -495,7 +497,7 @@ describe('"When to sell", each of its four choices set on the plan through the s
   test('"Now": every unit on the review\'s date, the short-term units too', () => {
     const s = plan(), vm = dated(s, { [F]: 'now' });
     assert.deepEqual([read(vm), word(s)], [[[['Now, 30 Sep 2026', 270000]], [900],
-      'Tax. The estimated tax with surcharge and cess is \u20b99.00 L. Every unit above is sold now: it is long term already, it would gain nothing by waiting, or the plan sets it so.', 'date set in the plan'], 'now']);
+      'Tax. The estimated tax with surcharge and cess is \u20b99.00 L. Every unit above is sold now: it is long term already, it would gain nothing by waiting, or the plan sets it so.' + RELIEF, 'date set in the plan'], 'now']);
   });
   test('"In March, once long term": nothing before it; units still short term then wait, and the row and the note on the dates say so', () => {
     const s = plan(), vm = dated(s, { [F]: 'march' });
@@ -507,7 +509,7 @@ describe('"When to sell", each of its four choices set on the plan through the s
     // 62,60,000 x 12.5% = 7,82,500, surcharge 10%, cess 4%: 8,95,180; the difference of 4,433 is 0.03% of 1,35,00,000
     const s = plan(), vm = dated(s, { [F]: 'later' });
     assert.deepEqual([read(vm), word(s)], [[[['From 6 May 2027', 270000]], [895],
-      `Tax, all now or on this date. ${NOW} from 6 May 2027 it is \u20b98.95 L. That is \u20b90.05 L less, 0.03% of the \u20b9135.00 L that stays invested until the later date and moves with the market.`, 'date set in the plan'], 'later']);
+      `Tax, all now or on this date. ${NOW} from 6 May 2027 it is \u20b98.95 L. That is \u20b90.05 L less, 0.03% of the \u20b9135.00 L that stays invested until the later date and moves with the market.${RELIEF}`, 'date set in the plan'], 'later']);
     assert.ok(said(vm, 'dates').endsWith(' Where the plan sets a date, that date stands.'), said(vm, 'dates'));
   });
   test('a sale of part of a holding has the choice too: the units are the plan\'s, 2,02,500 of 2,70,000', () => {
@@ -524,7 +526,7 @@ describe('the adviser\'s date among other sales', () => {
   test('on every sale "now": one date, both ways the same, and the words say that the plan sets it', () => {
     const vm = dated(planned(STAGES_BOOK, sellWhole(SOLD)), Object.fromEntries(SOLD.map((f) => [f, 'now' as const])));
     assert.deepEqual(vm.dates.map((d) => d.key), ['now']);
-    assert.ok(said(vm, 'tax').endsWith('Every unit above is sold now: it is long term already, it would gain nothing by waiting, or the plan sets it so.'));
+    assert.ok(said(vm, 'tax').endsWith('Every unit above is sold now: it is long term already, it would gain nothing by waiting, or the plan sets it so.' + RELIEF));
     assert.equal(vm.rows.find((r) => r.name === FUND.flexi)!.timing, 'date set in the plan');
   });
   test('on one sale: its date stands, the others keep theirs, and the text says so', () => {

@@ -8,6 +8,8 @@
 // LP-16b: the platform's "Unlisted-Direct" counts, as on the live page. The live page then drops a holding the
 // shared table classes as non-MF (an unlisted share is not a listed stock); classifyProduct does the same.
 
+import { withShortKinds } from '../match/product-class.ts';
+
 const LEGACY_NOT_A_SHARE = /mutual fund|pms|aif|index fund|^etf$|bond|debenture|ncd|fixed deposit|\bfd\b/;
 /** The live exclusions, plus "mf", any ETF or ETFs word, a SIP and a systematic plan (a purchase method of a fund). */
 const NOT_A_SHARE = new RegExp(`${LEGACY_NOT_A_SHARE.source}|\\bmfs?\\b|\\betfs?\\b|\\bsips?\\b|systematic`);
@@ -28,7 +30,7 @@ export function isinKind(isin: unknown): 'share' | 'fund' | null {
 export type DirectEquityReading = { directEquity: boolean; how: 'isin' | 'product-text' | 'no' };
 
 export function readDirectEquity(product: unknown, isin?: string | null): DirectEquityReading {
-  const p = String(product ?? '').toLowerCase();
+  const p = withShortKinds(product).toLowerCase(); // KI-599: a fund kind written out is that kind, never a share
   const excluded = NOT_A_SHARE.test(p);
   if (!excluded && isin && EQUITY_ISIN.test(String(isin).trim().toUpperCase())) return { directEquity: true, how: 'isin' };
   if (excluded) return { directEquity: false, how: 'no' };

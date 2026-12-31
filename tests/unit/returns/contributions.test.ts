@@ -8,6 +8,7 @@
 // legacy tie-break by allocation puts X first. Coverage: 4 of 6 holdings, 9.0 of 10.0 Crore.
 // CR-0036 (the owner's brief of 26 Dec 2026, items 6 and 8): line X states two XIRRs, so its own XIRR is that of its pooled
 // transactions or none, never the 25% average; a laggard is a line behind its benchmark, furthest first.
+// CR-0072: a line with one XIRR contributes at it; every laggard is ranked on one basis.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -58,32 +59,62 @@ describe('contributions: top five', () => {
   });
 });
 
-describe('laggards: ranked by return against benchmark (CR-0036, item 6)', () => {
-  const at = (c: ReturnType<typeof computeContributions>): Array<[string, number, string]> => c.laggards.map((l) => [l.key, Math.round(v(l.againstPp)! * 1e6) / 1e6, l.basis]);
+describe('laggards: ranked by return against benchmark (CR-0036, item 6), every line on one basis (CR-0072)', () => {
+  type C = ReturnType<typeof computeContributions>;
+  const at = (c: C): Array<[string, number]> => c.laggards.map((l) => [l.key, Math.round(v(l.againstPp)! * 1e6) / 1e6]);
+  const three = (pct: number): Partial<ContributionInput> => ({ excess: { pct, tenor: '3Y' } });
 
   test('furthest behind first, whatever its size or contribution; a line ahead or level is no laggard', () => {
     // the smallest contribution is D's (0.1 Crore at 1%), yet it is 1 pp ahead of its benchmark
     const c = computeContributions([h('a', 'A', 5, 12, bm(15)), h('b', 'B', 1, 4, bm(12)), h('c', 'C', 2, 9, bm(9)), h('d', 'D', 0.1, 1, bm(0)), h('e', 'E', 3, -2, bm(-1))]);
-    assert.deepEqual(at(c), [['B', -8, 'xirr'], ['A', -3, 'xirr'], ['E', -1, 'xirr']]);
+    assert.deepEqual([c.laggardBasis, at(c)], ['xirr', [['B', -8], ['A', -3], ['E', -1]]]);
   });
-  test('no XIRR pair: the fund\'s 3Y, else 1Y, return less its category benchmark\'s', () => {
-    const c = computeContributions([h('a', 'A', 1, null, { excess: { pct: -2.5, tenor: '3Y' } }), h('b', 'B', 1, 9, { excess: { pct: -4, tenor: '1Y' } }), h('c', 'C', 1, 9, bm(10)), h('d', 'D', 1, 9)]);
-    assert.deepEqual(at(c), [['B', -4, '1Y'], ['A', -2.5, '3Y'], ['C', -1, 'xirr']]);
+  test('since purchase, where that ranks at least half of the value either basis can rank; a line known over 3 years only is not ranked', () => {
+    // since purchase C and D, 5 of 10 Crore; over 3 years A, B and C, 9 of 10
+    const c = computeContributions([h('a', 'A', 3, 9, three(-4)), h('b', 'B', 2, null, three(-2.5)), h('c', 'C', 4, 9, { ...bm(10), ...three(-7) }), h('d', 'D', 1, 9, bm(11))]);
+    assert.deepEqual([c.laggardBasis, at(c), c.notRanked], ['xirr', [['D', -2], ['C', -1]], 2]);
   });
-  test('XIRR comes first where a line has both', () => {
-    assert.deepEqual(at(computeContributions([h('a', 'A', 1, 9, { ...bm(10), excess: { pct: -7, tenor: '3Y' } })])), [['A', -1, 'xirr']]);
+  test('over 3 years where that ranks more and the return since purchase less than half: then every line, one with an XIRR pair too', () => {
+    // since purchase C alone, 4 of 9 Crore; over 3 years all of it
+    const c = computeContributions([h('a', 'A', 3, 9, three(-4)), h('b', 'B', 2, null, three(-2.5)), h('c', 'C', 4, 9, { ...bm(10), ...three(-7) })]);
+    assert.deepEqual([c.laggardBasis, at(c), c.notRanked], ['3Y', [['C', -7], ['A', -4], ['B', -2.5]], 0]);
+    // less than half since purchase, but the 3Y return ranks no more than that: the basis stays
+    assert.equal(computeContributions([h('a', 'A', 2, 9, bm(10)), h('b', 'B', 2, 9, three(-1)), h('c', 'C', 2, 9)]).laggardBasis, 'xirr');
+  });
+  test('a 1Y return is no basis: the line is not ranked', () => {
+    const c = computeContributions([h('a', 'A', 1, 9, bm(10)), h('b', 'B', 1, 9, { excess: { pct: -4, tenor: '1Y' } })]);
+    assert.deepEqual([at(c), c.notRanked], [[['A', -1]], 1]);
   });
   test('liquid and overnight funds are not ranked; the word is read in the category or the name', () => {
     const c = computeContributions([h('a', 'A', 1, 5, { ...bm(7), parked: true }), h('b', 'B', 1, 5, bm(6))]);
-    assert.deepEqual(at(c), [['B', -1, 'xirr']]);
+    assert.deepEqual(at(c), [['B', -1]]);
     assert.deepEqual([isParked('Liquid', 'x'), isParked(null, 'Sample Overnight Fund'), isParked('Low Duration', 'Sample Fund'), isParked('Large Cap', 'Sample Liquidity Fund')], [true, true, false, false]);
   });
-  test('a line of two holdings: the XIRR of their pooled transactions, never an average', () => {
-    const two = [h('a1', 'A', 1, 2, bm(5)), h('a2', 'A', 3, 6, bm(5))];
-    assert.deepEqual(at(computeContributions(two)), [], 'no transactions: no XIRR for the line, so it is not ranked');
-    const pooled = computeContributions(two, [], (ids) => { assert.deepEqual([...ids], ['a1', 'a2']); return { fund: present(3.25, 'pct', P), bench: present(5.5, 'pct', P) }; });
-    assert.deepEqual(at(pooled), [['A', -2.25, 'xirr']]);
+  test('a line of two holdings: the XIRR of their pooled transactions, in its contribution too (CR-0072), never an average', () => {
+    const pooled = computeContributions([h('a1', 'A', 1, 2, bm(5)), h('a2', 'A', 3, 6, bm(5))], [], (ids) => { assert.deepEqual([...ids], ['a1', 'a2']); return { fund: present(3.25, 'pct', P), bench: present(5.5, 'pct', P) }; });
+    assert.deepEqual(at(pooled), [['A', -2.25]]);
     near(v(pooled.rows[0]!.xirr), 3.25);
+    near(v(pooled.rows[0]!.contributionPp), 3.25); // the whole of the scope at 3.25%, not at the 5.00% average
+    assert.equal(pooled.laggards[0]!.weighted, undefined);
+  });
+  test('folios with no one XIRR: their own gaps by market value, the XIRRs printed, none made up; 90% of the value must have a pair', () => {
+    // 1 Crore 3 behind and 3 Crore 2 behind: (-3 x 1 + -2 x 3) / 4 = -2.25
+    const c = computeContributions([h('a1', 'A', 1, 2, bm(5)), h('a2', 'A', 3, 4, bm(6)), h('b', 'B', 4, 9, bm(11))]);
+    assert.deepEqual(at(c), [['A', -2.25], ['B', -2]]);
+    assert.deepEqual([c.laggards[0]!.xirr.kind, c.laggards[0]!.xirrText, c.laggards[0]!.weighted, c.laggards[1]!.weighted], ['missing', '2.00% / 4.00%', true, undefined]);
+    // 1 Crore 3 behind and 3 Crore 1 ahead are level together
+    assert.deepEqual(at(computeContributions([h('a1', 'A', 1, 2, bm(5)), h('a2', 'A', 3, 6, bm(5))])), []);
+    const part = (without: number): C => computeContributions([h('a1', 'A', 9, 2, bm(5)), h('a2', 'A', without, 4)]);
+    assert.deepEqual([at(part(1)), part(1).notRanked], [[['A', -3]], 0], '9 of 10 Crore');
+    assert.deepEqual([at(part(1.01)), part(1.01).notRanked], [[], 1]);
+    // two plans of one fund over 3 years: the same rule
+    assert.deepEqual(at(computeContributions([h('a1', 'A', 1, null, three(-3)), h('a2', 'A', 3, null, three(-2))])), [['A', -2.25]]);
+  });
+  test('a line whose holdings write the fund in more than one way takes the fund\'s name', () => {
+    const named = (id: string, label: string): ContributionInput => ({ ...h(id, 'A', 1, 5, bm(6)), label, fundLabel: 'Sample Value' });
+    const label = (...xs: string[]): string[] => { const c = computeContributions(xs.map((x, i) => named(`h${i}`, x))); return [c.rows[0]!.label, c.laggards[0]!.label]; };
+    assert.deepEqual(label('Sample Value Fund-Reg(G)', 'Sample Value Fund-Dir(G)'), ['Sample Value', 'Sample Value']);
+    assert.deepEqual(label('Sample Value Fund-Reg(G)', 'Sample Value  FUND-Reg(G)'), ['Sample Value Fund-Reg(G)', 'Sample Value Fund-Reg(G)']);
   });
   test('five at most, equal gaps by market value', () => {
     const c = computeContributions([1, 2, 3, 4, 5, 6].map((m) => h(`h${m}`, `L${m}`, m, 4, bm(5))));

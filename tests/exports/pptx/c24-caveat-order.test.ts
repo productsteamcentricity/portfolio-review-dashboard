@@ -9,14 +9,16 @@ import assert from 'node:assert/strict';
 import type { ReturnsScopeVM } from '../../../app/src/views/returns-vm.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
 import {
-  buildReturnsVM, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
+  buildReturnsVM, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText, ROWS_NOTE,
 } from '../../../app/src/views/returns.ts';
+import { ABSOLUTE_NOTE_DECK } from '../../../app/src/views/holdings.ts';
+import { rowsMarkNote } from '../../../app/src/engine/returns/rows-xirr.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { CHROME, FOOTNOTE_LINES, typeSize } from '../../../app/src/exports/pptx/chrome.ts';
-import { C24_METHOD, C24_NAMES, C24_SOURCE_BASE, C24_SOURCE_MIXED, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { C24_BASIS, C24_FOLIOS, C24_METHOD, C24_NAMES, C24_SOURCE_BASE, C24_SOURCE_MIXED, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
 import { withLaggards } from '../../helpers/laggard-benchmarks.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
@@ -97,19 +99,37 @@ async function render(scope: ReturnsScopeVM) {
 const noteOf = (s: ReturnsScopeVM) => s.notes.find((x) => x.id === D11)!;
 const lines = (t: string): number => cambria.lines(t, typeSize('footnote'), false, CHROME.footnote.w);
 
-test('(1) every scope is one slide, its footnote the date, the scope, the method and the source of the XIRR, in two lines; no slide notes', async () => {
+test('(1) every scope is one slide, its footnote the date, the scope, the basis of the laggards (CR-0072), the method and the source of the XIRR, in two lines; no slide notes', async () => {
   for (const [scope, source] of [[family(9, true, 'one'), C24_SOURCE_MIXED], [family(30, true, 'none'), C24_SOURCE_BASE], ...multi().map((s) => [s, null] as const)] as Array<[ReturnsScopeVM, string | null]>) {
     const r = await render(scope);
     assert.equal(r.pages, 1, scope.pickerLabel);
     assert.equal(r.rows[0], LISTS.reduce((a, id) => a + scope.lists.find((l) => l.id === id)!.rows.length, 0));
-    const f = r.foots[0]!;
-    assert.ok(f.startsWith(`Portfolio as on 30 Sep 2026. ${scope.kind === 'family' ? '' : `${scope.pickerLabel}. `}${[scope.notRankedText, scope.laggardsNotRankedText].filter(Boolean).map((x) => `${x} `).join('')}${C24_METHOD} XIRR: `), f);
+    const f = r.foots[0]!, behind = scope.lists.find((l) => l.id === 'laggards')!;
+    assert.ok(f.startsWith(`Portfolio as on 30 Sep 2026. ${scope.kind === 'family' ? '' : `${scope.pickerLabel}. `}${behind.rows.length > 0 ? `${C24_BASIS[behind.basis!]} ` : ''}${C24_METHOD} ${[scope.notRankedText, scope.laggardsNotRankedText].filter(Boolean).map((x) => `${x} `).join('')}XIRR: `), f);
     if (source) assert.ok(f.endsWith(source), f);
     assert.ok(lines(f) <= FOOTNOTE_LINES && !f.includes('Fund'), f);
     assert.deepEqual(r.notes, ['']);
     // the screen keeps the note with every name
     const note = scope.notes.find((x) => x.id === D11);
     if (note) for (const x of holdingsWithoutFlowsNames(note)!) assert.ok(note.text.includes(x));
+  }
+});
+
+test('(1b) KI-490, CR-0072: with every note the slide can have, the caveat stands, and so does what a printed figure needs; a count or the source gives way', async () => {
+  const on = '30 Sep 2026, the valuation date implied by the base file'; // the longest form of the date
+  for (const marks of [['c', 'a'], ['a'], ['c'], []]) for (const several of [true, false]) {
+    const s = structuredClone(multi().find((x) => x.kind === 'client')!) as ReturnsScopeVM;
+    s.notes = [...(['annual', 'absolute'] as const).map((k) => ({ id: `${ROWS_NOTE}-${k}`, text: rowsMarkNote(k, on) }))];
+    s.notRankedText = '1 holding without a positive market value is not ranked. Contributors: 2 holdings without an XIRR are not ranked.';
+    s.laggardsNotRankedText = 'Laggards: 1 liquid or overnight fund, 2 index funds or ETFs and 3 lines with no such figure are not ranked.';
+    const contributors = s.lists.find((l) => l.id === 'contributors')!.rows;
+    marks.forEach((m, i) => { contributors[i]!.xirr.display.text += ` (${m})`; });
+    if (several) contributors[2]!.xirr.display.text = '11.80% / 9.10%';
+    const f = (await render(s)).foots[0]!, note = (k: 'annual' | 'absolute'): string => rowsMarkNote(k, on).replaceAll('base file', 'portfolio file');
+    const must = ['Portfolio as on 30 Sep 2026.', `${s.pickerLabel}.`, ...(marks.includes('c') ? [note('annual')] : []), ...(marks.includes('a') ? [marks.length > 1 ? ABSOLUTE_NOTE_DECK : note('absolute')] : []),
+      C24_BASIS.xirr, ...(several ? [C24_FOLIOS] : []), C24_METHOD];
+    assert.ok(f.startsWith(must.join(' ')), `${marks.join('')} ${several}: ${f}`);
+    assert.ok(lines(f) <= FOOTNOTE_LINES);
   }
 });
 

@@ -11,6 +11,8 @@ export const NO_PROFILE_LINE = 'No risk profile is selected: nothing is tested a
 
 export const isProfile = (i: unknown): i is number => typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < IPS_PROFILES.length;
 export const profileNameOf = (i: number | null | undefined): string | null => (isProfile(i) ? IPS_PROFILES[i]! : null);
+/** The profile of that name (CR-0073: the one a saved plan names), or null. */
+export const profileNamed = (name: string | null): ProfileChoice => { const i = IPS_PROFILES.findIndex((p) => p === name); return isProfile(i) ? i : null; };
 
 /** The CIO pages' words when no profile is chosen. The tests then judge at the framework's own figures (insights/defaults.ts, and the
  * 20% cap of the overlap section), so a sentence gives the figure alone, and a label, a basis or a source names the framework as the

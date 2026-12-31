@@ -225,7 +225,7 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
     const rows = inv.slides[0]!.tables[0]!.rows.map((r) => r.cells.map((c) => c.text)).filter((c) => /^(Equity|Debt|Mutual Funds|PMS|Grand Total)$/.test(c[0]!));
     assert.deepEqual(rows.map((c) => [c[0], c[7], c[8]]), WANT_P.map((r) => [r[0], say(r[1], r[3] !== '', r[4]), say(r[2], r[3] !== '', r[5])]));
     const foot = inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text;
-    assert.match(foot, /is their average weighted by market value \(w\)\. w: weighted by market value, from the portfolio file's XIRR; benchmark XIRR the same way\./);
+    assert.match(foot, /is their average weighted by market value \(w\)\. The file's XIRR also counts units sold earlier, so it can differ in sign from the unrealised gain\. w: weighted by market value, from the portfolio file's XIRR; benchmark XIRR the same way\./);
     assert.ok(foot.includes(`${DAGGER} w averages only what has a figure`), foot);
     /* with a report the long note on (w) has no room: the caption says what (w) is, and the dagger's note stands wherever a dagger does */
     const part = run(none('b', 'e'), true);

@@ -29,6 +29,8 @@ import { registerSources, sizeText, slotView } from '../upload-slot.ts';
 import { focusFirst, useKeepFocus } from '../focus.ts';
 import { IrrSlot } from '../components/irr-slot.tsx'; // M3a returns (NB-03)
 import { irrSlotView } from '../../views/returns.ts'; // M3a returns (NB-03)
+import { CgSlot } from '../components/cg-slot.tsx'; // CR-0069
+import { CG_SLOT_TITLE, cgSlotView } from '../../views/cg-slot.ts'; // CR-0069
 import { TemplatesGroup } from '../components/templates-group.tsx'; // the blank file templates (NB-05)
 import { ScreenerSlot } from '../components/screener-slot.tsx'; // M10 (W-45)
 import { screenerSource } from '../../views/screener-slot.ts'; // M10 (W-45)
@@ -114,11 +116,14 @@ export function S1BaseFile({ store, state }: { store: Store; state: AppState }) 
 
 export function S1Uploads({ store, state, logos }: { store: Store; state: AppState; logos: readonly LogoAsset[] }) {
   const loaded = state.upload.loaded;
-  const report = loaded ? buildImportReport(loaded.source, loaded.base, state.match) : null;
+  const report = loaded ? buildImportReport(loaded.source, loaded.base, state.match, state.names) : null;
   const sources: SourceFile[] = registerSources(state.upload, state.review ? state.review.sources : null);
   // M3a returns (NB-03): the IRR file joins the register at the stage its strip shows.
   const irrStage = irrSlotView(state.irr, true).stage;
   if (state.irr.loaded && irrStage) sources.push({ ...state.irr.loaded.source, stage: irrStage });
+  // CR-0069: the capital gains report, the same way.
+  const cgStage = cgSlotView(state.cg, true).stage;
+  if (state.cg.loaded && cgStage) sources.push({ ...state.cg.loaded.source, stage: cgStage });
   // M10 (W-45): the stored MF Screener data pack (not family data), at its stage.
   const pack = screenerSource(state.screener);
   if (pack) sources.push(pack);
@@ -150,12 +155,17 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
       <Group id="group-irr-file" title="Transactions (IRR) file" note="Upload, Validate, Preview, Review">
         <IrrSlot state={state} store={store} />
       </Group>
+      {/* CR-0069: beside it, the capital gains report of the same family */}
+      <Group id="group-capital-gains" title={CG_SLOT_TITLE} note="Upload, Validate, Preview, Review">
+        <CgSlot state={state} store={store} />
+      </Group>
 
       {/* What the analyst does next stands right below the two files; the optional files follow */}
       {report ? (
         <Group id="group-import-report" title="Import report" note={report.fileName} focusable>
           <ImportReport report={report} answers={state.answers}
-            onAnswer={(field, choice) => { answered(); store.dispatch({ type: 'answer', field, choice }); }} />
+            onAnswer={(field, choice) => { answered(); store.dispatch({ type: 'answer', field, choice }); }}
+            onUseFund={(id, key) => store.dispatch({ type: 'fund-name', id, key })} onTakeBack={(id) => store.dispatch({ type: 'fund-name-back', id })} />
         </Group>
       ) : null}
 

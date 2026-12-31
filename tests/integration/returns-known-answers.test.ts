@@ -8,8 +8,8 @@
 //   Unassigned line: 8,000 of the 18,000 paid in = 44.4444%, "44.44%"; its XIRRs are B's: -10.00% and -5.00%.
 // Contributions (allocation over the scope's market value in Crore x XIRR / 100, in pp):
 //   Client B (Balanced 0.339, Gold ETF 0.131, PMS 0.91; total 1.38): Balanced 0.339 / 1.38 = 24.5652% x -10% = -2.4565 pp,
-//   "-2.46 pp"; PMS 65.9420% x 16 = 10.5507 pp; Gold 9.4928% x 18.4 = 1.7467 pp. Three lines, so all three are
-//   contributors (the top five) and Balanced is also a drag: "Contributor; drag". Sum 9.8409 pp, each line once.
+//   "-2.46 pp"; PMS 65.9420% x 16 = 10.5507 pp; Gold 9.4928% x 18.4 = 1.7467 pp. The two that add are the contributors, and
+//   Balanced, which takes away, is none (CR-0072): the laggard and the drag. Sum 9.8409 pp, each line once.
 //   Family (total 3.353): Balanced 0.339 / 3.353 = 10.1104% x -10% = -1.0110 pp, "-1.01 pp"; the five other lines are
 //   positive, so they are the contributors and Balanced is the one laggard and the one drag: "Laggard; drag".
 // Each figure is asserted as the screen text (the view-model's display), as the sheet cell's number with its number
@@ -124,7 +124,7 @@ describe('irr-known: hand-worked answers on screen and in the sheet (Gate B C2)'
     known(line.contribution, '-2.46 pp', (0.339 / 1.38) * 100 * -10 / 100, r, 'Contribution (pp)', 'pp');
     known(line.allocation, '24.57%', (0.339 / 1.38) * 100, r, 'Allocation (%)', 'pct');
     known(line.xirr, '-10.00%', -10, r, 'Fund XIRR (%)', 'pct');
-    assert.equal(table[r]![col('Role')], 'Contributor; laggard; drag');
+    assert.equal(table[r]![col('Role')], 'Laggard; drag', 'CR-0072: a line that takes away is no contributor');
   });
 
   test('Centricity: A\'s Bluechip alone has transactions, under 90% of the value: no XIRR (CR-0036); the fund\'s own line reads 10.00%', () => {

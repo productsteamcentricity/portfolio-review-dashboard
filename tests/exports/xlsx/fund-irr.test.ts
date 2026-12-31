@@ -114,8 +114,11 @@ describe('with returns', () => {
       assert.equal(lines[i]![col('Label')], c.label);
       assert.equal(lines[i]![col('Role')], c.roleText);
       assert.equal(lines[i]![col('Contribution (pp)')], c.contribution.shown.kind === 'value' ? c.contribution.shown.v : null);
-      assert.equal(lines[i]![col('Note')], 'allocation x XIRR (an approximation, not an attribution)');
+      // CR-0072: a laggard that is a contributor too says why beside the method
+      const both = family.lists.slice(0, 2).every((l) => l.rows.some((r) => r.key === c.key));
+      assert.equal(lines[i]![col('Note')], `allocation x XIRR (an approximation, not an attribution)${both ? '. Also a contributor: its return is positive, but below its benchmark.' : ''}`);
     });
+    assert.equal(lines.filter((r) => String(r[col('Note')]).includes('Also a contributor')).length, 1);
     assert.deepEqual(lines.filter((r) => String(r[col('Role')]).startsWith('Contributor')).map((r) => r[col('Label')]), family.lists[0]!.rows.map((c) => c.label));
     // R5: the unassigned share sits under its own header, never under Allocation.
     const unassigned = table.find((r) => r[col('Scope')] === 'Family' && r[col('Part')] === 'Unassigned')!;

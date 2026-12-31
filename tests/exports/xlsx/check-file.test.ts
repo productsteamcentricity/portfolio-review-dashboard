@@ -9,8 +9,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { checkWorkbookBytes, negativeControl, REPO } from '../../../scripts/office/run-acceptance.ts';
+import { checkWorkbookBytes, negativeControl, REPO, WITHOUT_FILTER } from '../../../scripts/office/run-acceptance.ts';
 import { buildOverviewWorkbook } from '../../../app/src/exports/xlsx/overview-workbook.ts';
+import { writeWorkbook } from '../../../app/src/exports/xlsx/writer.ts';
+import { strCell, type SheetSpec } from '../../../app/src/exports/xlsx/spec.ts';
 import { storeZip } from '../../../app/src/exports/zip/store-zip.ts';
 import { unzip } from '../../helpers/unzip.ts';
 import { sampleInput, SAMPLE_NAMES } from './sample-input.ts';
@@ -41,6 +43,16 @@ test('a cached value that differs from its formula, an error value, a broken str
   assert.equal(checkWorkbookBytes(visible).pass, false);
   assert.equal(checkWorkbookBytes(new Uint8Array([1, 2, 3])).pass, false);
   assert.ok(checkWorkbookBytes(negativeControl(good)).pass, 'element order is for Excel to judge, not this check');
+});
+
+test('a sheet of mixed rows carries no filter, every other sheet carries one', () => {
+  const sheet = (name: string, filter: boolean): SheetSpec => ({ name, columns: [{ header: 'Row', width: 10 }, { header: 'Text', width: 20 }], rows: [[strCell('Table'), strCell('A title')]], freeze: { rows: 1, cols: 0 }, filter });
+  const check = (...sheets: SheetSpec[]) => checkWorkbookBytes(writeWorkbook({ sheets, definedNames: [] }));
+  const mixed = [...WITHOUT_FILTER].map((n) => sheet(n, false));
+  const good = check(sheet('Holdings (as loaded)', true), ...mixed);
+  assert.ok(mixed.length === 12 && good.pass, JSON.stringify(good.checks.filter((c) => !c.ok)));
+  assert.deepEqual(check(sheet('Holdings (as loaded)', false), ...mixed).checks.at(-1)!.detail, ['Holdings (as loaded): no autoFilter', 'Holdings (as loaded): no hidden _xlnm._FilterDatabase']);
+  assert.deepEqual(check(sheet('Holdings (as loaded)', true), sheet(mixed[0]!.name, true)).checks.at(-1)!.detail, [`${mixed[0]!.name}: a filter on a sheet of mixed rows`]);
 });
 
 test('the command line: exit 0 on a good file, 1 on a tampered one', () => {

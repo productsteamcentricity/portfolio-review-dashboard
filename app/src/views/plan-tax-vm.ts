@@ -16,7 +16,9 @@ import type { UnreconciledKind } from '../engine/tax/lots.ts';
 import { SURCHARGE_BANDS, TAX_RULES_V1 } from '../engine/tax/rules.ts';
 import { UNIT_STEP, UNIT_STEP_PAISE_MAX } from '../engine/plan-units.ts';
 import { formatIndian, displayRounded } from './format.ts';
-import { clientKeyOf, taxAsOnOf, taxInputsOf, taxOfReview, TAX_GRANDFATHER_NOTE, type AifTable, type TaxChoice } from './tax-vm.ts';
+import { bookedGainsLine, clientKeyOf, FROM_REPORT, realisedLossLines, taxAsOnOf, taxInputsOf, taxOfReport, taxOfReview, TAX_GRANDFATHER_NOTE, type AifTable, type FromReport, type ReportTax, type TaxChoice } from './tax-vm.ts';
+import type { CgImport } from '../ingest/capital-gains.ts';
+import { taxYearLabel } from './cg-year.ts';
 
 const CR = 1e7, LAKH = 1e5;
 const RUPEE = String.fromCharCode(0x20b9);
@@ -109,6 +111,8 @@ export type PlanTaxVM =
     all: PlanTaxRow;
     /** CR-0066: the investors of the rows, in their order: the row's key, the key the analyst's entries go by, and the name. */
     investors: PlanTaxInvestorRef[];
+    /** CR-0069: with a capital gains report, the tax year it counts for here, or that it holds nothing of it; for the screen. */
+    reportNote?: string;
     paragraphs: PlanTaxParagraph[];
     /** The footnote's sentences. */
     foot: string[];
@@ -129,7 +133,8 @@ export type PlanTaxVM =
     engine: PlanTax;
   };
 
-export type PlanTaxInvestorRef = { key: string; clientKey: string; clientId: ClientId | null; label: string };
+/** `usedFrom` (CR-0069): what of the yearly exemption the capital gains report says is used already; absent where it is not the report's. */
+export type PlanTaxInvestorRef = { key: string; clientKey: string; clientId: ClientId | null; label: string; usedFrom?: string };
 
 /** A thing the estimate leaves out: `short` is how the sentence under Portfolio Actions names it, `long` the slide's own sentence. */
 export type PlanTaxLeftOut = { id: 'holdings' | 'no-cost' | 'no-unit' | 'locked' | 'no-term' | 'slab'; short: string; long: string };
@@ -176,28 +181,36 @@ function ratesText(t: PlanTax): string {
 }
 
 /** How much of the yearly exemption is taken as used: for the slide's sentence and the short basis. */
-type ExemptionState = { limit: number | null; known: Array<{ c: PlanTaxClient; v: number; typed: boolean }>; unknown: PlanTaxClient[] };
-function exemptionState(t: PlanTax, choice: TaxChoice): ExemptionState | null {
+type ExemptionState = { limit: number | null; known: Array<{ c: PlanTaxClient; v: number; typed: boolean; report: boolean }>; unknown: PlanTaxClient[] };
+function exemptionState(t: PlanTax, choice: TaxChoice, from: FromReport | null): ExemptionState | null {
   const own = t.clients.filter((c) => c.setOff && c.setOff.pools.some((p) => p.s198));
   if (own.length === 0) return null;
   const limit = own.map((c) => c.setOff!.exemption.limit).find((v) => v.kind === 'value');
   const used = own.map((c) => {
     const e = c.setOff!.exemption;
-    return { c, known: e.used.kind === 'value' && e.reason === null, v: e.used.kind === 'value' ? e.used.v : 0, typed: choice.used[clientKeyOf(c.clientId)] !== undefined };
+    return { c, known: e.used.kind === 'value' && e.reason === null, v: e.used.kind === 'value' ? e.used.v : 0, typed: choice.used[clientKeyOf(c.clientId)] !== undefined, report: from?.exemption.has(clientKeyOf(c.clientId)) === true };
   });
   return { limit: limit && limit.kind === 'value' ? limit.v : null, known: used.filter((u) => u.known), unknown: used.filter((u) => !u.known).map((u) => u.c) };
 }
 
 /** What the Sec 198 exemption is and how much of it is taken as used already (D457 point 5). */
-function exemptionText(t: PlanTax, labelOf: (id: ClientId | null) => string, choice: TaxChoice): string | null {
-  const x = exemptionState(t, choice);
+function exemptionText(t: PlanTax, labelOf: (id: ClientId | null) => string, choice: TaxChoice, from: FromReport | null): string | null {
+  const x = exemptionState(t, choice, from);
   if (x === null) return null;
   if (x.limit === null) return 'No yearly exemption is applied to the long-term equity gains: its amount for this tax year is not on record.';
   const lead = `Long-term gains on equity (${t.fy >= 2026 ? 'Sec 198' : 'Sec 112A'}) are taxed above ${rupees(x.limit)} a person a year`;
   const unknown = x.unknown.map((c) => ({ c }));
   const known = x.known;
   const parts: string[] = [];
-  if (known.length > 0) {
+  const report = known.filter((u) => u.report);
+  if (report.length > 0) {
+    // CR-0069: the third case: the amount is the capital gains report's own, for the tax year of the review
+    const amount = (v: number): string => (v === 0 ? 'nil' : rupees(v)), typed = known.filter((u) => u.typed), none = known.filter((u) => !u.report && !u.typed);
+    if (t.clients.length === 1) parts.push(`${report[0]!.v === 0 ? 'none of it is used so far' : `${rupees(report[0]!.v)} of it is used already`} in ${taxYearLabel(t.fy)}, ${FROM_REPORT}`);
+    else parts.push(`used already in ${taxYearLabel(t.fy)}, ${FROM_REPORT}: ${report.map((u) => `${labelOf(u.c.clientId)} ${amount(u.v)}`).join(', ')}`);
+    if (typed.length > 0) parts.push(`as entered: ${typed.map((u) => `${labelOf(u.c.clientId)} ${amount(u.v)}`).join(', ')}`);
+    if (none.length > 0) parts.push(`taken as unused for ${list(none.map((u) => labelOf(u.c.clientId)))}, as no amount was entered`);
+  } else if (known.length > 0) {
     if (known.every((u) => u.v === 0)) parts.push(known.some((u) => u.typed) ? 'none of it is used so far this year' : 'none of it is taken as used so far this year, as no amount was entered');
     else if (known.length === 1 && t.clients.length === 1) parts.push(`${rupees(known[0]!.v)} of it is entered as used already this year`);
     else parts.push(`used already this year, as entered: ${known.map((u) => `${labelOf(u.c.clientId)} ${rupees(u.v)}`).join(', ')}`);
@@ -206,9 +219,26 @@ function exemptionText(t: PlanTax, labelOf: (id: ClientId | null) => string, cho
   return `${lead}; ${parts.join('; ')}.`;
 }
 
+/** CR-0069 (D508): what the plan adds to the tax on the gains an investor has already realised this year, by taking them to a higher
+ * surcharge band (engine/tax/plan-tax.ts PlanSurcharge.realised): rupees, null where it is not known, undefined where it adds nothing. */
+export function realisedLiftOf(c: Pick<PlanTaxClient, 'step'>): number | null | undefined {
+  const r = c.step?.realised;
+  return r === undefined || r.rate >= c.step!.rate - 1e-9 || (r.lift !== null && r.lift < 0.5) ? undefined : r.lift;
+}
+/** D549: the plan's gains at the slab rate can take those already realised at that rate to a band above the cap (engine/tax/plan-tax.ts
+ * bandAboveCap), and no other sentence says that they reach a higher band. */
+export const realisedOverCap = (c: Pick<PlanTaxClient, 'step' | 'overCap'>): boolean => c.overCap !== undefined && realisedLiftOf(c) === undefined;
+/** The rule this app leaves out, said wherever a surcharge is (D548). */
+export const NO_MARGINAL_RELIEF = 'Marginal relief is not applied.';
+/** Such an amount in a sentence: "about ₹0.57 L", "under ₹0.01 L". */
+export const planAbout = (v: number): string => (v < 500 ? `under ${planMoney(1000)}` : `about ${planMoney(v)}`);
+
 function surchargeText(t: PlanTax, labelOf: (id: ClientId | null) => string): string | null {
   const steps = t.clients.filter((c) => c.step !== null);
-  if (steps.length === 0) return null;
+  // D549: also for an investor whose every sale is at the slab rate, whose tax has no figure and no surcharge here
+  const lifted = t.clients.filter(realisedOverCap).map((c) => labelOf(c.clientId));
+  const above = (figure: string): string => (lifted.length === 0 ? '' : `The plan can take the gains already realised at the slab rate${t.clients.length > 1 ? ` by ${list(lifted)}` : ''} to a surcharge band above the ${planRate(TAX_RULES_V1.surcharge.capRate)} cap on capital gains: what this adds to their tax is ${figure}.`);
+  if (steps.length === 0) return lifted.length === 0 ? null : `${above('in no figure here')} ${NO_MARGINAL_RELIEF}`;
   const { cap, cessRate } = steps[0]!.step!;
   const bands = (SURCHARGE_BANDS.find((y) => t.fy >= y.fyFrom && t.fy <= y.fyTo)?.bands ?? []).filter((b) => b.rate <= cap + 1e-9);
   const scale = bands.length > 0 ? `nil up to ${bandAmount(bands[0]!.above)}, ${bands.map((b) => `${planRate(b.rate)} above ${bandAmount(b.above)}`).join(', ')}` : '';
@@ -221,8 +251,24 @@ function surchargeText(t: PlanTax, labelOf: (id: ClientId | null) => string): st
       return `${said(r)} for ${i === rates.length - 1 && who.length > 2 ? 'the others' : list(who)}`;
     }).join(', ');
   };
-  const byGains = (own: readonly PlanTaxClient[]): string => `by the size of these gains alone, after losses and before the exemption (${scale ? `${scale}; ` : ''}here ${here(own)}); other income, not known here, can raise it to the ${planRate(cap)} cap on capital gains.`;
-  const tail = `Cess of ${planRate(cessRate)} is added on tax and surcharge. Marginal relief is not applied.`;
+  // D508: the gains already realised this year count for the band of an investor of whom the capital gains report has some
+  const sizeOf = (own: readonly PlanTaxClient[]): string => {
+    const more = own.filter((c) => c.step!.realised !== undefined);
+    return more.length === 0 ? 'by the size of these gains alone' : `by the size of these gains ${more.length === own.length ? 'and' : `and, for ${list(more.map((c) => labelOf(c.clientId)))},`} of those already realised this year, as in the capital gains report`;
+  };
+  // where the plan takes the gains already realised to a higher band, what that adds to THEIR tax is no part of the figure: said with
+  // its amount where it is known whole, else without one
+  const lifts = (own: readonly PlanTaxClient[]): string => {
+    const up = own.flatMap((c) => { const v = realisedLiftOf(c); return v === undefined ? [] : [{ who: labelOf(c.clientId), v }]; });
+    const open = up.filter((u) => u.v === null), known = up.flatMap((u) => (u.v === null ? [] : [{ who: u.who, v: u.v }]));
+    const raised = (who: readonly string[], what: string): string => ` With the plan the gains already realised${who.length > 0 && steps.length > 1 ? ` by ${list(who)}` : ''} reach a higher surcharge band too: ${what} not in this figure.`;
+    // every name once: two or three each with its amount; one, or a longer family, by name with one amount
+    const each = known.length === 2 || known.length === 3;
+    const more = each ? list(known.map((u, i) => `${planAbout(u.v)}${i === 0 ? ' more tax on them' : ''} for ${u.who}`)) : `${planAbout(known.reduce((a, u) => a + u.v, 0))} more tax on them${known.length > 1 ? ' in all' : ''}`;
+    return `${known.length > 0 ? raised(each ? [] : known.map((u) => u.who), `${more},`) : ''}${open.length > 0 ? raised(open.map((u) => u.who), 'the surcharge this adds to their tax is') : ''}`;
+  };
+  const byGains = (own: readonly PlanTaxClient[]): string => `${sizeOf(own)}, after losses and before the exemption (${scale ? `${scale}; ` : ''}here ${here(own)}); other income, not known here, can raise it to the ${planRate(cap)} cap on capital gains.${lifts(own)}`;
+  const tail = `${lifted.length === 0 ? '' : `${above('not in this figure')} `}Cess of ${planRate(cessRate)} is added on tax and surcharge. ${NO_MARGINAL_RELIEF}`;
   // D469: the rate an analyst entered for an investor takes the band's place; the text says which of the two was used, per investor where they differ
   const typed = steps.filter((c) => c.step!.entered !== null), banded = steps.filter((c) => c.step!.entered === null);
   if (typed.length === 0) return `Surcharge is taken ${byGains(banded)} ${tail}`;
@@ -240,9 +286,10 @@ function surchargeBasis(t: PlanTax, labelOf: (id: ClientId | null) => string): s
   const steps = t.clients.filter((c) => c.step !== null);
   if (steps.length === 0) return null;
   const typed = steps.filter((c) => c.step!.entered !== null);
-  if (typed.length === 0) return 'other income taken as nil for the surcharge';
+  const counted = steps.some((c) => c.step!.realised !== undefined && c.step!.entered === null) ? 'the gains already realised this year counted and ' : '';
+  if (typed.length === 0) return `${counted}other income taken as nil for the surcharge`;
   if (typed.length === steps.length) return 'surcharge at the rate entered';
-  return `surcharge at the rate entered for ${list(typed.map((c) => labelOf(c.clientId)))}, other income taken as nil for the others`;
+  return `surcharge at the rate entered for ${list(typed.map((c) => labelOf(c.clientId)))}, ${counted}other income taken as nil for the others`;
 }
 
 /** The gains at the slab rate: what is left of them, outside the tax figure, and the slab rate the order of set-off was worked with. */
@@ -312,7 +359,7 @@ export function noPlanTax(why: keyof typeof PLAN_TAX.none): Extract<PlanTaxVM, {
 }
 
 /** The view-model from the engine's result. */
-export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): PlanTaxVM {
+export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice, from: FromReport | null = null): PlanTaxVM {
   if (t.sales.length === 0) return noPlanTax('sale');
   if (t.rulesOpen !== null) return noPlanTax(t.rulesOpen === 'to-be-confirmed' ? 'rules' : 'rulesMissing');
   if (t.worked === 0) return noPlanTax('lots');
@@ -321,7 +368,10 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
   const clients = [...t.clients].sort((a, b) => (order.get(a.clientId) ?? 1e9) - (order.get(b.clientId) ?? 1e9));
   const noRate = (c: PlanTaxClient): boolean => c.setOff !== null && c.setOff.allSlab !== null;
   const rows = clients.map((c, i) => rowOf(`c${i}`, labelOf(c.clientId), false, c, noRate(c)));
-  const investors = clients.map((c, i): PlanTaxInvestorRef => ({ key: `c${i}`, clientKey: clientKeyOf(c.clientId), clientId: c.clientId, label: labelOf(c.clientId) }));
+  const investors = clients.map((c, i): PlanTaxInvestorRef => {
+    const used = from?.exemption.get(clientKeyOf(c.clientId))?.used ?? null;
+    return { key: `c${i}`, clientKey: clientKeyOf(c.clientId), clientId: c.clientId, label: labelOf(c.clientId), ...(used === null ? {} : { usedFrom: `${used === 0 ? 'none' : rupees(used)} used already in ${taxYearLabel(t.fy)}, ${FROM_REPORT}` }) };
+  });
   // the total has no tax figure where every investor with a set-off has all his gains at the slab rate (an investor of whom nothing is sold adds nil)
   const setOff = clients.filter((c) => c.setOff !== null);
   const all = clients.length === 1 ? rows[0]! : rowOf('total', PLAN_TAX.totalLabel, true, t.family, setOff.length > 0 && setOff.every(noRate));
@@ -329,7 +379,16 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
   // lots bought before 1 Feb 2018: the engine keeps their actual cost (lots.ts), so the tax on them may be overstated: said as the tax tab says it
   const gf = t.sales.flatMap((s) => s.lots.filter((l) => l.grandfathered));
   const paragraphs: PlanTaxParagraph[] = [];
-  const ex = exemptionText(t, labelOf, choice);
+  const ex = exemptionText(t, labelOf, choice, from);
+  // CR-0069 (D502): the losses already realised this year are set off with the plan's own, and said; what the report counts of the year is not "not counted"
+  const setOffs = clients.flatMap((c) => (c.setOff ? [c.setOff] : []));
+  const realised = realisedLossLines(from, setOffs, labelOf, 'They are set off against the gains of the plan too.');
+  const booked = bookedGainsLine(from, setOffs, labelOf, 'the plan');
+  const entries = clients.flatMap((c) => { const e = c.clientId === null ? undefined : from?.exemption.get(clientKeyOf(c.clientId)); return e ? [e] : []; });
+  const of = (list: ReadonlyArray<{ clientId: ClientId }> | undefined): boolean => clients.some((c) => list?.some((l) => l.clientId === c.clientId) === true);
+  /** What of the report counts here, in the words of the screen's note. */
+  const taken = [entries.some((e) => e.used !== null) ? 'the exemption already used' : null, of(from?.losses) ? 'the losses left' : null, of(from?.gains) ? 'the size of the gains, for the surcharge' : null].filter((x) => x !== null);
+  const counted = taken.length > 0, unsaid = entries.some((e) => e.used === null);
   const rates = ratesText(t);
   // the owner's rule of 30 Dec 2026: worked on the number of units sold; a holding whose lots are kept in rupees is worked on value, and said
   const worked = t.sales.filter((s) => s.leftOut === null);
@@ -352,10 +411,10 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
     : `${reasons.trim()} ${byValue}${approx}`;
   paragraphs.push({
     id: 'how', lead: 'How it is worked.',
-    text: `${first} ${rates ? `Rates: ${rates}.` : 'The sales realise no gain, so no tax arises on them.'} ${ex ? `${ex} ` : ''}Gains are shown before losses; a loss is set against gains of the same investor only${clients.length > 1 ? ', never across the family' : ''}.`,
+    text: `${first} ${rates ? `Rates: ${rates}.` : 'The sales realise no gain, so no tax arises on them.'} ${ex ? `${ex} ` : ''}Gains are shown before losses; a loss is set against gains of the same investor only${clients.length > 1 ? ', never across the family' : ''}.${realised.map((x) => ` ${x}`).join('')}`,
   });
   const sur = surchargeText(t, labelOf);
-  if (sur) paragraphs.push({ id: 'surcharge', lead: 'Surcharge and cess.', text: sur });
+  if (sur) paragraphs.push({ id: 'surcharge', lead: t.clients.some((c) => c.step !== null) ? 'Surcharge and cess.' : 'Surcharge.', text: sur });
   const leftOut = planTaxLeftOut(t, labelOf);
   const slab = slabText(t, choice, leftOut.find((x) => x.id === 'slab'));
   if (slab) paragraphs.push({ id: 'slab', lead: 'At the slab rate.', text: slab });
@@ -366,7 +425,7 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
   const unused = t.family.lossUnused ?? 0;
   paragraphs.push({
     id: 'outside', lead: 'Also outside this estimate.',
-    text: `Exit load on the sales is not assessed. Gains already booked this tax year and losses brought forward are not counted, and every investor is taken as a resident individual.${unused > 1e-6 ? ` Losses of ${planMoney(unused)} meet no gain of the plan; whether they can be carried forward is not assessed.` : ''}`,
+    text: `Exit load on the sales is not assessed. ${counted ? 'Of the gains already realised this tax year only the exemption used, the losses left and, for the surcharge, their size are counted: the tax on them is not in this figure, and all the gains and losses of the year set off together could be taxed less. Losses brought forward are not counted' : 'Gains already booked this tax year and losses brought forward are not counted'}, and every investor is taken as a resident individual.${unused > 1e-6 ? ` Losses of ${planMoney(unused)} meet no gain of the plan; ${counted ? 'what is left of them at the end of the year can be carried forward for up to eight tax years, when the return is filed by the due date' : 'whether they can be carried forward is not assessed'}.` : ''}${booked === null ? '' : ` ${booked}`}`,
   });
   const partial = leftOut.length > 0;
   const tot = all.taxTotal, base = all.tax;
@@ -377,17 +436,22 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
     ? (all.noRate ? `Tax on the sales: the gains of ${planMoney(t.family.slabGain ?? 0)} are taxed at the investor's slab rate, with no figure here.` : 'Tax on the sales: not assessed.')
     : `Estimated tax on the sales, ${wayShort}: ${figure}${excluding}.`;
   // D460: the basis in short, for a deck that prints the figure without the slide
-  const x = exemptionState(t, choice);
+  const x = exemptionState(t, choice, from), byReport = x?.known.some((u) => u.report && u.v > 0) === true;
   const basis = [
     // beside sales on units, the holdings worked on value are counted here too (where every sale is on value the sentence itself says so)
     anyUnits && onValue.length > 0 ? `${plural(onValue.length, 'holding', 'holdings')} worked on value` : null,
     surchargeBasis(t, labelOf),
-    x === null ? null : x.limit === null || x.unknown.length > 0 ? 'the yearly exemption not applied where its use is not known' : x.known.every((u) => u.v === 0) ? 'the yearly exemption taken as unused' : 'the yearly exemption less the amount entered as used',
+    x === null ? null : x.limit === null || x.unknown.length > 0 ? 'the yearly exemption not applied where its use is not known' : x.known.every((u) => u.v === 0) ? (x.known.every((u) => u.report) ? `the yearly exemption unused so far, ${FROM_REPORT}` : 'the yearly exemption taken as unused')
+      : byReport ? `the yearly exemption less the amount used, ${FROM_REPORT}${x.known.some((u) => u.typed && u.v > 0) ? ' or as entered' : ''}` : 'the yearly exemption less the amount entered as used',
+    setOffs.some((h) => (h.realisedLosses?.usedLt ?? 0) + (h.realisedLosses?.usedSt ?? 0) > 0.5) ? `losses already realised this year set off too, ${FROM_REPORT}` : null,
     gf.length > 0 ? 'tax on units bought before 1 Feb 2018 may be overstated' : null,
     'not tax advice',
   ].filter((s): s is string => s !== null);
   return {
     kind: 'tax', asOnText, rows, all, investors, paragraphs,
+    ...(from === null ? {} : { reportNote: counted ? `The capital gains report counts here for ${taxYearLabel(t.fy)}, to ${asOnText}, for each investor: ${taken.join('; ')}.${unsaid ? ' Where it cannot say the exemption used, none is applied.' : ''}`
+      : entries.length > 0 ? `The capital gains report has sales of ${taxYearLabel(t.fy)}, to ${asOnText}, but cannot say the exemption these investors have used: none is applied for them.`
+      : `The capital gains report holds no sale of these investors in ${taxYearLabel(t.fy)} to ${asOnText}, the tax year of this plan: it changes nothing here.` }),
     foot: [`Estimates at the values of ${asOnText}, ${way}, on purchase lots rebuilt from the transactions on file.`, PLAN_TAX.advice],
     actionsNote: `${text} ${PLAN_TAX.exitLoad}`,
     actionsAlone: [text, `Basis: ${basis.join('; ')}.`, PLAN_TAX.exitLoad],
@@ -431,9 +495,17 @@ export const planTaxNextStep = (t: PlanTaxVM | null | undefined, place: PlanTaxP
  * planStagesOfReview) take their entries from here, so that one entry moves Cost and Tax Impact, What to Sell, and When, the block
  * of section 6 and the workbook's sheet alike.
  */
-export function planTaxInputsOf(choice: TaxChoice, review: Review, asOnDay: DayNumber): NonNullable<PlanTaxContext['inputs']> {
-  const inputs = taxInputsOf(choice, review, asOnDay);
+export function planTaxInputsOf(choice: TaxChoice, review: Review, asOnDay: DayNumber, exemption?: ReportTax['exemption']): NonNullable<PlanTaxContext['inputs']> {
+  const inputs = taxInputsOf(choice, review, asOnDay, exemption);
   return { personYear: inputs.personYear.map((p) => ({ ...p, surchargePct: choice.surcharge?.[clientKeyOf(p.clientId)] ?? null })), exemptionUsed: inputs.exemptionUsed };
+}
+/**
+ * CR-0069 (D497, D502, D508): all that the tax of a plan is worked with, for both of its readers: the entries above and, `from` the
+ * capital gains report accepted in section 1 (views/tax-vm.ts taxOfReport), the exemption it has used, the losses it leaves and the
+ * gains its surcharge band counts, of this tax year. Null: no report, and the context is the one of before.
+ */
+export function planTaxContextOf(choice: TaxChoice, review: Review, asOnDay: DayNumber, from: ReportTax | null = null): PlanTaxContext {
+  return { asOn: asOnDay, inputs: planTaxInputsOf(choice, review, asOnDay, from?.exemption), table: TAX_RULES_V1, ...(from ? { realisedLosses: from.losses, realisedGains: from.gains } : {}) };
 }
 
 let memo: { key: readonly unknown[]; out: PlanTaxVM } | null = null;
@@ -441,22 +513,25 @@ let memo: { key: readonly unknown[]; out: PlanTaxVM } | null = null;
 /**
  * The plan's tax for the review: section 7's own lots (the transactions file accepted in section 1, the same as-on day and
  * the same entries of slab rate and exemption used), and what the plan does to each holding. The last result is kept.
+ * CR-0069: `report`, the capital gains report accepted in section 1: the exemption it has used and the losses it leaves this tax year,
+ * as section 7's harvest reads them; without it nothing changes.
  */
 export function planTaxOfReview(review: Review | null, irr: IrrFileImport | null, valuationDay: DayNumber | null, choice: TaxChoice, changes: readonly PlanChange[],
-  text: BlockText = domBlockText, aifUploaded: AifTable | null = null): PlanTaxVM {
+  text: BlockText = domBlockText, aifUploaded: AifTable | null = null, report: CgImport | null = null): PlanTaxVM {
   const sells = changes.some((c) => c.after < c.before);
   if (!review || !sells) return noPlanTax('sale');
   if (!irr) return noPlanTax('file');
   const asOn = taxAsOnOf(review, valuationDay, irr.asOn.kind === 'value' ? irr.asOn.v : null);
   if (!asOn) return noPlanTax('date');
-  const tax = taxOfReview(review, irr, asOn.day, choice, text, aifUploaded);
+  const tax = taxOfReview(review, irr, asOn.day, choice, text, aifUploaded, report);
+  const from = report ? taxOfReport(review, report, irr, asOn.day, choice, text, aifUploaded) : null;
   // CR-0066: the screen asks at every draw, so the plan is known by what it does, not by the object that holds it: the tax is
   // worked once for a plan, the entries and the files, and read from here until one of them changes
-  const key = [tax, changes.map((c) => `${c.holdingId}:${c.before}:${c.after}:${c.units ? `${c.units.before}>${c.units.after}` : ''}`).join('|'), review, JSON.stringify(choice)];
+  const key = [tax, changes.map((c) => `${c.holdingId}:${c.before}:${c.after}:${c.units ? `${c.units.before}>${c.units.after}` : ''}`).join('|'), review, JSON.stringify(choice), report];
   if (memo && memo.key.every((k, i) => k === key[i])) return memo.out;
-  // D469: the entries with the surcharge rate entered for an investor: the one mapping the plan in stages reads too
-  const t = planTax(tax.holdings.lots, review.holdings, changes, { asOn: asOn.day, inputs: planTaxInputsOf(choice, review, asOn.day), table: TAX_RULES_V1 });
-  const out = planTaxVMOf(t, review, choice);
+  // D469, CR-0069: the entries with the surcharge rate entered for an investor, and what the report says: the one mapping the plan in stages reads too
+  const t = planTax(tax.holdings.lots, review.holdings, changes, planTaxContextOf(choice, review, asOn.day, from));
+  const out = planTaxVMOf(t, review, choice, from);
   memo = { key, out };
   return out;
 }

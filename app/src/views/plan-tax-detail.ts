@@ -11,8 +11,8 @@ import { formatDay } from '../engine/dates.ts';
 import type { LotBucket } from '../engine/tax/lots.ts';
 import type { PlanSale, PlanTaxClient } from '../engine/tax/plan-tax.ts';
 import { displayRounded, formatIndian } from './format.ts';
-import { PLAN_TAX, planLeftOutWhy, planRate, planSaleNoUnit, type PlanTaxRow, type PlanTaxVM } from './plan-tax-vm.ts';
-import type { TaxChoice } from './tax-vm.ts';
+import { PLAN_TAX, planLeftOutWhy, planMoney, planRate, planSaleNoUnit, type PlanTaxRow, type PlanTaxVM } from './plan-tax-vm.ts';
+import { FROM_REPORT, type TaxChoice } from './tax-vm.ts';
 
 type TaxOn = Extract<PlanTaxVM, { kind: 'tax' }>;
 
@@ -43,6 +43,10 @@ export const PLAN_TAX_DETAIL = {
   /** The same field beside the slab rate in section 7. */
   surchargeHead7: 'Surcharge rate for the tax of the rebalancing plan, if known',
   surchargeHelp: 'Leave empty to take the surcharge by the size of the plan\'s own gains. A rate entered here is used instead, never above the cap on capital gains.',
+  /** D508: with gains already realised this year in the capital gains report. */
+  surchargeHelpReport: 'Leave empty to take the surcharge by the size of the plan\'s own gains and of those already realised this year, as in the capital gains report. A rate entered here is used instead, never above the cap on capital gains.',
+  /** CR-0069: the line under "Losses set off", only where an investor has such a loss; `investorLines` are the lines every investor has. */
+  realisedUsedLine: 'Of these, losses already realised this year',
   investorLines: {
     redeemed: PLAN_TAX.heads[1], ltGains: PLAN_TAX.heads[2], stGains: PLAN_TAX.heads[3], lossUsed: PLAN_TAX.heads[4], lossUnused: 'Losses not set off',
     exemptionUsed: PLAN_TAX.heads[5], slabGain: PLAN_TAX.heads[6], tax: PLAN_TAX.heads[7], surcharge: 'Surcharge', cess: 'Cess', extra: PLAN_TAX.heads[8], taxTotal: PLAN_TAX.heads[9],
@@ -234,7 +238,7 @@ export type PlanTaxSaleLine = {
 };
 
 /** A line of an investor's ladder: an amount in rupees (null: not known) and, for surcharge and cess, the rate. */
-export type PlanTaxLadderLine = { id: keyof typeof PLAN_TAX_DETAIL.investorLines; label: string; amount: number | null; rate: number | null; note: string;
+export type PlanTaxLadderLine = { id: keyof typeof PLAN_TAX_DETAIL.investorLines | 'realisedUsed'; label: string; amount: number | null; rate: number | null; note: string;
   /** The same figure as the slide's table prints it, in ₹ Lakh; null where the slide has no such column or the figure is not known. */
   printed: number | null };
 /** A gain pool of an investor after the set-off: the class and the term, the gains before losses, what is left to tax and the rate. */
@@ -244,6 +248,8 @@ export type PlanTaxInvestor = { key: string; clientKey: string | null; label: st
   entered: number | null; applied: number | null;
   /** D519: the surcharge rate the plan's own gains would bear with nothing entered (the band they reach, at most the cap), a fraction; null: no surcharge step. */
   own: number | null;
+  /** CR-0069 (D508): that band counts gains already realised this tax year, from the capital gains report; absent: the plan's gains alone. */
+  ownRealised?: true;
   lines: PlanTaxLadderLine[]; pools: PlanTaxPoolLine[] };
 
 export type PlanTaxDetail = { sales: PlanTaxSaleLine[]; investors: PlanTaxInvestor[] };
@@ -251,6 +257,7 @@ export type PlanTaxDetail = { sales: PlanTaxSaleLine[]; investors: PlanTaxInvest
 const num = (v: Value<number>): number | null => (v.kind === 'value' ? v.v : null);
 
 const sum = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
+const realisedUsedOf = (c: PlanTaxClient): number => (c.setOff?.realisedLosses?.usedLt ?? 0) + (c.setOff?.realisedLosses?.usedSt ?? 0);
 
 function partsOf(s: PlanSale): PlanTaxPartLine[] {
   const out: PlanTaxPartLine[] = [];
@@ -282,18 +289,19 @@ function saleLine(s: PlanSale, i: number, investor: string): PlanTaxSaleLine {
   };
 }
 
+/** `realisedUsed` (CR-0069): the losses already realised this year among those set off; its line only where there is one. */
 function ladder(c: Pick<PlanTaxClient, 'redeemed' | 'ltGains' | 'stGains' | 'lossUsed' | 'lossUnused' | 'exemptionUsed' | 'slabGain' | 'tax' | 'surcharge' | 'cess' | 'total'>,
-  step: PlanTaxClient['step'], at: Record<PlanTaxMoney, number | null> | null): PlanTaxLadderLine[] {
+  step: PlanTaxClient['step'], at: Record<PlanTaxMoney, number | null> | null, realisedUsed: number, usedFrom = ''): PlanTaxLadderLine[] {
   const L = PLAN_TAX_DETAIL.investorLines;
   const p = (k: PlanTaxMoney): number | null => (at === null || at[k] === null ? null : (at[k] as number) / 100);
   const s = num(c.surcharge), x = num(c.cess);
-  const line = (id: PlanTaxLadderLine['id'], amount: number | null, printed: number | null, rate: number | null = null, note = ''): PlanTaxLadderLine => ({ id, label: L[id], amount, rate, note, printed });
+  const line = (id: PlanTaxLadderLine['id'], amount: number | null, printed: number | null, rate: number | null = null, note = ''): PlanTaxLadderLine => ({ id, label: id === 'realisedUsed' ? PLAN_TAX_DETAIL.realisedUsedLine : L[id], amount, rate, note, printed });
   return [
     line('redeemed', c.redeemed, p('redeemed')), line('ltGains', c.ltGains, p('ltGains')), line('stGains', c.stGains, p('stGains')),
-    line('lossUsed', c.lossUsed, p('lossUsed')), line('lossUnused', c.lossUnused, null),
-    line('exemptionUsed', c.exemptionUsed, p('exemptionUsed')), line('slabGain', c.slabGain, p('slabGain')),
+    line('lossUsed', c.lossUsed, p('lossUsed')), ...(realisedUsed > 0.5 ? [line('realisedUsed', realisedUsed, null, null, FROM_REPORT)] : []), line('lossUnused', c.lossUnused, null),
+    line('exemptionUsed', c.exemptionUsed, p('exemptionUsed'), null, usedFrom), line('slabGain', c.slabGain, p('slabGain')),
     line('tax', num(c.tax), p('tax')),
-    line('surcharge', s, null, step?.rate ?? null, step === null ? '' : step.entered !== null ? (step.entered > step.rate ? `${planRate(step.entered)} entered, held to the ${planRate(step.cap)} cap on capital gains` : 'the rate entered') : 'by the size of these gains alone, other income taken as nil'),
+    line('surcharge', s, null, step?.rate ?? null, step === null ? '' : step.entered !== null ? (step.entered > step.rate ? `${planRate(step.entered)} entered, held to the ${planRate(step.cap)} cap on capital gains` : 'the rate entered') : step.realised !== undefined ? `by the size of these gains and of ${planMoney(step.realised.gain)} already realised this year, other income taken as nil` : 'by the size of these gains alone, other income taken as nil'),
     line('cess', x, null, step?.cessRate ?? null, step === null ? '' : 'on tax and surcharge'),
     line('extra', s === null || x === null ? null : s + x, p('extra')),
     line('taxTotal', num(c.total), p('taxTotal')),
@@ -319,10 +327,10 @@ function detailOf(vm: TaxOn): PlanTaxDetail {
       cls: q.cls, term: q.term === 'LT' ? 'Long term' : 'Short term', gains: q.gross, left: q.left, rate: q.rate,
       rateText: q.rate !== null ? planRate(q.rate) : q.rateMissing !== null ? 'no rate on record' : 'slab rate',
     }));
-    return { key: who.key, clientKey: who.clientKey, label: who.label, total: false, entered: c.step === null ? null : c.step.entered, applied: c.step === null ? null : c.step.rate, own: ownRate(c.step),
-      lines: ladder(c, c.step, printed.find((x) => x.row.key === who.key)?.at ?? null), pools };
+    return { key: who.key, clientKey: who.clientKey, label: who.label, total: false, entered: c.step === null ? null : c.step.entered, applied: c.step === null ? null : c.step.rate, own: ownRate(c.step), ...(c.step?.realised !== undefined ? { ownRealised: true } : {}),
+      lines: ladder(c, c.step, printed.find((x) => x.row.key === who.key)?.at ?? null, realisedUsedOf(c), who.usedFrom), pools };
   });
-  if (vm.all.total) investors.push({ key: vm.all.key, clientKey: null, label: vm.all.label, total: true, entered: null, applied: null, own: null, lines: ladder(t.family, null, printed.find((x) => x.row.total)?.at ?? null), pools: [] });
+  if (vm.all.total) investors.push({ key: vm.all.key, clientKey: null, label: vm.all.label, total: true, entered: null, applied: null, own: null, lines: ladder(t.family, null, printed.find((x) => x.row.total)?.at ?? null, sum(t.clients.map(realisedUsedOf))), pools: [] });
   // the sales in the investors' order, each investor's in the plan's
   const order = new Map(vm.investors.map((x, i) => [x.clientId, i] as const));
   const sales = t.sales.map((s, i) => ({ s, i })).sort((a, b) => (order.get(a.s.clientId) ?? 1e9) - (order.get(b.s.clientId) ?? 1e9) || a.i - b.i).map(({ s, i }) => saleLine(s, i, labelOf(s.clientId)));
@@ -359,10 +367,10 @@ function ownRate(step: PlanTaxClient['step']): number | null {
 /** D519: what the screen says beside an investor's surcharge box where the rate entered is below the one the gains of the plan reach
  * on their own (other income as a rule adds to them, so the tax is then likely to be understated). '' where nothing is entered, where
  * the entry is equal or above (a rate above the cap is held to it), and where the band is not known. On the screen only (the block
- * of section 6 and section 7), never on the client's slide. */
-export function surchargeBelow(who: Pick<PlanTaxInvestor, 'entered' | 'applied' | 'own'>): string {
+ * of section 6 and section 7), never on the client's slide. CR-0069: with a capital gains report whose gains the band counts, it says so. */
+export function surchargeBelow(who: Pick<PlanTaxInvestor, 'entered' | 'applied' | 'own' | 'ownRealised'>): string {
   if (who.entered === null || who.applied === null || who.own === null || who.applied >= who.own - 1e-9) return '';
-  return `Below the ${planRate(who.own)} that the gains of this plan reach on their own: the tax may be higher.`;
+  return `Below the ${planRate(who.own)} that the gains of this plan ${who.ownRealised ? 'and those already realised this year reach' : 'reach on their own'}: the tax may be higher.`;
 }
 
 /** The same by the key the analyst's entries go by, for section 7's boxes: only the investors it is true of. */

@@ -540,6 +540,19 @@
       "class": "correction",
       "reference": "E-31; E-32; KI-302; KI-322 (the Moderator's interim default of 28 Nov 2026; a question for the owner, held by the Moderator)",
       "description": "The since-inception return of a SIF, at every age (two of these three funds are under one year old, one is over): the live page shows the data's figure with no flag. The SIF data does not state whether that figure is annualised, so under the returns note it would be read on a basis nobody has verified; the new build shows a dash with that reason. The dash is the Moderator's interim default until the owner or the source says how the figure is stated (KI-322); it is not the owner's ruling."
+    },
+    {
+      "id": "SB-62",
+      "section": "contributions",
+      "kind": "field",
+      "field": "contribPp",
+      "key": "contributors | aditya birla sl large cap fund-reg(g)",
+      "fixtures": ["sample-with-irr"],
+      "legacy": 2.5320494573007397,
+      "new": 2.5320494531486792,
+      "class": "improvement",
+      "reference": "E-29; CR-0072",
+      "description": "One fund held by two clients is one line on both sides. The live page adds allocation x XIRR up holding by holding; the new build takes allocation x the line's one XIRR, the one it prints beside the figure. Both holdings return 14.00% here, so the two figures differ only in the ninth decimal, where the XIRR solver stops."
     }
   ]
 }

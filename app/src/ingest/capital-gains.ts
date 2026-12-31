@@ -183,6 +183,10 @@ export function scrubText(text: string): { text: string; tags: number; tokens: n
   return { text: out, tags, tokens };
 }
 
+/** The name of a client's file as the app keeps, shows and writes it: such names often carry the investor's PAN, which is
+ * removed (design §3). Used by the loaders and by the page's state for every file of a client. */
+export const cleanFileName = (name: string): string => scrubText(name).text;
+
 /**
  * The PAN of one raw lot row, normalised to upper case, or null (design §3, PD-16 item 3): the PAN-shaped token inside
  * Account Name's "[PAN: ...]" tag, else a bare PAN-shaped token in Account Name, else the first PAN-shaped token in any
@@ -727,8 +731,9 @@ export function parseCapitalGains(wb: Workbook, opts: CgOptions): CgImport {
 
   if (!chosen) {
     const missingCols = best ? best.missing : missingRequired(new Map());
-    issues.add('no-header', 'Blocking', fileScope,
-      `No sheet has the required columns of a capital-gains statement in its first ${CG_HEADER_SCAN_ROWS} rows. Missing from the closest sheet: ${listText(missingCols)}.`,
+    const blank = wb.sheets.every((s) => s.rows.every((row) => row.every((c) => cellText(c) === '')));
+    issues.add('no-header', 'Blocking', fileScope, blank ? 'The file is blank: no sheet has a filled cell.'
+      : `No sheet has the required columns of a capital-gains statement in its first ${CG_HEADER_SCAN_ROWS} rows. Missing from the closest sheet: ${listText(missingCols)}.`,
       { count: missingCols.length });
     return refused();
   }
@@ -835,8 +840,11 @@ export function parseCapitalGains(wb: Workbook, opts: CgOptions): CgImport {
   excluded.sort((a, b) => a.at.row - b.at.row);
 
   if (lotRowIdx.length === 0) {
-    issues.add('no-lots', 'Blocking', sheetScope,
-      `The sheet "${sheetName}" has the statement's header but no lot row: no Sale Date cell holds a date (text, and a number without a date format, are not dates).`);
+    let filled = false; // the blank template: its headings, and nothing under them
+    for (let r = headerIndex + 1; r <= lastUsed && !filled; r++) filled = !isBlank(r);
+    issues.add('no-lots', 'Blocking', sheetScope, filled
+      ? `The sheet "${sheetName}" has the statement's header but no lot row: no Sale Date cell holds a date (text, and a number without a date format, are not dates).`
+      : `The file is blank: the sheet "${sheetName}" has its column headings and no row under them.`);
     panIssue(issues, sheetScope, pan);
     const out = refused();
     out.columns = columns;
@@ -1297,6 +1305,7 @@ function importAudit(now: () => string, sourceId: SourceFileId, imp: CgImport): 
       skippedRows: imp.skippedRows.length,
       footerRows: imp.footerRows,
       totalsRow: imp.totalsRow,
+      totalsMismatches: imp.reconciliation.filter((x) => x.outcome === 'mismatch').length,
       panTags: imp.pan.tags,
       panTokens: imp.pan.tokens,
       panFooterTokens: imp.pan.footerTokens,

@@ -16,6 +16,7 @@ import { computeReview } from '../../app/src/engine/review.ts';
 import { buildOverviewDeckDetailed, type DeckBuild } from '../../app/src/exports/pptx/deck.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
 import { loadIrrFile } from '../../app/src/ingest/load-irr.ts'; // M3a returns (NB-03)
+import { loadCgFile } from '../../app/src/ingest/load-cg.ts'; // CR-0069
 import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
 import { sha256Hex } from '../../app/src/services/sha256.ts';
 import { fixedClock } from '../../app/src/services/clock.ts';
@@ -23,7 +24,8 @@ import { auditExport } from '../../app/src/services/audit-log.ts';
 import { deckFileName, workbookFileName } from '../../app/src/views/labels.ts';
 import { buildOverviewVM } from '../../app/src/views/overview.ts';
 import { loadSheetJS } from './sheetjs.ts';
-import { committedMatchContext } from './match-blocks.ts';
+import { committedMatchContext, committedNearContext } from './match-blocks.ts';
+import { withNearNames } from '../../app/src/engine/match/near-names.ts';
 import { matchLoaded } from '../../app/src/engine/match/resolve-holdings.ts';
 import { loadMonitor, type MonitorSheetJS } from '../../app/src/ingest/load-monitor.ts';
 import { loadPaPerformance } from '../../app/src/ingest/pa-performance.ts'; // W-190
@@ -90,14 +92,14 @@ export const NODE_BUILD: BuildStamp = {
 };
 
 export type Kept = { fileName: string; bytes: Uint8Array; deck?: DeckBuild; slideIds?: string[]; numbering?: Array<{ id: string; first: number; pages: number }> };
-export type NodeWiring = Wiring & { last: { pptx: Kept | null; xlsx: Kept | null } };
+export type NodeWiring = Wiring & { last: { pptx: Kept | null; xlsx: Kept | null; plan: { fileName: string; text: string } | null } };
 
 /** The Wiring of the page, in Node: the last exported bytes per kind are kept on `last` instead of downloaded. */
 export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE_NOW): NodeWiring {
   const now = fixedClock(nowIso);
   const xlsx = loadSheetJS() as unknown as SheetJSLike;
   const lib = loadPptxGenJS();
-  const last: NodeWiring['last'] = { pptx: null, xlsx: null };
+  const last: NodeWiring['last'] = { pptx: null, xlsx: null, plan: null };
   const finish = (kind: 'pptx' | 'xlsx', vm: OverviewVM, bytes: Uint8Array, fileName: string): ExportResult => {
     const sha256 = sha256Hex(bytes);
     return { kind, fileName, bytes: bytes.length, sha256, audit: auditExport(now, { kind, fileName, familyLabel: vm.meta.familyLabel, sha256, bytes: bytes.length }) };
@@ -113,7 +115,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
       return finish('pptx', vm, deck.bytes, fileName);
     },
     exportWorkbook: async (review, vm, returns, extra) => {
-      const bytes = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { returns: extra?.irrReturns }), ...(extra?.performance ? { performance: extra.performance } : {}), ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), ...(extra?.observations ? { observations: extra.observations } : {}), ...(extra?.cioPages ? { cioPages: extra.cioPages } : {}), ...(extra?.mode ? { mode: extra.mode } : {}), ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), ...(extra?.rebalancing ? { rebalancing: extra.rebalancing } : {}), ...(extra?.aiAnalyst ? { aiAnalyst: extra.aiAnalyst } : {}), ...(extra?.proposedFunds ? { proposedFunds: extra.proposedFunds } : {}), ...(extra?.rebalancingAnalytics ? { rebalancingAnalytics: extra.rebalancingAnalytics } : {}), ...(extra?.planTax ? { planTax: extra.planTax } : {}) }); // W-106: the mode; W-118b2: the scope and the overlap choice; W-177: the rebalancing sheet; W-191: the proposed funds' sheet, as ui/wiring.ts
+      const bytes = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { returns: extra?.irrReturns }), ...(extra?.performance ? { performance: extra.performance } : {}), ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), ...(extra?.observations ? { observations: extra.observations } : {}), ...(extra?.cioPages ? { cioPages: extra.cioPages } : {}), ...(extra?.mode ? { mode: extra.mode } : {}), ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), ...(extra?.rebalancing ? { rebalancing: extra.rebalancing } : {}), ...(extra?.aiAnalyst ? { aiAnalyst: extra.aiAnalyst } : {}), ...(extra?.proposedFunds ? { proposedFunds: extra.proposedFunds } : {}), ...(extra?.rebalancingAnalytics ? { rebalancingAnalytics: extra.rebalancingAnalytics } : {}), ...(extra?.planTax ? { planTax: extra.planTax } : {}), ...(extra?.taxTransactions ? { taxTransactions: extra.taxTransactions } : {}) /* CR-0069 */ }); // W-106: the mode; W-118b2: the scope and the overlap choice; W-177: the rebalancing sheet; W-191: the proposed funds' sheet, as ui/wiring.ts
       const fileName = workbookFileName(vm, extra?.scope?.filePart ?? null);
       last.xlsx = { fileName, bytes };
       return finish('xlsx', vm, bytes, fileName);
@@ -127,9 +129,11 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
       return { kind: 'deck', result: finish('pptx', input.overview, deck.bytes, deck.fileName), slideIds: deck.slideIds, ...(deck.notices ? { notices: deck.notices } : {}) };
     },
     now,
+    savePlanFile: (text, fileName) => { last.plan = { fileName, text }; }, // CR-0073
     // M3a returns (NB-03): the transactions (IRR) file reader, as the browser wiring has it.
     loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, xlsx, { now }),
-    matchHoldings: (loaded, overrides) => matchLoaded(loaded, committedMatchContext(overrides)),
+    loadCgFile: (bytes, fileName, opts) => loadCgFile(bytes, fileName, xlsx, { ...opts, now }), // CR-0069, as ui/wiring.ts
+    matchHoldings: (loaded, overrides) => { const ctx = committedMatchContext(overrides); return withNearNames(matchLoaded(loaded, ctx), () => committedNearContext(ctx, overrides)); }, // CR-0075, as ui/wiring.ts
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null, FILE_BLOCK_TEXT), // as ui/wiring.ts (W-67)
     fundList: (holdings, uploads, overrides) => worksheetFundList(performanceSourcesFrom(uploads, FILE_BLOCK_TEXT), lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT), holdings, packCodesByName(FILE_BLOCK_TEXT).codesByName), // as ui/wiring.ts (W-136)
     loadMonitor: (kind, bytes, fileName, regular) => kind === 'pms-aif'

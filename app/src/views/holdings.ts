@@ -2,7 +2,9 @@
 // 11_app_ui.js:602-667). Selection, order and labels only: engine/aggregate/holdings-sheet.ts computes every figure.
 //   - one table per client, highest CMV first, titled with the analyst's label, else the file's, else "Client not given";
 //   - the columns of the live page: Instrument Name (always shown), Purchase Date, Distributor, Invested Value, Current
-//     Market Value, Total Gain/Loss (in the review's unit), Allocation %, XIRR %, BMXIRR %, Absolute Return %;
+//     Market Value, Unrealised Gain/Loss (in the review's unit), Allocation %, XIRR %, BMXIRR %, Absolute Return %;
+//   - CR-0072: the gain is of the units still held (OD-18) and named so; where a row prints a file's own XIRR, which also counts
+//     units sold earlier, the caption says it (UNITS_SOLD), as the two can differ in sign;
 //   - markers: ‡ where a holding has no invested value (KI-007), † where a row of several holdings is shown on part of
 //     its value (CR-0028: its holdings with transactions hold 90% or more, under 100%; the figure carries "p"), the Grand
 //     Total included; the note gives each row's share;
@@ -44,6 +46,8 @@ export type HoldingsRowVM = {
   cells: Record<Exclude<HoldingsColumnId, 'name' | 'purchaseDate' | 'distributor'>, CellDisplay>;
   /** '‡', '†' and '§' markers after the name; 'c' and 'a' for a figure computed from the base file's rows (CR-0056). */
   markers: string[];
+  /** CR-0072, a holding's row: its fund (HoldingsSheetRow.fund), so that the slide keeps a fund's rows on one page. */
+  fund?: string;
 };
 
 /** `sheet` is the engine's rows (Crore), for the workbook's client sheets (exports/xlsx/sheets/client-holdings.ts). */
@@ -64,7 +68,7 @@ export function holdingsColumns(unit: Review['displayUnit']): HoldingsColumn[] {
     { id: 'distributor', label: 'Distributor', locked: false, numeric: false },
     { id: 'invested', label: `Invested Value ${u}`, locked: false, numeric: true },
     { id: 'cmv', label: `Current Market Value ${u}`, locked: false, numeric: true },
-    { id: 'gain', label: `Total Gain/Loss ${u}`, locked: false, numeric: true },
+    { id: 'gain', label: `Unrealised Gain/Loss ${u}`, locked: false, numeric: true },
     { id: 'allocation', label: 'Allocation %', locked: false, numeric: true },
     { id: 'xirr', label: 'XIRR %', locked: false, numeric: true },
     { id: 'bmXirr', label: 'BMXIRR %', locked: false, numeric: true },
@@ -118,6 +122,7 @@ function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean,
       absReturn: displayPct(r.absReturnPct),
     },
     markers,
+    ...(r.fund !== undefined ? { fund: r.fund } : {}),
   };
 }
 
@@ -156,7 +161,6 @@ export const XIRR_CAPTION_DECK = {
   rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`,
 } as const;
 
-
 /**
  * CR-0085: the caption a table prints: XIRR_CAPTION's (the slide's: XIRR_CAPTION_DECK's), saying what a row of several holdings is
  * where the transactions give it no figure. `base` (no holding of the table has transactions): always the average.
@@ -170,6 +174,11 @@ export function xirrCaption(kind: keyof typeof XIRR_CAPTION, deck = false): stri
       : 'a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is an average (w) below that';
   return (deck ? XIRR_CAPTION_DECK : XIRR_CAPTION)[kind].replace(was, () => now);
 }
+/** CR-0072: why a gain and a yearly return in one row can have opposite signs. Said where a row prints an XIRR as a file gives it (the
+ * base file's figure, or its transactions'); one computed from the purchase rows (marks c, a) is of the units still held, like the gain. */
+export const UNITS_SOLD = "The file's XIRR also counts units sold earlier, so it can differ in sign from the unrealised gain.";
+/** The slide's note on the mark `a` where the note on `c` stands before it. */
+export const ABSOLUTE_NOTE_DECK = 'a: absolute return (held under one year), and its benchmark the same way, from the same rows to the same date.';
 
 /** CR-0056: the date an XIRR computed from the file's rows runs to, in the live page's words; null when there is none. */
 export function rowsOnText(review: { rowsOn?: number; rowsOnImplied?: true | 'several'; asOn?: Value<number> }, deck = false): string | null {
@@ -189,7 +198,11 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   const itemIrr = items.filter((r) => r.holdingSource === 'irr-file').length;
   const all = itemIrr > 0 && itemIrr === items.length;
   const mixed = itemIrr > 0 && !all;
-  const caption = xirrCaption(itemIrr === 0 ? 'base' : all ? 'all' : 'rows', deck);
+  const kindOf = new Map(review.holdings.flatMap((h): Array<[string, RowsKind]> => (h.fromRows?.kind ? [[h.id, h.fromRows.kind]] : [])));
+  /* a row of one holding is that holding's own figure, mark and all */
+  const kindAt = (r: HoldingsSheetRow): RowsKind | null => (r.holdingIds.length === 1 ? kindOf.get(r.holdingIds[0]!) ?? null : null);
+  const source = xirrCaption(itemIrr === 0 ? 'base' : all ? 'all' : 'rows', deck);
+  const caption = items.some((r) => r.xirr.kind === 'value' && kindAt(r) === null) ? `${source} ${UNITS_SOLD}` : source; // CR-0072
   /* a share below 100% never reads 100.00% (S4) */
   const f = (v: number): string => { const x = (Math.round(v * 100) / 100).toFixed(2); return v < 100 && x === '100.00' ? '99.99' : x; };
   const notes: string[] = [];
@@ -268,12 +281,10 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   const onText = rowsOnText(review, deck);
   const listed = s.rows.filter((r) => r.part?.n === 1).length;
   if (listed > 0) notes.push(`${plural(listed, 'holding is', 'holdings are')} listed row by row as in the ${deck ? 'portfolio' : 'base'} file, each row with its own XIRR and ${bm}: ${listed === 1 ? 'its' : 'their'} rows state different ones, and one figure cannot be computed from their purchase dates and values to ${onText ?? 'the portfolio date'}.`);
-  const kindOf = new Map(review.holdings.flatMap((h): Array<[string, RowsKind]> => (h.fromRows?.kind ? [[h.id, h.fromRows.kind]] : [])));
-  /* a row of one holding is that holding's own figure, mark and all */
-  const kindAt = (r: HoldingsSheetRow): RowsKind | null => (r.holdingIds.length === 1 ? kindOf.get(r.holdingIds[0]!) ?? null : null);
-  for (const k of ['annual', 'absolute'] as const) {
-    if (onText !== null && s.rows.some((r) => kindAt(r) === k)) notes.push(deck ? rowsMarkNote(k, onText).replace('base file', 'portfolio file') : rowsMarkNote(k, onText));
-  }
+  /* CR-0072: the slide's foot has two lines, so a second mark's note points at the first for the rows and the date */
+  (['annual', 'absolute'] as const).filter((k) => onText !== null && s.rows.some((r) => kindAt(r) === k)).forEach((k, i) => {
+    notes.push(!deck ? rowsMarkNote(k, onText!) : i > 0 ? ABSOLUTE_NOTE_DECK : rowsMarkNote(k, onText!).replace('base file', 'portfolio file'));
+  });
   const rows = s.rows.map((r) => rowVM(r, review.displayUnit, mixed, kindAt(r)));
   if (rows.some((r) => Object.values(r.cells).some((c) => c.marker === PARTIAL_MARKER))) {
     /* the legend names the notes the table has (the ‡ note for invested values, the † note for XIRR and BMXIRR) */

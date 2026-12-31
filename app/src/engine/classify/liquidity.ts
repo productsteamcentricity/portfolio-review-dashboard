@@ -3,12 +3,13 @@
 // and the rule only fills a blank (07_engine.js:1174-1180).
 
 import type { Holding } from '../../model/holding.ts';
+import { withShortKinds } from '../match/product-class.ts';
 
 export type LiquidityClass = 'Open Ended' | 'Close Ended';
 
 /** The legacy liquidityClass: AIFs, unlisted and pre-IPO products, and closed, interval, FMP and solution schemes are Close Ended. */
 export function liquidityClass(product: string | null, category: string | null): LiquidityClass {
-  const p = String(product ?? '').toLowerCase();
+  const p = withShortKinds(product).toLowerCase(); // KI-599: an AIF written out is an AIF
   const k = String(category ?? '').toLowerCase();
   if (p.indexOf('aif') >= 0) return 'Close Ended';
   // Unlisted equity (for example pre-IPO shares) and similar illiquid instruments.

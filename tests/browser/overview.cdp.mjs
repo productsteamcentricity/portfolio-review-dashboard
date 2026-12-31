@@ -14,7 +14,7 @@
 // For each mode (M1.4 fix round decisions in brackets):
 //   1. the page loads under its CSP with no violation, console error or exception, and requests nothing but itself;
 //   2. section 1 before a file: the stage strip at Upload, "No file", Accept not available with its reason, the
-//      approved disclaimer, the MF Screener slot (M10), an empty source register; the Templates group offers both
+//      approved disclaimer, the MF Screener slot (M10), an empty source register; the Templates group offers its four
 //      templates, and the base file template downloads by a real click with no file loaded (U-06);
 //   3. refusals as sentences [L15]: a 21 MB file and a damaged workbook; a file with no holding is refused, Accept
 //      does nothing [L14]; after every pick the focus is on the new file input, never the body [L13]; the review bar
@@ -22,9 +22,9 @@
 //   4. syn-standard read: Preview in the strip and in the source register [L12], the full 64-hex SHA-256 [L18], the
 //      M2 matching line, the file named in the review bar [N12], section 2 still empty; the Accept button, under the
 //      pinned header when Tab gives it focus, is scrolled clear of the header at 1440 and 1024 px [L26];
-//   5. Accept with the keyboard and no as-on date: the focus stays on Accept [L13], Accepted, Review in the strip and
-//      the register [L12], the Blocking as-on result, the downloads not available with the reason, and a click on one
-//      starts nothing;
+//   5. Accept with the keyboard and an empty as-on box: the focus stays on Accept [L13], Accepted, Review in the strip and
+//      the register [L12], and the box takes today's date (this book gives no valuation date); the box emptied by hand: the
+//      Blocking as-on result, the downloads not available with the reason, and a click on one starts nothing;
 //   6. a real click on tab 1 and tab 2 from the end of the long sections, at 1440 x 900 and 1366 x 768: the review
 //      bar just below the pinned header (8 to 20 px, the measured gap), the focused heading clear of it [L1, N12];
 //   7. the as-on date, the family label and a built-in logo: section 2's figures, tables, matrices and notes; the pies
@@ -405,10 +405,10 @@ async function runMode({ browser, mode, files, opt, expect }) {
   const screener = await page.eval(TEXT('#group-screener-pack'));
   expect('"Disclaimer in use" shows the approved disclaimer, and the MF Screener slot says the pack is not loaded (M10, W-45)',
     /in use in every deck/.test(disclaimer ?? '') && /This material is intended for informational purposes only/.test(disclaimer ?? '') && /MF Screener data pack not loaded/.test(screener ?? ''), { disclaimer, screener });
-  // The Templates group (U-06): both templates before any file; the base file template by a real click.
+  // The Templates group (U-06): every template before any file; the base file template by a real click.
   const templates = await page.eval(`[...document.querySelectorAll('#group-templates button')].map((b) => b.textContent.trim())`);
-  expect('the Templates group offers the base file and the transactions (IRR) file templates before any file',
-    templates.length === 2 && templates[0] === 'Download a blank base file template' && templates[1] === 'Download a blank transactions (IRR) file template', templates);
+  expect('the Templates group offers every blank template before any file',
+    templates.join('; ') === ['base file', 'transactions (IRR) file', 'capital gains', 'PMS/AIF statement', 'bonds'].map((t) => `Download a blank ${t} template`).join('; '), templates);
   {
     const done = nextDownload(15000);
     await page.click(await page.eval(CENTRE('#download-base-template')));
@@ -501,22 +501,28 @@ async function runMode({ browser, mode, files, opt, expect }) {
   expect('section 2 shows "Nothing to show yet" before Accept', /^Nothing to show yet/.test(before.empty ?? ''), before.empty);
   await tab('uploads');
 
-  // 5. Accept with the keyboard, no as-on date
+  // 5. Accept with the keyboard and an empty as-on box, which then takes a date; the box emptied by hand
   const acc = await accept();
   expect('Accept with the keyboard: the focus stays on the Accept button (L13), "Accepted", Review in the strip',
     acc.focused === 'accept-file' && acc.chip === 'Accepted' && acc.stage === 'Review' && acc.acceptUnavailable, acc);
   expect('after Accept the source register shows the Review stage (L12; the engine records it)',
     JSON.stringify(acc.register) === '["Review (accepted)"]', acc.register);
+  const dated = await page.eval(`(() => {
+    const d = new Date();
+    return { box: document.getElementById('as-on-date').value, today: [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-') };
+  })()`);
+  expect('Accept fills the empty as-on box: today\'s date, as this book gives no valuation date', dated.box !== '' && dated.box === dated.today, dated);
+  await page.eval(SET_DATE(''));
+  await sleep(300);
   const validation = await page.eval(TEXT('#group-validation'));
-  expect('the Blocking "as-on date is not set" result shows in the validation panel', /The as-on date is not set/.test(validation ?? ''), validation);
+  expect('the as-on box emptied: the Blocking "as-on date is not set" result shows in the validation panel', /The as-on date is not set/.test(validation ?? ''), validation);
   await tab('overview');
   const gate = await page.eval(`({ deck: document.getElementById('download-deck')?.getAttribute('aria-disabled'), book: document.getElementById('download-workbook')?.getAttribute('aria-disabled'), reasons: document.getElementById('downloads-gate')?.textContent ?? '' })`);
   expect('both downloads are not available, with the as-on reason beside them', gate.deck === 'true' && gate.book === 'true' && /as-on date is not set/.test(gate.reasons), gate);
-  const noDownload = nextDownload(2000);
   await downloadsPanel(true);
+  const download = nextDownload(2000).then(() => true, () => false); // handled at once: on a slow machine the two seconds can pass before the click returns
   await page.click(await page.eval(CENTRE('#download-deck')));
-  let started = true;
-  try { await noDownload; } catch { started = false; }
+  const started = await download;
   expect('a click on a download that is not available starts nothing', !started, started);
   await downloadsPanel(false);
 
@@ -588,13 +594,13 @@ async function runMode({ browser, mode, files, opt, expect }) {
   const S5 = `(() => {
     const tables = [...document.querySelectorAll('table.holdings')];
     const heads = tables[0] ? [...tables[0].querySelectorAll('thead th')].map((th) => th.textContent.trim()) : [];
-    const perf = [...document.querySelectorAll('table.performance')];
+    const perf = [...document.querySelectorAll('section.group[id^="performance-"]')];
     return {
       captions: tables.map((x) => x.querySelector('caption')?.textContent.trim() ?? ''),
       heads,
       chips: [...document.querySelectorAll('#group-holdings .chip-toggle')].map((b) => b.textContent.trim()),
       perfGroup: Boolean(document.getElementById('group-performance')),
-      perfCaptions: perf.map((x) => x.querySelector('caption')?.textContent.trim() ?? ''),
+      perf: perf.map((x) => ({ title: x.querySelector('h3')?.textContent.trim() ?? '', table: x.querySelector('table') !== null })),
       planSwitch: document.querySelectorAll('#group-performance .chip-toggle').length,
       notes: [...document.querySelectorAll('#holdings .notes li')].map((li) => li.textContent.trim()),
       weighted: (() => {
@@ -627,9 +633,11 @@ async function runMode({ browser, mode, files, opt, expect }) {
   const restored = await page.eval(S5);
   expect('a column chip hides its column and shows it again (U-23)',
     distributorChip !== null && !hidden.heads.includes('Distributor') && hidden.heads.length === 9 && restored.heads.length === 10, { hidden: hidden.heads, restored: restored.heads });
-  expect('section 5: the performance tables, each captioned with its data date (U-41, KI-083); no Direct switch when no fund is matched',
-    s5.perfGroup && s5.perfCaptions.length > 0 && s5.perfCaptions.every((c) => / as on [0-9]+ [A-Z][a-z]{2} [0-9]{4}$| as-on date not given in the data$/.test(c)) && s5.planSwitch === 0, s5);
-  // N10: the sample's funds are not in the reference data, so each table names them as not matched (not as matched
+  // D84 (b): the sample's funds are not in the reference data, so no class has a row to show: its title and its notes stand, no empty table
+  expect('section 5: a performance group for each class, titled with its data date (U-41, KI-083), and no table with no fund in it (D84); no Direct switch when no fund is matched',
+    s5.perfGroup && JSON.stringify(s5.perf.map((g) => g.title.split(',')[0])) === JSON.stringify(['Equity MF', 'Hybrid MF', 'Debt MF', 'Commodity MF', 'PMS'])
+      && s5.perf.every((g) => !g.table && / as on [0-9]+ [A-Z][a-z]{2} [0-9]{4}$/.test(g.title)) && s5.planSwitch === 0, s5.perf);
+  // N10: the sample's funds are not in the reference data, so each group names them as not matched (not as matched
   // funds with no returns); the same six funds the page hid before the notes were split.
   const NOT_MATCHED = [
     '2 holdings are not matched to the return data, so their returns are not shown: Sample Bluechip Fund - Regular Plan - Growth and Sample Flexi Cap Fund - Regular Plan - Growth.',
@@ -639,7 +647,7 @@ async function runMode({ browser, mode, files, opt, expect }) {
     '1 holding is not matched to the return data, so its returns are not shown: Sample Value Strategy PMS.',
   ];
   const shownNotMatched = s5.notes.filter((n) => / not matched to the return data, /.test(n));
-  expect('section 5: each table names the holdings not matched to the return data, and none as "no returns in the data" (N10)',
+  expect('section 5: each group names the holdings not matched to the return data, and none as "no returns in the data" (N10)',
     JSON.stringify(shownNotMatched) === JSON.stringify(NOT_MATCHED) && !s5.notes.some((n) => / no returns in the data /.test(n)), s5.notes);
   await page.screenshot(path.join(out, '1440-section-5.png'));
   await tab('overview');

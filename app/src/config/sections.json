@@ -12,7 +12,6 @@
         { "milestone": "M4", "what": "PMS and AIF look-through statements and bond holdings, as two clear inputs" },
         { "milestone": "M5 and M8", "what": "Review mode selector: Portfolio Review Only from M5, Portfolio Review with Rebalancing from M8" },
         { "milestone": "M6", "what": "Workbook re-upload, with the report of any replaced formula" },
-        { "milestone": "M7", "what": "Capital-gains statement in the app's own template, with the blank template to download" },
         { "milestone": "M10", "what": "MF Screener data pack (the slot below)" }
       ],
       "slots": [
@@ -83,7 +82,6 @@
       "title": "Taxation",
       "summary": "Long and short term gains, indicative tax and losses that can be harvested.",
       "arriving": [
-        { "milestone": "M7", "what": "Long and short term gains, holding detail, harvesting and losses, with the capital-gains statement reconciled" },
         { "milestone": "M8", "what": "Tax impact of the rebalancing plan" }
       ]
     },

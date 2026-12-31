@@ -82,7 +82,8 @@ Units are never typed.
     placed, the number of sales, the fund houses after and the slide follow. A purchase of no unit is not made: its money is unplaced; an
     Exit left with no fund to go into is retained, as any other is (OD-14). Of a fund nobody holds no one can tell: as drafted. A draft
     without such a cut is the same as before, to the character. A cut the draft places whole is placed to the paisa: what the amounts of its
-    funds round short goes to the largest, so that the plan nets to zero as the draft does.
+    funds round short goes to the largest that has room for it under its caps, or else to the last one placed, so that the plan nets to zero as
+    the draft does.
 
 Money at the workbook and on Portfolio Actions is the money the units come to, so the rows add up to the totals beside them. Portfolio Actions
 stays in amounts: it has no new column.

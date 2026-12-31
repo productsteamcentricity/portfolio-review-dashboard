@@ -17,6 +17,7 @@ import type { Prefs } from '../services/storage.ts';
 import type { LogoAsset, Wiring } from './wiring.ts';
 import type { MatchReport } from '../engine/match/resolve-holdings.ts';
 import { schemeKey } from '../engine/match/scheme-key.ts';
+import { NO_CONFIRMED_NAMES, confirmedName, nameId, notConfirmed, transactionsRespelt, withConfirmedNames, type ConfirmedNames } from '../engine/match/near-names.ts'; // CR-0075
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { MonitorUploads } from '../data/performance-sources.ts';
 import type { LoadedMonitor, MonitorBlocks, MonitorLoadError, MonitorUploadKind } from '../ingest/load-monitor.ts';
@@ -67,7 +68,7 @@ import type { MatchRoute } from '../engine/match/resolve-holdings.ts';
 import type { WeightedReturn } from '../model/returns.ts';
 import { excessByHolding, WEIGHTED_TENORS } from '../engine/returns/performance.ts';
 import { indexFundIds } from '../engine/returns/index-holding.ts';
-import { auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
+import { auditFundName, auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
 // A31 (M9a, W-7): the deck picker's picks and the deck downloads; the workbook's look-through sheets with the MF Monitor's date.
 import type { FrameDeckExport } from './wiring.ts';
 import type { CioPagesExport, LookthroughExport, ObservationsExport, WorkbookScope } from '../exports/xlsx/overview-workbook.ts';
@@ -119,7 +120,8 @@ import { applyHoldingReturns } from '../engine/returns/holding-returns.ts';
 import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
 import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
 import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file for deckInputsOf
-import { isProfile } from '../views/profile-choice.ts'; // CR-0037: the risk profile selected in section 1
+import { isProfile, profileNamed, profileNameOf } from '../views/profile-choice.ts'; // CR-0037: the risk profile selected in section 1
+import { planFileName, planFileText, planReviewOf, withSavedTax, type PlanLoad } from '../views/plan-file.ts'; // CR-0073
 import { checkDeckName, NO_DECK_NAMES, namesInFile, type DeckNames } from '../views/deck-names.ts'; // CR-0037
 import { categoryProblem, categoryText, CATEGORY_IDS, IPS_KEYS_OF, IPS_PARTICULARS, limitProblem, NO_IPS_OVERRIDES, PROFILE_NAMES, resolveIps, type Band, type CategoryId, type CategoryTarget, type IpsOverrides, type ProfileId } from '../engine/ips-profiles.ts'; // CR-0025
 import { IPS_KEYS } from '../engine/ips-rows.ts'; // W-220
@@ -129,6 +131,10 @@ import { mfaAsOn } from '../views/mfa-vm.ts';
 import { cioStage2Of, identityKey, type CioStage2 } from '../views/cio-stage2-vm.ts'; // W-211: the four supporting CIO pages
 import { cioStage3Of, type CioStage3 } from '../views/cio-stage3-vm.ts'; // W-232: the four stage-3 CIO pages
 import type { Stage3Input } from '../insights/stage3/run.ts';
+import { acceptedCg, cgReduce, emptyCg, type CgAction, type CgState } from './cg-state.ts'; // CR-0069: the capital gains report
+import { cleanFileName } from '../ingest/capital-gains.ts';
+import { reportRecordOf, taxTransactionsOf } from './cg-views.ts'; // CR-0069
+import type { TaxTransactionsInput } from '../exports/xlsx/sheets/tax-transactions.ts'; // CR-0069
 import { mfAnalysis } from '../engine/mf-analysis.ts';
 import { scopeHoldingsOf } from '../views/observations-vm.ts';
 // CR-0020 (W-202): the two CIO pages (the shared insight engine through views/cio-pages-vm.ts)
@@ -152,6 +158,8 @@ export type AppState = {
   upload: UploadState;
   /** M2.1: what each holding of the loaded file was matched to (E-19); null before a file loads or without fund data. */
   match: MatchReport | null;
+  /** CR-0075: the fund names the analyst confirmed for this review's files, by the name as the file has it. `upload.loaded` and `irr.loaded` carry them. */
+  names: ConfirmedNames;
   /** M3b: section 5's performance tables of the review's holdings; null without a review or without the hook. */
   performance: PerformanceResult | null;
   /** M2.1: the month's monitor files uploaded in section 1; kept when the family changes (they are not family data). */
@@ -170,6 +178,8 @@ export type AppState = {
   busy: 'pptx' | 'xlsx' | null;
   /** M3a returns (NB-03). TODO(I-41): the IRR file moves into ReviewRequest and its returns into Review.returns. */
   irr: IrrState;
+  /** CR-0069 (U-71): the capital gains report of the same family; cleared with it (KI-001). */
+  cg: CgState;
   /** M4b V3 (W-29): the look-through of every scope of the accepted review (I-33 ReviewLookthrough). Null before a review,
    * without look-through data, or when the engine failed (`error` then says why). Cleared with the review (KI-001). */
   lookthrough: LookthroughState;
@@ -478,6 +488,13 @@ function benchRetOfPage(erTable: CioRefs['erTable']): { block: Record<string, un
 }
 /** W-175: Regular plan, every distributor, no ratio of the analyst's. */
 export const NO_COST: CostChoice = Object.freeze({ plan: 'regular' as const, distributor: null, overrides: Object.freeze({}) });
+/** CR-0075: the expense ratios the analyst typed go with the holdings they were typed for when these take another name (`before` and `after`: the same holdings). */
+function ratiosRenamed(typed: CostChoice['overrides'], before: readonly Holding[], after: readonly Holding[]): CostChoice['overrides'] {
+  const out = { ...typed }, named = new Set(after.map((h) => h.instrumentName));
+  before.forEach((h, i) => { const to = after[i]!.instrumentName; if (Object.hasOwn(typed, h.instrumentName) && !Object.hasOwn(out, to)) out[to] = typed[h.instrumentName]!; });
+  for (const h of before) if (!named.has(h.instrumentName)) delete out[h.instrumentName];
+  return out;
+}
 
 /**
  * A request for a review mode (architecture §11 "Switching"): refused while a check of `failing` is not met (With
@@ -577,6 +594,10 @@ export type Action =
   | { type: 'ips-limit'; key: IpsKey; band: Band | null }
   | { type: 'ips-category'; id: CategoryId; value: CategoryTarget | null }
   | { type: 'ips-reset' }
+  | CgAction // CR-0069
+  // CR-0075: the analyst confirms one of the nearest names of the lists for a name of the file that matched nothing; and takes it back
+  | { type: 'fund-name'; id: string; key: string }
+  | { type: 'fund-name-back'; id: string }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -590,6 +611,8 @@ export type Store = {
   exportFrameDeck(download: DeckDownload): Promise<FrameDeckExport>;
   /** PLAN-05 (NB-03): saves the blank transactions (IRR) file template, at any stage; nothing when the wiring has none. */
   downloadIrrTemplate(): void;
+  /** CR-0069: saves the blank capital gains template, at any stage; nothing when the wiring has none. */
+  downloadCgTemplate(): void;
   /** NB-05: saves the blank base file template, at any stage; nothing when the wiring has none. */
   downloadBaseTemplate(): void;
   /** W-190: the blank PMS/AIF statement or bonds template. */
@@ -618,6 +641,12 @@ export type Store = {
   /** W-179: section 6's Current vs Sample view-model: the review, the plan's after-list against the fund list in use now, the
    * engine's look-through of each holding (a holding the plan adds is looked through by the wiring) and the typed inputs. */
   cvs(): CvsVM;
+  /** CR-0073: saves the plan to a file on the analyst's computer, on his click only (views/plan-file.ts); its name, or null: no plan, no
+   * review, or a wiring that saves none. */
+  savePlan(): string | null;
+  /** CR-0073: a saved plan, joined to this review (joinPlan), in place of the plan (the caller has asked the analyst first): its rows as
+   * ordinary rows, the cash tick, the tax entries saved with it, and the risk profile when it names one. */
+  loadPlan(load: PlanLoad): void;
   /** W-178: writes the AI Analyst's draft over the plan as ordinary rows (the caller has asked the analyst first when the plan
    * holds rows) and records it as applied; null without a draft. */
   applyAiDraft(): AiaApplyReport | null;
@@ -662,12 +691,12 @@ export function taxLotsOf(s: AppState): ReturnType<typeof taxOfReview>['holdings
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
   if (!s.review || !irr) return null;
   const asOn = taxAsOnOf(s.review, s.upload.loaded?.base.latestValuationDate?.day ?? null, irr.asOn.kind === 'value' ? irr.asOn.v : null);
-  return asOn ? taxOfReview(s.review, irr, asOn.day, s.tax, undefined, aifUploadedOf(s.monitors)).holdings.lots : null;
+  return asOn ? taxOfReview(s.review, irr, asOn.day, s.tax, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null).holdings.lots : null; // CR-0069: the same call as section 7's
 }
 
 export function taxOfDeck(s: AppState): TaxVM {
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey, undefined, aifUploadedOf(s.monitors));
+  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null); // CR-0069: the exemption the report has used
 }
 
 /** W-175: section 9's choices and the page's Expense Ratio file (null in Node, where no page carries it), for C-25. */
@@ -704,7 +733,7 @@ export function planTaxOfState(s: AppState): PlanTaxVM | null {
   const after = s.afterPlan ?? null;
   if (!after) return null;
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  return planTaxOfReview(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, undefined, aifUploadedOf(s.monitors));
+  return planTaxOfReview(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null); // CR-0069
 }
 
 /** W-132: the plan as a file holds it: in the With Rebalancing mode only; null in Review Only (AC-03). */
@@ -717,7 +746,7 @@ function scenarioOfFile(s: AppState): DeckScenario | null {
   const planTax = after ? planTaxOfState(s) : null;
   // CR-0067: the same sales in stages, each unit once it is long term, on the same transactions file, day and entries
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  const planStages = after && planTax ? planStagesOfReview(planTax, s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, s.scenario.plan.rows, undefined, aifUploadedOf(s.monitors)) : null;
+  const planStages = after && planTax ? planStagesOfReview(planTax, s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, s.scenario.plan.rows, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null) : null; // CR-0069
   // CR-0065: after a plan into a fund typed in by name nothing of Portfolio Analytics may be known: the picker then leaves that slide out
   const analyticsNone = !!after && !!s.review && c54Empty(weightedBeforeAfter({ review: s.review, performance: s.performance, lookthrough: s.lookthrough.result, indexProxies: pageIndexProxies(), mfa: mfaSources(mfaAsOn(s.review)), fundScores: s.fundScores ?? null }, after).after!);
   return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}), ...(planStages ? { planStages } : {}), ...(analyticsNone ? { analyticsNone } : {}) };
@@ -884,6 +913,11 @@ export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): S
   }
 }
 
+/** CR-0073: the plan with one audit entry more: it was saved to a file, or a saved one takes its place. Client data leaves or enters the
+ * page here, so it is recorded as the other files are; never a name, an amount or the file's name. */
+const planNoted = (sc: ScenarioState, action: 'saved' | 'loaded', now: () => string): ScenarioState =>
+  ({ ...sc, audit: [...sc.audit, { ...auditPlanEdit(now, { action, rows: sc.plan.rows.length }), id: `plan:${sc.audit.length + 1}` }] });
+
 /** W-190: the AIF sheet of the uploaded PMS/AIF performance file, standing in for AIF_PERF in section 7; null without one. */
 export function aifUploadedOf(monitors: AppState['monitors']): AifTable | null {
   return monitors['pms-aif']?.loaded?.blocks.AIF_PERF ?? null;
@@ -1019,11 +1053,12 @@ type SlideSource = { review: Review; vm: OverviewVM; logo: LogoAsset | null };
  * workbook made for one scope or overlap choice is never saved for another. W-118b2: `scope`, the scope's words and file part as
  * the deck has them (deckScopeOf), which the sheets and the file name read; the sheets read `overlap` (its chips are not read). */
 /** W-132: `scenario`, the plan as the workbook holds it: in the With Rebalancing mode only, null in Review Only (deckInputsOf). */
-type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; cioPages: CioPagesExport | null; /** CR-0052: the weighted analytics before and after the plan; null without a plan in the file. */ rebalancingAnalytics: RebalancingAnalytics | null; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice; scope: WorkbookScope; scenario: DeckScenario | null };
+type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; cioPages: CioPagesExport | null; /** CR-0052: the weighted analytics before and after the plan; null without a plan in the file. */ rebalancingAnalytics: RebalancingAnalytics | null; taxTransactions: TaxTransactionsInput | null /* CR-0069 */; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice; scope: WorkbookScope; scenario: DeckScenario | null };
 type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
 function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
   if (!s.review || !s.vm) return null;
-  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...ipsAuditOf(s), ...s.exportLog]) };
+  const report = reportRecordOf(s); // CR-0069: the accepted capital gains report in the Source Register, the Read Me and the Audit Log; none: as before
+  const review: Review = { ...s.review, sources: [...s.review.sources, ...report.sources], audit: renumberAudit([...s.review.audit, ...report.audit, ...planAuditOf(s), ...ipsAuditOf(s), ...s.exportLog]) };
   // W-89 (ticket check amendment 5): each source is built only for its own kind, so section 2's slide runs no observation.
   if (kind === 'pptx') return { review, vm: s.vm, logo: s.logo } satisfies SlideSource as FileSource[K];
   const inputs = deckInputsOf(s);
@@ -1037,6 +1072,7 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
     scope: workbookScopeOf(deckScopeOf({ review: s.review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey })),
     scenario: scenarioOfFile(s),
     rebalancingAnalytics: inputs?.scenario?.after ? rebalancingAnalytics(inputs, inputs.scenario.after, s.review.displayUnit) : null, // CR-0052
+    taxTransactions: taxTransactionsOf(s, aifUploadedOf(s.monitors)), // CR-0069
   } satisfies WorkbookSource as FileSource[K];
 }
 /** CR-0025: when the analyst changed anything of the profile, one entry: "<profile> profile, adjusted by the analyst" and each
@@ -1086,6 +1122,7 @@ const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
     cioPages: (c) => (c ? [c.scopeLabel, c.state.edits, c.state.ticks, c.stage2 ?? null, c.stage3 ?? null] : null),
     // CR-0052: the figures of the sheet (they follow from the plan, the performance and the score of an uploaded Screener pack)
     rebalancingAnalytics: (x) => (x ? [x.before, x.after, x.houses] : null),
+    taxTransactions: WHOLE, // CR-0069: the sheet's sales and figures (the year, the rates typed and the two files with them)
     // W-118b1: the scope key and the overlap choice in the deck's own form (its chips are not read)
     scopeKey: DECK_INPUT_IDENTITY.scopeKey, overlap: DECK_INPUT_IDENTITY.overlap,
     // W-118b2: the scope's words and file part by content (they follow from the key and the review, already above)
@@ -1119,6 +1156,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
   return {
     upload: emptyUpload(),
     match: null,
+    names: NO_CONFIRMED_NAMES, // CR-0075: a new family starts with no name confirmed
     performance: null,
     monitors: {},
     monitorKey: 0,
@@ -1133,6 +1171,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     exportLog: [],
     busy: null,
     irr: emptyIrr(0), // M3a returns (NB-03): a new family clears the IRR file
+    cg: emptyCg(0), // CR-0069: and the capital gains report
     lookthrough: NO_LOOKTHROUGH,
     scopeKey: 'family',
     overlap: NO_OVERLAP,
@@ -1208,6 +1247,11 @@ export function reviewBar(state: AppState): { logo: LogoAsset | null; familyLabe
     fileName: barFileName(state.upload),
   };
 }
+
+/** CR-0069 (V-262): the name of a client's file loses a PAN before the page keeps it, so no screen, deck, workbook or import
+ * report can show it. The vendor's monitors are not files of a client: their names stay as they are. */
+const withCleanName = (a: Action): Action =>
+  ('fileName' in a && a.type !== 'monitor-picked' && a.type !== 'monitor-unreadable' ? { ...a, fileName: cleanFileName(a.fileName) } : a);
 
 export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonly LogoAsset[]; screener?: ScreenerPort }): Store {
   let state = initialState(restoreLogo(deps.prefs, deps.logos), 0);
@@ -1361,8 +1405,26 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     for (const slot of Object.values(monitors)) if (slot?.loaded) Object.assign(o, slot.loaded.blocks);
     return o;
   };
-  /** The file's holdings matched (matching never blocks a file: on any failure they stay unmatched). */
-  const matched = (loaded: LoadedBaseFile, monitors: AppState['monitors']): { loaded: LoadedBaseFile; report: MatchReport | null } => {
+  /** CR-0075: the two files as they were read, by the file in use (its fund names respelt, its holdings matched): a confirmed name
+   * always starts from them, so that it can be taken back. */
+  const asRead = new WeakMap<object, unknown>();
+  const readOf = <T extends object>(inUse: T): T => (asRead.get(inUse) as T | undefined) ?? inUse;
+  /** The transactions file of a state with the confirmed names. */
+  const irrNamed = (s: AppState): AppState => {
+    if (s.irr.loaded === null) return s;
+    const read = readOf(s.irr.loaded), irr = transactionsRespelt(read.irr, s.names), loaded = irr === read.irr ? read : { ...read, irr };
+    if (loaded === s.irr.loaded) return s;
+    if (loaded !== read) asRead.set(loaded, read);
+    return { ...s, irr: { ...s.irr, loaded } };
+  };
+  /** The file's holdings matched, each under its confirmed name (matching never blocks a file: on any failure they stay unmatched). */
+  const matched = (read: LoadedBaseFile, monitors: AppState['monitors'], names: ConfirmedNames): { loaded: LoadedBaseFile; report: MatchReport | null } => {
+    const holdings = withConfirmedNames(read.base.holdings, names);
+    const m = matchedFile(holdings === read.base.holdings ? read : { ...read, base: { ...read.base, holdings: [...holdings] } }, monitors);
+    if (m.loaded !== read) asRead.set(m.loaded, read);
+    return m.report?.near ? { ...m, report: { ...m.report, near: notConfirmed(m.report.near, names) } } : m;
+  };
+  const matchedFile = (loaded: LoadedBaseFile, monitors: AppState['monitors']): { loaded: LoadedBaseFile; report: MatchReport | null } => {
     if (!deps.wiring.matchHoldings) return { loaded, report: null };
     try {
       return deps.wiring.matchHoldings(loaded, overridesOf(monitors));
@@ -1441,7 +1503,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   /** After a monitor changes: the loaded file matched again against the data now in use. */
   const rematch = (s: AppState): AppState => {
     if (!s.upload.loaded) return s;
-    const m = matched(s.upload.loaded, s.monitors);
+    const m = matched(readOf(s.upload.loaded), s.monitors, s.names);
     return recompute({ ...s, upload: { ...s.upload, loaded: m.loaded }, match: m.report });
   };
 
@@ -1454,7 +1516,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       return { ...s, upload: { ...s.upload, stage: 'upload', loaded: null, error: { kind: 'review-failed', message: messageOf(err) } }, review: null, vm: null, performance: null };
     }
     if (isLoadError(result)) return { ...s, upload: { ...s.upload, stage: 'upload', loaded: null, error: result }, match: null, review: null, vm: null, performance: null };
-    const m = matched(result, s.monitors);
+    const m = matched(result, s.monitors, s.names);
     return { ...s, upload: { ...s.upload, stage: 'validate', loaded: m.loaded, error: null }, match: m.report, review: null, vm: null, performance: null };
   };
 
@@ -1481,7 +1543,8 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   };
   const recompute = (s: AppState): AppState => (accepted(s) ? compute(s) : s);
 
-  const dispatch = (a: Action): void => {
+  const dispatch = (taken: Action): void => {
+    const a = withCleanName(taken);
     switch (a.type) {
       case 'file-picked': {
         session += 1;
@@ -1787,8 +1850,29 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       }
       // M3a returns (NB-03)
       case 'irr-picked': case 'irr-unreadable': case 'irr-accept': case 'irr-remove':
-        set(irrReduce(state, a, deps.wiring));
+        set(irrNamed(irrReduce(state, a, deps.wiring)));
         return;
+      // CR-0069: the capital gains report (ui/cg-state.ts)
+      case 'cg-picked': case 'cg-unreadable': case 'cg-accept': case 'cg-remove': case 'cg-repeat': case 'cg-year': {
+        const cg = cgReduce(state, a, baseAccepted(state), deps.wiring.loadCgFile);
+        if (cg !== state.cg) set({ ...state, cg });
+        return;
+      }
+      // CR-0075: a click on one of the nearest names of the lists, and its taking back. The names reach both files before anything reads them.
+      case 'fund-name': case 'fund-name-back': {
+        const loaded = state.upload.loaded, near = a.type === 'fund-name' ? state.match?.near?.find((n) => n.id === a.id) : undefined;
+        const offer = near?.offers.find((o) => o.key === (a.type === 'fund-name' ? a.key : ''));
+        if (!loaded || (a.type === 'fund-name' ? !near || !offer : !Object.hasOwn(state.names, a.id))) return;
+        const names = { ...state.names };
+        if (near && offer) names[a.id] = confirmedName(near, offer, loaded.base.holdings); else delete names[a.id];
+        const holdings = near ? near.holdingIds.length : readOf(loaded).base.holdings.filter((h) => nameId(h.instrumentName) === a.id).length;
+        const m = matched(readOf(loaded), state.monitors, names), entry = auditFundName(deps.wiring.now, { action: near ? 'confirmed' : 'taken-back', holdings });
+        set(recompute(irrNamed({
+          ...state, names, upload: { ...state.upload, loaded: m.loaded }, match: m.report, exportLog: [...state.exportLog, { ...entry, id: `edit:${state.exportLog.length + 1}` }],
+          cost: { ...state.cost, overrides: ratiosRenamed(state.cost.overrides, loaded.base.holdings, m.loaded.base.holdings) },
+        })));
+        return;
+      }
     }
   };
 
@@ -1815,7 +1899,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     try {
       const result = slide
         ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same, clickMode) // W-109b (D7): the mode read at the click, as the audit entry's
-        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), ...(book!.cioPages ? { cioPages: book!.cioPages } : {}), mode: book!.mode, scope: book!.scope, overlap: { selected: book!.overlap.selected, thresholdPct: book!.overlap.thresholdPct }, ...rebalancingOfBook(book!) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
+        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), ...(book!.cioPages ? { cioPages: book!.cioPages } : {}), mode: book!.mode, scope: book!.scope, overlap: { selected: book!.overlap.selected, thresholdPct: book!.overlap.thresholdPct }, ...rebalancingOfBook(book!), ...(book!.taxTransactions ? { taxTransactions: book!.taxTransactions } : {}) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
       if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; the Downloads panel shows the message
       if (same()) {
         // W-106 (KI-421a; ticket check 8 W-106 amendment 3): the entry names the mode the file was made in, read at the click.
@@ -1916,6 +2000,24 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     cvs: cvsOf,
     scenarioOutcome: () => scenarioOutcomeOf(state, fundList()),
     scenarioStatus: () => scenarioStatusOf(state, fundList()),
+    // CR-0073: the plan saved to a file, and a saved one loaded
+    savePlan: () => {
+      const s = state;
+      if (!s.review || s.scenario.plan.rows.length === 0 || !deps.wiring.savePlanFile) return null;
+      const review = planReviewOf(s.review), fileName = planFileName(review.asOn);
+      deps.wiring.savePlanFile(planFileText(s.scenario.plan, review, { app: s.review.build.buildId, saved: deps.wiring.now(), profile: profileNameOf(s.ipsProfile), tax: s.tax }), fileName);
+      set({ ...state, scenario: planNoted(state.scenario, 'saved', deps.wiring.now) });
+      return fileName;
+    },
+    loadPlan: (load) => {
+      if (!state.review) return;
+      set({ ...state, scenario: planNoted(state.scenario, 'loaded', deps.wiring.now) });
+      dispatch({ type: 'plan-replace', rows: load.rows });
+      dispatch({ type: 'plan-cash', on: load.cash });
+      const profile = profileNamed(load.profile);
+      if (profile !== null) dispatch({ type: 'ips-profile', profile });
+      if (load.tax.length > 0) dispatch({ type: 'tax-choice', choice: withSavedTax(state.tax, load.tax) });
+    },
     applyAiDraft: () => {
       const P = state.aiAnalyst;
       if (!state.review || !P || !P.ok) return null;
@@ -1938,6 +2040,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     exportDeck: () => runExport('pptx'),
     exportWorkbook: () => runExport('xlsx'),
     downloadIrrTemplate: () => deps.wiring.downloadIrrTemplate?.(), // PLAN-05 (NB-03)
+    downloadCgTemplate: () => deps.wiring.downloadCgTemplate?.(), // CR-0069
     downloadBaseTemplate: () => deps.wiring.downloadBaseTemplate?.(), // the Templates group (NB-05)
     downloadClientTemplate: (kind) => deps.wiring.downloadClientTemplate?.(kind), // W-190
     ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener, packChanged),

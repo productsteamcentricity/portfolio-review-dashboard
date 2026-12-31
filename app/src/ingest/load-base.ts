@@ -9,6 +9,7 @@ import type { SourceFile } from '../model/source.ts';
 import type { LoadedBaseFile, LoadError } from '../model/review.ts';
 import { readWorkbook, WorkbookReadError } from './workbook.ts';
 import { BASE_FILE_PARSER_VERSION, parseBaseFile } from './base-file.ts';
+import { cleanFileName } from './capital-gains.ts';
 import { sha256Hex } from '../services/sha256.ts';
 import { missing } from '../engine/value.ts';
 import { STATUS } from '../model/status.ts';
@@ -37,7 +38,7 @@ export function loadBaseFile(
   const base = parseBaseFile(wb, { sourceId, now: opts.now, ...(opts.answers ? { answers: opts.answers } : {}) });
   const source: SourceFile = {
     id: sourceId,
-    fileName,
+    fileName: cleanFileName(fileName), // a PAN in the file's own name is never kept
     role: 'base-file',
     class: 'N',
     asOn: missing(STATUS.NOT_AVAILABLE, 'a base file carries no date'),

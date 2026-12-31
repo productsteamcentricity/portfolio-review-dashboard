@@ -28,7 +28,7 @@ import { slideProse } from '../prose.ts';
 import type { Box } from '../units.ts';
 import type { TableRowKind } from '../table-style.ts';
 import { formatIndian } from '../../../views/format.ts';
-import { PLAN_TAX, type PlanTaxVM } from '../../../views/plan-tax-vm.ts';
+import { NO_MARGINAL_RELIEF, PLAN_TAX, type PlanTaxVM } from '../../../views/plan-tax-vm.ts';
 import { stagesAlone, type PlanStagesVM, type StageCompareLine } from '../../../views/plan-stages-vm.ts'; // CR-0067, D529
 import { planTaxLines, planTaxPrinted, type PlanTaxPrinted } from '../../../views/plan-tax-detail.ts';
 import { drawBullets, fitBullets, type BulletPage, type RichBullet } from './C-44-portfolio-observations.ts';
@@ -110,7 +110,8 @@ export function renderC39(pptx: PptxPresentation, vm: TaxOn, opts: { logo: Logo 
   const header = PLAN_TAX.heads.map(slideProse), rows = c39Lines(vm);
   const ways = opts.stages && opts.stages.lines.length > 0 ? opts.stages : null;
   // D529: in a deck without What to Sell, and When the two ways have their basis here, in that slide's words, after the slide's own paragraphs
-  const paragraphs = [...vm.paragraphs, ...(ways?.alone ? ways.notes.map((p) => ({ ...p, id: `stages-${p.id}` })) : [])].map((p) => ({ id: p.id as string, lead: slideProse(p.lead), text: slideProse(p.text) }));
+  const once = vm.paragraphs.some((p) => p.text.includes(NO_MARGINAL_RELIEF)); // D548: said once on this slide, in its own paragraph on the surcharge
+  const paragraphs = [...vm.paragraphs, ...(ways?.alone ? ways.notes.map((p) => ({ ...p, id: `stages-${p.id}`, text: once ? p.text.replace(` ${NO_MARGINAL_RELIEF}`, () => '') : p.text })) : [])].map((p) => ({ id: p.id as string, lead: slideProse(p.lead), text: slideProse(p.text) }));
   const head = L.heading + 3, w = CONTENT_AREA.w;
   const foot = deckFootnote(vm.foot.map(slideProse), measure);
   const last = rows[rows.length - 1]!;

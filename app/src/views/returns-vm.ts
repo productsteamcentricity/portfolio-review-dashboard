@@ -61,9 +61,12 @@ export type ReturnsContributionRow = {
   xirr: Figure;
   /** Allocation x XIRR in percentage points; its display ends in " pp" ("1.23 pp"). */
   contribution: Figure;
-  /** CR-0036: a laggard's XIRR less its benchmark XIRR in percentage points ("-1.23 pp"), or its 3Y or 1Y return less its
-   * category benchmark's, which the text names ("-1.23 pp (3Y)"); on the laggards' rows only. */
+  /** CR-0036: a laggard's return less its benchmark's in percentage points ("-1.23 pp"), on the list's one basis (CR-0072); on the laggards' rows only. */
   against?: Figure;
+  /** CR-0072: on a laggard that is a contributor too: why it is in both lists. */
+  reason?: string;
+  /** CR-0072: how many holdings the line brings together, where they are several (a fund's folios and plans). */
+  holdings?: number;
   /**
    * W-56c N1: where the line's XIRR comes from (engine/returns/scope.ts step 6, D11): 'irr' when every holding of the line
    * has flows in the transactions file (their transaction XIRR), 'base' when none has (the base file's XIRR), 'mixed' when
@@ -79,6 +82,8 @@ export type ReturnsList = {
   rows: ReturnsContributionRow[];
   /** CR-0036: the head of the last column: the contribution, or a laggard's return against its benchmark. */
   lastHead: string;
+  /** CR-0072: the laggards' one basis: XIRR less benchmark XIRR since purchase, or the 3Y return less the category benchmark's. */
+  basis?: 'xirr' | '3Y';
   /** The sentence shown when the list has no line. */
   emptyText: string;
 };
@@ -126,7 +131,7 @@ export type ReturnsScopeVM = {
    * ranked."; absent when none is left out or no line is ranked. */
   notRankedText?: string;
   /** CR-0039: the lines the laggards' ranking leaves out (CR-0036), as a slide says it: "Laggards: 1 liquid or overnight fund and 2
-   * index funds or ETFs are not ranked."; absent when none is. */
+   * index funds or ETFs are not ranked."; absent when none is. "No such figure" in it is the one of the slide's sentence on the basis (CR-0072). */
   laggardsNotRankedText?: string;
   /** W-152 (D152): the engine's Contributions.base where no contribution prints ('zero' or 'negative'); absent at a positive total. */
   contributionBase?: 'zero' | 'negative';

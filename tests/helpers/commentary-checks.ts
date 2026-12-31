@@ -484,7 +484,7 @@ export function standingFaults(texts: readonly { at: string; text: string }[], c
     }
   }
   // CR-0058 (D424): the Contributors and Laggards slide too: its title rows and the sentence of a list with no line
-  for (const { text } of c.rows.filter((r) => r.slide === 'C-24' && /^(?:TOP \d+|No) /.test(r.text) && /contribut|benchmark/i.test(r.text))) if (!/since purchase|over the period marked/i.test(text)) bad.push(`C-24: no basis named: ${text}`);
+  for (const { text } of c.rows.filter((r) => r.slide === 'C-24' && /^(?:TOP \d+|No) /.test(r.text) && /contribut|benchmark/i.test(r.text))) if (!/since purchase|\b3Y return\b|over 3 years/i.test(text)) bad.push(`C-24: no basis named: ${text}`); // CR-0072: one basis for the list
   for (const a of said) for (const b of said) if (a.side === 'ahead' && b.side === 'behind' && plain(a.name) === plain(b.name) && a.basis === b.basis && a.plan === b.plan) bad.push(`${a.name}: ahead on ${a.at} and behind on ${b.at}, both on "${a.basis}"`);
   return [...new Set(bad)];
 }

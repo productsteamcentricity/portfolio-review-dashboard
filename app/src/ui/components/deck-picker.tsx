@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { deckInputsOf, exportGateOf, type AppState, type DeckDownload, type Store } from '../store.ts';
 import { REASON_NOT_BUILT } from '../../exports/pptx/deck-picker.ts';
-import { deckPickerScreen, deckPlanOf, type DeckDownloadVM, type PickerSectionVM } from '../../views/deck-picker-vm.ts';
+import { deckPickerScreen, deckPlanOf, NO_TRANSACTIONS_NOTE, type DeckDownloadVM, type PickerSectionVM } from '../../views/deck-picker-vm.ts';
 import { withTaxNote } from '../../exports/pptx/screen-deck.ts'; // CR-0066
 
 function downloadOf(d: DeckDownloadVM): DeckDownload {
@@ -55,7 +55,7 @@ export function DeckPicker({ store, state, open = true }: { store: Store; state:
     [inputs?.cio?.run ?? null, state.review, state.vm, state.performance, state.irr.vm, state.irr.returns, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.ipsProfile, state.deckNames, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error, state.fundScores ?? null, state.logo !== null,
       // CR-0066 (V-259): the plan, what follows from it and the AI Analyst's draft (the store's scenarioOfFile): without them the rows of the
       // With Rebalancing slides, and the line under Cost and Tax Impact, stayed those of the plan before an edit
-      inputs?.scenario?.fingerprint ?? null, state.afterPlan, state.aiAnalyst]); // W-176: taxOfDeck; CR-0052: fundScores; CR-0062: the logo page
+      inputs?.scenario?.fingerprint ?? null, state.afterPlan, state.aiAnalyst, state.cg]); // W-176: taxOfDeck; CR-0052: fundScores; CR-0062: the logo page; CR-0069: cg, the exemption and the losses of the capital gains report
   if (!plan || !state.vm) return null;
   const gate = exportGateOf(state);
   const vm = deckPickerScreen(plan, { overview: state.vm, picks: state.deckPicks, gate });
@@ -103,6 +103,7 @@ export function DeckPicker({ store, state, open = true }: { store: Store; state:
     <div class="deck-picker" id="deck-picker">
       <p id="deck-scope">{vm.scopeText}</p>
       {vm.markerText ? <p class="muted" id="deck-marker">{vm.markerText}</p> : null}
+      {state.irr.returns ? null : <p class="muted" id="deck-no-transactions">{NO_TRANSACTIONS_NOTE}</p>}
       <div class="actions">{main.map(button)}</div>
       <div id="deck-gate">
         {vm.blocked !== null ? <p class="gate-reason">{vm.blocked}.</p> : null}

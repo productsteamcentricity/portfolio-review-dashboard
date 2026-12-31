@@ -29,7 +29,7 @@ export function ContributionsTable({ id, list, unitHeader }: { id: string; list:
         <tbody>
           {list.rows.map((r) => (
             <tr key={r.key}>
-              <th scope="row">{r.label}</th>
+              <th scope="row">{r.label}{list.id === 'laggards' && r.reason ? <><br /><small class="muted">{r.reason}</small></> : null}</th>
               {r.cmv ? <FigureCell figure={r.cmv} /> : <td class="num" />}
               <FigureCell figure={r.allocation} />
               <FigureCell figure={r.xirr} />

@@ -28,7 +28,7 @@ import { CAP_SENTENCE, CAP_SENTENCE_DECK, deckCapSentence } from '../../../app/s
 import { overlapCountSentence } from '../../../app/src/views/overlap.ts';
 import { LT_DEBT_AVERAGE_BASIS, LT_DEBT_AVERAGE_BASIS_DECK, LT_DECK_REASONS, topThreeLabel } from '../../../app/src/views/lookthrough.ts';
 import { deckOverviewNotes } from '../../../app/src/views/notes.ts';
-import { buildHoldingsVM, xirrCaption } from '../../../app/src/views/holdings.ts';
+import { ABSOLUTE_NOTE_DECK, buildHoldingsVM, UNITS_SOLD, xirrCaption } from '../../../app/src/views/holdings.ts';
 import { applyHoldingReturns } from '../../../app/src/engine/returns/holding-returns.ts';
 import { holdingsWithoutFlowsText, refusedJoinsText } from '../../../app/src/views/returns.ts';
 import { fundWeightsLine } from '../../../app/src/observations/rules/div-03.ts';
@@ -164,8 +164,9 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     const returns = returnsForReview(applied, loaded.irr);
     const screen = buildHoldingsVM(applied, { returns }).clients[0]!;
     const deck = buildHoldingsVM(applied, { returns, deck: true }).clients[0]!;
-    assert.equal(screen.caption, xirrCaption('rows'));
-    assert.equal(deck.caption, xirrCaption('rows', true));
+    assert.equal(screen.caption, `${xirrCaption('rows')} ${UNITS_SOLD}`); // CR-0072
+    assert.equal(deck.caption, `${xirrCaption('rows', true)} ${UNITS_SOLD}`);
+    assert.deepEqual([UNITS_SOLD, ABSOLUTE_NOTE_DECK].flatMap((s) => formsOf(s)), []);
     const w1 = (file: string, bm: string) => `w: weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the ${file} file's XIRR; a holding whose transactions give none is left out; ${bm} the same way.`;
     assert.equal(deck.notes[0], w1('portfolio', 'benchmark XIRR'));
     assert.equal(screen.notes[0], w1('base', 'BMXIRR'));
@@ -216,7 +217,7 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     const review = reviewOf(w, fixtureById('syn-standard')).review;
     const deck = buildHoldingsVM(review, { deck: true }).clients[0]!;
     assert.deepEqual(deck.notes, ["w: weighted by market value, from the portfolio file's XIRR; benchmark XIRR the same way."]);
-    assert.equal(deck.caption, xirrCaption('base', true));
+    assert.equal(deck.caption, `${xirrCaption('base', true)} ${UNITS_SOLD}`); // CR-0072
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
   });
 });
