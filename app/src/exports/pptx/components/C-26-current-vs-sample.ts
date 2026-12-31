@@ -9,7 +9,7 @@
 // a chart of the allocation by asset class, current against sample (the group rows of the table). The footnote: the live
 // slide's "Illustrative projections ..." line.
 
-import { CVS, cvsSlideLead, type CvsVM } from '../../../views/cvs-vm.ts';
+import { CVS, unallocatedName, cvsSlideLead, type CvsVM } from '../../../views/cvs-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { CHART } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
@@ -63,7 +63,7 @@ export function c26AllocationRows(vm: Present): string[][] {
     for (const r of g.rows) rows.push([r.label, `${r.cells[0]!.text}%`, `${r.cells[1]!.text}%`, `${r.cells[2]!.text}%`, `${r.cells[3]!.text}%`, deckChange(r.deltaText)]);
   }
   const u = vm.unalloc;
-  if (u) rows.push([CVS.unallocated, u.caText, u.cr === null ? '—' : `${u.crText}%`, u.paText, u.pr === null ? '—' : `${u.prText}%`, deckChange(u.deltaText)]);
+  if (u) rows.push([unallocatedName(), u.caText, u.cr === null ? '—' : `${u.crText}%`, u.paText, u.pr === null ? '—' : `${u.prText}%`, deckChange(u.deltaText)]);
   rows.push([CVS.grand, vm.grand.currAlloc.replace(' ⚠', () => ''), vm.grand.currRet, vm.grand.propAlloc.replace(' ⚠', () => ''), vm.grand.propRet, '']);
   return rows.map((r) => r.map(c26Text));
 }
@@ -154,7 +154,7 @@ export function renderC26(pptx: PptxPresentation, source: CvsVM, opts: C26Option
     y += h + L.gap;
   }
 
-  const categories = [...vm.groups.map((g) => g.label), ...(vm.unalloc ? [CVS.unallocated] : [])].map(c26Text);
+  const categories = [...vm.groups.map((g) => g.label), ...(vm.unalloc ? [unallocatedName()] : [])].map(c26Text);
   const r2 = (v: number): number => Math.round(v * 100) / 100;
   const current = [...vm.groups.map((g) => r2(g.ca)), ...(vm.unalloc ? [vm.unalloc.ca] : [])];
   const sample = [...vm.groups.map((g) => r2(g.pa)), ...(vm.unalloc ? [vm.unalloc.pa] : [])];

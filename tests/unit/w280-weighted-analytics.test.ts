@@ -231,7 +231,7 @@ describe('the financial review of the sentences', () => {
     const x = side([{ ...cat('Mid Cap', 2, 5, 50), m: at({ alpha: [1.5, 0.6], beta: [0.9, 1] }) }], tot(2, { alpha: [1.5, 0.3], beta: [0.9, 1] }), []);
     const c = c54CategoryLines(x, false, 'crore')[0]!.cells;
     assert.deepEqual([c[7], c[9]], ['0.90', '1.50*']);
-    assert.match(c54Footnote(x, null, null).join(' '), /\* rests on a part of the line's value\./);
+    assert.match(c54Footnote(x, null, null).join(' '), /\* A marked figure rests on a part of its line's value only\./);
     const rows = rebalancingAnalyticsRows({ x: { before: x, after: x, composition: [], houses: { before: null, after: null } }, unit: 'crore', asOnText: null }).map((r) => r.map((v) => (v === null || typeof v !== 'object' ? v : (v as { v: unknown }).v)));
     const k = rebalancingAnalyticsHeads('crore').indexOf('Alpha %');
     assert.deepEqual(rows.filter((r) => r[0] === 'Coverage, % of value').map((r) => [r[1], r[2], r[k]]), [['Before', 'Equity: Mid Cap', 60], ['Before', 'Total portfolio', 30], ['After', 'Equity: Mid Cap', 60], ['After', 'Total portfolio', 30]]);

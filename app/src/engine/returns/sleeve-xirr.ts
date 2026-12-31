@@ -142,7 +142,7 @@ export function sleeveXirr(members: readonly Holding[], flows: HoldingFlowIndex 
 }
 
 export type TotalXirr = SleeveXirr & {
-  /** The side is an average by market value, marked (w); its share is in coverage or benchCoverage. */
+  /** The side is an average by market value, which a page marks and explains; its share is in coverage or benchCoverage. */
   fundAverage: boolean;
   benchAverage: boolean;
   /** Why an averaged side is not the transactions' figure; null where there is nothing to say (one holding, no report). */

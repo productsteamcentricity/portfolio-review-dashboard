@@ -168,7 +168,7 @@ describe('F3: with no Expense Ratio file the status gives the fee as the reason'
     const { inv } = await deckOf((p) => renderC46(p, 'C-46', page, OPTS));
     assert.ok(inv.slides.some((s) => s.shapes.some((o) => o.name === 'C-46 quality.tracking reasons' && o.text.includes(NO_FEE))), 'the slide');
     const sheet = cioStage2Sheet(b, NO_CIO, 'quality', 'Family');
-    assert.ok(JSON.stringify(sheet.rows).includes(`] ${NO_FEE[0]!.toLowerCase()}${NO_FEE.slice(1)}`), 'the sheet: the reason row');
+    assert.ok(JSON.stringify(sheet.rows).includes(`: ${NO_FEE[0]!.toLowerCase()}${NO_FEE.slice(1)}`), 'the sheet: the reason row');
   });
 });
 

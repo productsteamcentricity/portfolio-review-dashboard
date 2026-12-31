@@ -29,7 +29,7 @@ for (const n of ['MF_ER_TABLE', 'FUND_MGR', 'FUND_MGR_META', 'STOCK_RET', 'MF_RI
 const { performanceSourcesFrom } = await import('../../../app/src/data/performance-sources.ts');
 assert.ok(performanceSourcesFrom().BENCH);
 const { cioStage2OfState, cioStateOf, createStore, deckInputsOf } = await import('../../../app/src/ui/store.ts');
-const { cioStage2PageVM, s2DeckPage, STAGE2_IDS, S2_VISIBLE_COLUMNS } = await import('../../../app/src/views/cio-stage2-vm.ts');
+const { cioStage2PageVM, s2DeckPage, slideNotes, STAGE2_IDS, S2_VISIBLE_COLUMNS } = await import('../../../app/src/views/cio-stage2-vm.ts');
 const { cioEditOf } = await import('../../../app/src/views/cio-pages-vm.ts');
 const { C46_IDS, renderC46 } = await import('../../../app/src/exports/pptx/components/C-46-cio-reading.ts');
 const { cambria } = await import('../../../app/src/exports/pptx/measure.ts');
@@ -87,8 +87,10 @@ describe('C-46, C-48 and C-49 on sweep-1', () => {
         for (const g of got) assert.equal(g.rows[0]!.cells.length, t.visible, 'the screen\'s columns');
         assert.ok(t.visible <= S2_VISIBLE_COLUMNS);
         const body = got.flatMap((g) => g.rows.slice(1).map((r) => r.cells.map((c) => c.text)));
-        assert.deepEqual(body, t.rows.map((r) => r.cells.slice(0, t.visible).map((c) => (c.code ? `[${c.code}]` : c.text))), `${t.id}: every row, in order`);
-        if (t.notes.length > 0) assert.ok(inv.slides.some((s) => s.shapes.some((o) => o.name === `${id} ${t.id} reasons` && t.notes.every((x) => o.text.includes(x.text)))), 'the reasons once under the table');
+        assert.deepEqual(body, t.rows.map((r) => r.cells.slice(0, t.visible).map((c) => (c.code ? 'NA*' : c.text))), `${t.id}: every row, in order`);
+        // CR-0086: the reasons of the cells the slide shows, and no other
+        const own = slideNotes(t);
+        if (own.length > 0) assert.ok(inv.slides.some((s) => s.shapes.some((o) => o.name === `${id} ${t.id} reasons` && own.every((x) => o.text.includes(x.text)))), 'the reasons once under the table');
       }
       if (vm.charts.length > 0) assert.ok(inv.slides[0]!.charts.some((c) => c.name === `${id} chart` && c.embedding !== null) && inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text.includes(vm.charts[0]!.source.split(' Data as on ')[0]!), 'CR-0041: the chart\'s source is in the footnote');
       for (const s of inv.slides) {

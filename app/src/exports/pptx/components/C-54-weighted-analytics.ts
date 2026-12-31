@@ -31,6 +31,7 @@ import { formatIndian } from '../../../views/format.ts';
 import { drawBullets, fitBullets, type RichBullet } from './C-44-portfolio-observations.ts';
 import { SAME_FUND, type Paragraph } from '../../../commentary/rebalancing-analytics.ts';
 import { BROAD_INDEX, RETURN_LABEL, SHARPE_LABEL, type AnalyticsFund, type AnalyticsRow, type AnalyticsSide, type FundMove, type WeightedFigure, type WeightedMetric } from '../../../views/weighted-analytics.ts';
+import { noted, withMark } from '../../../views/note-mark.ts';
 
 export const C54_ID = 'C-54';
 export const C54_PRE_ID = 'C-54:pre';
@@ -50,12 +51,12 @@ export const C54_LAYOUT = {
 export const C54_METRICS: ReadonlyArray<readonly [WeightedMetric, string]> = [
   ['score', 'Score %'], ['r1y', '1Y %'], ['r3y', '3Y %'], ['r5y', '5Y %'], ['beta', 'Beta'], ['sd', 'SD %'], ['alpha', 'Alpha %'], ['sortino', 'Sortino'], ['sharpe', 'Sharpe'], ['dc', 'Down Cap. %'], ['roll3y', '3Y Roll %'],
 ];
-/** Beside a figure that rests on a part of its line's value only; C54_NOTE says so. */
-export const PART_MARK = '*';
 /** D442: a fund the plan buys may be a mutual fund, and it is not on record: the footnotes of C-54:post and C-55. */
 export const FUNDS_NOT_KNOWN = `${DECK_EMPTY.unknown}: whether a fund the plan buys is a mutual fund is not on record.`;
+/** The note of the mark beside a figure that rests on a part of its line's value only. */
+export const PART_NOTE = noted("A marked figure rests on a part of its line's value only.");
 export const isPart = (f: WeightedFigure): boolean => formatIndian(f.covered * 100) !== '100.00';
-export const figureText = (f: WeightedFigure | null): string => (f === null ? DECK_EMPTY.none : `${formatIndian(f.v)}${isPart(f) ? PART_MARK : ''}`);
+export const figureText = (f: WeightedFigure | null): string => (f === null ? DECK_EMPTY.none : withMark(formatIndian(f.v), isPart(f)));
 const isRed = (t: string): boolean => /^-\d/.test(t);
 
 export type Line = { key: string; kind: TableRowKind; cells: string[]; name: string };
@@ -140,7 +141,8 @@ export function c54Footnote(side: AnalyticsSide, before: AnalyticsSide | null, a
   const dates = a.returnDates.map(deckDate).join(' and ');
   const risk = a.total.m.alpha ?? a.total.m.sharpe;
   return [
-    C54_METRICS.some(([k]) => has(k)) ? `Weighted: the funds' figures averaged by market value, not the portfolio's own figure; ${PART_MARK} rests on a part of the line's value.` : null,
+    C54_METRICS.some(([k]) => has(k)) ? `Weighted: the funds' figures averaged by market value, not the portfolio's own figure.` : null,
+    [side, ...(before ? [before] : [])].some((x) => [...x.a.rows, x.a.total].some((r) => C54_METRICS.some(([k]) => { const f = r.m[k]; return f !== null && isPart(f); }))) ? PART_NOTE : null,
     has('beta') || has('alpha') || has('dc') ? 'Beta, alpha and down capture are measured against the index of each fund\'s category, so an average mixes benchmarks.' : null,
     [...(asOnText ? [`Portfolio as on ${asOnText}`] : []), ...(dates ? [`returns to ${dates}, 3Y and 5Y a year`] : []), ...(risk && a.riskDate ? [`risk ratios over 3Y to ${a.riskDate}, equity funds only`] : [])].join('; ').replace(/^./, (c) => c.toUpperCase()).concat('.'),
     ...extra, // the money a plan leaves unplaced is said before anything that may be dropped

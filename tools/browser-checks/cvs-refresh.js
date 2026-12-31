@@ -4,7 +4,7 @@
              (renderRebal at once, rbRecalc after a pause, exports flush first),
              and cells typed into the CVS table survive a plan refresh;
      KI-067  each hybrid is split by its own equity sleeve; a hybrid with no
-             sleeve data, or a Fund-of-Funds, is shown as "Unallocated †" with
+             sleeve data, or a Fund-of-Funds, is shown as "Unallocated*" with
              a footnote. Its Exp. Return cells start blank and, while blank,
              the column's Grand Total return, inflation-adjusted return and
              valuations show "—" (OD-29); a typed return is used and survives
@@ -197,7 +197,7 @@
     return result([
       { name: 'Equity MF 84.08 / Debt MF 15.92 (shipped 96.82 / 3.18): ' + snap(1, 0, 'ca') + ' / ' + snap(0, 0, 'ca'), pass: near(snap(1, 0, 'ca'), 84.08) && near(snap(0, 0, 'ca'), 15.92) },
       { name: 'Grand Total current: 100.00% at 12.85% (shipped 13.77%): ' + JSON.stringify(g), pass: !!g && g[1] === '100.00%' && g[2] === '12.85%' },
-      { name: 'no Unallocated row when every hybrid has a sleeve', pass: !tableRow('Unallocated †') }
+      { name: 'no Unallocated row when every hybrid has a sleeve', pass: !tableRow('Unallocated*') }
     ]);
   }
 
@@ -213,15 +213,15 @@
     var TYPED = /The sample's Unallocated share follows the rebalancing plan and cannot be typed over/;
     var SHOWN = 'No return is assumed for it, so the current and sample expected returns and valuations are shown as —.';
     var WARN = 'The Current vs Sample slide shows — for the current and sample totals: no expected return is set for the unallocated share (Current vs Sample tab).';
-    var c = [], u = tableRow('Unallocated †'), g = tableRow('Grand Total'), ia = tableRowStarting('Inflation-Adjusted Return'), v3 = tableRow('Valuation After 3Y — Nominal');
+    var c = [], u = tableRow('Unallocated*'), g = tableRow('Grand Total'), ia = tableRowStarting('Inflation-Adjusted Return'), v3 = tableRow('Valuation After 3Y — Nominal');
     c.push({ name: 'Equity MF 80.00 / Debt MF 0.00: the unknown hybrid is not split (' + snap(1, 0, 'ca') + ' / ' + snap(0, 0, 'ca') + ')', pass: near(snap(1, 0, 'ca'), 80) && near(snap(0, 0, 'ca'), 0) });
-    c.push({ name: 'on screen: Unallocated † row 20.00% / [blank cell] / 20.00% / [blank cell] (' + JSON.stringify(u) + ')',
+    c.push({ name: 'on screen: Unallocated* row 20.00% / [blank cell] / 20.00% / [blank cell] (' + JSON.stringify(u) + ')',
       pass: !!u && u[1] === '20.00%' && u[3] === '20.00%' && !!unInput('cr') && unInput('cr').value === '' && !!unInput('pr') && unInput('pr').value === '' });
     c.push({ name: 'on screen: Grand Total 100.00% / — / 100.00% / — while the return is blank (' + JSON.stringify(g) + ')', pass: !!g && g[1] === '100.00%' && g[2] === '—' && g[3] === '100.00%' && g[4] === '—' });
     c.push({ name: 'on screen: inflation-adjusted return and 3Y valuation — (' + JSON.stringify([ia, v3]) + ')', pass: !!ia && ia[1] === '—' && ia[2] === '—' && !!v3 && v3[1] === '—' && v3[2] === '—' });
     c.push({ name: 'on screen: footnote names the fund, says the sample\'s share cannot be typed over and asks for the return',
       pass: /Unallocated: 1 hybrid holding \(Zzyzx Notional Balanced Hybrid Fund\(G\)\) has no equity \/ debt sleeve/.test(cvsText()) && TYPED.test(cvsText()) && NEED.test(cvsText()) });
-    var t = await capture(slideCvsOnly), r = slideRow(t, null, 'Unallocated †'), gt = slideRow(t, null, 'Grand Total');
+    var t = await capture(slideCvsOnly), r = slideRow(t, null, 'Unallocated*'), gt = slideRow(t, null, 'Grand Total');
     c.push({ name: 'slide: Unallocated row ' + JSON.stringify(r), pass: !!r && r[0] === '20.00%' && r[1] === '—' && r[2] === '20.00%' && r[3] === '—' && r[4] === '+0.00%' });
     c.push({ name: 'slide: Grand Total ' + JSON.stringify(gt && gt.slice(0, 4)), pass: !!gt && gt[0] === '100.00%' && gt[1] === '—' && gt[2] === '100.00%' && gt[3] === '—' });
     c.push({ name: 'slide: footnote says the totals are shown as — and carries no instruction to the analyst',
@@ -234,13 +234,13 @@
     typed = typeUn('pr', 9) && typed; await sleep(300);
     g = tableRow('Grand Total');
     c.push({ name: 'typed 9.00 into both Unallocated Exp. Return cells: Grand Total 13.00% / 13.00% (' + JSON.stringify(g) + ')', pass: typed && !!g && g[2] === '13.00%' && g[4] === '13.00%' });
-    t = await capture(slideCvsOnly); r = slideRow(t, null, 'Unallocated †'); gt = slideRow(t, null, 'Grand Total');
+    t = await capture(slideCvsOnly); r = slideRow(t, null, 'Unallocated*'); gt = slideRow(t, null, 'Grand Total');
     c.push({ name: 'slide: Unallocated 9.00% / 9.00%, Grand Total 13.00% / 13.00% (' + JSON.stringify([r, gt && gt.slice(0, 4)]) + ')',
       pass: !!r && r[1] === '9.00%' && r[3] === '9.00%' && !!gt && gt[1] === '13.00%' && gt[3] === '13.00%' && !t.some(function (x) { return NEED.test(x); }) });
     c.push({ name: 'export with both returns entered: no warning ("' + statusText() + '")', pass: /Slide downloaded/.test(statusText()) && !statusIsWarn() && !/no expected return is set/.test(statusText()) });
 
     await exitFund(/Zzyzx Notional Balanced/i);
-    u = tableRow('Unallocated †'); g = tableRow('Grand Total');
+    u = tableRow('Unallocated*'); g = tableRow('Grand Total');
     c.push({ name: 'plan exits the unknown hybrid: Unallocated 20.00% -> 0.00%, Sample Equity MF 100.00 (' + JSON.stringify(u) + ', ' + snap(1, 0, 'pa') + ')', pass: !!u && u[1] === '20.00%' && u[3] === '0.00%' && near(snap(1, 0, 'pa'), 100) });
     c.push({ name: 'the typed return survives the plan refresh: Grand Total 13.00% / 14.00% (' + JSON.stringify(g) + ', input ' + (unInput('cr') && unInput('cr').value) + ')',
       pass: !!unInput('cr') && unInput('cr').value === '9.00' && !!g && g[2] === '13.00%' && g[4] === '14.00%' });
@@ -254,10 +254,10 @@
     putBlob('file', workbook([['HDFC Large Cap Fund(G)', 'Large Cap Fund', 'Equity', 'HDFC', 8.0],
       ['ICICI Pru Income plus Arbitrage Omni FOF(G)', 'FoF Domestic', 'Hybrid', 'ICICI', 2.0]]), 'CVS_Check_FoF.xlsx');
     await loaded(2, 'the in-page workbook to load');
-    var u = tableRow('Unallocated †'), g = tableRow('Grand Total');
+    var u = tableRow('Unallocated*'), g = tableRow('Grand Total');
     return result([
       { name: 'Equity MF 80.00 / Debt MF 0.00 (' + snap(1, 0, 'ca') + ' / ' + snap(0, 0, 'ca') + '; 94.23 / 5.77 before the review)', pass: near(snap(1, 0, 'ca'), 80) && near(snap(0, 0, 'ca'), 0) },
-      { name: 'Unallocated † 20.00% / 20.00% (' + JSON.stringify(u) + ')', pass: !!u && u[1] === '20.00%' && u[3] === '20.00%' },
+      { name: 'Unallocated* 20.00% / 20.00% (' + JSON.stringify(u) + ')', pass: !!u && u[1] === '20.00%' && u[3] === '20.00%' },
       { name: 'Grand Total returns — until a return is entered (' + JSON.stringify(g) + ')', pass: !!g && g[2] === '—' && g[4] === '—' },
       { name: 'footnote names the FoF and says Fund-of-Funds are not looked through',
         pass: /ICICI Pru Income plus Arbitrage Omni FOF\(G\)\) has no equity \/ debt sleeve in the look-through data \(Fund-of-Funds are not looked through\)/.test(cvsText()) }

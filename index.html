@@ -2595,8 +2595,17 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     return {f:x,b:b,kind:X.same?null:(whole?"absolute":"annual")};
   }
   function rowsMark(k){ return k==="absolute"?"a":(k?"c":""); }   /* the mark beside such a figure, and what it means */
-  function rowsNote(marks,on){ return [marks.c?"c: XIRR (annualised) computed from the base file's purchase rows, to "+on+".":"",
-    marks.a?"a: absolute return (held under one year), and its benchmark the same way, computed from the base file's purchase rows, to "+on+".":""].filter(Boolean).join(" "); }
+  /* CR-0086: rows: every row of the table, {name, mark, total}; one note for each kind, naming its rows; a long list is "the marked ..." where the
+     other kind's rows are named */
+  function rowsNote(rows,on,what){
+    var items=rows.filter(function(r){ return !r.total; }), n=function(l,x){ return l.filter(function(r){ return r.name===x; }).length; };
+    var of=function(k){ var mine=items.filter(function(r){ return r.mark===k; }), o=[]; mine.forEach(function(r){ if(o.indexOf(r.name)<0) o.push(r.name); });
+      return o.map(function(x){ var i=n(mine,x), j=n(items,x); return i<j?x+" ("+i+" of "+j+" rows)":x; }).join(", "); };
+    var c=of("c"), a=of("a"), two=!!(c&&a), long=(two?"the other marked ":"the marked ")+what;
+    if(c.length>60&&c.length>=a.length) c=long; else if(a.length>60) a=long;
+    var tail=function(k){ var t=rows.filter(function(r){ return r.total&&r.mark===k; }).map(function(r){ return r.name; }); return t.length?"; the total "+(t.length>1?"rows ":"row ")+t.join(", "):""; };
+    return [c?"* XIRR (annualised) computed from the base file's purchase rows, to "+on+": "+c+tail("c")+".":"",
+      a?"* Absolute return (held under one year), and its benchmark the same way, computed from the base file's purchase rows, to "+on+": "+a+tail("a")+".":""].filter(Boolean); }
   /* CR-0056 (D384): the day a base file without a Valuation Date column was valued to, read from its own rows (L: pd, invR, mvR, x), for
      the XIRR above only and before any row is checked against it; app/src/engine/returns/rows-xirr.ts impliedDay is the same rule. A plain
      purchase gives its days as 365 x ln(market value / invested) / ln(1 + XIRR). Not asked: a row whose figure is its absolute return (it always
@@ -3184,6 +3193,31 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if(s.f==null&&s.b==null) s.why=s.bwhy=none(s.why,"an XIRR or a BMXIRR"); else if(s.f==null) s.why=none(s.why,"an XIRR"); else if(s.b==null) s.bwhy=none(s.bwhy,"a BMXIRR");
       return s;
     }
+    /* CR-0086: the notes of rows of several holdings. L: {lab: the row's name, s: its totalXirr}; what: the averaged rows in words; on: the client is in
+       the report. The rows shown on part of their value, with the share (CR-0028); the averages, why each is one, and the share it stands on where that
+       is not the whole (CR-0085); the rows with no figure, with the reason. */
+    function totalNotes(L,what,on){
+      var sv=[], n=0, aS=[], W={}, WO=[], N={}, NO=[], X={}, XO=[], B={}, BO=[], out=[];
+      var add=function(o,O,k,lab){ if(!o[k]){ o[k]=[]; O.push(k); } o[k].push(lab); };
+      var pct=function(c){ return c<0.01?"under 1%":Math.min(99,Math.floor(c*100+1e-9))+"%"; };
+      L.forEach(function(l){ var lab=l.lab, s=l.s; if(s.one) return;
+        /* round 2: the benchmark side named apart only when its share differs from the XIRR's */
+        var xp=(s.f!=null&&!s.xavg&&s.cov!=null&&s.cov<1)?sleevePct(s.cov,true):null, bp=(s.b!=null&&!s.bavg&&s.bc!=null&&s.bc<1)?sleevePct(s.bc,true):null;
+        if(xp!=null) sv.push(lab+(s.bavg?" XIRR":"")+" on "+xp+" of its value"+((bp!=null&&bp!==xp)?(" (BMXIRR on "+bp+")"):""));
+        else if(bp!=null) sv.push(lab+" BMXIRR on "+bp+" of its value");
+        if(s.xavg||s.bavg){ n++; var ax=(s.xavg&&s.cov<1)?pct(s.cov):null, ab=(s.bavg&&s.bc<1)?pct(s.bc):null;
+          if(ax!=null) aS.push(lab+" on "+ax+((s.bavg&&ab!==ax)?" (BMXIRR on "+(ab||"100%")+")":"")); else if(ab!=null) aS.push(lab+" BMXIRR on "+ab);
+          if(s.awhy) add(W,WO,s.awhy,lab+((s.xavg||s.f==null)&&(s.bavg||s.b==null)?"":s.xavg?" (XIRR only)":" (BMXIRR only)")); }
+        if(s.f==null&&s.b!=null) add(X,XO,s.why,lab); else if(s.f==null) add(N,NO,s.why,lab); else if(s.b==null) add(B,BO,s.bwhy,lab); });
+      if(sv.length) out.push("* XIRR and BMXIRR of the holdings with transactions only: "+sv.join("; ")+".");
+      if(n) out.push("* "+what+": "+(on?"averages weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way."+
+        (WO.length?" Not calculated from transactions for "+WO.map(function(w){ return W[w].join(", ")+": "+w; }).join("; ")+".":""):"XIRR and BMXIRR are averages of the base file's figures, weighted by market value."));
+      if(aS.length) out.push("* An average counts only what has a figure: "+aS.join("; ")+" of its value.");
+      NO.forEach(function(w){ out.push("XIRR/BMXIRR not available for "+N[w].join(", ")+": "+w+"."); });
+      XO.forEach(function(w){ out.push("XIRR not available for "+X[w].join(", ")+": "+w+"."); });
+      BO.forEach(function(w){ out.push("BMXIRR not available for "+B[w].join(", ")+": "+w+"."); });
+      return out;
+    }
 
     /* CR-0036 (item 8): a total of the Fund IRR sheet (portfolio, client, asset, product) whose holdings have transactions for under
        90% of their market value has no XIRR, as the client sheet's rows. Its holdings: those its instruments resolve to, and those
@@ -3346,25 +3380,17 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var outRows=[];
       /* KI-048: this client's IRR instruments that none of its holdings resolves to, placed by the IRR file's labels */
       var _px=irrPlace(cn,C2.rows,aM);
-      /* CR-0028: rows shown on part of their value, and rows not available by reason, for the client's note */
-      var _sv=[], _sn={}, _snO=[], _sb={}, _sbO=[];
-      var _aS=[], _aW={}, _aWO=[], _aN=0, _sx={}, _sxO=[];   /* CR-0085: averages on part of their value; why a row is one; how many; no XIRR but a BMXIRR */
-      var _aPct=function(c){ return c<0.01?"under 1%":Math.min(99,Math.floor(c*100+1e-9))+"%"; };
-      var _sNote=function(lab,s){ if(s.one) return;
-        /* round 2: the benchmark side named apart only when its share differs from the XIRR's */
-        var _xp=(s.f!=null&&!s.xavg&&s.cov!=null&&s.cov<1)?sleevePct(s.cov,true):null, _bp=(s.b!=null&&!s.bavg&&s.bc!=null&&s.bc<1)?sleevePct(s.bc,true):null;
-        if(_xp!=null) _sv.push(lab+(s.bavg?" XIRR":"")+" on "+_xp+" of its value"+((_bp!=null&&_bp!==_xp)?(" (BMXIRR on "+_bp+")"):""));
-        else if(_bp!=null) _sv.push(lab+" BMXIRR on "+_bp+" of its value");
-        if(s.xavg||s.bavg){ _aN++; var _ax=(s.xavg&&s.cov<1)?_aPct(s.cov):null, _ab=(s.bavg&&s.bc<1)?_aPct(s.bc):null;
-          if(_ax!=null) _aS.push(lab+" on "+_ax+((s.bavg&&_ab!==_ax)?" (BMXIRR on "+(_ab||"100%")+")":"")); else if(_ab!=null) _aS.push(lab+" BMXIRR on "+_ab);
-          if(s.awhy){ if(!_aW[s.awhy]){ _aW[s.awhy]=[]; _aWO.push(s.awhy); } _aW[s.awhy].push(lab+(s.xavg?"":" (BMXIRR only)")); } }
-        if(s.f==null&&s.b!=null){ if(!_sx[s.why]){ _sx[s.why]=[]; _sxO.push(s.why); } _sx[s.why].push(lab); }
-        else if(s.f==null){ if(!_sn[s.why]){ _sn[s.why]=[]; _snO.push(s.why); } _sn[s.why].push(lab); }
-        else if(s.b==null){ if(!_sb[s.bwhy]){ _sb[s.bwhy]=[]; _sbO.push(s.bwhy); } _sb[s.bwhy].push(lab); } };
+      var _sL=[], _sNote=function(lab,s){ _sL.push({lab:lab,s:s}); };   /* CR-0028, CR-0085: the total rows, for the client's notes (totalNotes) */
+      /* CR-0086: the same rule for each category of the base file, by asset class, then by value: a table of its own, no row of this one */
+      var _cats=[], _cL=[], _byCat=function(a,hs){ var g=Object.create(null), o=[];
+        hs.forEach(function(h){ var k=ws(h.category)||"Category not given"; if(!g[k]){ g[k]={k:k,cmv:0,hs:[]}; o.push(g[k]); } g[k].cmv+=h.cmvCr; g[k].hs.push(h); });
+        o.sort(function(x,y){ return y.cmv-x.cmv; }).forEach(function(c){ var s=totalXirr(c.hs), lab=a+" / "+c.k; _cL.push({lab:lab,s:s});
+          _cats.push({asset:a,category:c.k,path:lab,cmv:c.cmv, xirr:s.f!=null?s.f*100:null, bmxirr:s.b!=null?s.b*100:null, xcov:sleeveCov(s.cov,s.f), bcov:sleeveCov(s.bc,s.b),
+            xavg:!!s.xavg, bavg:!!s.bavg, mark:c.hs.length===1?rowsMark(c.hs[0].rowsXirr):""}); }); };
       assetOrder.concat(Object.keys(aM).filter(function(a){return assetOrder.indexOf(a)<0;}))
         .forEach(function(a){
           if(!aM[a])return; var A=aM[a];
-          var _va=totalXirr(A.hs); _sNote(a,_va);   /* CR-0028, CR-0085 */
+          var _va=totalXirr(A.hs); _sNote(a,_va); _byCat(a,A.hs);   /* CR-0028, CR-0085 */
           outRows.push({level:"asset",label:a,inv:A.ni?A.inv:null,cmv:A.cmv,gl:A.ni?A.gl:null,invMissing:A.im,
             alloc:A.cmv/ctot*100, xirr:_va.f!=null?_va.f*100:null, bmxirr:_va.b!=null?_va.b*100:null,
             xcov:sleeveCov(_va.cov,_va.f), bcov:sleeveCov(_va.bc,_va.b), xwhy:_va.why, bwhy:_va.bwhy, xavg:!!_va.xavg, bavg:!!_va.bavg});
@@ -3395,29 +3421,26 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       /* CR-0028 (rule 3: a blank, a footnote and the reason): the rows shown on part of their value with the share, and
          the rows with no figure with the reason */
       var covNote=null, _cn=[];
-      if(_sv.length) _cn.push("† XIRR/BMXIRR of the holdings with transactions only: "+_sv.join("; ")+".");
-      /* CR-0085: what (w) means, the part of the value an average stands on and, for a client with transactions, why it is one */
-      if(_aN){ var _on=!!irrCli(cn);
-        _cn.push("w: weighted by market value, from "+(_on?"the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out":"the base file's XIRR")+"; BMXIRR the same way."+(_on&&_aWO.length?" Not calculated from transactions for "+_aWO.map(function(w){ return _aW[w].join(", ")+": "+w; }).join("; ")+".":""));
-        if(_aS.length) _cn.push("† w averages only what has a figure: "+_aS.join("; ")+" of its value."); }
-      _snO.forEach(function(w){ _cn.push("XIRR/BMXIRR not available for "+_sn[w].join(", ")+": "+w+"."); });
-      _sxO.forEach(function(w){ _cn.push("XIRR not available for "+_sx[w].join(", ")+": "+w+"."); });
-      _sbO.forEach(function(w){ _cn.push("BMXIRR not available for "+_sb[w].join(", ")+": "+w+"."); });
+      var _on=!!irrCli(cn); _cn=totalNotes(_sL,"Total rows",_on);
       var _fg=C2.rows.filter(function(h){ return h.folioGap; }).length;
       if(_fg) _cn.push(_fg+" holding"+(_fg>1?"s are":" is")+" listed row by row as in the base file, each row with its own XIRR and BMXIRR: "+(_fg>1?"their":"its")+" rows state different ones, and one figure cannot be computed from their purchase dates and values to "+(_rowsOnText||"the portfolio date")+".");
       /* a row of one holding is that holding's own figure, mark and all */
-      var _lv={grand:0,asset:1,product:2,item:3}, _mk={};
-      outRows.forEach(function(r,i){ if(r.level==="item"){ if(r.mark) _mk[r.mark]=1; return; } if(r.level==="grand"){ if(C2.rows.length===1) r.mark=rowsMark(C2.rows[0].rowsXirr); return; }
+      var _lv={grand:0,asset:1,product:2,item:3};
+      outRows.forEach(function(r,i){ if(r.level==="item") return; if(r.level==="grand"){ if(C2.rows.length===1) r.mark=rowsMark(C2.rows[0].rowsXirr); return; }
         for(var k=i+1,n=0,m=""; k<outRows.length&&_lv[outRows[k].level]>_lv[r.level]; k++) if(outRows[k].level==="item"){ n++; m=outRows[k].mark; } if(n===1) r.mark=m; });
-      if(_mk.a||_mk.c) _cn.push(rowsNote(_mk,_rowsOnText));
+      /* CR-0086: xnote, bnote, inote: the XIRR, the BMXIRR, the invested value (with the gain and the absolute return) has a note, so a mark */
+      var _part=function(v,c){ return v!=null&&c!=null&&c<99.995; }, _marks=function(r){ r.xnote=!!(r.mark||r.xavg||_part(r.xirr,r.xcov)); r.bnote=!!(r.bavg||_part(r.bmxirr,r.bcov)); };
+      var _as=null; outRows.forEach(function(r){ _marks(r); r.inote=r.level!=="item"&&r.inv!=null&&!!r.invMissing; }); _cats.forEach(_marks);
+      var _rn=rowsNote(outRows.map(function(r){ if(r.level==="asset") _as=r.label; return {name:r.level==="product"?_as+" / "+r.label:r.label, mark:r.mark, total:r.level!=="item"}; }),_rowsOnText,"holdings"); _cn=_cn.concat(_rn);
       if(_cn.length) covNote=_cn.join(" ");
+      var _ctn=totalNotes(_cL,"Categories of several holdings",_on).concat(rowsNote(_cats.map(function(c){ return {name:c.path,mark:c.mark}; }),_rowsOnText,"categories"));
       /* KI-007 (rule 3: a blank, a footnote and a count): holdings without an invested value */
       var _f2=function(v){ return (Math.round(v*100)/100).toFixed(2); };
-      var invNote=C2.im?("‡ Invested value, gain/loss and absolute return count only the holdings that have an invested value: "+C2.im+" holding"+(C2.im>1?"s":"")+" without one ("+_f2(ctot?(ctot-C2.icmv)/ctot*100:0)+"% of CMV)."):null;
+      var invNote=C2.im?("* Invested value, gain/loss and absolute return count only the holdings that have an invested value: "+C2.im+" holding"+(C2.im>1?"s":"")+" without one ("+_f2(ctot?(ctot-C2.icmv)/ctot*100:0)+"% of CMV)."):null;
       /* KI-048 / KI-100: what the transaction-based figures include beyond the holdings, and what is blank, case by case */
       var irrNote=null;
       if(IRRO){
-        if(!irrCli(cn)){ var _jr=irrJoinOf(cn); irrNote=(_jr&&_jr.how==="refused")?("§ Not joined to a client in the IRR file: "+_jr.why+". Each holding's XIRR/BMXIRR is the base file's."):"§ No transactions for this client in the IRR file: each holding's XIRR/BMXIRR is the base file's."; }   /* KI-032, CR-0028 */
+        if(!irrCli(cn)){ var _jr=irrJoinOf(cn); irrNote=(_jr&&_jr.how==="refused")?("Not joined to a client in the IRR file: "+_jr.why+". Each holding's XIRR/BMXIRR is the base file's."):"No transactions for this client in the IRR file: each holding's XIRR/BMXIRR is the base file's."; }   /* KI-032, CR-0028 */
         else {
           var _nu=0,_ucmv=0,_nn=0; C2.rows.forEach(function(h){ var r=irrInstr(h); if(!r){ _nu++; _ucmv+=h.cmvCr; } else if(r.f==null||r.b==null) _nn++; });
           var _x=_px||{placed:0,unplaced:0,benchOnly:0,pIn:0,pOut:0,uIn:0,uOut:0}, _ext=_x.placed+_x.unplaced, _np=[];
@@ -3430,10 +3453,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
           if(_x.benchOnly) _np.push(_x.benchOnly+" benchmark series with no fund transactions "+(_x.benchOnly>1?"are":"is")+" in no row");
           if(_nu) _np.push(_pl(_nu,"holding","holdings")+" ("+_f2(ctot?_ucmv/ctot*100:0)+"% of CMV) "+(_nu>1?"match":"matches")+" no instrument in the IRR file and "+(_nu>1?"show":"shows")+" the base file's XIRR/BMXIRR");
           if(_nn) _np.push(_pl(_nn,"holding","holdings")+" whose XIRR or BMXIRR cannot be computed from "+(_nn>1?"their":"its")+" transactions or benchmark series, left blank");
-          if(_np.length) irrNote="§ Transaction-based XIRR/BMXIRR: "+_np.join("; ")+".";
+          if(_np.length) irrNote="Transaction-based XIRR/BMXIRR: "+_np.join("; ")+".";
         }
       }
-      return {name:cn, totalCMV:ctot, totalInv:C2.ni?C2.inv:null, rows:outRows, covNote:covNote, invMissing:C2.im, invNote:invNote, irrNote:irrNote, irrJoin:IRRO?((irrJoinOf(cn)||{}).how||null):null};   /* irrJoin: KI-032 */
+      return {name:cn, totalCMV:ctot, totalInv:C2.ni?C2.inv:null, rows:outRows, byCategory:{rows:_cats,notes:_ctn}, covNote:covNote, notes:_cn.concat(invNote||[],irrNote||[]), invMissing:C2.im, invNote:invNote, irrNote:irrNote, irrJoin:IRRO?((irrJoinOf(cn)||{}).how||null):null};   /* irrJoin: KI-032 */
     });
 
     /* ---- ANALYTICS (CMV-weighted, hybrid split, normalise last) ---- */
@@ -4224,8 +4247,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if(trackers) out.push(trackersNamed(trackers,holders)+(trackers===1?" is":" are")+" not ranked, as the gap to "+(trackers===1?"its":"their")+" own index is cost and tracking difference");
       if(notRanked) out.push(pl(notRanked,"line has","lines have")+" no return against a benchmark");
       var note="Laggards: "+(laggards.length?("ranked by XIRR less benchmark XIRR"+(laggards.some(function(x){ return x.basis!=="xirr"; })?", or by 3Y (else 1Y) return less the category benchmark where marked":"")+", furthest behind first"):"no line is behind its benchmark")+(out.length?("; "+out.join("; ")):"")+".";
-      var _mk={}; contributors.concat(laggards).forEach(function(x){ if(x.mark) _mk[x.mark]=1; });   /* CR-0056 */
-      if(_mk.a||_mk.c) note+=" "+rowsNote(_mk,_rowsOnText);
+      var _rn=rowsNote(contributors.concat(laggards.filter(function(x){ return !contributors.some(function(y){ return y.name===x.name; }); })),_rowsOnText,"figures"); if(_rn.length) note+=" "+_rn.join(" ");   /* CR-0056 */
       return { contributors: contributors, laggards: laggards, drags: drags, parked: parked, trackers: trackers, notRanked: notRanked, lagNote: note,
         lagEmpty: notRanked>0?"No ranked line is behind its benchmark.":"No line is behind its benchmark." };
     })();
@@ -4320,7 +4342,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       meta:{familyName:familyName, asOnDate:asOn, dataDates:DD},
       /* KI-007: Total Gain/Loss = CMV - invested, both over the holdings that have an invested value */
       unit:unit, totalCMV:totalCMV, totalInv:(rows.length>invMissing)?totalInv:null, totalGL:(rows.length>invMissing)?(invCmv-totalInv):null,
-      invMissing:invMissing, invNote:invMissing?("‡ Invested value and gain/loss total only the holdings that have an invested value: "+invMissing+" holding"+(invMissing>1?"s":"")+" without one ("+(Math.round((totalCMV?(totalCMV-invCmv)/totalCMV*100:0)*100)/100).toFixed(2)+"% of CMV)."):null,
+      invMissing:invMissing, invNote:invMissing?("* Invested value and gain/loss total only the holdings that have an invested value: "+invMissing+" holding"+(invMissing>1?"s":"")+" without one ("+(Math.round((totalCMV?(totalCMV-invCmv)/totalCMV*100:0)*100)/100).toFixed(2)+"% of CMV)."):null,
       holdings:rows, pooledXirr:pooledXirr, unmatched:unmatched,
       allocByDistributor:allocByDistributor, allocByClient:allocByClient,
       irr:irrTree, irrActive:!!IRRO, irrAsOn:irrAsOn, irrJoin:irrJoinCounts, irrCheck:irrCheck,
@@ -22831,9 +22853,9 @@ var __CIO_INSIGHTS = (() => {
     if(SHOW('asset')) (function(){
       var s = base("Asset Allocation");
       var kx=0.18, kw=2.14, kg=0.12;
-      kpi(s,kx,1.06,kw,model.unit.m(model.totalInv),"Invested Value"+(model.invMissing?"‡":""));   /* KI-007 */
+      kpi(s,kx,1.06,kw,model.unit.m(model.totalInv),"Invested Value"+(model.invMissing?"*":""));   /* KI-007 */
       kpi(s,kx+(kw+kg),1.06,kw,model.unit.m(model.totalCMV),"Current Market Value");
-      kpi(s,kx+2*(kw+kg),1.06,kw,model.unit.m(model.totalGL),"Total Gain / Loss"+(model.invMissing?"‡":""));   /* KI-007 */
+      kpi(s,kx+2*(kw+kg),1.06,kw,model.unit.m(model.totalGL),"Total Gain / Loss"+(model.invMissing?"*":""));   /* KI-007 */
       sectionLabel(s,"Allocation by Asset Class & Product",0.18,1.98,6.6);
       var head=[cell("Asset Class",{bold:true,color:"FFFFFF",fill:{color:C.black},align:"center"}),
                 cell("Investment Amount ("+model.unit.lab+")",{bold:true,color:"FFFFFF",fill:{color:C.black},align:"center"}),
@@ -22845,7 +22867,7 @@ var __CIO_INSIGHTS = (() => {
         var col2 = r.level==="grand"?"FFFFFF":C.black;
         var bold = (r.level!=="product");
         trows.push([cell(r.label,{bold:bold,color:col2,fill:{color:fill},align:"center"}),
-          cell(model.unit.t(r.inv)+((r.invMissing&&r.inv!=null)?"‡":""),{align:"center",color:col2,fill:{color:fill},bold:bold}),   /* KI-007 */
+          cell(model.unit.t(r.inv)+((r.invMissing&&r.inv!=null)?"*":""),{align:"center",color:col2,fill:{color:fill},bold:bold}),   /* KI-007 */
           cell(model.unit.t(r.cmv),{align:"center",color:col2,fill:{color:fill},bold:bold}),
           cell(r.pct.toFixed(2)+"%",{align:"center",color:col2,fill:{color:fill},bold:bold})]);
       });
@@ -22862,7 +22884,7 @@ var __CIO_INSIGHTS = (() => {
       s.addChart(pptx.ChartType.pie,[{name:"Liquidity",labels:model.liqPie.map(function(a){return a.name;}),values:model.liqPie.map(function(a){return Math.round(a.value*100)/100;})}],
         {x:7.05,y:4.42,w:6.2,h:2.1,chartColors:liqColors,showPercent:true,showLegend:true,legendPos:"b",legendFontFace:F,legendColor:C.black,legendFontSize:9,dataLabelFontFace:F,dataLabelColor:"FFFFFF",dataLabelFontSize:10,dataLabelFontBold:true});
       insight(s, INS.asset, 0.18, 5.95, 6.6, 0.92);
-      foot(s,"*Portfolio as on "+model.meta.asOnDate+"."+(model.invNote?" "+model.invNote:""));   /* KI-007 */
+      foot(s,"Portfolio as on "+model.meta.asOnDate+"."+(model.invNote?" "+model.invNote:""));   /* KI-007 */
     })();
 
     /* ---- 1b. DISTRIBUTOR / CLIENT ASSET ALLOCATION ---- */
@@ -22892,7 +22914,7 @@ var __CIO_INSIGHTS = (() => {
         var firstW=2.3, restW=(12.95-firstW)/(ncol-1), colW=[firstW]; for(var k=1;k<ncol;k++) colW.push(restW);
         var rh=Math.min(0.30, Math.max(0.17, 5.55/trows.length));
         s.addTable(trows,{x:0.18,y:1.05,w:12.95,colW:colW,rowH:rh,fontFace:F,valign:"middle",border:{type:"solid",color:"FFFFFF",pt:0.5}});
-        foot(s,"*Portfolio as on "+model.meta.asOnDate+". Current Market Value in "+model.unit.cap+".");
+        foot(s,"Portfolio as on "+model.meta.asOnDate+". Current Market Value in "+model.unit.cap+".");
         // CHART SLIDE (stacked column)
         var s2=base("ASSET ALLOCATION \u2013 "+levelTitle);
         var pal={Equity:"DBC8B2",Hybrid:"BFBFBF",Debt:"BD9568",Commodity:"808080"}, fb=["DBC8B2","BFBFBF","BD9568","808080","D9D9D9","BD9568"];
@@ -22902,7 +22924,7 @@ var __CIO_INSIGHTS = (() => {
           showLegend:true, legendPos:"b", legendFontFace:F, legendFontSize:10, legendColor:C.black,
           showValue:true, dataLabelFontFace:F, dataLabelFontSize:8, dataLabelFontBold:true, dataLabelColor:"000000", dataLabelFormatCode:'0.00"%"', catAxisLabelFontFace:F, catAxisLabelFontSize:9, catAxisLabelRotate:35,
           valAxisLabelFontFace:F, valAxisLabelFontSize:9, valAxisMinVal:0, valAxisMaxVal:100, valAxisMajorUnit:25, showValAxisTitle:true, valAxisTitle:"% of CMV", valAxisTitleFontFace:F, valAxisTitleFontSize:10});
-        foot(s2,"*Portfolio as on "+model.meta.asOnDate+". Each bar = one "+levelTitle.toLowerCase().replace(" level","")+", stacked by asset class (% of CMV).");
+        foot(s2,"Portfolio as on "+model.meta.asOnDate+". Each bar = one "+levelTitle.toLowerCase().replace(" level","")+", stacked by asset class (% of CMV).");
       }
       if(SHOW('distalloc')) allocSlides(model.allocByDistributor, "DISTRIBUTOR LEVEL");
       if(SHOW('clalloc')) allocSlides(model.allocByClient, "CLIENT LEVEL");
@@ -22948,13 +22970,13 @@ var __CIO_INSIGHTS = (() => {
           if(c.key==="name") return cell((r.level==="item"?"   ":"")+r.label,{fill:{color:fill},color:fg,bold:bold});
           if(c.key==="dist") return tc(r.level==="item"?(r.dist||""):"");
           if(c.key==="pdate") return tc(r.level==="item"?(r.pdate||""):"");
-          if(c.key==="inv") return mc(r.inv,(r.level!=="item"&&r.invMissing)?"‡":"");   /* KI-007 */
+          if(c.key==="inv") return mc(r.inv,r.inote?"*":"");   /* KI-007 */
           if(c.key==="cmv") return mc(r.cmv);
-          if(c.key==="gl") return mc(r.gl,(r.level!=="item"&&r.invMissing)?"‡":"");   /* KI-007 */
+          if(c.key==="gl") return mc(r.gl,r.inote?"*":"");   /* KI-007 */
           if(c.key==="alloc") return pc(r.alloc);
-          if(c.key==="xirr") return pc(r.xirr,(r.mark?" ("+r.mark+")":r.xavg?" (w)":"")+((r.level!=="item"&&r.xcov!=null&&r.xcov<99.995)?"\u2020":""),r.level!=="item"?"NA":"");   /* KI-006 */
-          if(c.key==="bmxirr") return pc(r.bmxirr,(r.bavg?" (w)":"")+((r.level!=="item"&&r.bcov!=null&&r.bcov<99.995)?"\u2020":""),r.level!=="item"?"NA":"");   /* KI-006 */
-          if(c.key==="absret") return pc((r.inv!=null&&!isNaN(r.inv)&&r.inv!==0)?(r.gl/r.inv*100):null,(r.level!=="item"&&r.invMissing)?"‡":"");   /* KI-007 */
+          if(c.key==="xirr") return pc(r.xirr,r.xnote?"*":"",r.level!=="item"?"NA":"");   /* KI-006 */
+          if(c.key==="bmxirr") return pc(r.bmxirr,r.bnote?"*":"",r.level!=="item"?"NA":"");   /* KI-006 */
+          if(c.key==="absret") return pc((r.inv!=null&&!isNaN(r.inv)&&r.inv!==0)?(r.gl/r.inv*100):null,r.inote?"*":"");   /* KI-007 */
           return cell("",{fill:{color:fill},color:fg,bold:bold});
         });
       }
@@ -22962,7 +22984,7 @@ var __CIO_INSIGHTS = (() => {
       var itemRows = cl.rows.filter(function(r){return r.level!=="grand";});
       var _wsum=cols.reduce(function(a,c){return a+(CZW[c.key]||1.1);},0), _wf=12.97/_wsum;
       var colW=cols.map(function(c){ return (CZW[c.key]||1.1)*_wf; });
-      /* KI-006 / KI-007 / KI-048: the †, ‡ and § notes can run to several lines. When a client has any, the
+      /* KI-006 / KI-007 / KI-048: the notes can run to several lines. When a client has any, the
          footer caption and its notes share one box sized to their text, bottom-anchored on the one-line
          footer's own bottom edge (7.18), so a line more than estimated grows upward, never into the black band
          at 7.23. Measured on a PowerPoint render (8pt Cambria italic, 12.93 in box): about 262 characters and
@@ -22972,7 +22994,7 @@ var __CIO_INSIGHTS = (() => {
          the header and the grand total. Without notes the layout is unchanged: 13 rows, the one-line footer. */
       var HF_CPL=220, HF_LH=0.14, HF_ROW=0.40;
       var _hn=[cl.covNote,cl.invNote,cl.irrNote].filter(Boolean);
-      var _hc="*Allocation re-based to "+cl.name+"'s portfolio (CMV "+model.unit.m(cl.totalCMV)+"). "+(model.irrActive?("XIRR/BMXIRR transaction-based (as on "+model.irrAsOn+"); a row of several holdings, the Grand Total included, is the XIRR of their pooled transactions, an average (w) below 90% cover."):"XIRR/BMXIRR: each holding's is the base file's; a row of several holdings, the Grand Total included, is their average weighted by market value (w).")+" Portfolio as on "+model.meta.asOnDate+".";
+      var _hc="Allocation re-based to "+cl.name+"'s portfolio (CMV "+model.unit.m(cl.totalCMV)+"). "+(model.irrActive?("XIRR/BMXIRR transaction-based (as on "+model.irrAsOn+"); a row of several holdings, the Grand Total included, is the XIRR of their pooled transactions, an average weighted by market value below 90% cover."):"XIRR/BMXIRR: each holding's is the base file's; a row of several holdings, the Grand Total included, is their average weighted by market value.")+" Portfolio as on "+model.meta.asOnDate+".";
       var _hh=_hn.length?([_hc].concat(_hn).reduce(function(s,t){ return s+Math.ceil(t.length/HF_CPL); },0)*HF_LH+0.1):0;
       var per=_hn.length?Math.max(3,Math.min(13,Math.floor((7.18-_hh-1.12)/HF_ROW+1e-9)-2)):13, pages=Math.ceil(itemRows.length/per);
       for (var p=0;p<pages;p++){
@@ -23034,7 +23056,7 @@ var __CIO_INSIGHTS = (() => {
 
     if (SHOW('analytics') && model.equityAnalytics.hasData){
       analyticsEquitySlide(model.equityAnalytics, "Portfolio Analytics — Equity",
-        "*Analytics as on "+model.meta.dataDates.analytics+". Equity sleeve weighted by holding CMV; block sums to 100.00%. "+model.equityAnalytics.uniqueStockNote,
+        "Analytics as on "+model.meta.dataDates.analytics+". Equity sleeve weighted by holding CMV; block sums to 100.00%. "+model.equityAnalytics.uniqueStockNote,
         INS.equity);
     }
 
@@ -23042,7 +23064,7 @@ var __CIO_INSIGHTS = (() => {
     if (SHOW('analytics') && model.debtAnalytics.hasData){
       var _da0=model.debtAnalytics;
       analyticsDebtSlide(_da0, "Portfolio Analytics — Debt",
-        "*Analytics as on "+model.meta.dataDates.analytics+". Issuers & ratings weighted by holding CMV. "+_da0.basis+(_da0.directNote?" "+_da0.directNote:""));
+        "Analytics as on "+model.meta.dataDates.analytics+". Issuers & ratings weighted by holding CMV. "+_da0.basis+(_da0.directNote?" "+_da0.directNote:""));
     }
 
     /* ---- 5. OVERLAP MATRIX (dark navy + gold gradient, full fund-name rows like the Playbook) ---- */
@@ -23190,7 +23212,7 @@ var __CIO_INSIGHTS = (() => {
             trows.push([ cell(x.name,{align:'left',fontSize:9.5,color:C.black,bold:true}),
               cell(U.t(x.cmv),{align:'center',fontSize:9.5,color:C.black}),
               cell(pctC(x.alloc),{align:'center',fontSize:9.5,color:C.black}),
-              cell(x.fund==null&&x.fundText?x.fundText:pctC(x.fund)+(x.mark?' ('+x.mark+')':''),{align:'center',fontSize:9.5,color:C.black}),   /* CR-0056 */
+              cell(x.fund==null&&x.fundText?x.fundText:pctC(x.fund)+(x.mark?'*':''),{align:'center',fontSize:9.5,color:C.black}),   /* CR-0056 */
               cell(lag?gapC(x):pctC(x.contrib),{align:'center',fontSize:9.5,bold:true,color:cc}) ]);
           });
         } else { trows.push([cell(emptyTxt,{align:'center',fontSize:9.5,color:'888888',colspan:5})]); }
@@ -23202,7 +23224,7 @@ var __CIO_INSIGHTS = (() => {
         {x:tx,y:1.20,w:11.30,colW:colW,rowH:0.34,fontFace:F,fontSize:9.5,valign:'middle',border:{type:'solid',color:C.greyL,pt:0.75}});
       sx.addTable(buildTbl(cl.laggards,'TOP 5 LAGGARDS (Against Benchmark)','931621','FFFFFF',cl.lagEmpty||'No laggards to show.',true),
         {x:tx,y:4.18,w:11.30,colW:colW,rowH:0.34,fontFace:F,fontSize:9.5,valign:'middle',border:{type:'solid',color:C.greyL,pt:0.75}});
-      foot(sx,'*Contributors ranked by contribution (% Allocation × Fund XIRR). '+(cl.lagNote?cl.lagNote+' ':'')+(model.irrActive?('Transaction-based XIRR as on '+(model.irrAsOn||'—')+'.'):'XIRR from the base file.')+' Portfolio as on '+model.meta.asOnDate+'.');
+      foot(sx,'Contributors ranked by contribution (% Allocation × Fund XIRR). '+(cl.lagNote?cl.lagNote+' ':'')+(model.irrActive?('Transaction-based XIRR as on '+(model.irrAsOn||'—')+'.'):'XIRR from the base file.')+' Portfolio as on '+model.meta.asOnDate+'.');
     })();
     if(SHOW_ANY(['cvs','mfanalysis','rebal','rebalhold','postan','rbovlp','rbimpact'])) sectionDivider('rebal');
 
@@ -23274,7 +23296,7 @@ var __CIO_INSIGHTS = (() => {
         if(_upa>0) prTot=(_upr==null)?null:prTot+_upa*_upr/10000;
         var _uO={fill:{color:'FFF8E1'},valign:'middle',fontFace:F,fontSize:7,border:{pt:0.3,color:'D9D9D9'}};
         tblRows.push([
-          {text:'Unallocated †',                         options:Object.assign({},_uO,{align:'left',bold:true})},
+          {text:'Unallocated*',                          options:Object.assign({},_uO,{align:'left',bold:true})},
           {text:_uca.toFixed(2)+'%',                     options:Object.assign({},_uO,{align:'center'})},
           {text:(_ucr==null?'—':_ucr.toFixed(2)+'%'),    options:Object.assign({},_uO,{align:'center'})},
           {text:_upa.toFixed(2)+'%',                     options:Object.assign({},_uO,{align:'center'})},
@@ -23510,7 +23532,7 @@ var __CIO_INSIGHTS = (() => {
       /* dates follow the data, not a hard-coded vintage */
       var _dd=(model.meta.dataDates&&(model.meta.dataDates.risk||model.meta.dataDates.performance))||model.meta.asOnDate;
       var _dd5=(window.MFA_GATE&&window.MFA_GATE.minusYears)?window.MFA_GATE.minusYears(_dd,5):'';
-      foot(ss,'*Equity Mutual Funds only. CMV in '+model.unit.cap+'. As on '+model.meta.asOnDate+'. Risk ratios as on '+_dd+'. 3Y Rolling from NAV data'+(_dd5?(' ('+_dd5+' – '+_dd+')'):'')+'.');
+      foot(ss,'Equity Mutual Funds only. CMV in '+model.unit.cap+'. As on '+model.meta.asOnDate+'. Risk ratios as on '+_dd+'. 3Y Rolling from NAV data'+(_dd5?(' ('+_dd5+' – '+_dd+')'):'')+'.');
 
       /* ── Per-category slides ── */
       var _COLS=['Fund / Average / Benchmark','CMV','Wt%','Beta','SD (Ann.)','Alpha','Sortino','Sharpe','Down Cap.','3Y Roll.'];
@@ -23916,7 +23938,7 @@ var __CIO_INSIGHTS = (() => {
       s.addTable(er,{x:4.96,y:1.98,w:8.22,colW:[4.20,1.30,1.30,1.42],rowH:0.30,fontFace:F,
         border:{type:'solid',pt:0.3,color:'D9D9D9'},valign:'middle'});
 
-      foot(s,"*A draft for the adviser, not an instruction. Every figure is computed in the browser from the loaded portfolio and the embedded reference data. "+
+      foot(s,"A draft for the adviser, not an instruction. Every figure is computed in the browser from the loaded portfolio and the embedded reference data. "+
         "A full redemption requires at least two independent faults of the fund, one of them from rules 1–4, and a funded destination. "+
         "AMC concentration is assessed at the "+P.amcCap+"% Centricity house cap. Ranks "+(P.vintages.ranks||"—")+
         " · manager history "+(P.vintages.fmgr||"—")+" · performance and analytics "+(P.vintages.performance||"—")+".");
@@ -24041,7 +24063,7 @@ var __CIO_INSIGHTS = (() => {
             sr.addText(txt,{x:0.30,y:y,w:12.8,h:1.30,fontFace:F,fontSize:8.5,color:"5C3E17",valign:'top'});
             y+=1.44;
           });
-          foot(sr,"*Each sentence is composed from the evidence table on the previous slide; a clause with no supporting number is not written. "+
+          foot(sr,"Each sentence is composed from the evidence table on the previous slide; a clause with no supporting number is not written. "+
             "Expected effects are computed from this plan, not asserted."+(pages>1?(" Page "+(pg+1)+" of "+pages+"."):""));
         }
       })();
@@ -24062,7 +24084,7 @@ var __CIO_INSIGHTS = (() => {
           });
           sn.addTable(nr,{x:0.18,y:N_TOP,w:13.0,colW:[3.40,1.30,1.60,1.20,1.00,4.50],rowH:N_ROW,fontFace:F,
             border:{type:'solid',pt:0.3,color:'D9D9D9'},valign:'middle'});
-          foot(sn,"*Listed rather than omitted. A holding with too little reference data to form a view is reported as such and is never "+
+          foot(sn,"Listed rather than omitted. A holding with too little reference data to form a view is reported as such and is never "+
             "given a recommendation by default."+(pages>1?(" Page "+(pg+1)+" of "+pages+"."):""));
         }
       })();
@@ -24154,7 +24176,7 @@ var __CIO_INSIGHTS = (() => {
         if(n*lh>room){ fs=6.5; lh=0.115; n=Math.ceil(len/320); }
         var h=n*lh;
         sl.addText(txt,{x:0.18,y:7.18-h,w:W-0.4,h:h,fontFace:F,fontSize:fs,italic:true,color:"6B6B6B",align:"left",valign:"bottom"}); };
-      _footFit(s,'*Holding periods measured to '+asOn+taxDateTag+' from each lot\u2019s own purchase date, FIFO over '+T.txnCount+
+      _footFit(s,'Holding periods measured to '+asOn+taxDateTag+' from each lot\u2019s own purchase date, FIFO over '+T.txnCount+
         ' transactions. LTCG + STCG (and ELSS in lock-in) add back to each split holding\u2019s Gain/Loss. Rates stated as words depend on the assessee or the fund\u2019s own filing.'+
         (preSpec?' Units bought before 1 Apr 2023 have their own class (general rule).':'')+
         (gfN?' Lots bought before 1 Feb 2018 are at actual cost (no 31 Jan 2018 step-up).':'')+
@@ -24214,7 +24236,7 @@ var __CIO_INSIGHTS = (() => {
         /* KI-007: below the grand total (worst case two rows of WORST; GBOT keeps it well above the footer) */
         if(t.glMissing) st.addText("Gain/Loss columns leave out "+t.glMissing+" holding"+(t.glMissing>1?"s":"")+" without an invested value; "+(t.glMissing>1?"their":"its")+" CMV and holding count are included.",
           {x:0.18,y:gy+2*WORST+0.06,w:13.0,h:0.24,fontFace:F,fontSize:8,italic:true,color:"6B6B6B",align:"left"});
-        foot(st,'*Product is the base file’s own Product column and asset class its own asset tag — neither is re-derived. '+
+        foot(st,'Product is the base file’s own Product column and asset class its own asset tag — neither is re-derived. '+
           'Both roll-ups cover the same holdings, so each sums to the grand total. Unclassified is Gain/Loss not split into long and short term '+
           '(no reconciled lot history, no tax class, ELSS units in lock-in, or a PMS or Cat I/II AIF, which is not split), carried at the total.'+
           (_fl?' Fund level is the Gain/Loss of Cat III AIFs, taxed inside the fund.':'')+
@@ -24421,8 +24443,8 @@ var __CIO_INSIGHTS = (() => {
           fontFace:F,border:{type:'solid',pt:0.3,color:'D9D9D9'},valign:'middle'});
         var _hN=_nh(0);
         s2.addText(nt.join(' '),{x:0.18,y:Math.min(_yt+0.10,_BOT-_hN),w:13.0,h:_hN,fontFace:F,fontSize:8.5,color:'5C3E17',valign:'top'});
-        foot(s2,'* Sec 198 long-term gains (listed shares, equity-oriented funds, REIT and InvIT units, STT paid) are taxed at 12.5% only above \u20B91.25 lakh a year: one limit per person, after losses are set off. Other long-term gains are taxed at 12.5% on the whole gain.   '+
-          '** Tax implication excludes cess & surcharge'+(gfN?'   *** Lots bought before 1 Feb 2018 are measured on actual cost; the 31 Jan 2018 grandfathered cost is not applied, so long-term gains and tax on those lots may be overstated.':''));
+        foot(s2,'Tax implication excludes cess & surcharge.'+(gfN?' Lots bought before 1 Feb 2018 are measured on actual cost; the 31 Jan 2018 grandfathered cost is not applied, so long-term gains and tax on those lots may be overstated.':'')+
+          '   * Sec 198 long-term gains (listed shares, equity-oriented funds, REIT and InvIT units, STT paid) are taxed at 12.5% only above \u20B91.25 lakh a year: one limit per person, after losses are set off. Other long-term gains are taxed at 12.5% on the whole gain.');
 
         /* the positions a harvest would actually sell */
         if(H.candidates && H.candidates.length){
@@ -24499,7 +24521,7 @@ var __CIO_INSIGHTS = (() => {
           } else {
             var r=o.fund;
             _shown.push(r);
-            var line=[cell(r.name+(window.planMark(r)?" "+window.planMark(r):""),{fontSize:7.5})];
+            var line=[cell(r.name+window.planMark(r),{fontSize:7.5})];
             line.push(cell(isoToDMY(r.inception||"—"),{align:"center",fontSize:7.5}));
             line.push(cell(num(r.aum)?"—":Math.round(r.aum).toLocaleString("en-IN"),{align:"right",fontSize:7.5}));
             cols.forEach(function(cc){ var v=(r.r||{})[cc]; var t=num(v)?"—":(Math.round(v*100)/100).toFixed(2); line.push(cell(t,{align:"right",color:(!num(v)&&v<0)?C.red:C.black,fontSize:7.5})); });
@@ -24514,7 +24536,7 @@ var __CIO_INSIGHTS = (() => {
         var colW=[firstW,incW,aumW]; for (var c2=0;c2<rest;c2++) colW.push(restW);
         s.addTable(trows,{x:0.18,y:1.10,w:12.97,colW:colW,rowH:0.27,fontFace:F,fontSize:7.5,valign:"middle",border:{type:"solid",color:"D9D9D9",pt:0.5}});
         var _own=/\(as on ([^)]+)\)$/.exec(bk.key);   /* CR-0018 */
-        foot(s,"*Performance as on "+(_own?_own[1]:(_pDir&&model.performance.directAsOn)||model.meta.dataDates.performance)+(model.performance.hasDirect&&!_own&&!/^Direct Equity/.test(bk.key)?(" · "+(_pDir?"Direct":"Regular")+" Plan"):"")+". Benchmark (TRI) rows in honey. Annualised for ≥1Y. Missing data shown as —."+window.planNotes(_shown,bk.rows));
+        foot(s,"Performance as on "+(_own?_own[1]:(_pDir&&model.performance.directAsOn)||model.meta.dataDates.performance)+(model.performance.hasDirect&&!_own&&!/^Direct Equity/.test(bk.key)?(" · "+(_pDir?"Direct":"Regular")+" Plan"):"")+". Benchmark (TRI) rows in honey. Annualised for ≥1Y. Missing data shown as —."+window.planNotes(_shown,bk.rows));
       }
     });
     if(SHOW('proposedperf')) (function __propPerfSlides(){
@@ -24523,7 +24545,7 @@ var __CIO_INSIGHTS = (() => {
       var haveTbl=!!(PP.buckets && PP.buckets.length), haveUn=!!(PP.unmatched && PP.unmatched.length);
       if(!haveTbl && !haveUn) return;
       var U=model.unit, FS=7.5, GFILL="E6F4E6", GTEXT="2A7A2A";
-      var CAP="*Performance as on "+(PP.asOn||model.meta.dataDates.performance)
+      var CAP="Performance as on "+(PP.asOn||model.meta.dataDates.performance)
             + (PP.hasDirect?(" · "+(PP.planDir?"Direct":"Regular")+" Plan"):"")
             + ". Funds entered in the Proposed Funds column on the Portfolio Rebalancing tab, each shown against the reference record it resolved to. Benchmark (TRI) rows in honey; rows in green are already held in this portfolio. Annualised for ≥1Y. Missing data shown as —.";
       function nlines(txt,chars){
@@ -24623,7 +24645,7 @@ var __CIO_INSIGHTS = (() => {
           });
           su.addTable(ur,{x:0.18,y:1.10,w:12.97,colW:[5.20,1.40,6.37],rowH:0.27,fontFace:F,fontSize:FS,
                           valign:"middle",border:{type:"solid",color:"D9D9D9",pt:0.5}});
-          foot(su,"*These funds carry no performance record in the dashboard's reference data. Nothing is inferred for them. Portfolio as on "+model.meta.asOnDate+".");
+          foot(su,"These funds carry no performance record in the dashboard's reference data. Nothing is inferred for them. Portfolio as on "+model.meta.asOnDate+".");
         }
       }
     })();
@@ -24717,7 +24739,7 @@ var __CIO_INSIGHTS = (() => {
 
     /* 2. Asset Allocation */
     var aa=[["Asset Class","Investment Amount ("+model.unit.lab+")","Current Market Value ("+model.unit.lab+")","% CMV"]];
-    model.assetAllocation.rows.forEach(function(r){ aa.push([(r.level==="product"?"   ":"")+r.label,r.inv==null?"—":model.unit.v(r.inv),model.unit.v(r.cmv),r.pct]); });
+    model.assetAllocation.rows.forEach(function(r){ aa.push([(r.level==="product"?"   ":"")+r.label+(r.invMissing&&r.inv!=null?"*":""),r.inv==null?"—":model.unit.v(r.inv),model.unit.v(r.cmv),r.pct]); });
     if(model.invNote){ aa.push([]); aa.push([model.invNote]); }   /* KI-007 */
     aa.push([]); aa.push(["Liquidity / Structure",""]);
     model.liqPie.forEach(function(l){ aa.push([l.name,l.value]); });
@@ -24750,10 +24772,15 @@ var __CIO_INSIGHTS = (() => {
     model.clients.forEach(function(cl){
       var ch=[["Instrument Name","Distributor","Purchase Date","Invested Value ("+model.unit.lab+")","Current Market Value ("+model.unit.lab+")","Total Gain/Loss ("+model.unit.lab+")","Allocation (%)","XIRR (%)","BMXIRR (%)"]];
       /* KI-007: a missing invested value (or gain/loss) reads "—", as on screen */
-      cl.rows.forEach(function(r){ ch.push([(r.level==="item"?"   ":"")+r.label+(r.mark?" ("+r.mark+")":"")+(!(r.xavg||r.bavg)?"":(r.xavg||r.xirr==null)&&(r.bavg||r.bmxirr==null)?" (w)":r.xavg?" (XIRR: w)":" (BMXIRR: w)"),r.dist||"",(r.level==="item"?(r.pdate||""):""),r.inv==null?"—":model.unit.v(r.inv),model.unit.v(r.cmv),r.gl==null?"—":model.unit.v(r.gl),r.alloc,(r.xirr==null&&r.level!=="item")?"NA":r.xirr,(r.bmxirr==null&&r.level!=="item")?"NA":r.bmxirr]); });
+      cl.rows.forEach(function(r){ ch.push([(r.level==="item"?"   ":"")+r.label+(r.xnote||r.bnote||r.inote?"*":""),r.dist||"",(r.level==="item"?(r.pdate||""):""),r.inv==null?"—":model.unit.v(r.inv),model.unit.v(r.cmv),r.gl==null?"—":model.unit.v(r.gl),r.alloc,(r.xirr==null&&r.level!=="item")?"NA":r.xirr,(r.bmxirr==null&&r.level!=="item")?"NA":r.bmxirr]); });
       if(cl.covNote){ ch.push([]); ch.push([cl.covNote]); }   /* KI-006 */
       if(cl.invNote||cl.irrNote){ if(!cl.covNote) ch.push([]); if(cl.invNote) ch.push([cl.invNote]); if(cl.irrNote) ch.push([cl.irrNote]); }   /* KI-007, KI-048 */
-      aoa(cl.name,ch,{cols:[{wch:46},{wch:22},{wch:16},{wch:18},{wch:24},{wch:20},{wch:14},{wch:12},{wch:12}],fmt:{3:FMT_CR,4:FMT_CR,5:FMT_CR,6:'0.00"%"',7:'0.00"%"',8:'0.00"%"'}});
+      /* CR-0086: XIRR by category, a table of its own under the notes */
+      ch.push([]); ch.push(["XIRR by category"]); ch.push(["Asset class","Category","Market Value ("+model.unit.lab+")","XIRR (%)","BMXIRR (%)"]);
+      var c0=ch.length; cl.byCategory.rows.forEach(function(c){ ch.push([c.asset,c.category+(c.xnote||c.bnote?"*":""),model.unit.v(c.cmv),c.xirr==null?"NA":c.xirr,c.bmxirr==null?"NA":c.bmxirr]); });
+      var c1=ch.length; cl.byCategory.notes.forEach(function(t){ ch.push([t]); });
+      var cs=aoa(cl.name,ch,{cols:[{wch:46},{wch:22},{wch:16},{wch:18},{wch:24},{wch:20},{wch:14},{wch:12},{wch:12}],fmt:{3:FMT_CR,4:FMT_CR,5:FMT_CR,6:'0.00"%"',7:'0.00"%"',8:'0.00"%"'}});
+      for(var ci=c0;ci<c1;ci++) [FMT_CR,'0.00"%"','0.00"%"'].forEach(function(z,k){ var x=cs[XLSX.utils.encode_cell({r:ci,c:k+2})]; if(x&&typeof x.v==='number') x.z=z; });
     });
 
     /* 5. Equity Analytics */
@@ -24794,8 +24821,8 @@ var __CIO_INSIGHTS = (() => {
     }
     /* 8. Performance */
     var pf=[];
-    pf.push(["*Performance as on "+model.meta.dataDates.performance+(model.performance.hasDirect?(" · "+(model.performance.plan==='dir'?"Direct":"Regular")+" Plan"):"")+". Annualised for ≥1Y. Returns in %. Missing data shown as —."]);
-    model.performance.buckets.forEach(function(bk){ var t=window.planNotes(bk.rows); if(t) pf.push([bk.key+":"+t]); });
+    pf.push(["Performance as on "+model.meta.dataDates.performance+(model.performance.hasDirect?(" · "+(model.performance.plan==='dir'?"Direct":"Regular")+" Plan"):"")+". Annualised for ≥1Y. Returns in %. Missing data shown as —."]);
+    model.performance.buckets.forEach(function(bk){ var t=window.planNotes(bk.rows); if(t) pf.push([t.replace(" * ",function(){ return "* "+bk.key+": "; })]); });
     pf.push([]);
     model.performance.buckets.forEach(function(bk){
       var cols=bk.cols;
@@ -24811,7 +24838,7 @@ var __CIO_INSIGHTS = (() => {
           if (bk.debt)["YTM","AvgMat","ModDur"].forEach(function(){row.push("—");});
           pf.push(row); }
         else {
-          var line=[r.name+(window.planMark(r)?" "+window.planMark(r):""),isoToDMY(r.inception||"—"),num(r.aum)?"—":Math.round(r.aum)];
+          var line=[r.name+window.planMark(r),isoToDMY(r.inception||"—"),num(r.aum)?"—":Math.round(r.aum)];
           cols.forEach(function(cc){ var v=(r.r||{})[cc]; line.push(num(v)?"—":Math.round(v*100)/100); });
           if (bk.mcap)["Large","Mid","Small","Others"].forEach(function(mk){ var v=(r.mcap||{})[mk]; line.push(num(v)?"—":Math.round(v*100)/100); });
           if (bk.debt)["YTM","AvgMat","ModDur"].forEach(function(dk){ var v=(r.debt||{})[dk]; line.push(num(v)?"—":Math.round(v*100)/100); });
@@ -25190,12 +25217,17 @@ var __CIO_INSIGHTS = (() => {
   }
   /* CR-0036 (item 10): the note of a Performance row a Direct-plan holding stands in, on the tab, the slide and the sheet */
   window.planNotes=function(rows,all){
-    var n=rows.filter(function(r){ return r.directOnly; }).length, d=rows.some(function(r){ return r.heldDirect; });
+    /* CR-0086: one mark, so a table with both kinds has one note, which names the funds of the shorter list (their number, when it is long) */
+    var names=function(f){ var o=[]; rows.forEach(function(r){ if(f(r)&&o.indexOf(r.name)<0) o.push(r.name); }); return o; };
+    var only=names(function(r){ return r.directOnly; }), held=names(function(r){ return r.heldDirect&&!r.directOnly; }), n=only.length, d=held.length;
+    var who=function(l,what){ var t=l.join(", "); return t.length>200?l.length+" schemes "+what:t+" ("+what+")"; };
+    if(n&&d) return n<=d?" * Direct plans: the figures shown are the Regular plan's; for "+who(only,"with only a Direct plan")+" that plan's."
+      :" * Direct plans: the figures shown are that plan's (the only plan of these schemes); for "+who(held,"with a Regular plan")+" the Regular plan's.";
+    if(n) return " * Only a Direct plan ("+n+(n===1?" scheme":" schemes")+"): the figures are that plan's.";
     var mixed=(all||rows).some(function(r){ return r.directOnly; });
-    return (n?" \u2020 "+n+(n===1?" scheme has":" schemes have")+" only a Direct plan: the figures are that plan's.":"")+
-      (d?" d Held in the Direct plan: the figures shown are the Regular plan's"+(mixed?".":", as for every fund of this table."):"");
+    return d?" * Held in the Direct plan: the figures shown are the Regular plan's"+(mixed?".":", as for every fund of this table."):"";
   };
-  window.planMark=function(r){ return r.directOnly?"\u2020":(r.heldDirect?"d":""); };
+  window.planMark=function(r){ return r.directOnly||r.heldDirect?"*":""; };
   function mfaRiskMatcher(table,perf){
     table=table||{};
     var dir=function(k){ return /\b(direct|dir)\b/i.test(k); }, by={};
@@ -26241,15 +26273,15 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     var s=document.getElementById('s-asset'); var m=model;
     var rows=m.assetAllocation.rows.map(function(r){
       var cls=r.level==='asset'?'lvl-asset':(r.level==='product'?'lvl-product':(r.level==='grand'?'lvl-grand':'lvl-item'));
-      return '<tr class="'+cls+'"><td>'+r.label+'</td><td>'+m.unit.t(r.inv)+((r.invMissing&&r.inv!=null)?'‡':'')+'</td><td>'+m.unit.t(r.cmv)+'</td><td>'+r.pct.toFixed(2)+'%</td></tr>';   /* KI-007 */
+      return '<tr class="'+cls+'"><td>'+r.label+'</td><td>'+m.unit.t(r.inv)+((r.invMissing&&r.inv!=null)?'*':'')+'</td><td>'+m.unit.t(r.cmv)+'</td><td>'+r.pct.toFixed(2)+'%</td></tr>';   /* KI-007 */
     }).join('');
     s.innerHTML='<div class="card"><div class="kpis">'+
-      '<div class="kpi"><div class="v">'+m.unit.m(m.totalInv)+'</div><div class="l">Invested'+(m.invMissing?'‡':'')+'</div></div>'+   /* KI-007 */
+      '<div class="kpi"><div class="v">'+m.unit.m(m.totalInv)+'</div><div class="l">Invested'+(m.invMissing?'*':'')+'</div></div>'+   /* KI-007 */
       '<div class="kpi"><div class="v">'+m.unit.m(m.totalCMV)+'</div><div class="l">Current Market Value</div></div>'+
-      '<div class="kpi"><div class="v"'+neg(m.totalGL)+'>'+m.unit.m(m.totalGL)+'</div><div class="l">Total Gain/Loss'+(m.invMissing?'‡':'')+'</div></div>'+
+      '<div class="kpi"><div class="v"'+neg(m.totalGL)+'>'+m.unit.m(m.totalGL)+'</div><div class="l">Total Gain/Loss'+(m.invMissing?'*':'')+'</div></div>'+
       '<div class="kpi"><div class="v">'+m.holdings.length+'</div><div class="l">Holdings</div></div>'+
       '<div class="kpi"><div class="v">'+m.clients.length+'</div><div class="l">Clients</div></div></div></div>'+
-      '<div class="card"><h3>Asset Allocation</h3><div class="sub">*Portfolio as on '+m.meta.asOnDate+(m.invNote?' '+m.invNote:'')+'</div>'+
+      '<div class="card"><h3>Asset Allocation</h3><div class="sub">Portfolio as on '+m.meta.asOnDate+(m.invNote?' '+m.invNote:'')+'</div>'+
       '<div class="flex"><div class="col"><table class="cz aa"><tr><th>Asset Class</th><th>Investment Amount ('+m.unit.lab+')</th><th>Current Market Value ('+m.unit.lab+')</th><th>% CMV</th></tr>'+rows+'</table></div>'+
       '<div class="col"><div class="piewrap"><div class="pc"><h4>By Asset Class</h4><div class="chartbox"><canvas id="pieAsset"></canvas></div></div>'+
       '<div class="pc"><h4>Liquidity / Structure</h4><div class="chartbox"><canvas id="pieLiq"></canvas></div></div></div></div></div></div>';
@@ -26330,6 +26362,12 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     var html='<div class="card czcolpick"><h3>Presentation Columns</h3>'
       +'<div class="sub">Choose which columns appear in the holdings tables below and in the exported PPT. Instrument Name is always shown.</div>'
       +'<div class="czcolchips">'+chips+'</div></div>';
+    /* CR-0086: the notes stand under their table, one to a line */
+    var esc=function(x){ return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;'); };
+    var noteLines=function(l){ return l.length?'<div class="sub" style="margin-top:8px;">'+l.map(esc).join('<br>')+'</div>':''; };
+    var byCat=function(t){ var td=function(x,l){ return '<td'+(l?' style="text-align:left;"':'')+'>'+x+'</td>'; };
+      return '<h4 style="margin:16px 0 6px;">XIRR by category</h4><table class="cz bycat"><tr><th>Asset class</th><th style="text-align:left;">Category</th><th>Market Value ('+model.unit.lab+')</th><th>XIRR %</th><th>BMXIRR %</th></tr>'+
+        t.rows.map(function(c){ return '<tr>'+td(esc(c.asset),1)+td(esc(c.category),1)+td(model.unit.t(c.cmv))+td((c.xirr==null?'NA':pe(c.xirr))+(c.xnote?'*':''))+td((c.bmxirr==null?'NA':pe(c.bmxirr))+(c.bnote?'*':''))+'</tr>'; }).join('')+'</table>'+noteLines(t.notes); };
     model.clients.forEach(function(cl){
       var rows=cl.rows.map(function(r){
         var cls=r.level==='asset'?'lvl-asset':(r.level==='product'?'lvl-product':(r.level==='grand'?'lvl-grand':'lvl-item'));
@@ -26337,19 +26375,19 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
           if(c.key==='name') return '<td>'+r.label+'</td>';
           if(c.key==='pdate') return '<td>'+(r.level==='item'?(r.pdate||'—'):'')+'</td>';
           if(c.key==='dist') return '<td>'+(r.level==='item'?(r.dist||'—'):'')+'</td>';
-          if(c.key==='inv') return '<td'+neg(r.inv)+'>'+model.unit.t(r.inv)+((r.level!=='item'&&r.inv!=null&&r.invMissing)?'‡':'')+'</td>';   /* KI-007 */
+          if(c.key==='inv') return '<td'+neg(r.inv)+'>'+model.unit.t(r.inv)+(r.inote?'*':'')+'</td>';   /* KI-007 */
           if(c.key==='cmv') return '<td'+neg(r.cmv)+'>'+model.unit.t(r.cmv)+'</td>';
-          if(c.key==='gl') return '<td'+neg(r.gl)+'>'+model.unit.t(r.gl)+((r.level!=='item'&&r.gl!=null&&r.invMissing)?'‡':'')+'</td>';   /* KI-007 */
+          if(c.key==='gl') return '<td'+neg(r.gl)+'>'+model.unit.t(r.gl)+(r.inote&&r.gl!=null?'*':'')+'</td>';   /* KI-007 */
           if(c.key==='alloc') return '<td>'+pe(r.alloc)+'</td>';
-          if(c.key==='xirr') return '<td>'+((r.level!=='item'&&r.xirr==null)?'NA':pe(r.xirr))+(r.mark?' ('+r.mark+')':'')+(r.xavg?' (w)':'')+((r.level!=='item'&&r.xirr!=null&&r.xcov!=null&&r.xcov<99.995)?'\u2020':'')+'</td>';   /* KI-006 */
-          if(c.key==='bmxirr') return '<td>'+((r.level!=='item'&&r.bmxirr==null)?'NA':pe(r.bmxirr))+(r.bavg?' (w)':'')+((r.level!=='item'&&r.bmxirr!=null&&r.bcov!=null&&r.bcov<99.995)?'\u2020':'')+'</td>';   /* KI-006 */
-          if(c.key==='absret'){ var a=czAbsRet(r); return '<td'+neg(a)+'>'+pe(a)+((r.level!=='item'&&a!=null&&r.invMissing)?'‡':'')+'</td>'; }   /* KI-007 */
+          if(c.key==='xirr') return '<td>'+((r.level!=='item'&&r.xirr==null)?'NA':pe(r.xirr))+(r.xnote?'*':'')+'</td>';   /* KI-006 */
+          if(c.key==='bmxirr') return '<td>'+((r.level!=='item'&&r.bmxirr==null)?'NA':pe(r.bmxirr))+(r.bnote?'*':'')+'</td>';   /* KI-006 */
+          if(c.key==='absret'){ var a=czAbsRet(r); return '<td'+neg(a)+'>'+pe(a)+(r.inote&&a!=null?'*':'')+'</td>'; }   /* KI-007 */
           return '<td></td>';
         }).join('');
         return '<tr class="'+cls+'">'+tds+'</tr>';
       }).join('');
-      html+='<div class="card"><h3>Portfolio Holdings — '+cl.name+'</h3><div class="sub">Allocation re-based to this client (CMV '+model.unit.m(cl.totalCMV)+'). '+(model.irrActive?('XIRR/BMXIRR transaction-based (as on '+model.irrAsOn+'); a row of several holdings, the Grand Total included, is the XIRR of their pooled transactions, an average (w) below 90% cover.'):'XIRR/BMXIRR: each holding\'s is the base file\'s; a row of several holdings, the Grand Total included, is their average weighted by market value (w).')+(cl.covNote?' '+cl.covNote:'')+(cl.invNote?' '+cl.invNote:'')+(cl.irrNote?' '+cl.irrNote:'')+'</div>'+   /* KI-006, KI-007, KI-048: engine text, numbers only */
-        '<table class="cz"><tr>'+cols.map(function(c){return '<th>'+colLab(c)+'</th>';}).join('')+'</tr>'+rows+'</table></div>';
+      html+='<div class="card"><h3>Portfolio Holdings — '+cl.name+'</h3><div class="sub">Allocation re-based to this client (CMV '+model.unit.m(cl.totalCMV)+'). '+(model.irrActive?('XIRR/BMXIRR transaction-based (as on '+model.irrAsOn+'); a row of several holdings, the Grand Total included, is the XIRR of their pooled transactions, an average weighted by market value below 90% cover.'):'XIRR/BMXIRR: each holding\'s is the base file\'s; a row of several holdings, the Grand Total included, is their average weighted by market value.')+'</div>'+
+        '<table class="cz"><tr>'+cols.map(function(c){return '<th>'+colLab(c)+'</th>';}).join('')+'</tr>'+rows+'</table>'+noteLines(cl.notes)+byCat(cl.byCategory)+'</div>';   /* KI-006, KI-007, KI-048 */
     });
     s.innerHTML=html;
     Array.prototype.forEach.call(s.querySelectorAll('.czcolchip[data-col]'),function(b){
@@ -26454,7 +26492,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var eqKpi='<div style="display:flex;gap:10px;margin:2px 0 14px;">'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+(ea.totalStockCount||0)+'</div><div style="font-size:11px;color:#3a2810;">Total Number of Stocks</div></div>'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+(ea.uniqueStockCount||0)+'</div><div style="font-size:11px;color:#3a2810;">Total Unique Number of Stocks</div></div></div>';
-      html+='<div class="card"><h3>Portfolio Analytics — Equity</h3><div class="sub">*Analytics as on '+model.meta.dataDates.analytics+'. Equity sleeve weighted by holding CMV; block sums to 100.00%. '+ea.uniqueStockNote+'</div>'+
+      html+='<div class="card"><h3>Portfolio Analytics — Equity</h3><div class="sub">Analytics as on '+model.meta.dataDates.analytics+'. Equity sleeve weighted by holding CMV; block sums to 100.00%. '+ea.uniqueStockNote+'</div>'+
         fundBox(ea.funds,ea.excluded,'Equity',AM.unit&&AM.unit.cap)+
         '<div class="flex"><div class="col">'+eqKpi+'<h4 style="margin:4px 0;">Market-Cap Allocation</h4><div class="chartbox"><canvas id="eqMcap"></canvas></div>'+
         '<h4 style="margin:14px 0 4px;">Top Sectors</h4><div class="chartbox tall"><canvas id="eqSec"></canvas></div></div>'+
@@ -26466,7 +26504,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var dmKpi='<div style="display:flex;gap:10px;margin:2px 0 14px;">'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+_dn(da.avgModDur)+'</div><div style="font-size:11px;color:#3a2810;">Modified duration in years'+(da.avgWho?' ('+da.avgWho+')':'')+'</div></div>'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+_dn(da.avgYTM)+(da.avgYTM==null?'':'%')+'</div><div style="font-size:11px;color:#3a2810;">Yield to maturity'+(da.avgWho?' ('+da.avgWho+')':'')+'</div></div></div>';
-      html+='<div class="card"><h3>Portfolio Analytics — Debt</h3><div class="sub">*Analytics as on '+model.meta.dataDates.analytics+'. Debt sleeve weighted by holding CMV; block sums to 100.00%. '+da.basis.replace(/&/g,'&amp;')+'</div>'+
+      html+='<div class="card"><h3>Portfolio Analytics — Debt</h3><div class="sub">Analytics as on '+model.meta.dataDates.analytics+'. Debt sleeve weighted by holding CMV; block sums to 100.00%. '+da.basis.replace(/&/g,'&amp;')+'</div>'+
         fundBox(da.funds,da.excluded,'Debt',AM.unit&&AM.unit.cap)+
         '<div class="flex"><div class="col">'+dmKpi+'<h4 style="margin:4px 0;">Credit Rating Distribution</h4><div class="chartbox tall"><canvas id="dbRating"></canvas></div></div>'+
         '<div class="col"><h4 style="margin:4px 0;">Top 20 Issuers</h4><table class="cz"><tr><th>Issuer</th><th>% Debt</th></tr>'+iss+'</table>'+(da.issuerNote?'<div class="sub" style="margin-top:6px;">'+fbxEsc(da.issuerNote)+'</div>':'')+'</div></div></div>';
@@ -26899,7 +26937,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     var P=model.performance, planDir=!!(P.hasDirect && P.plan==='dir'), U=model.unit;
     var asOn=planDir?(P.directAsOn||model.meta.dataDates.performance):model.meta.dataDates.performance;
     var planTxt=P.hasDirect?(' ('+(planDir?'Direct':'Regular')+' Plan)'):'';
-    var subTxt='*Performance as on '+asOn+(P.hasDirect?(' · '+(planDir?'Direct':'Regular')+' Plan'):'')
+    var subTxt='Performance as on '+asOn+(P.hasDirect?(' · '+(planDir?'Direct':'Regular')+' Plan'):'')
              + '. Annualised for ≥1Y. Missing data shown as —. Funds are taken from the Proposed Funds column on the Portfolio Rebalancing tab; the reference record each name resolved to is printed beneath it.';
 
     /* dedupe case-insensitively — the same fund is often proposed against several exits */
@@ -27071,13 +27109,13 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
           if(bk.mcap)c+='<td>—</td><td>—</td><td>—</td><td>—</td>';
           if(bk.debt)c+='<td>—</td><td>—</td><td>—</td>';
           return c+'</tr>'; }
-        var line='<tr><td>'+r.name+(window.planMark(r)?' <sup>'+window.planMark(r)+'</sup>':'')+'</td><td style="text-align:center">'+isoToDMY(r.inception||'—')+'</td><td>'+(r.aum==null?'—':Math.round(r.aum).toLocaleString('en-IN'))+'</td>';
+        var line='<tr><td>'+r.name+window.planMark(r)+'</td><td style="text-align:center">'+isoToDMY(r.inception||'—')+'</td><td>'+(r.aum==null?'—':Math.round(r.aum).toLocaleString('en-IN'))+'</td>';
         cols.forEach(function(cc){var v=(r.r||{})[cc];line+='<td'+neg(v)+'>'+(v==null||isNaN(v)?'—':v.toFixed(2))+'</td>';});
         if(bk.mcap)['Large','Mid','Small','Others'].forEach(function(mk){var v=(r.mcap||{})[mk];line+='<td>'+(v==null||isNaN(v)?'—':v.toFixed(2))+'</td>';});
         if(bk.debt)['YTM','AvgMat','ModDur'].forEach(function(dk){var v=(r.debt||{})[dk];line+='<td>'+(v==null||isNaN(v)?'—':v.toFixed(2))+'</td>';});
         return line+'</tr>';
       }).join('');
-      html+='<div class="card"><h3>Performance Sheet — '+bk.key+(P.hasDirect?(' ('+(planDir?'Direct':'Regular')+' Plan)'):'')+'</h3><div class="sub">*Performance as on '+asOn+(P.hasDirect?(' · '+(planDir?'Direct':'Regular')+' Plan'):'')+'. Annualised for ≥1Y. Missing data shown as —.'+window.planNotes(bk.rows)+'</div>'+
+      html+='<div class="card"><h3>Performance Sheet — '+bk.key+(P.hasDirect?(' ('+(planDir?'Direct':'Regular')+' Plan)'):'')+'</h3><div class="sub">Performance as on '+asOn+(P.hasDirect?(' · '+(planDir?'Direct':'Regular')+' Plan'):'')+'. Annualised for ≥1Y. Missing data shown as —.'+window.planNotes(bk.rows)+'</div>'+
         '<div style="overflow:auto;"><table class="cz pfw" style="font-size:11.5px;"><tr>'+head+'</tr>'+body+'</table></div></div>';
     });
     s.innerHTML=dlBar('perf')+html+'<div id="perf-proposed"></div>';
@@ -27112,7 +27150,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
           '<td style="'+BD+'text-align:left;padding:7px 9px;font-weight:600">'+x.name+'</td>'+
           '<td style="'+BD+'text-align:center;padding:7px 9px">'+U.t(x.cmv)+'</td>'+
           '<td style="'+BD+'text-align:center;padding:7px 9px">'+pc(x.alloc)+'</td>'+
-          '<td style="'+BD+'text-align:center;padding:7px 9px">'+(x.fund==null&&x.fundText?x.fundText:pc(x.fund)+(x.mark?' ('+x.mark+')':''))+'</td>'+   /* CR-0056 */
+          '<td style="'+BD+'text-align:center;padding:7px 9px">'+(x.fund==null&&x.fundText?x.fundText:pc(x.fund)+(x.mark?'*':''))+'</td>'+   /* CR-0056 */
           '<td style="'+BD+'text-align:center;padding:7px 9px;font-weight:700;color:'+cc+'">'+(lag?gapT(x):pc(x.contrib))+'</td></tr>';
       }).join(''):'<tr><td colspan="5" style="'+BD+'text-align:center;padding:12px;color:#999">'+emptyTxt+'</td></tr>';
       return '<table style="width:100%;border-collapse:collapse;margin-bottom:22px;border:1px solid #D9D9D9;font-family:Cambria">'+head+body+'</table>';
@@ -29411,7 +29449,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var kpi='<div style="display:flex;gap:10px;margin:2px 0 14px;">'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+(ea.totalStockCount||0)+'</div><div style="font-size:11px;color:#3a2810;">Total Number of Stocks</div></div>'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+(ea.uniqueStockCount||0)+'</div><div style="font-size:11px;color:#3a2810;">Total Unique Number of Stocks</div></div></div>';
-      html+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><h3 style="margin:0;">Post-Rebalancing Analytics — Equity</h3><button type="button" class="rbdl" data-k="postan" style="font-family:Cambria;font-size:12px;padding:5px 12px;border:1px solid #BD9568;border-radius:4px;cursor:pointer;background:#fff;color:#5C3E17;">&#8681; Download slide (PPTX)</button></div><div class="sub">*The portfolio as it would stand after the rebalancing plan. Analytics as on '+rbEsc2(model.meta.dataDates.analytics)+'. Equity sleeve weighted by rebalanced CMV; block sums to 100.00%.</div>'+
+      html+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><h3 style="margin:0;">Post-Rebalancing Analytics — Equity</h3><button type="button" class="rbdl" data-k="postan" style="font-family:Cambria;font-size:12px;padding:5px 12px;border:1px solid #BD9568;border-radius:4px;cursor:pointer;background:#fff;color:#5C3E17;">&#8681; Download slide (PPTX)</button></div><div class="sub">The portfolio as it would stand after the rebalancing plan. Analytics as on '+rbEsc2(model.meta.dataDates.analytics)+'. Equity sleeve weighted by rebalanced CMV; block sums to 100.00%.</div>'+
         '<div class="flex"><div class="col">'+kpi+'<h4 style="margin:4px 0;">Market-Cap Allocation</h4><div class="chartbox"><canvas id="rbEqMcap"></canvas></div>'+
         '<h4 style="margin:14px 0 4px;">Top Sectors</h4><div class="chartbox tall"><canvas id="rbEqSec"></canvas></div></div>'+
         '<div class="col"><h4 style="margin:4px 0;">Top Underlying Holdings</h4><table class="cz"><tr><th>Holding</th><th>% Eq</th></tr>'+stocks+'</table></div></div></div>';
@@ -29422,7 +29460,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var dkpi='<div style="display:flex;gap:10px;margin:2px 0 14px;">'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+dn(da.avgModDur)+'</div><div style="font-size:11px;color:#3a2810;">Modified duration in years'+(da.avgWho?' ('+da.avgWho+')':'')+'</div></div>'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+dn(da.avgYTM)+(da.avgYTM==null?'':'%')+'</div><div style="font-size:11px;color:#3a2810;">Yield to maturity'+(da.avgWho?' ('+da.avgWho+')':'')+'</div></div></div>';
-      html+='<div class="card"><h3>Post-Rebalancing Analytics — Debt</h3><div class="sub">*The portfolio as it would stand after the rebalancing plan. Analytics as on '+rbEsc2(model.meta.dataDates.analytics)+'. Debt sleeve weighted by rebalanced CMV; block sums to 100.00%. '+rbEsc2(da.basis)+'</div>'+
+      html+='<div class="card"><h3>Post-Rebalancing Analytics — Debt</h3><div class="sub">The portfolio as it would stand after the rebalancing plan. Analytics as on '+rbEsc2(model.meta.dataDates.analytics)+'. Debt sleeve weighted by rebalanced CMV; block sums to 100.00%. '+rbEsc2(da.basis)+'</div>'+
         '<div class="flex"><div class="col">'+dkpi+'<h4 style="margin:4px 0;">Credit Rating Distribution</h4><div class="chartbox tall"><canvas id="rbDbRating"></canvas></div></div>'+
         '<div class="col"><h4 style="margin:4px 0;">Top 20 Issuers</h4><table class="cz"><tr><th>Issuer</th><th>% Debt</th></tr>'+iss+'</table>'+(da.issuerNote?'<div class="sub" style="margin-top:6px;">'+fbxEsc(da.issuerNote)+'</div>':'')+'</div></div></div>';
     }
@@ -30751,8 +30789,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
          :'<div class="sub" style="margin-top:10px;">No holding is currently at a loss, so there is nothing to harvest.</div>')+
         '<div style="font-family:Cambria,serif;font-size:10.5px;color:#5C3E17;margin-top:12px;line-height:1.5;">'+
           '* Long-term gains under Sec 198 (listed equity shares, equity-oriented funds, REIT and InvIT units, where Securities Transaction Tax is paid) are taxed at 12.5% only above &#8377;1.25 lakh a year: one limit per person, applied after losses are set off. Other long-term gains are taxed at 12.5% on the whole gain.<br>'+
-          '** Tax implication excludes cess &amp; surcharge'+
-          (_gf.length?'<br>*** Lots bought before 1 Feb 2018 are measured on actual cost; the 31 Jan 2018 grandfathered cost is not applied, so long-term gains and tax on those lots may be overstated.':'')+
+          'Tax implication excludes cess &amp; surcharge.'+
+          (_gf.length?'<br>Lots bought before 1 Feb 2018 are measured on actual cost; the 31 Jan 2018 grandfathered cost is not applied, so long-term gains and tax on those lots may be overstated.':'')+
         '</div>'+
         '</div>';
     }
@@ -31911,7 +31949,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     _cvsUn.any=(_cvsCur.unCr>0)||!!(_cvsProp&&_cvsProp.total>0&&_cvsProp.unCr>0);
     if(_cvsUn.any){
       var _unN=_cvsUn.names.length, _unF=!!(_cvsCur.unFof||(_cvsProp&&_cvsProp.total>0&&_cvsProp.unFof));
-      _cvsUn.note='† Unallocated: '+_unN+' hybrid holding'+(_unN===1?'':'s')+' ('+_cvsUn.names.slice(0,5).join('; ')+(_unN>5?'; and '+(_unN-5)+' more':'')+') '+
+      _cvsUn.note='* Unallocated: '+_unN+' hybrid holding'+(_unN===1?'':'s')+' ('+_cvsUn.names.slice(0,5).join('; ')+(_unN>5?'; and '+(_unN-5)+' more':'')+') '+
         (_unN===1?'has':'have')+' no equity / debt sleeve in the look-through data'+(_unF?' (Fund-of-Funds are not looked through)':'')+', so '+
         _cvsUn.ca.toFixed(2)+'% of the current portfolio and '+_cvsUn.pa.toFixed(2)+'% of the sample are not split between Equity and Debt.';
     }
@@ -32056,7 +32094,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
             '</td>';
         };
         h+='<tr class="lvl-asset" title="Hybrid holdings not split between Equity and Debt: no sleeve in the look-through data, or a Fund-of-Funds">'+
-          '<td>Unallocated †</td>'+
+          '<td>Unallocated*</td>'+
           '<td style="text-align:center">'+_cvsUn.ca.toFixed(2)+'%</td>'+
           unFld('cr')+
           '<td style="text-align:center">'+_cvsUn.pa.toFixed(2)+'%</td>'+

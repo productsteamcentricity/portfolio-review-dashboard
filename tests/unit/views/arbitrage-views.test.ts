@@ -69,7 +69,7 @@ describe('the equity analytics', () => {
   });
   test('below whole coverage the sentence keeps both parts of the base', () => {
     const part = views(arbRun([...BOOK, arbRow('Not On Record Fund-Reg(G)', 1)]));
-    assert.match(part.equity.mix.text, /^Shares of the gross equity that could be looked through and the cash of arbitrage funds, not of the scope's whole equity: coverage /);
+    assert.match(part.equity.mix.text, /^\* Shares of the gross equity that could be looked through and the cash of arbitrage funds, not of the scope's whole equity: coverage /);
   });
 });
 

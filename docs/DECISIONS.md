@@ -1206,3 +1206,13 @@ fix batch 5.
 - For the tax adviser: questions 2, 3, 13, 14, 15 and 27.
 - Publish: "Publish when green".
 - Questions 23, 25 and 26 were not part of this sign-off and stay as recorded in CR-0008.
+
+## D553 — One symbol for notes, and the XIRR by category (31 Dec 2026, the owner; CR-0086)
+
+- The owner: "only use asterisk symbol for notes *. Don't use complicated symbols for note making". On every screen, slide and sheet the only mark that points to a
+  note is `*`, once, straight after the figure or the name; the note opens with `* ` and says in words what it is about. This replaces every earlier rule on
+  daggers, the section sign, (w) and letters as marks (rule 3 of CR-0085 among them).
+- The owner: "if cashflow statement is given then compute xirrs for each instrument, entity, category, asset class seperately and if not then use the base file and
+  do a weighted average using sumproduct". The holdings tables keep their rows; a table "XIRR by category" stands under each client's table, on the screen and in
+  the workbook, on the rule of the other total rows (CR-0085).
+- Built in the new dashboard by W-323 and in the current one by W-324.

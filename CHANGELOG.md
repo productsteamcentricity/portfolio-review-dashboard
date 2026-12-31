@@ -35,6 +35,22 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **A deck without What to Sell, and When** no longer carries that slide's sentence on the value of a unit ("NAV: ..."), the name
   of a column Cost and Tax Impact does not have. The screen and the sheet keep it.
 
+### Changed (W-324, CR-0086, current page; in review)
+- **One symbol for notes, the asterisk (the owner, 31 Dec 2026), on the current page too:** its screens, slides and sheets lose the daggers, the section sign, (w), (a), (c) and the doubled
+  asterisks. A mark is `*`, once, straight after the figure or the name, and its note says in words which rows it is about.
+- **XIRR by category** under each client's holdings table, on the screen and in the workbook, on the same rule as the new dashboard. No slide.
+- No figure moves; `data/` is untouched. `index.html` MD5 CD6D2978117BA28A6298A5DFC640BF38 -> 75B5D05F4F685A8F76D7603AD555D120, 16,026,696 -> 16,031,134 bytes.
+  Record: [CR-0086](docs/change-requests/CR-0086-one-asterisk-and-category-xirr.md).
+
+### Changed (W-323, CR-0086, new dashboard; in review)
+- **One symbol for notes, the asterisk (the owner, 31 Dec 2026).** On every screen, slide and sheet the only mark that points to a note is `*`, once, straight after
+  the figure or the name; each note opens with it and says in words which rows, funds or columns it is about. Gone are the daggers, the section sign, (w), the letters
+  a, c, d, p and s, the letters in square brackets of the CIO pages and the doubled asterisks of the tax pages. In the workbook a client's Marker column is "Note",
+  in words.
+- **XIRR by category:** under each client's holdings table, on the screen and in the workbook, a line for each category of the base file with its market value, XIRR and
+  BMXIRR, on the rule of the other total rows: the pooled transactions with a cash flow report, else the average weighted by market value. No slide.
+- No figure moves. `index.html` and `data/` are untouched. Record: [CR-0086](docs/change-requests/CR-0086-one-asterisk-and-category-xirr.md).
+
 ### Changed (W-304, CR-0076, new dashboard; in review: figures on screen, deck and workbook change, merged only with the financial review's GO)
 - **An arbitrage fund counts as cash and debt, on the owner's rule of 30 Dec 2026.** Its shares and its cash are one line, "Cash & Equivalents", inside the 100% of the
   equity analytics (market caps and sectors); its debt papers and debt funds alone are in the debt analytics. Its shares are no size of company, no sector, no
@@ -52,6 +68,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The CIO pages and the AI Analyst read the fund the same way:** the economic look-through has the cash on a line of its own above the total of the sectors, "net of hedges" is said only where
   another hybrid fund hedges, and the AI Analyst marks the overlap of such a fund "left out", with the rule as its reason.
 - A record that cannot be split counts as before and is named with the reason. Every other hybrid fund, the tax class and the current dashboard with its bundle are unchanged.
+- **Joined to the deck update (W-321):** its cards on the sizes and on the largest sector name the cash of arbitrage funds and judge the shares held; C-12, C-16 and the slide picker say it as the pages do.
   Record: [CR-0076](docs/change-requests/CR-0076-arbitrage-as-cash.md).
 
 ### Fixed (W-319, KI-599, new dashboard; in review)

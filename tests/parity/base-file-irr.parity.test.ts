@@ -39,6 +39,9 @@ const val = (v: { kind: string; v?: number }): number | null => r2(v.kind === 'v
 const newRows = (hs: readonly Holding[]): string[] => computeHoldingsSheets(hs).flatMap((c) => c.rows.filter((r) => r.level === 'item')
   .map((r) => [c.clientLabel, r.label, val(r.cmv), val(r.xirr), val(r.bmXirr)].join('|'))).sort();
 
+/** The kinds of the marks, by the current page's letters. */
+const KIND: Readonly<Record<string, string>> = { annual: 'c', absolute: 'a' };
+
 describe('CR-0056: every XIRR of the base file, on both dashboards', () => {
   test('the client tables, the decks and the Fund IRR lines', async () => {
     const b = bookById('folios');
@@ -114,19 +117,21 @@ describe('CR-0056: every XIRR of the base file, on both dashboards', () => {
       for (const x of cl) {
         const mine = line(x.name);
         assert.ok(mine, `${x.name} is listed`);
-        assert.equal(mine.xirr.display.text, x.fundText ?? `${x.fund.toFixed(2)}%${x.mark ? ` (${x.mark})` : ''}`, `${id}: ${x.name}`);
+        assert.deepEqual([mine.xirr.display.text, KIND[mine.xirr.display.marker ?? ''] ?? null], [x.fundText ?? `${x.fund.toFixed(2)}%`, x.mark || null], `${id}: ${x.name}`);
       }
       const five = host.E.computeReview(host.E.parseBaseRows([B.HEADERS, ...rows.filter((r) => r.name === name(5)).map((r) => B.sheetRow(r))]), host.REF, { familyName: 'S', asOnDate: B.AS_ON });
       assert.equal(r2(five.contribLag.contributors[0].fund), 12);
       const text = asOn === B.AS_ON ? '30 Nov 2026.' : '30 Nov 2026, the valuation date implied by the base file.';
+      /** A note's own sentence, without its mark and the names it ends with (CR-0086). */
+      const core = (t: string): string => t.slice(2, t.indexOf(text.slice(0, -1)) + text.length - 1).toLowerCase();
       const liveNote = String(model.contribLag.lagNote);
       const mine = vm.notes.filter((n) => n.id.startsWith('rows-xirr')).map((n) => n.text);
-      assert.ok(mine.length > 0 && mine.every((t) => liveNote.includes(t) && t.endsWith(text)), `${id}: the notes: ${mine.join(' ')} | ${liveNote}`);
+      assert.ok(mine.length > 0 && mine.every((t) => t.startsWith('* ') && liveNote.toLowerCase().includes(core(t)) && t.includes(text.slice(0, -1))), `${id}: the notes: ${mine.join(' ')} | ${liveNote}`);
       const sheets = buildHoldingsVM(review);
       for (const c of sheets.clients) {
         const cov = String((model.clients as Any[]).find((x) => c.title.includes(x.name))!.covNote);
-        for (const m of c.notes.filter((n) => /^[ac]: /.test(n))) assert.ok(cov.includes(m), `${id}: ${m} | ${cov}`);
-        const marked = c.rows.filter((r) => r.level === 'item' && r.markers.some((x) => x === 'a' || x === 'c')).map((r) => `${r.name} ${r.markers.join('')}`).sort();
+        for (const m of c.notes.filter((n) => /base file's (?:own )?rows/.test(n) && n.startsWith('* '))) assert.ok(cov.toLowerCase().includes(core(m)), `${id}: ${m} | ${cov}`);
+        const marked = c.rows.filter((r) => r.level === 'item' && r.markers.some((x) => KIND[x])).map((r) => `${r.name} ${r.markers.map((x) => KIND[x] ?? '').join('')}`).sort();
         const liveMarked = (model.clients as Any[]).find((x) => c.title.includes(x.name))!.rows.filter((r: Any) => r.level === 'item' && r.mark).map((r: Any) => `${r.label} ${r.mark}`).sort();
         assert.deepEqual(marked, liveMarked, `${id}: the marks of ${c.title}`);
       }

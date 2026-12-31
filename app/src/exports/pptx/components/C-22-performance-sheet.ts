@@ -15,7 +15,8 @@
 
 import type { CellDisplay } from '../../../views/format.ts';
 import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../../../views/performance.ts';
-import { DIRECT_HOLDING_MARKER, singlePlanNote } from '../../../views/performance.ts';
+import { AS_ALL, DIRECT_HOLDING_KIND, DIRECT_ONLY_KIND, directPlanNotes } from '../../../views/performance.ts';
+import { markedNotes, notesOf, withMark } from '../../../views/note-mark.ts';
 import { plural } from '../../../views/format.ts';
 import type { Tenor } from '../../../engine/returns/performance.ts';
 import type { HoldingId } from '../../../model/ids.ts';
@@ -28,7 +29,7 @@ import type { Measure } from '../measure.ts';
 import type { TableRowKind } from '../table-style.ts';
 import { inchBox, type Box } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { KNOWN_MARKERS, markedRuns, markerNotes, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
 
 export const C22_ID = 'C-22';
 export const C22_TITLE = 'Performance Sheet';
@@ -83,6 +84,7 @@ function rowCells(r: PerformanceRowVM, b: PerformanceBucketVM): Array<CellDispla
   return [...b.leadHeads.map((_h, i) => facts(r, 'lead')[i] ?? null), ...b.cols.map((t) => cellOf(r, t)), ...b.tailHeads.map((_h, i) => facts(r, 'tail')[i] ?? null)];
 }
 const rowTexts = (r: PerformanceRowVM, b: PerformanceBucketVM): string[] => rowCells(r, b).map((d) => (d ? bare(d) : r.kind === 'group' ? '' : DECK_EMPTY.none));
+/** The kind of note of a fund's name, where the slide prints that note; '' for none. */
 const markOf = (r: PerformanceRowVM, marks: ReadonlySet<string>): string => (r.kind === 'fund' && r.marker && marks.has(r.marker) ? r.marker : '');
 
 /** W-177: `title`, C-23's own (the proposed funds' tables drawn as C-22 draws section 5's); absent: C-22's with the tables' names. */
@@ -151,7 +153,7 @@ function specOf(g: Group, b: PerformanceBucketVM, box: Box, marks: ReadonlySet<s
     ...(name0 === undefined ? {} : { least: { 0: name0 } }),
     joined: true, box, header: [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)], rows: b.rows, wrap: [0], rowMax: C22_LAYOUT.rowMax, dense: true, measure,
     shares: name0 === undefined || all === 0 ? [S.name, ...others] : [name0, ...others.map((s) => (Math.max(0, box.w - name0) * s) / all)],
-    cells: (r) => ({ texts: [deckText(r.name) + markOf(r, marks), ...rowTexts(r, b)], bold: r.kind === 'group', indent: C22_LAYOUT.indent[r.kind] }),
+    cells: (r) => ({ texts: [withMark(deckText(r.name), markOf(r, marks)), ...rowTexts(r, b)], bold: r.kind === 'group', indent: C22_LAYOUT.indent[r.kind] }),
     // A continuation page repeats its group row above its first fund or benchmark row (review F4).
     kinds: { isTotal: () => false, isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0 },
     ...(keep > 0 ? { reserve: (rows: readonly PerformanceRowVM[]) => (rows.includes(end as PerformanceRowVM) ? keep : 0) } : {}),
@@ -252,23 +254,16 @@ function titleLine(tables: readonly PerformanceBucketVM[]): Line {
 /** The view-model's sentence on the benchmarks' own date starts so (views/performance.ts). */
 const BENCH_DATE = 'Benchmarks as on ';
 
-/** ", as for every fund of this table" of a held Direct plan's note: not said of a slide on which another table's note leaves it out. */
-const AS_ALL = ', as for every fund of this table';
-/** The two notes on a full slide, so that no holding without a row loses its name for them. */
-export const C22_SHORT_NOTES = { held: `${DIRECT_HOLDING_MARKER} Direct plan held: the Regular plan's figures.`, single: '\u2020 Only a Direct plan: that plan\'s figures.' } as const;
-/** One sentence for each mark of a slide's tables, with the number of rows of them all, and its short form (CR-0077, D531). */
-function markLines(tables: readonly PerformanceBucketVM[], marked: readonly string[], marks: readonly string[]): Line[] {
-  const countOf = (x: string): number => { const k = Number(/\d+/.exec(x)?.[0]); return x === singlePlanNote(k) ? k : 0; };
-  const single = tables.reduce((a, b) => a + b.notes.reduce((k, x) => k + countOf(x), 0), 0);
-  const every = markerNotes(marked, [DIRECT_HOLDING_MARKER]).every((x) => x.includes(AS_ALL));
-  const bought = marked.some((x) => /^\S In the Direct plan: /.test(x)); // true of a scheme with only a Direct plan too
-  const one = (x: string): Line => {
-    if (countOf(x) > 0) return bought ? { text: '', rank: 1 } : { text: singlePlanNote(single), short: C22_SHORT_NOTES.single, rank: 1 };
-    if (!x.startsWith(`${DIRECT_HOLDING_MARKER} `)) return { text: x, rank: 1 };
-    const cut = x.replace(AS_ALL, () => '');
-    return { text: every ? x : cut, middle: cut, short: C22_SHORT_NOTES.held, rank: 1 };
-  };
-  return markerNotes(marked, marks).map(one).filter((l, i, ls) => l.text !== '' && ls.findIndex((k) => k.text === l.text) === i);
+/** One sentence for each kind of mark of a slide's tables, from the rows of them all, and its short form (CR-0077, D531, CR-0086). ", as for every
+ * fund of this table" of a held Direct plan's note is not said of a slide on which another table's note leaves it out. */
+function markLines(tables: readonly PerformanceBucketVM[], marked: readonly string[], kinds: readonly string[]): Line[] {
+  const own = marked.filter((x) => x.startsWith('* A single plan'));
+  const of = (kind: string): string[] => tables.filter((b) => kind !== DIRECT_ONLY_KIND || !b.notes.some((x) => own.includes(x)))
+    .flatMap((b) => b.rows.flatMap((r) => (r.kind === 'fund' && r.marker === kind && kinds.includes(kind) ? [deckText(r.name)] : [])));
+  const bought = marked.find((x) => /^\* (?:In the Direct plan|Direct plans): /.test(x) && !/\((?:only a Direct plan|the only plan of these schemes)\)/.test(x)); // true of a scheme with only a Direct plan too
+  const notes = directPlanNotes(of(DIRECT_ONLY_KIND), of(DIRECT_HOLDING_KIND), {
+    ...(bought !== undefined ? { bought: /that plan's(, [^;.]*)?[;.]/.exec(bought)?.[1] ?? '' } : {}), all: notesOf(marked, [DIRECT_HOLDING_KIND]).every((x) => x.includes(AS_ALL)) });
+  return [...own.map((text): Line => ({ text, rank: 1 })), ...notes.map(({ text, short }): Line => ({ text, middle: text.replace(AS_ALL, () => ''), short, rank: 1 }))];
 }
 
 /** A sentence of a footnote. When room is short, `rank` 0 is printed first (what the figures are, the holdings with none, by their `short` count, and the benchmarks' date: they
@@ -295,7 +290,7 @@ function fill(lines: readonly Line[], measure: Measure): string[] {
  */
 function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Measure, isExit: (r: PerformanceRowVM) => boolean): { of: (placed: readonly Placed[]) => string; marks: Set<string> } {
   const mine = [...new Set(g.tables.flatMap((b) => b.rows.flatMap((r) => (r.kind === 'fund' && r.marker ? [r.marker] : []))))];
-  const marked = markerNotes(g.notes, KNOWN_MARKERS.concat(DIRECT_HOLDING_MARKER));
+  const marked = markedNotes(g.notes);
   // Tables of one slide whose benchmarks have different dates: each date says whose it is.
   const dated = (x: string): boolean => x.startsWith(BENCH_DATE);
   const several = new Set(g.tables.flatMap((b) => b.notes.filter(dated))).size > 1;
@@ -320,12 +315,12 @@ function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Mea
   const figures = linesOf([]).filter((l) => l.rank < 2 && says(least, l));
   const kept = absent.slice(0, -1).map((list) => ({ list, kept: fill(linesOf(list), measure) }))
     .find((x) => figures.every((l) => says(x.kept, l)) && x.list.every((s) => x.kept.includes(deckText(s))))?.kept ?? least;
-  const marks = new Set(mine.filter((m) => markerNotes(kept, [m]).length > 0));
+  const marks = new Set(mine.filter((m) => notesOf(kept, [m]).length > 0));
   return {
     marks,
     of: (placed) => {
       const here = placed.flatMap(({ rows }) => rows.map((r) => markOf(r, marks))).filter((m) => m !== '');
-      const others = markerNotes(kept, [...marks]).filter((x) => !markerNotes([x], here).length);
+      const others = notesOf(kept, [...marks]).filter((x) => notesOf([x], here).length === 0);
       return kept.filter((x) => !others.includes(x) && (x !== NA_NOTE || placed.some(({ b, rows }) => hasNA(b, rows))) && (x !== C22_EXIT_NOTE || placed.some(({ rows }) => rows.some(isExit)))).join(' ');
     },
   };
@@ -382,7 +377,7 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
             const mark = markOf(r, foot.marks);
             const name = fittedCell(table, kindOf(r), deckText(r.name), { name: true, left: C22_LAYOUT.indent[r.kind] });
             const cells = rowCells(r, b);
-            return [mark ? { ...name, text: markedRuns(deckText(r.name), [mark]) } : name, ...rowTexts(r, b).map((t, c) => fittedCell(table, kindOf(r), t, { negative: cells[c]?.negative === true }))];
+            return [mark ? { ...name, text: withMark(deckText(r.name), mark) } : name, ...rowTexts(r, b).map((t, c) => fittedCell(table, kindOf(r), t, { negative: cells[c]?.negative === true }))];
           }),
         ], rowH);
         y += rowH.reduce((a, h) => a + h, 0) + C22_LAYOUT.gap;

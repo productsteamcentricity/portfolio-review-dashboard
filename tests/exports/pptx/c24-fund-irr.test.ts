@@ -229,17 +229,17 @@ test('CR-0039 (V-231 M1): the holdings that are not ranked are counted with the 
   assert.match(blanked.scope.coverageText, /2 holdings are left out/);
   assert.ok(blanked.foot.includes(' Contributors: 2 holdings without an XIRR are not ranked. Laggards: '), blanked.foot);
   assert.ok(blanked.foot.includes(C24_METHOD) && blanked.foot.includes('XIRR: as given in the portfolio file.'), blanked.foot);
-  // CR-0059 (D446): beside figures marked (c) or (a) the source says that those are computed from the file's rows
+  // CR-0059 (D446): beside marked figures the source says that those are computed from the file's rows
   const marked = async (marks: readonly string[]): Promise<string> => {
-    const scope = { ...all.scope, lists: all.scope.lists.map((l) => ({ ...l, rows: l.rows.map((r, i) => (l.id === 'contributors' && marks[i] ? { ...r, xirr: { ...r.xirr, display: { ...r.xirr.display, text: `${r.xirr.display.text} (${marks[i]})` } } } : r)) })) };
+    const scope = { ...all.scope, lists: all.scope.lists.map((l) => ({ ...l, rows: l.rows.map((r, i) => (l.id === 'contributors' && marks[i] ? { ...r, xirr: { ...r.xirr, display: { ...r.xirr.display, marker: marks[i]! } } } : r)) })) };
     return foot((await deckOf((p) => renderC24(p, scope as typeof all.scope, { ...opts, sourceSentence: true, asOnText: '30 Sep 2026' }))).inv.slides[0]!);
   };
-  for (const [marks, what] of [[['c'], '(c)'], [['a'], '(a)'], [['a', 'c'], '(c) and (a)']] as const) {
+  for (const marks of [['annual'], ['absolute'], ['absolute', 'annual']]) {
     const f = await marked(marks);
-    assert.ok(f.includes(`XIRR: as given in the portfolio file; the figures marked ${what} are computed from its purchase rows.`), f);
+    assert.ok(f.includes(`XIRR: as given in the portfolio file; the marked figures are computed from its purchase rows.`), f);
     assert.ok(!f.includes('XIRR: as given in the portfolio file. '), f);
   }
-  assert.ok(all.foot.includes('XIRR: as given in the portfolio file.') && !all.foot.includes('the figures marked'), all.foot);
+  assert.ok(all.foot.includes('XIRR: as given in the portfolio file.') && !all.foot.includes('the marked figures'), all.foot);
   // the other reason, and both: one holding with no value besides
   const novalue = await slideOf(review.holdings.map((h) => (h === top[0] ? { ...h, cmv: none } : h)));
   assert.ok(novalue.foot.includes(' 1 holding without a positive market value is not ranked. '), novalue.foot);

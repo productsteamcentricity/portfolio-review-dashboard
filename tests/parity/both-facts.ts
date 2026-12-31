@@ -133,7 +133,7 @@ const TITLES: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 export const titleOf = (s: Slide): string => (s.shapes.find((x) => x.kind === 'shape' && x.text.trim())?.text ?? '').replace(/\s*[—–]\s*/g, ': ').trim();
 const subjectOf = (title: string): string => TITLES.find(([re]) => re.test(title.toUpperCase()))?.[1] ?? 'other';
-const TILE = /^[-−+]?(₹|Rs)? ?[-−]?[\d,]+(\.\d+)?%?p?( (Cr|L|Lakh|Crore|bps|yrs))?$|^—$|^\d+ of \d+$/;
+const TILE = /^[-−+]?(₹|Rs)? ?[-−]?[\d,]+(\.\d+)?%?[p*]?( (Cr|L|Lakh|Crore|bps|yrs))?$|^—$|^\d+ of \d+$/;
 const tileLabel = (s: string): string => canon(s.replace(/\(Cr\.\)|\(Lakhs?\)|\(L\)|\(yrs\)/g, '').replace(/\(on .*$/, '').replace(/\(unclassified .*$/, '').replace(/ · .*$/, '').replace(/^Unrealised Gain\/Loss/, 'Total Gain / Loss').replace(/ \/ /g, '/')).replace(' / ', '/');
 
 /** The cells of a KPI strip (CR-0035: one table of one row, each cell the figure over its label); none for any other table. */
@@ -318,7 +318,11 @@ export function readBook(bytes: Uint8Array, o: ReadOptions, side: Side = newSide
         else if (r[5] && !/^Total/.test(r[5])) { if (r[1]) { k = canon(r[1]); j = 0; put('rebalancing', k, 'amount', r[2]); put('rebalancing', k, 'share', r[3]); put('rebalancing', k, 'actionables', r[4]); put('rebalancing', k, 'rationale', r[8]); } j++; put('rebalancing', `${k} to ${canon(r[5])}`, 'amount', r[6]); put('rebalancing', `${k} to ${canon(r[5])}`, 'share', r[7]); }
     } else if (s.name === 'AI Analyst') rec(body.filter((r) => r[1]), 'ai analyst', (r) => canon(r[0]!));
     else if (s.name === 'Observations') { for (const r of body) for (const v of r) if (v.length > 60 && /\d/.test(v)) side.sentences.push({ file: 'workbook', subject: 'observations', text: v }); }
-    else { const cl = o.clients.find((c) => canon(c).startsWith(canon(s.name))); if (cl) { const t = raw.filter((r) => !/^Note/.test(r[0]!)); const lab = t[0]!.indexOf('Instrument Name'); tree(t.map((r) => r.map((v, i) => (/Purchase Date/.test(t[0]![i]!) && /^\d{5}$/.test(v) ? serialIso(Number(v)) : v))), 'holdings', (a, k, f, v) => { if (!/status|marker|level|basis/.test(f)) put(a, `${canon(cl)} > ${k}`, f, v); }, { label: lab, names: o.names }); } else side.subjects.set(`sheet ${s.name}`, 1); }
+    else { const cl = o.clients.find((c) => canon(c).startsWith(canon(s.name))); if (cl) {
+      // CR-0086: "XIRR by category" is a table of its own under the holdings
+      const cut = raw.findIndex((r) => r[0] === 'XIRR by category'), own = cut < 0 ? raw : raw.slice(0, cut);
+      if (cut >= 0) for (const r of raw.slice(cut + 2)) if (r[1] && r[2] && r[0] !== 'Note') ['cmv', 'xirr', 'bmxirr'].forEach((f, i) => put('xirr by category', `${canon(cl)} > ${canon(r[0]!)} > ${canon(r[1]!.replace(/\*$/, ''))}`, f, r[i + 2]));
+      const t = own.filter((r) => !/^Note/.test(r[0]!)); const lab = t[0]!.indexOf('Instrument Name'); tree(t.map((r) => r.map((v, i) => (/Purchase Date/.test(t[0]![i]!) && /^\d{5}$/.test(v) ? serialIso(Number(v)) : v))), 'holdings', (a, k, f, v) => { if (!/status|marker|level|basis/.test(f)) put(a, `${canon(cl)} > ${k}`, f, v); }, { label: lab, names: o.names }); } else side.subjects.set(`sheet ${s.name}`, 1); }
   }
   return side;
 }

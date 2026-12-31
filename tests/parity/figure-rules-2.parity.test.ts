@@ -79,8 +79,8 @@ describe('an index fund or ETF is read against its own index (M2)', () => {
     assert.equal(of(/\| [^|]*(?:PSU Bank ETF|Quality 50 Index|LargeMidcap 250 Index)[^|]* \| [\d.]+ \| [\d.]+ \| [^|]+ \| (?:NIFTY PSU BANK|NIFTY Midcap150 Quality 50|NIFTY LargeMidcap 250) - TRI \| (?:yes: [^|]+|no) \| /).length, 3, 'the three rows, each with its own');
     // its own index, with a gap over one year and over three; the index of the other is not on file: a note in place of each gap
     assert.equal(of(/\| Kotak Nifty PSU Bank ETF \| 0\.62 \| 13\.88\d+ \| [^|]+ \| NIFTY PSU BANK - TRI \| no \| -?\d[\d.]* \| -?\d[\d.]* \| /).length, 1);
-    assert.equal(of(/\| HDFC BSE 500 ETF \| 0\.33 \| 7\.39\d+ \| Index Funds \| [^|]*\| \[b\] \| \[b\] \| \[b\] \| \[c\] \| \[c\] \| \[c\] \| /).length, 1);
-    assert.equal(of(/\| HDFC BSE 500 ETF \| 0\.33 \| 7\.39\d+ \| [^|]+ \| BSE 500 \| no \| \[a\] \| \[a\] \| /).length, 1);
+    assert.equal(of(/\| HDFC BSE 500 ETF \| 0\.33 \| 7\.39\d+ \| Index Funds \| [^|]*\| (?:Not read \| ){6}/).length, 1);
+    assert.equal(of(/\| HDFC BSE 500 ETF \| 0\.33 \| 7\.39\d+ \| [^|]+ \| BSE 500 \| no \| Not read \| Not read \| /).length, 1);
   });
 });
 
@@ -124,7 +124,7 @@ describe('a scheme with only a Direct plan says so (M3)', () => {
   test('the same words on both, and never that every fund shows the Regular plan', async () => {
     const { deck } = await second('irr');
     for (const s of SIDES) {
-      assert.ok(deck[s].some((t) => /† 1 scheme has only a Direct plan: the figures are that plan's\./.test(t)), s);
+      assert.ok(deck[s].some((t) => /\* Only a Direct plan \(1 scheme\): the figures are that plan's\./.test(t)), s);
       assert.deepEqual(deck[s].filter((t) => /as for every fund of this table/.test(t)), [], s);
     }
   });

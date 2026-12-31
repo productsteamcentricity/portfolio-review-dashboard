@@ -67,18 +67,18 @@ describe('every status: the dash alone and a note naming the status', () => {
       assertNoDashExceptMarker(vm);
     });
   }
-  test('a stale value shows its number with "s" and a note', () => {
+  test('a stale value shows its number with its mark and a note', () => {
     const vm = buildOverviewVM(withDebtInvested(present(0.8, 'cr', PROV, { stale: { asOf: '2026-08-31' } })));
     const f = debtInvested(vm);
     assert.deepEqual([f.display.text, f.display.marker], ['0.80', 's']);
-    assert.ok(vm.notes.some((n) => f.notes.includes(n.id) && /^s marks/.test(n.text)));
+    assert.ok(vm.notes.some((n) => f.notes.includes(n.id) && /^\* Older data/.test(n.text)));
   });
-  test('a partial value shows its number with "p" and the coverage note', () => {
+  test('a partial value shows its number with its mark and the coverage note', () => {
     const vm = buildOverviewVM(sampleReview('blank-invested'));
     const inv = vm.kpis.find((k) => k.id === 'invested')!.figure;
     assert.deepEqual([inv.display.text, inv.display.marker, inv.display.footnoteStatus], ['1.55', 'p', STATUS.PARTIAL]);
     assert.ok(inv.notes.includes('partial-invested'));
-    assert.match(vm.notes.find((n) => n.id === 'partial-invested')!.text, /^p: .*54\.64% of market value; 2 holdings have no invested value\.$/);
+    assert.match(vm.notes.find((n) => n.id === 'partial-invested')!.text, /^\* .*54\.64% of market value; 2 holdings have no invested value\.$/);
   });
   test('no included holding with an invested value: the dash and "not available in supplied data", never 0', () => {
     const r = sampleReview('standard');

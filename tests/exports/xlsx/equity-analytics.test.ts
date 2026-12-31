@@ -5,6 +5,7 @@
 // each excluded holding as a Note row with its reason code, the screen's default marks in the Note cells; with no
 // look-through or a failed one, one Note row; the workbook places the sheet after the allocation sheets.
 
+import { noteWords } from '../../../app/src/views/note-mark.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CellSpec, SheetSpec } from '../../../app/src/exports/xlsx/spec.ts';
@@ -155,7 +156,7 @@ test('F1, F3, F4: the scope Note row at the top; the figures left out said; the 
   assert.ok(sheet.rows.some((r) => cell(sheet, r, H.note) === LEFT_OUT_NOTE));
   const vm = equityVM(family, { unit: 'crore', holdingLabel: S.label });
   const share = rowsOf(sheet, 'Coverage').find((r) => cell(sheet, r, H.name) === 'Coverage share')!;
-  assert.ok(String(cell(sheet, share, H.note)).includes(vm.mix.text));
+  assert.ok(String(cell(sheet, share, H.note)).includes(noteWords(vm.mix.text)));
 });
 
 test('no look-through, or a failed one: the sheet is written with one Note row, never empty, never zeros', () => {

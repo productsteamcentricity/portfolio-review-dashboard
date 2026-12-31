@@ -52,7 +52,8 @@ import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { addOverflow, C21_LAYOUT, displayText, markerNotes, noteBoxHeight, statusSentences, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { notesOf } from '../../../views/note-mark.ts';
+import { addOverflow, C21_LAYOUT, displayText, noteBoxHeight, statusSentences, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel, placeNotes, sentence } from './C-15-analytics-equity.ts';
 import { byHolding, fundHoldings, uploadLevels, uploadPageDetails, vmUploadItems, type UploadDetail, type UploadItem, type UploadLevel } from '../../upload-marks.ts';
 import { APPROVED_ADVICE_EXCEPTIONS, WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
@@ -307,7 +308,7 @@ export function c07Facts(src: C07Sources): C07Facts {
       notes.push(`${labelOf(ov, 'absReturn', 'Absolute return')}: ${displayText(grand.cells.absReturn)}.`);
       displays.push(grand.cells.absReturn);
       const markers = [grand.cells.cmv, grand.cells.invested, grand.cells.gain, grand.cells.absReturn].flatMap((d) => (d.marker ? [d.marker] : []));
-      notes.push(...markerNotes(src.client.notes, markers).map(xmlSafe));
+      notes.push(...notesOf(src.client.notes, markers).map(xmlSafe));
     }
   } else {
     // W-115d1b (D155): without "yet"

@@ -100,7 +100,7 @@ describe('E-147 on screen and in the sheet', () => {
     assert.equal(w.notes[0], 'Family, 3Y: weighted average return of current holdings. 3Y covers 80.0% of MF value; 1 fund without a 3Y return excluded. Source: MF Monitor (embedded monthly data), Regular plans, as on 31 Oct 2026.');
     assert.equal(w.notes[1], 'Family, 5Y: weighted average return of current holdings. Source: MF Monitor (embedded monthly data), Regular plans, as on 31 Oct 2026.');
     assert.equal(w.notes.length, 7);
-    assert.equal(w.notes[6], 'A figure marked p covers only part of the mutual-fund value; its note gives the share and what was left out.');
+    assert.equal(w.notes[6], '* Weighted returns: the marked figure covers only part of the mutual-fund value; its note gives the share and what was left out.');
   });
 
   test('a figure with no source at all is the dash with "no source"', () => {

@@ -88,7 +88,7 @@ test('the standard book: one page per client, the view-model\'s rows, columns an
     const [, row, col] = f.cell.split(':').map(Number) as [number, number, number];
     const client = vm.clients.find((c) => c.key === f.client)!;
     const d = client.rows[f.row]!.cells[f.column];
-    assert.equal(s.tables[0]!.rows[row]!.cells[col]!.text, deck(d.text));
+    assert.equal(s.tables[0]!.rows[row]!.cells[col]!.text, `${deck(d.text)}${d.marker === 'average' ? '*' : ''}`);
   }
   assert.equal(result.figures.length, (8 + 10) * 7);
   // Q-34, known answer: Client A's two Equity instruments are both Centricity: one merged cell over 2 rows; the Debt
@@ -117,8 +117,8 @@ test('the standard book: one page per client, the view-model\'s rows, columns an
   assert.deepEqual([t.rows[1]!.cells[0]!.fill, t.rows[2]!.cells[0]!.fill, t.rows[3]!.cells[0]!.fill, t.rows[8]!.cells[0]!.fill], ['BFBFBF', 'D9D9D9', 'FFFFFF', '000000']);
   assert.equal(t.rows[3]!.cells[0]!.align, 'l');
   assert.equal(t.rows[3]!.cells[4]!.align, 'ctr');
-  // The footnote: the client's caption (KI-121), from the view-model, then what "(w)" says (CR-0085); no slide notes.
-  assert.equal(footOf(a), `${vm.clients[0]!.caption} w: weighted by market value, from the base file's XIRR; BMXIRR the same way.`);
+  // The footnote: the client's caption (KI-121), from the view-model, then what the averages' mark says (CR-0085, CR-0086); no slide notes.
+  assert.equal(footOf(a), `${vm.clients[0]!.caption} * Total rows: XIRR and BMXIRR are averages of the base file's figures, weighted by market value.`);
   assert.deepEqual([a.notes, b.notes], ['', '']);
 });
 
@@ -244,7 +244,7 @@ test('CR-0039: the footnote takes two lines at most, whatever the notes; a missi
   const { inv } = await deckOf((p) => renderC21(p, vm, { ...opts, asOnText: '30 Sep 2026' }));
   const s = inv.slides[0]!;
   const f = footOf(s);
-  assert.ok(f.startsWith(`Portfolio as on 30 Sep 2026. ${a.caption} w: weighted by market value, from the base file's XIRR; BMXIRR the same way. NA: not available.`), f);
+  assert.ok(f.startsWith(`Portfolio as on 30 Sep 2026. ${a.caption} * Total rows: XIRR and BMXIRR are averages of the base file's figures, weighted by market value. NA: not available.`), f);
   assert.ok(cambria.lines(f, typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES);
   const xirr = vm.columns.findIndex((c) => c.id === 'xirr');
   for (const i of items) assert.equal(s.tables[0]!.rows.find((r) => r.cells[0]!.text === i.name)!.cells.at(xirr - vm.columns.length)!.text, 'NA');
@@ -257,12 +257,12 @@ test('the date goes last of all: no form of the footnote keeps the sentence on u
   for (let n = 1; n <= 60; n++) {
     const vm = structuredClone(buildHoldingsVM(sampleReview('standard'))), a = vm.clients[0]!;
     if (!a.caption.endsWith(UNITS_SOLD)) a.caption = `${a.caption} ${UNITS_SOLD}`;
-    const note = `\u2021 Synthetic note of the mark after a name${' and more of it'.repeat(n)}.`, row = a.rows.find((r) => r.level === 'item')!;
-    row.markers = ['\u2021']; a.notes = [...a.notes.filter((x) => !x.startsWith('\u2021')), note];
+    const note = `* Invested value synthetic note of the mark after a name${' and more of it'.repeat(n)}.`, row = a.rows.find((r) => r.level === 'item')!;
+    row.markers = ['no-invested']; a.notes = [...a.notes.filter((x) => !x.startsWith('* Invested value')), note];
     const { inv } = await deckOf((p) => renderC21(p, vm, { ...opts, asOnText: '30 Sep 2026' })), f = footOf(inv.slides[0]!);
     const [date, units, said] = [f.includes(DATE), f.includes(UNITS_SOLD), f.includes(note)];
     assert.ok(date || !units, `${n}: ${f}`);
-    assert.equal(inv.slides[0]!.tables[0]!.rows.some((r) => r.cells[0]!.text === `${row.name}\u2021`), said, `${n}: the mark stands with its note`);
+    assert.equal(inv.slides[0]!.tables[0]!.rows.some((r) => r.cells[0]!.text === `${row.name}*`), said, `${n}: the mark stands with its note`);
     assert.ok(cambria.lines(f, typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES);
     kinds.add(`${date}|${units}|${said}`);
   }

@@ -8,6 +8,7 @@
 import type { HeatBand, OverlapVM } from './overlap-vm.ts';
 import { HEAT_LEGEND } from './overlap.ts';
 import { colourToken } from './colours.ts';
+import { withMark } from './note-mark.ts';
 
 /** Width of `text` in CSS pixels in `font` (a canvas font string). */
 export type Measure = (text: string, font: string) => number;
@@ -94,11 +95,10 @@ export function fundRowLabel(vm: OverlapVM, index: number): string {
   return f.listedMark !== null ? `${f.number}. ${f.label} (${f.listedMark})` : `${f.number}. ${f.label}`;
 }
 
-/** A cell's text as the screen prints it: the figure's display and its marker, or "100.00%" on the diagonal. */
+/** A cell's text as the screen prints it: the figure's display and the mark of its note, or "100.00%" on the diagonal. */
 export function cellText(c: OverlapVM['matrix']['cells'][number][number]): string {
   if (!c.figure) return c.text;
-  const d = c.figure.display;
-  return d.marker ? `${d.text} ${d.marker}` : d.text;
+  return withMark(c.figure.display.text, c.figure.display.marker);
 }
 
 /** The picture of the overlap as rectangles and texts, in CSS pixels (drawn at IMAGE_SCALE); null when there is none. */

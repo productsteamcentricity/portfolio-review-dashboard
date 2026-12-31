@@ -157,7 +157,7 @@ ok(isAvg(grandRow), 'CR-0085: without an IRR file the Grand Total of several hol
 const one = cB.rows.filter((r, i) => r.level === 'product' && cB.rows[i + 1] && cB.rows[i + 1].level === 'item' && (!cB.rows[i + 2] || cB.rows[i + 2].level !== 'item'));
 ok(one.length > 0 && one.every((r, i) => { const it = cB.rows[cB.rows.indexOf(r) + 1]; return (r.xirr == null && it.xirr == null) || near(r.xirr, it.xirr, 1e-12); }),
   'CR-0028: a row of one holding is that holding\'s figure (' + one.length + ' rows)');
-ok(cB.covNote && /^w: weighted by market value, from the base file's XIRR; BMXIRR the same way\. † w averages only what has a figure: .*Grand Total on \d+%/.test(cB.covNote),
+ok(cB.covNote && /^\* Total rows: XIRR and BMXIRR are averages of the base file's figures, weighted by market value\. \* An average counts only what has a figure: .*Grand Total on \d+%/.test(cB.covNote),
   'CR-0085: the client note says what the figure is, and on what share of the value (' + cB.covNote + ')');
 ok(m.clients.every(c => !c.covNote), 'CR-0028: no note when every row of several holdings has its figure on 100% of its value (IRR loaded)');
 

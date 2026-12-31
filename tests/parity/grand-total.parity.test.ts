@@ -6,7 +6,7 @@
 // class rows still equal those of the sleeve rule's head 2c39c37f (grand-total-pins.json, whose `grand` values are the rule
 // before CR-0036).
 // CR-0085 (the owner, 31 Dec 2026): where the transactions give a total row no figure, both dashboards show the average by market value of
-// the figures under it, marked (w); tests/fixtures/weighted-totals.cjs works it apart from the pages.
+// the figures under it, marked; tests/fixtures/weighted-totals.cjs works it apart from the pages.
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -90,7 +90,7 @@ before(() => {
 });
 
 describe('CR-0028: the Grand Total on both dashboards', () => {
-  test('the new dashboard: a Grand Total its transactions cannot give is an average, marked (w), by the reason in its note, and carries no section sign', () => {
+  test('the new dashboard: a Grand Total its transactions cannot give is an average, marked, by the reason in its note', () => {
     const w = nodeWiring();
     const c = syntheticCases('sample-grand-total').find((x) => x.id === 'syn-standard-irr-standard')!;
     const l = w.loadIrrFile!(c.input.irrBytes!, 'irr.xlsx');
@@ -98,9 +98,8 @@ describe('CR-0028: the Grand Total on both dashboards', () => {
     const review = applyHoldingReturns(reviewOf(w, { id: c.id, bytes: c.input.baseBytes } as never).review, l.irr);
     const vm = buildHoldingsVM(review, { returns: returnsForReview(review, l.irr) }).clients[0]!;
     const g = vm.rows.at(-1)!;
-    for (const c of [g.cells.xirr, g.cells.bmXirr]) assert.match(c.text, /^-?\d+\.\d\d% \(w\)$/);
-    assert.ok(!g.markers.includes(String.fromCharCode(0x00a7)));
-    assert.ok(vm.notes.some((n) => /^Not calculated from transactions for .*Grand Total: its holdings with transactions hold \d+% of its value, under 90%/.test(n)), JSON.stringify(vm.notes));
+    for (const c of [g.cells.xirr, g.cells.bmXirr]) { assert.match(c.text, /^-?\d+\.\d\d%$/); assert.equal(c.marker, 'average'); }
+    assert.ok(vm.notes.some((n) => /(?:^| )Not calculated from transactions for .*Grand Total: its holdings with transactions hold \d+% of its value, under 90%/.test(n)), JSON.stringify(vm.notes));
   });
 
   test('every synthetic book of the pins is run, with every client', () => {

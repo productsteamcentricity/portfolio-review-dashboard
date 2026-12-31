@@ -11,8 +11,7 @@ import { returnsForReview } from '../../../app/src/engine/returns/review-returns
 import {
   buildReturnsVM, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText, ROWS_NOTE,
 } from '../../../app/src/views/returns.ts';
-import { ABSOLUTE_NOTE_DECK } from '../../../app/src/views/holdings.ts';
-import { rowsMarkNote } from '../../../app/src/engine/returns/rows-xirr.ts';
+import { rowsKindNote, withoutImplied } from '../../../app/src/views/note-mark.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
@@ -117,17 +116,21 @@ test('(1) every scope is one slide, its footnote the date, the scope, the basis 
 
 test('(1b) KI-490, CR-0072: with every note the slide can have, the caveat stands, and so does what a printed figure needs; a count or the source gives way', async () => {
   const on = '30 Sep 2026, the valuation date implied by the base file'; // the longest form of the date
-  for (const marks of [['c', 'a'], ['a'], ['c'], []]) for (const several of [true, false]) {
+  for (const marks of [['annual', 'absolute'], ['absolute'], ['annual'], []] as const) for (const several of [true, false]) {
     const s = structuredClone(multi().find((x) => x.kind === 'client')!) as ReturnsScopeVM;
-    s.notes = [...(['annual', 'absolute'] as const).map((k) => ({ id: `${ROWS_NOTE}-${k}`, text: rowsMarkNote(k, on) }))];
+    s.notes = [...(['annual', 'absolute'] as const).map((k) => ({ id: `${ROWS_NOTE}-${k}`, text: rowsKindNote(k, on, 'Fund A, Fund B') }))];
     s.notRankedText = '1 holding without a positive market value is not ranked. Contributors: 2 holdings without an XIRR are not ranked.';
     s.laggardsNotRankedText = 'Laggards: 1 liquid or overnight fund, 2 index funds or ETFs and 3 lines with no such figure are not ranked.';
     const contributors = s.lists.find((l) => l.id === 'contributors')!.rows;
-    marks.forEach((m, i) => { contributors[i]!.xirr.display.text += ` (${m})`; });
+    marks.forEach((m, i) => { contributors[i]!.xirr.display.marker = m; });
     if (several) contributors[2]!.xirr.display.text = '11.80% / 9.10%';
-    const f = (await render(s)).foots[0]!, note = (k: 'annual' | 'absolute'): string => rowsMarkNote(k, on).replaceAll('base file', 'portfolio file');
-    const must = ['Portfolio as on 30 Sep 2026.', `${s.pickerLabel}.`, ...(marks.includes('c') ? [note('annual')] : []), ...(marks.includes('a') ? [marks.length > 1 ? ABSOLUTE_NOTE_DECK : note('absolute')] : []),
+    const f = (await render(s)).foots[0]!, note = (k: 'annual' | 'absolute', who: string): string => rowsKindNote(k, on, who).replaceAll('base file', 'portfolio file');
+    // one kind: the marked figures; two: the shorter list by name, the rest as the others; the second note points at the first for the rows and the date
+    const must = ['Portfolio as on 30 Sep 2026.', `${s.pickerLabel}.`, ...(marks.length > 1 ? [note('annual', 'the others marked'), `* Absolute return (held under one year), and its benchmark the same way, from the same rows and date: ${contributors[1]!.label}.`]
+      : marks.map((k) => note(k, 'the marked figures'))),
       C24_BASIS.xirr, ...(several ? [C24_FOLIOS] : []), C24_METHOD];
+    // where two kinds are marked, what the date is implied by gives way before the caveat
+    if (marks.length > 1 && several) must[2] = withoutImplied(must[2]!);
     assert.ok(f.startsWith(must.join(' ')), `${marks.join('')} ${several}: ${f}`);
     assert.ok(lines(f) <= FOOTNOTE_LINES);
   }

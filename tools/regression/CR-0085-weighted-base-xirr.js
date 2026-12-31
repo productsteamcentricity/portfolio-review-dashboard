@@ -61,8 +61,19 @@ const wantQ = [['Equity', 8, 7.5, 'xb', null, null], ['Mutual Funds', 8, 7.5, 'x
 eq(totals(M, P), wantP, 'P, the base file alone: every total is the average by market value');
 eq(totals(M, Q), wantQ, 'Q the same');
 eq(items(M, P).slice().sort(), [[FUND.flexi, 12, 10], [FUND.mid, 20, null], [FUND.value, 8, 11], [FUND.debt, 7, 6], [FUND.liquidDirect, null, 5]].map(x => x.concat('', false)).sort(), 'each holding keeps what the file states');
-eq(client(M, P).covNote, "w: weighted by market value, from the base file's XIRR; BMXIRR the same way. † w averages only what has a figure: Equity BMXIRR on 87%; Equity / Mutual Funds BMXIRR on 75%; Debt on 75% (BMXIRR on 100%); Debt / Mutual Funds on 75% (BMXIRR on 100%); Grand Total on 95% (BMXIRR on 90%) of its value.", 'the note says what the mark means and on what share');
-eq([client(M, Q).covNote, client(M, Q).irrNote], ["w: weighted by market value, from the base file's XIRR; BMXIRR the same way.", null], 'and one line where every holding has both');
+eq(client(M, P).covNote, "* Total rows: XIRR and BMXIRR are averages of the base file's figures, weighted by market value. * An average counts only what has a figure: Equity BMXIRR on 87%; Equity / Mutual Funds BMXIRR on 75%; Debt on 75% (BMXIRR on 100%); Debt / Mutual Funds on 75% (BMXIRR on 100%); Grand Total on 95% (BMXIRR on 90%) of its value.", 'the note says what the mark means and on what share');
+eq([client(M, Q).covNote, client(M, Q).irrNote], ["* Total rows: XIRR and BMXIRR are averages of the base file's figures, weighted by market value.", null], 'and one line where every holding has both');
+
+/* ---- 1b. CR-0086: XIRR by category, the same rule; the PMS holding is a flexi cap one ---- */
+const cats = (m, c) => client(m, c).byCategory.rows.map(r => [r.asset, r.category, r2(r.cmv), r2(r.xirr), r2(r.bmxirr), (r.xnote ? 'x' : '') + (r.bnote ? 'b' : '')]);
+const catP = (x, b, mark) => [['Equity', 'Flexi Cap Fund', 7, x, b, mark], ['Equity', 'Mid Cap Fund', 1, 20, null, ''], ['Debt', 'Banking and PSU Fund', 1.5, 7, 6, ''], ['Debt', 'Liquid Fund', 0.5, null, 5, '']];
+eq(cats(M, P), catP(9.71, 10.57, 'xb'), 'P by category: (3x12 + 4x8) / 7 = 68 / 7; (3x10 + 4x11) / 7 = 74 / 7; a category of one holding shows its own');
+eq(client(M, P).byCategory.notes, ["* Categories of several holdings: XIRR and BMXIRR are averages of the base file's figures, weighted by market value."], 'with its note');
+eq([cats(M, Q), client(M, Q).byCategory.notes], [[['Equity', 'Mid Cap Fund', 3, 9, 8, ''], ['Equity', 'Flexi Cap Fund', 1, 5, 6, '']], []], 'Q: one holding each, by value, no note');
+{
+  const r = read(book(none('b', 'e')));   /* one year: value / invested: 7 / (3 / 1.2 + 4 / 1.25) = 7 / 5.7; (3 / 1.2 x 1.1 + 4 / 1.25 x 1.2) / 5.7 = 6.59 / 5.7 */
+  eq(cats(review(r.rows, r.irr), P), catP(22.81, 15.61, ''), 'with the report: the pooled transactions');
+}
 
 /* ---- 2. shown on any share above zero, NA only where no holding has a figure ---- */
 {
@@ -92,7 +103,7 @@ eq([client(M, Q).covNote, client(M, Q).irrNote], ["w: weighted by market value, 
   eq(t, [row('Equity', [A, B, C]), row('Mutual Funds', [A, B]), row('PMS', [C]), row('Debt', [D, F]), row('Mutual Funds', [D, F]), row('Grand Total', [A, B, C, D, F])], 'P: calculated from the transactions, no average');
   eq(client(m, P).covNote, null, 'P: no note on an average');
   eq(totals(m, Q), wantQ, 'Q, not in the report: the averages of the base file');
-  eq(client(m, Q).covNote, "w: weighted by market value, from the base file's XIRR; BMXIRR the same way.", 'Q: the note');
+  eq(client(m, Q).covNote, "* Total rows: XIRR and BMXIRR are averages of the base file's figures, weighted by market value.", 'Q: the note');
 }
 
 /* ---- 5. a report under 90% cover ---- */
@@ -104,7 +115,7 @@ eq([client(M, Q).covNote, client(M, Q).irrNote], ["w: weighted by market value, 
   eq(t[3], ['Debt', 7, 5.75, 'xb', 75, null], 'P Debt, 75% covered');
   eq(t[5], ['Grand Total', 20.05, 13.5, 'xb', 95, 90], 'P Grand Total, 85% covered: (180 + 10.5) / 9.5; (110 + 9 + 2.5) / 9');
   const note = client(m, P).covNote;
-  ok(note.indexOf("w: weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way. Not calculated from transactions for Equity: its holdings with transactions hold 87% of its value, under 90%;") === 0, 'the note says why it is an average: ' + note);
+  ok(note.indexOf("* Total rows: averages weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way. Not calculated from transactions for Equity: its holdings with transactions hold 87% of its value, under 90%;") === 0, 'the note says why it is an average: ' + note);
   const again = review(r.rows);
   eq([totals(again, P), totals(again, Q)], [totals(M, P), totals(M, Q)], 'the report removed: the averages of the base file');
 }
@@ -122,7 +133,7 @@ eq([client(M, Q).covNote, client(M, Q).irrNote], ["w: weighted by market value, 
 {
   const r = read(book(p => { none('e')(p); p.a.bench = []; })), m = review(r.rows, r.irr), g = totals(m, P)[5];
   eq([g[0], g[3], g[4]], ['Grand Total', 'b', 95], 'P Grand Total: the XIRR from the transactions of 9.5 of 10, the BMXIRR an average');
-  ok(client(m, P).covNote.indexOf('† XIRR/BMXIRR of the holdings with transactions only: Grand Total XIRR on 95% of its value.') === 0, 'the note: ' + client(m, P).covNote);
+  ok(client(m, P).covNote.indexOf('* XIRR and BMXIRR of the holdings with transactions only: Grand Total XIRR on 95% of its value.') === 0, 'the note: ' + client(m, P).covNote);
 }
 
 /* ---- 6. what ranks asset classes still needs the transactions ---- */
@@ -131,15 +142,15 @@ ok(!/sleeve[^"]*XIRR|XIRR[^"]*sleeve/i.test(JSON.stringify([M.observations, M.sw
 /* ---- 7. the workbook, the slide ---- */
 {
   const wb = E.buildXLSX(M, XLSX), cs = XLSX.utils.sheet_to_json(wb.Sheets[P], { header: 1, raw: true });
-  eq(cs.filter(r => / \(w\)$/.test(String(r[0]))).map(r => [r[0].replace(' (w)', ''), r2(r[7]), r2(r[8])]), totals(M, P).filter(r => r[3]).map(r => r.slice(0, 3)), 'the workbook: the same figures, each marked');
+  eq(cs.slice(0, cs.findIndex(r => r[0] === 'XIRR by category')).filter(r => /^[^*]+\*$/.test(String(r[0]))).map(r => [r[0].replace('*', ''), r2(r[7]), r2(r[8])]), totals(M, P).filter(r => r[3]).map(r => r.slice(0, 3)), 'the workbook: the same figures, each marked');
   ok(cs.some(r => r && r[0] === client(M, P).covNote), 'and the note');
   E.buildPPTX(M, H.Ppt, 'holdings').write({ outputType: 'nodebuffer' }).then(buf => global.JSZip.loadAsync(buf)).then(async zip => {
     const xml = (await Promise.all(Object.keys(zip.files).filter(f => /^ppt\/slides\/slide\d+\.xml$/.test(f)).map(f => zip.file(f).async('string')))).filter(x => x.toUpperCase().indexOf('PORTFOLIO HOLDINGS - ' + P.toUpperCase()) >= 0).join('');
     const cells = [...xml.matchAll(/<a:tr [\s\S]*?<\/a:tr>/g)].map(t => [...t[0].matchAll(/<a:tc>[\s\S]*?<\/a:tc>/g)].map(c => [...c[0].matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(x => x[1]).join('')));
-    const say = (v, w, c) => v.toFixed(2) + '%' + (w ? ' (w)' : '') + (c != null ? '†' : '');
+    const say = (v, w, c) => v.toFixed(2) + '%' + (w || c != null ? '*' : '');
     eq(cells.filter(r => /^(Equity|Debt|Mutual Funds|PMS|Grand Total)$/.test(r[0])).map(r => [r[0], r[7], r[8]]), totals(M, P).map(r => [r[0], say(r[1], r[3], r[4]), say(r[2], r[3], r[5])]), 'the slide: the same figures, each marked');
     const text = xml.replace(/<[^>]+>/g, '').replace(/&apos;/g, "'");
-    ok(text.indexOf("a row of several holdings, the Grand Total included, is their average weighted by market value (w).") >= 0 && text.indexOf("w: weighted by market value, from the base file's XIRR") >= 0, 'its caption and note say so');
+    ok(text.indexOf("a row of several holdings, the Grand Total included, is their average weighted by market value.") >= 0 && text.indexOf("* Total rows: XIRR and BMXIRR are averages of the base file's figures, weighted by market value.") >= 0, 'its caption and note say so');
   }).catch(e => ok(false, 'the holdings slide: ' + (e && e.message))).then(() => {
     console.log(fail ? '\n' + fail + ' of ' + n + ' FAILED' : '\nall ' + n + ' passed');
     process.exit(fail ? 1 : 0);

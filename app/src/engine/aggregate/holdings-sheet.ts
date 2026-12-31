@@ -8,7 +8,7 @@
 //     allocation is a row's CMV over the client's CMV;
 //   - CR-0028 (the owner's rulings of 22 Dec 2026; KI-535): an asset or product row's XIRR and BMXIRR are the sleeve rule's
 //     (engine/returns/sleeve-xirr.ts): the XIRR of the pooled IRR-file flows of its holdings that have transactions,
-//     shown when they hold at least 90% of its market value (the share as its coverage below 100%, for the † note);
+//     shown when they hold at least 90% of its market value (the share as its coverage below 100%, for its note);
 //     a row of one holding is that holding's figure;
 //   - CR-0036 (the owner's brief of 26 Dec 2026, section 6.1 item 8): the Grand Total is a row of several holdings like any
 //     other, so the same rule gives it: the pooled transactions of the client's holdings on the sheet, 90% cover.
@@ -21,6 +21,8 @@
 //     each row with the file's own figures; the rows add up to the holding, which is still one holding in every count;
 //   - the `flows` option is the accepted IRR file's holding flow index (ReviewReturns.holdingFlows); without it no row of
 //     several holdings has transactions to pool.
+//   - CR-0086 (the owner, 31 Dec 2026): `categories`, a line for each category of the base file under its asset class (the classes as the
+//     base file has them), by value within the class, by the same rule (totalXirr); a small table of its own, no row of the sheet.
 // Only included holdings enter a sheet (OD-8). Money in Crore, unrounded. Pure.
 
 import type { Holding } from '../../model/holding.ts';
@@ -54,7 +56,7 @@ export type HoldingsSheetRow = {
   /** The CMV share the row's figure rests on, percent, when below 100%: its holdings with transactions; of an average, what has a figure. */
   xirrCoveragePct?: Value<number>;
   bmXirrCoveragePct?: Value<number>;
-  /** CR-0085: the side is an average by market value, marked (w); why it is not the transactions' figure, where there is a reason. */
+  /** CR-0085: The side is an average by market value, which a page marks and explains; why it is not the transactions' figure, where there is a reason. */
   xirrAverage?: true;
   bmXirrAverage?: true;
   xirrAverageWhy?: string;
@@ -78,7 +80,11 @@ export type ClientHoldingsSheet = {
   clientLabel: string | null;
   cmv: Value<number>;
   rows: HoldingsSheetRow[];
+  /** CR-0086: the client's categories, by asset class, then by value: `row.label` the category. */
+  categories: CategoryLine[];
 };
+export type CategoryLine = { assetLabel: string; row: HoldingsSheetRow };
+export const NO_CATEGORY = 'Category not given';
 
 const COVERAGE = "engine: CMV of the row's holdings with transactions, as a percent of its CMV";
 const AVERAGE_COVERAGE = "engine: CMV of what has a figure on the row, as a percent of its CMV without signs";
@@ -141,10 +147,14 @@ export function computeHoldingsSheets(holdings: readonly Holding[], opts: { flow
     };
 
     const byAsset = groupBy(members, assetKeyOf);
+    const categories: CategoryLine[] = [];
     for (const asset of ASSET_ORDER) {
       const ams = byAsset.get(asset as AssetKey);
       if (!ams) continue;
       rows.push(subtotal('asset', ASSET_LABEL[asset], ams));
+      for (const [category, cms] of byCmv([...groupBy(ams, (h) => (h.categoryLabel ?? '').trim()).entries()], ([, ms]) => sumCmv(ms))) {
+        categories.push({ assetLabel: ASSET_LABEL[asset], row: subtotal('product', category === '' ? NO_CATEGORY : category, cms) });
+      }
       const prods = byCmv([...groupBy(ams, (h) => h.product).entries()], ([, ms]) => sumCmv(ms));
       for (const [product, pms] of prods) {
         rows.push(subtotal('product', product, pms));
@@ -164,6 +174,6 @@ export function computeHoldingsSheets(holdings: readonly Holding[], opts: { flow
     }
     rows.push(subtotal('grand', 'Grand Total', members));
 
-    return { clientId, clientLabel: label, cmv: total.cmv, rows };
+    return { clientId, clientLabel: label, cmv: total.cmv, rows, categories };
   });
 }

@@ -138,10 +138,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // and the caption of Portfolio Holdings, by the same word on Taxation and, on family-a-fifty, by two SIFs counted as SIFs on the Performance Sheet (KI-599). A workbook moves by its
 // client sheets, Fund IRR and the Audit Log line on the deck. No printed figure of a row that stays differs; the contribution of a fund in several folios is its allocation times the XIRR
 // of its row (CR-0072, section 3), which moves one cell of the parity book family-a (cio-batch4-step2-pins.json) at the ninth decimal.
-const BEFORE_DECKS = '749c30f6097bdd7951e0f2a80cf86173fce89d1523264888dbfa36694ce4afb4';
+// CR-0076 on the January join (W-321): the workbook digests below that moved are re-taken once from the joined head, in both zones: the sentence on how a hybrid fund is measured
+// (Overlap sheet) loses "or arbitrage" (D495). With the old sentence put back every digest of before stood, in both zones, so nothing else moved.
+// W-323 (CR-0086): the deck and workbook digests below that moved are re-taken once from this head, in both zones. Compared part by part with d7161b45 on 14 books and
+// settings with the marks and notes set aside: the mark of a note is "*" alone, the notes say in words what they are about, a client's sheet has "XIRR by category". No figure moved.
+const BEFORE_DECKS = '597a2aeede176bf440033a3f08f62aa77330ff5c3738f0dcec5731dd8c3e9bc2';
 const BEFORE_TWO = [
-  'pptx f5a3fef682a0d56433d430edb513eda3026ba9593d76d7540d91047eedd56844 xlsx d1cf862907c04fe93c22346a8519d702dfa91818367494ce6b27f946328f9522',
-  'pptx a4c026626fdaf47286af2ea5dcc697331703b565aea1c90a5ed3d0e80eb90f3f xlsx e983a3290af466863de4742779e4d5e10ae7264d464316a8fefd46841588d2f1',
+  'pptx 8143ca78228b2b45cad1cc7535b03a1618ce3bbae284e9ca6d53329526483ef5 xlsx 5a12df24c9bb5e632cfc6f786e1b8313fcbd6e9de2ff230a639e26be0b5062a5',
+  'pptx 6b6ccc7f93eea619e7861580abd2522e3844340852734441b245e63122efd993 xlsx a58a045c07e9ad11cfc21986e5db1b1d9a310fffeb3d001479b4e1d96a33f934',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

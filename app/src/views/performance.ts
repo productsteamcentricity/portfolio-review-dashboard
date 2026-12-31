@@ -10,7 +10,7 @@
 //     funds with no Direct plan (KI-054), ETFs shown with their single plan; under the section, the holdings not in any
 //     table;
 //   - the owner's returns note of 28 Nov 2026 first under every table (RETURNS_NOTE); a since-inception return shown as
-//     absolute for a fund under one year old carries the marker "a" and a note, and one not shown is a dash with a
+//     absolute for a fund under one year old carries a mark and a note, and one not shown is a dash with a
 //     note that names the funds and the reason (KI-302);
 //   - E-147: the weighted average return of current holdings (mutual funds), 3Y and 5Y, the family then each client
 //     (D-023 point 3). Every figure carries its coverage footnote (portfolio-returns.ts footnoteOf), one note per figure;
@@ -33,6 +33,7 @@ import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
 import { footnoteOf, TENOR_KEY, WEIGHTED_RETURN_LABEL } from '../engine/returns/portfolio-returns.ts';
 import { missing } from '../engine/value.ts';
 import { PARTIAL_MARKER } from '../config/formats.ts';
+import { noted } from './note-mark.ts';
 import { NOT_GIVEN } from '../engine/aggregate/entities.ts';
 import type { DeckPerformance, OwnHeading, PackReturnsNote, PerformanceWithPack } from '../data/performance-sources.ts';
 import type { ReturnsSource } from '../model/returns.ts';
@@ -42,8 +43,8 @@ import { cleanText } from '../engine/returns/pack-sources.ts';
 export type PerformancePlan = 'regular' | 'direct';
 /** The owner's sentence (28 Nov 2026), under every performance table and in the workbook's Read Me. */
 export const RETURNS_NOTE = 'Returns up to one year are absolute; returns over one year are annualised.';
-/** The marker of a since-inception return shown as absolute (a fund under one year old; KI-302). */
-export const ABSOLUTE_MARKER = 'a';
+/** The kind of note of a since-inception return shown as absolute (a fund under one year old; KI-302). */
+export const ABSOLUTE_KIND = 'since-inception';
 
 /** Why a since-inception return is not shown, as a note says it (the cell's own reason is longer and names the dates). */
 export const SI_NOT_SHOWN_TEXT: Readonly<Record<Extract<SinceInception, { basis: 'not-shown' }>['why'], string>> = {
@@ -205,15 +206,18 @@ function weightedVM(rows: readonly WeightedReturnRow[] | null | undefined, label
   });
   for (const r of rows) { const n = withoutClientNote(r); if (n !== null) notes.push(n); }
   if (out.some((r) => r.cells.some((c) => c.marker === PARTIAL_MARKER))) {
-    notes.push(`A figure marked ${PARTIAL_MARKER} covers only part of the mutual-fund value; its note gives the share and what was left out.`);
+    notes.push(noted('Weighted returns: the marked figure covers only part of the mutual-fund value; its note gives the share and what was left out.'));
   }
   if (pack) notes.push(...packNotes(pack));
   return { title: WEIGHTED_TITLE, cols: WEIGHTED_TENORS.map((t) => TENOR_KEY[t]), rows: out, notes };
 }
 
-const DAGGER = String.fromCharCode(0x2020);
-/** CR-0036 (item 10): the mark of a row, in the Regular list, that stands for a holding of the Direct plan. */
-export const DIRECT_HOLDING_MARKER = 'd';
+/** Prints nowhere (CR-0086): a part of the current dashboard's insights bundle, whose bytes this file must not change. */
+export const DAGGER = String.fromCharCode(0x2020);
+/** The kinds of note a fund's name can have: a scheme with only a Direct plan (or one the plan buys in it, CR-0077), and CR-0036 (item 10) a row,
+ * in the Regular list, that stands for a holding of the Direct plan. */
+export const DIRECT_ONLY_KIND = 'direct-only';
+export const DIRECT_HOLDING_KIND = 'direct-held';
 
 /** "as on 31 Oct 2026"; for an uploaded file whose date text could not be read, that text (S5); else "not given". */
 export function dateText(v: Value<DayNumber> | null): string {
@@ -224,11 +228,31 @@ export function dateText(v: Value<DayNumber> | null): string {
 
 /** CR-0036: the note of the marked rows, without its mark (the workbook prints no mark). A table that also shows a scheme with
  * only a Direct plan, or one the plan buys in the Direct plan (CR-0077), does not say "as for every fund". */
+export const AS_ALL = ', as for every fund of this table';
 export const DIRECT_HOLDING_NOTE = "Held in the Direct plan: the figures shown are the Regular plan's, as for every fund of this table.";
-export const directHoldingNote = (b: PerfBucket): string => (b.groups.some((g) => g.funds.some((f) => f.plan === 'single-plan' || f.plan === 'direct')) ? DIRECT_HOLDING_NOTE.replace(', as for every fund of this table', '') : DIRECT_HOLDING_NOTE);
+export const directHoldingNote = (b: PerfBucket): string => (b.groups.some((g) => g.funds.some((f) => f.plan === 'single-plan' || f.plan === 'direct')) ? DIRECT_HOLDING_NOTE.replace(AS_ALL, () => '') : DIRECT_HOLDING_NOTE);
 
-/** The note of the schemes with only a Direct plan, for the number of rows; a slide with several tables prints one for all of them (C-22). */
-export const singlePlanNote = (count: number): string => `${DAGGER} ${plural(count, 'scheme has', 'schemes have')} only a Direct plan: the figures are that plan's.`;
+/**
+ * CR-0086: the notes of the two kinds of a table (a slide with several tables prints one for all of them, C-22). With one mark, a table that has
+ * both kinds has one note, which names the funds of the shorter list. `bought`: the plan buys one in the Direct plan, with the date of its
+ * figures; `all`: every fund of the table shows the Regular plan's figures. `short`: the same in fewer words.
+ */
+export function directPlanNotes(only: readonly string[], held: readonly string[], o: { bought?: string; all: boolean }): Array<{ text: string; short: string }> {
+  const end = o.bought ?? '', buys = o.bought !== undefined;
+  const one = (text: string, short: string): Array<{ text: string; short: string }> => [{ text: noted(text), short: noted(short) }];
+  const who = (list: readonly string[]): string => [...new Set(list)].join(', ');
+  const brief = (list: readonly string[]): string => who(list.map((n) => n.replace(/(?:\(G\))? ?- ?Direct Plan(?: - Growth(?: Option)?)?$/, () => '')));
+  if (only.length > 0 && held.length > 0) {
+    return only.length <= held.length
+      ? one(`Direct plans: the figures shown are the Regular plan's; for ${who(only)} (${buys ? 'in the Direct plan' : 'only a Direct plan'}) that plan's${end}.`, `Direct plans: the Regular plan's figures; for ${brief(only)} that plan's${end}.`)
+      : one(`Direct plans: the figures shown are that plan's${end}${buys ? '' : ' (the only plan of these schemes)'}; for ${who(held)} the Regular plan's.`, `Direct plans: that plan's figures${end}; for ${brief(held)} the Regular plan's.`);
+  }
+  if (only.length > 0) {
+    const lead = buys ? 'In the Direct plan' : 'Only a Direct plan';
+    return one(`${lead}${buys ? '' : ` (${plural(only.length, 'scheme', 'schemes')})`}: the figures are that plan's${end}.`, `${lead}: that plan's figures${end}.`);
+  }
+  return held.length === 0 ? [] : one(`Held in the Direct plan: the figures shown are the Regular plan's${o.all ? AS_ALL : ''}.`, "Direct plan held: the Regular plan's figures.");
+}
 
 function names(list: readonly string[]): string {
   const xs = list.map(plainText);
@@ -282,11 +306,11 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   const notAllEquity: string[] = [];
   const indexOnly: string[] = [];
   const noTwin: string[] = [];
-  let absolute = 0;
+  const absolute: string[] = [];
   const siNotShown = new Map<string, string[]>();
-  let singlePlan = 0;
-  let directHolding = 0;
-  let bought = 0; // CR-0077: Direct plans the plan buys, at their own figures
+  const singlePlan: string[] = [];
+  const directHolding: string[] = [];
+  const bought: string[] = []; // CR-0077: Direct plans the plan buys, at their own figures
   let boughtAsOn: Value<DayNumber> | null = null;
   for (const g of b.groups) {
     const shown = g.funds.filter((f) => hasReturn(f) || f.plan === 'no-direct-twin');
@@ -305,14 +329,14 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
     if (deck && (g.label === 'Value Funds' || g.label === 'ELSS Funds') && g.benchmarks.length === 0 && shown.every((f) => f.indexFund)) indexOnly.push(g.label);
     for (const f of shown) {
       if (f.plan === 'no-direct-twin') noTwin.push(f.name);
-      if (f.plan === 'single-plan') singlePlan += 1;
-      if (!directList && f.plan === 'direct') { bought += 1; if (f.ownAsOn) boughtAsOn = f.ownAsOn; }
-      if (f.heldDirect) directHolding += 1;
+      if (f.plan === 'single-plan') singlePlan.push(plainText(f.name));
+      if (!directList && f.plan === 'direct') { bought.push(plainText(f.name)); if (f.ownAsOn) boughtAsOn = f.ownAsOn; }
+      if (f.heldDirect) directHolding.push(plainText(f.name));
       const cells: Partial<Record<Tenor, CellDisplay>> = {};
       for (const c of b.cols) cells[c] = displayPct(f.r[c]!);
-      if (f.si?.basis === 'absolute' && cells.SI) { cells.SI = { ...cells.SI, marker: ABSOLUTE_MARKER }; absolute += 1; }
+      if (f.si?.basis === 'absolute' && cells.SI) { cells.SI = { ...cells.SI, marker: ABSOLUTE_KIND }; absolute.push(plainText(f.name)); }
       if (f.si?.basis === 'not-shown') { const list = siNotShown.get(f.si.why) ?? []; list.push(f.name); siNotShown.set(f.si.why, list); }
-      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' || (!directList && f.plan === 'direct') ? DAGGER : f.heldDirect ? DIRECT_HOLDING_MARKER : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)), ...(deck ? { holdingIds: f.holdingIds } : {}) });
+      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' || (!directList && f.plan === 'direct') ? DIRECT_ONLY_KIND : f.heldDirect ? DIRECT_HOLDING_KIND : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)), ...(deck ? { holdingIds: f.holdingIds } : {}) });
     }
     for (const bm of g.benchmarks) {
       const cells: Partial<Record<Tenor, CellDisplay>> = {};
@@ -323,8 +347,8 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   /* D85 (2), the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): a bucket with no
      row draws no table, so the note on how returns are stated is left out; its notes say only why no fund is shown */
   const notes: string[] = rows.length > 0 ? [RETURNS_NOTE] : [];
-  if (absolute > 0) {
-    notes.push(`${ABSOLUTE_MARKER}: ${plural(absolute, 'fund is', 'funds are')} under one year old, so ${absolute === 1 ? 'its' : 'their'} since-inception return is shown as an absolute return, worked from the data's annualised figure over the days from the fund's inception to the day the data is priced to.`);
+  if (absolute.length > 0) {
+    notes.push(`${noted('Since inception: ')}${absolute.join(', ')} ${absolute.length === 1 ? 'is' : 'are'} under one year old, so ${absolute.length === 1 ? 'its' : 'their'} since-inception return is shown as an absolute return, worked from the data's annualised figure over the days from the fund's inception to the day the data is priced to.`);
   }
   for (const [why, list] of siNotShown) {
     notes.push(`Since-inception return not shown for ${plural(list.length, 'fund', 'funds')} (${names(list)}): ${SI_NOT_SHOWN_TEXT[why as keyof typeof SI_NOT_SHOWN_TEXT]}.`);
@@ -332,16 +356,14 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   /* D84 (a): the benchmarks' date describes benchmark rows, so it prints only when one is printed */
   if (undated && rows.length > 0) notes.push('The data gives no as-on date for these returns.');
   if (b.hasBenchmarks && b.benchAsOn && rows.some((r) => r.kind === 'bench')) notes.push(b.benchAsOn.kind === 'value' ? `Benchmarks ${dateText(b.benchAsOn)}.` : `Benchmarks: ${dateText(b.benchAsOn)}.`);
-  if (bought > 0) {
-    /* no count: a slide prints the sentence once for all its tables */
-    notes.push(`${DAGGER} In the Direct plan: the figures are that plan's${boughtAsOn ? `, ${dateText(boughtAsOn)}` : ''}.`);
-  } else if (singlePlan > 0) {
+  /* a slide prints one sentence for all its tables, from their rows (C-22) */
+  if (directList && singlePlan.length > 0) {
     /* N8: the Direct list's single-plan rows show the Regular block's figures, which may be of another date */
-    notes.push(directList
-      ? `${DAGGER} ${plural(singlePlan, 'ETF has', 'ETFs have')} a single plan: the figures are the fund's own, from the Regular plans' data, ${dateText(b.singlePlanAsOn ?? null)}.`
-      : singlePlanNote(singlePlan));
+    notes.push(noted(`A single plan (${plural(singlePlan.length, 'ETF', 'ETFs')}): the figures are the fund's own, from the Regular plans' data, ${dateText(b.singlePlanAsOn ?? null)}.`));
   }
-  if (directHolding > 0) notes.push(`${DIRECT_HOLDING_MARKER} ${directHoldingNote(b)}`);
+  const plans = directPlanNotes([...bought, ...(directList ? [] : singlePlan)], directHolding,
+    { ...(bought.length > 0 ? { bought: boughtAsOn ? `, ${dateText(boughtAsOn)}` : '' } : {}), all: bought.length + singlePlan.length === 0 });
+  notes.push(...plans.map((x) => x.text));
   if (noTwin.length > 0) notes.push(`${plural(noTwin.length, 'fund has', 'funds have')} no Direct plan in the Direct data, so the row is blank: ${names(noTwin)}.`);
   /* D80: the funds left out come before the benchmark reasons, so a short footnote keeps why rows are absent */
   /* W-115c (D122 (1) and (10), D126; the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn

@@ -13,7 +13,7 @@ import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { baseWith } from '../../helpers/full-review.ts';
 import { bookRow } from '../../helpers/lookthrough.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
-import { CVS, type CvsVM } from '../../../app/src/views/cvs-vm.ts';
+import { CVS, unallocatedName, type CvsVM } from '../../../app/src/views/cvs-vm.ts';
 import { HYBRID_SPLIT_NOTE } from '../../../app/src/views/ips-vm.ts';
 import { NA_NOTE } from '../../../app/src/exports/pptx/client-table.ts';
 import { C26_LAYOUT, C26_NAMES, c26AllocationRows, c26ProjectionRows, c26Text, renderC26 } from '../../../app/src/exports/pptx/components/C-26-current-vs-sample.ts';
@@ -66,7 +66,7 @@ describe('C-26 prints the view-model, cell for cell', () => {
         assert.deepEqual(alloc[i++], [g.label, g.currAlloc, g.currRet, g.propAlloc, g.propRet, ''].map(c26Text)); // CR-0043: a missing figure is "NA"
         for (const r of g.rows) assert.deepEqual(alloc[i++], [c26Text(r.label), ...r.cells.map((c) => `${c.text}%`), deckChange(r.deltaText)]); // D-029: 'Debt – AIF' reads 'Debt AIF'
       }
-      assert.deepEqual(alloc[i++], [CVS.unallocated, vm.unalloc!.caText, typed ? '8.00%' : 'NA', vm.unalloc!.paText, 'NA', deckChange(vm.unalloc!.deltaText)]);
+      assert.deepEqual(alloc[i++], [unallocatedName(), vm.unalloc!.caText, typed ? '8.00%' : 'NA', vm.unalloc!.paText, 'NA', deckChange(vm.unalloc!.deltaText)]);
       assert.deepEqual(alloc[i++], [CVS.grand, vm.grand.currAlloc, vm.grand.currRet, vm.grand.propAlloc, vm.grand.propRet, ''].map(c26Text));
       assert.equal(alloc.length, i);
       const proj = tableText(s, C26_NAMES.projections);
@@ -82,7 +82,7 @@ describe('C-26 prints the view-model, cell for cell', () => {
       assert.equal(shape(s, 'chrome footnote')!.text, `${CVS.slideIllustrative} ${HYBRID_SPLIT_NOTE} ${NA_NOTE}`);
       assert.ok(shape(s, C26_NAMES.lead)!.text.startsWith(`Portfolio CMV: ₹ ${vm.cmvText} Cr`));
       assert.equal(s.charts.length, 1, 'a native chart');
-      assert.deepEqual(result.chart.categories, ['Debt', 'Equity', 'Commodity', 'REITs / InvITs', CVS.unallocated]);
+      assert.deepEqual(result.chart.categories, ['Debt', 'Equity', 'Commodity', 'REITs / InvITs', unallocatedName()]);
       assert.deepEqual(result.chart.current, [...vm.groups.map((g) => Math.round(g.ca * 100) / 100), vm.unalloc!.ca]);
       // typed: the current total is known (hand-worked below); blank: "—" (OD-29)
       assert.equal(vm.grand.currRet === '—', !typed);

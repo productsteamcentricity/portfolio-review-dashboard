@@ -39,7 +39,7 @@ const run = (k: Kind): Promise<Run> => {
     const text = async (b: Uint8Array): Promise<string[]> => (await deckLines(b)).map((x) => x.text);
     /* the Grand Total of each client as an average of the figures under it, as the slide writes one (CR-0085) */
     const file = k === 'base' ? fromTheFile(deckDataInput(k).base) : null;
-    const avg = (l.model.clients as Array<{ name: string; rows: unknown[] }>).map((c) => { const a = averages(c.rows).at(-1)!; return file ? file.get(c.name)! : [[a.x, a.xc], [a.b, a.bc]] as Array<[number, number]>; }).map((a) => a.map(([v, c]) => `${(Math.round(v * 100) / 100).toFixed(2)}% (w)${c < 1 - 1e-9 ? '†' : ''}`));
+    const avg = (l.model.clients as Array<{ name: string; rows: unknown[] }>).map((c) => { const a = averages(c.rows).at(-1)!; return file ? file.get(c.name)! : [[a.x, a.xc], [a.b, a.bc]] as Array<[number, number]>; }).map((a) => a.map(([v, c]) => `${(Math.round(v * 100) / 100).toFixed(2)}%*`));
     return { averages: avg, lines: { live: await text(l.deck), new: await text(n.deck) },
       laggards: l.model.contribLag.laggards, opened: l.model.overlap.funds.filter((_f: string, i: number) => l.model.overlap.open[i]) };
   })());
@@ -146,7 +146,7 @@ describe('CR-0036 item 7: the cost at the plan held', () => {
 
 describe('CR-0036 item 8: the XIRR of several holdings', () => {
   const grand = async (k: Kind): Promise<Record<'live' | 'new', string[][]>> => {
-    const x = await every(k, /^Grand Total \|.*%(?: \(w\)†?)?$/);
+    const x = await every(k, /^Grand Total \|.*%\*?$/);
     return Object.fromEntries(SIDES.map((s) => [s, [...new Map(x[s].map(cells).filter((c) => c.length === 10).map((c) => [c.join('|'), c.slice(7, 9)])).values()]])) as Record<'live' | 'new', string[][]>;
   };
   test('every holding with cash flows: the Grand Total is their pooled XIRR, the same on both', async () => {
@@ -155,13 +155,13 @@ describe('CR-0036 item 8: the XIRR of several holdings', () => {
     for (const c of g.new) for (const v of c) assert.match(v, /^-?\d+\.\d\d%$/);
   });
   /* CR-0085 (the owner, 31 Dec 2026) */
-  test('under 90% cover, and with no transactions at all: the average by market value, marked (w), the same on both', async () => {
+  test('under 90% cover, and with no transactions at all: the average by market value, marked, the same on both', async () => {
     for (const k of ['partial', 'base'] as const) {
       const g = await grand(k), avg = (await run(k)).averages;
       assert.equal(g.new.length, avg.length, k);
       assert.deepEqual(g.live, g.new, k);
       assert.deepEqual(g.new[0], avg[0], k);
-      assert.deepEqual(g.new, g.new.map((c, i) => (k === 'base' || /\(w\)/.test(c[0]!) ? avg[i]! : c)), k);
+      assert.deepEqual(g.new, g.new.map((c, i) => (k === 'base' || /\*$/.test(c[0]!) ? avg[i]! : c)), k);
     }
   });
 });

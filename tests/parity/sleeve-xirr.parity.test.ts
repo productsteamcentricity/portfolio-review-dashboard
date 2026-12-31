@@ -13,7 +13,7 @@
 // dashboard (index.html, computeReview's client sheets and observations through tools/engine-host.js) give the same
 // figure and share on every row, with and without the transactions file; the answers are checked to four decimals.
 // CR-0085 (the owner, 31 Dec 2026): where the transactions give no figure, both dashboards show the average by market value of the
-// figures under the row, marked (w) (tests/fixtures/weighted-totals.cjs works it apart from the pages).
+// figures under the row, marked (tests/fixtures/weighted-totals.cjs works it apart from the pages).
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -147,11 +147,10 @@ describe('CR-0028: the sleeve XIRR on both dashboards', () => {
     assert.match(liveIrr.find((x) => x.name === 'Sample Case Eighty').covNote, /hold 85% of its value, under 90%/);
   });
 
-  test('the dagger note gives each side\'s share on both pages (the benchmark side apart where it differs)', () => {
+  test('the note on part of a row\'s value gives each side\'s share on both pages (the benchmark side apart where it differs)', () => {
     const vm = buildHoldingsVM(nextReview, { returns: nextReturns });
     const c = vm.clients.find((x) => x.title === 'Sample Case Bad Bench')!;
-    const dagger = String.fromCharCode(0x2020);
-    assert.ok(c.notes.includes(`${dagger} XIRR and BMXIRR of the holdings with transactions only: Equity BMXIRR on 92% of its value; Equity / Mutual Funds BMXIRR on 92% of its value; Grand Total BMXIRR on 92% of its value.`), JSON.stringify(c.notes));
+    assert.ok(c.notes.includes('* XIRR and BMXIRR of the holdings with transactions only: Equity BMXIRR on 92% of its value; Equity / Mutual Funds BMXIRR on 92% of its value; Grand Total BMXIRR on 92% of its value.'), JSON.stringify(c.notes));
     assert.match(liveIrr.find((x) => x.name === 'Sample Case Bad Bench').covNote, /Equity BMXIRR on 92% of its value; Equity \/ Mutual Funds BMXIRR on 92% of its value; Grand Total BMXIRR on 92% of its value\./);
     const x = vm.clients.find((y) => y.title === 'Sample Case Exact')!;
     assert.ok(x.notes.some((n) => n.includes('Equity on 90% of its value')), JSON.stringify(x.notes));

@@ -135,7 +135,7 @@ describe('computePerformance', () => {
     assert.ok(eq.singlePlanAsOn?.kind === 'value' && eq.singlePlanAsOn.v === 20757);
     assert.equal(bucket('Equity MF', r2.regular).singlePlanAsOn, undefined);
     const note = buildPerformanceVM(r2, 'direct').buckets[0]!.notes.find((x) => x.includes('single plan'));
-    assert.equal(note, `${String.fromCharCode(0x2020)} 1 ETF has a single plan: the figures are the fund's own, from the Regular plans' data, as on 31 Oct 2026.`);
+    assert.equal(note, `* A single plan (1 ETF): the figures are the fund's own, from the Regular plans' data, as on 31 Oct 2026.`);
     const sheet = performanceSheet(r2);
     const keys = sheet.columns.map((c) => c.key);
     const at = (row: unknown[], k: string): unknown => (row[keys.indexOf(k)] as { v?: unknown } | null)?.v ?? null;
@@ -189,14 +189,14 @@ describe('B1 (KI-024, rule 4; MOD-05 on the financial review of 27 Nov 2026): a 
 });
 
 describe('S3: a scheme the Regular block carries only as a Direct plan', () => {
-  test('is a single plan with the dagger in the Regular list, never "Regular"', () => {
+  test('is a single plan with the mark in the Regular list, never "Regular"', () => {
     const src = { ...SRC, MF: { ...MF, 'Zeta Nifty 50 Index Fund(G)-Direct Plan': rec(R) } };
     const res = computePerformance([h('Zeta Nifty 50 Index Fund - Direct Plan - Growth', 'Mutual Funds', 'Equity', 'Index Funds', 'Zeta Nifty 50 Index Fund(G)-Direct Plan')], src);
     const f = res.regular[0]!.groups[0]!.funds[0]!;
     assert.equal(f.plan, 'single-plan');
     const b = buildPerformanceVM(res, 'regular').buckets[0]!;
     assert.ok(b.rows.some((r) => r.kind === 'fund' && r.marker !== null));
-    assert.ok(b.notes.some((n) => n.endsWith('1 scheme has only a Direct plan: the figures are that plan\'s.')), JSON.stringify(b.notes));
+    assert.ok(b.notes.some((n) => n === '* Only a Direct plan (1 scheme): the figures are that plan\'s.'), JSON.stringify(b.notes));
     const row = performanceSheet(res).rows.find((r) => (r[6] as { v?: string } | null)?.v === 'Zeta Nifty 50 Index Fund - Direct Plan - Growth')!;
     assert.deepEqual(row[0], { kind: 'str', v: 'Direct only (single plan)' }, 'the workbook\'s Plan column');
   });

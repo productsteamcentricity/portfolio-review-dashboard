@@ -6,6 +6,7 @@ import type { PptxSlide, PptxTextRun } from './pptxgen-types.ts';
 import { SHAPE } from './pptxgen-types.ts';
 import { colour, FONT, NO_MARGIN, typeSize } from './chrome.ts';
 import { inchBox, inches, type Box } from './units.ts';
+import { withMark } from '../../views/note-mark.ts';
 
 /** Corner radius of panels and insight boxes, in points. */
 export const PANEL_RADIUS = 2.88;
@@ -23,11 +24,9 @@ export function kpiGeometry(x: number, y: number, labelLines: 1 | 2 = 1): { tile
   };
 }
 
-/** The runs of a figure's display: the text, then its marker ("s" or "p") as a superscript of the same size. */
+/** The runs of a figure's display: the text with the mark of its note. */
 export function displayRuns(d: CellDisplay): PptxTextRun[] {
-  const runs: PptxTextRun[] = [{ text: d.text }];
-  if (d.marker) runs.push({ text: d.marker, options: { superscript: true } });
-  return runs;
+  return [{ text: withMark(d.text, d.marker) }];
 }
 
 /** A KPI tile: cream, a 0.75 pt grey85 outline and a gold top strip; the value 13.5 pt bold, the label 7.5 pt. */

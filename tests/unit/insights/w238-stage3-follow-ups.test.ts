@@ -151,12 +151,12 @@ test('F6: "Not read" prints once before the reason on the slide', async () => {
   const vm = cioStage3PageVM(FA, 'lookthrough');
   const t = tableOf(vm, 'lookthrough.sectors');
   const page = { id: 'lookthrough' as const, title: vm.title, sections: [{ kind: 'info', heading: 'For information', items: [{ text: 'Of the equity, none is looked through.', edited: false }] }], setAside: [], pointer: null, charts: [],
-    tables: [{ ...t, rows: t.rows.slice(0, 2), notes: [{ code: 'a', text: 'No equity is looked through, so a share of the equity has no base' }] }] };
+    tables: [{ ...t, rows: t.rows.slice(0, 2), notes: [{ code: 'a', who: 'column Share of equity', text: 'No equity is looked through, so a share of the equity has no base' }] }] };
   const { inv } = await deckOf((pp) => renderC46(pp, 'C-50', page as never, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '30 Nov 2026' }));
   const texts = inv.slides.flatMap((sl) => [...sl.shapes.map((o) => o.text ?? ''), ...sl.tables.flatMap((x) => x.rows.flatMap((row) => row.cells.map((c) => c.text)))]);
-  const note = texts.find((x) => x.includes('[a] No equity is looked through'));
+  const note = texts.find((x) => /no equity is looked through/i.test(x));
   assert.ok(note, 'the reason is on the slide');
-  assert.equal(note, 'Not read: [a] No equity is looked through, so a share of the equity has no base.');
+  assert.equal(note, '* Not read, column Share of equity: No equity is looked through, so a share of the equity has no base.');
 });
 
 test('F7: two points on clients\' debt holdings each name the client whose money it is', () => {
