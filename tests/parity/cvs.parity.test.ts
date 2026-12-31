@@ -80,8 +80,6 @@ function liveOf(model: unknown): Live {
 }
 
 /** Every figure of the two pages, side by side. */
-/** A note without its mark: the current page's dagger, the new page's asterisk (CR-0086; ticket W-324 moves the current page's). */
-const words = (s: string | null): string | null => s && s.replace(/^[†*] /, '');
 function compare(cv: Live, vm: CvsVM, label: string): void {
   assert.ok(vm.present, `${label}: the block is present`);
   if (!vm.present) return;
@@ -93,7 +91,7 @@ function compare(cv: Live, vm: CvsVM, label: string): void {
   assert.equal(vm.unalloc === null, s.unalloc === null, `${label}: an Unallocated row on both or neither`);
   if (vm.unalloc && s.unalloc) {
     assert.deepEqual([vm.unalloc.ca, vm.unalloc.pa, vm.unalloc.cr, vm.unalloc.pr], [s.unalloc.ca, s.unalloc.pa, s.unalloc.cr, s.unalloc.pr], `${label}: Unallocated`);
-    assert.equal(words(vm.slideNote), words(s.unalloc.note), `${label}: the slide's footnote`);
+    assert.equal(vm.slideNote, s.unalloc.note, `${label}: the slide's footnote`);
   }
   const html = cv.dom.tableHtml();
   const row = (l: string): string[] => C.rowCells(html, l)[0]!;
@@ -108,7 +106,7 @@ function compare(cv: Live, vm: CvsVM, label: string): void {
     assert.deepEqual([CVS.real, y.cr, y.pr], real[i], `${label}: real ${y.y}Y`);
     assert.deepEqual([CVS.difference, y.dn], diff[i], `${label}: difference ${y.y}Y`);
   });
-  const note = words(vm.note);
+  const note = vm.note;
   if (note) assert.ok(html.includes(note.replace(/&/g, '&amp;').replace(/'/g, '&#39;')) || html.includes(note), `${label}: the screen's footnote`);
   assert.equal(vm.remaining === null, C.rowCells(html, CVS.remaining).length === 0, `${label}: the remaining row`);
 }
@@ -169,7 +167,7 @@ describe('W-179 Current vs Sample: the new block equals the live renderCVS on th
       assert.ok(Math.abs(r.cells[c]!.value - was - by) <= (by === 0 ? 1e-9 : 0.0201), `${g.label} / ${r.label}: ${was} on the live page, ${r.cells[c]!.value} here, ${by.toFixed(2)} expected`);
     })));
     assert.deepEqual([vm.unalloc!.ca, vm.unalloc!.pa], [live.unalloc!.ca, live.unalloc!.pa]);
-    assert.equal(words(vm.slideNote), words(live.unalloc!.note));
+    assert.equal(vm.slideNote, live.unalloc!.note);
     assert.equal(vm.arbitrageAsDebt, CVS.arbitrageAsDebt);
   });
 });

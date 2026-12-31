@@ -6,7 +6,7 @@
 // class rows still equal those of the sleeve rule's head 2c39c37f (grand-total-pins.json, whose `grand` values are the rule
 // before CR-0036).
 // CR-0085 (the owner, 31 Dec 2026): where the transactions give a total row no figure, both dashboards show the average by market value of
-// the figures under it, marked (w); tests/fixtures/weighted-totals.cjs works it apart from the pages.
+// the figures under it, marked; tests/fixtures/weighted-totals.cjs works it apart from the pages.
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -13,7 +13,7 @@
 // dashboard (index.html, computeReview's client sheets and observations through tools/engine-host.js) give the same
 // figure and share on every row, with and without the transactions file; the answers are checked to four decimals.
 // CR-0085 (the owner, 31 Dec 2026): where the transactions give no figure, both dashboards show the average by market value of the
-// figures under the row, marked (w) (tests/fixtures/weighted-totals.cjs works it apart from the pages).
+// figures under the row, marked (tests/fixtures/weighted-totals.cjs works it apart from the pages).
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';

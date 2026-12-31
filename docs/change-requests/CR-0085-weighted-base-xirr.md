@@ -23,7 +23,7 @@
    it stands on. It is shown at any share above zero, and NA only where no holding on the row with a market value above
    zero has a figure (D551).
    **New dashboard, since CR-0086 (D553):** the mark is `*` alone, once, and the notes say in words what they are about: "* Total rows: XIRR and BMXIRR are averages of the
-   base file's figures, weighted by market value." and "* An average counts only what has a figure: Equity BMXIRR on 87% ...". The current page's marks follow in W-324.
+   base file's figures, weighted by market value." and "* An average counts only what has a figure: Equity BMXIRR on 87% ...". The current page says the same since W-324.
 
 **Worked example.** Three equity holdings of 3.00, 1.00 and 4.00 Cr at 12%, 20% and 8%, with BMXIRR 10%, none and 11%. XIRR: (36 + 20 + 32) / 8 =
 11.00% (w). BMXIRR: (30 + 44) / 7 = 10.57% (w)†, on 87% of the value.
@@ -39,7 +39,7 @@ absolute return for a holding under a year, that figure is averaged as it stands
 | Asset class | a row |
 | Entity (client) | the Grand Total row of that client's own table |
 | Grand total | per client, as above; there is no row over all the clients together in the holdings tables (the Fund IRR page has one, from the transactions) |
-| Category | no row; the new dashboard has a table "XIRR by category" under each client's table (CR-0086) |
+| Category | no row; each dashboard has a table "XIRR by category" under each client's table (CR-0086) |
 
 ## Unchanged
 

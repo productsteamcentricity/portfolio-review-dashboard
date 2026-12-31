@@ -6,12 +6,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNew } from '../parity/both-new.ts';
+import { runLive } from '../parity/both-live.ts';
 import { deckDataInput } from '../fixtures/deck-data-book.ts';
 import { secondInput } from '../fixtures/deck-data-book-2.ts';
 import { deckOfBook, move } from '../helpers/deck-books-run.ts';
 import { familyBook } from '../fixtures/deck-books.ts';
 import { deckLines, bookLines } from '../helpers/metric-statements.ts';
-import { screenLines, type Line } from '../helpers/screen-text.ts';
+import { htmlLines, screenLines, type Line } from '../helpers/screen-text.ts';
 import { NOTE_MARK } from '../../app/src/views/note-mark.ts';
 
 /** Every other mark this project has printed: a dagger, a section sign, a raised letter or digit, a letter in brackets, a letter straight after a figure, a doubled or numbered asterisk. */
@@ -57,6 +58,15 @@ describe('CR-0086: one mark for a note, the asterisk', () => {
       for (const c of r.clientDecks) await check(`${id}, deck of ${c.client}`, await deckLines(c.deck), false);
       await check(`${id}, workbook`, bookLines(r.book), false);
       await check(`${id}, page`, await screenLines(r.store));
+    });
+  }
+
+  for (const [id, input] of [['a base file alone', () => deckDataInput('base')], ['transactions for a part', () => secondInput('partial')], ['transactions', () => deckDataInput('irr')]] as const) {
+    test(`the current dashboard, ${id}: its deck, workbook and page (W-324)`, async () => {
+      const r = await runLive(input());
+      await check(`current, ${id}, deck`, await deckLines(r.deck));
+      await check(`current, ${id}, workbook`, bookLines(r.book));
+      await check(`current, ${id}, page`, htmlLines(r.html));
     });
   }
 

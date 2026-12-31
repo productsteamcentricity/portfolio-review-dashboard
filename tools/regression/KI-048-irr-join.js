@@ -18,7 +18,7 @@
    of several holdings pools the flows of its holdings that resolve to an IRR instrument
    (still by client + instrument, never by the IRR file's labels), shown when
    they hold at least 90% of its CMV; a row of one holding is that holding's
-   figure; instruments of no holding are in no row (the Fund IRR sheet keeps them) and are counted in the § note. expected() below reads that rule; the
+   figure; instruments of no holding are in no row (the Fund IRR sheet keeps them) and are counted in the IRR note. expected() below reads that rule; the
    label checks of round 2 now check that such instruments move no row.
 
    The definition of round 2 (before CR-0028; OD-4 is not decided by it):
@@ -30,7 +30,7 @@
      placed by the IRR file's own SI Xirr asset / product labels normalised to
      the sheet's rows (case, spacing, punctuation, singular / plural);
    - an instrument that cannot be placed counts only in the Grand Total and is
-     named in the § note with its rupee flows;
+     named in the IRR note with its rupee flows;
    - the Grand Total is the XIRR / BMXIRR of ALL the client's flows.
 
    Known answers. tools/make-sample-base.js prices every holding off a constant
@@ -48,7 +48,7 @@
    every client-sheet asset / product / grand-total row must equal its Fund IRR
    row (the engine's tree and the workbook's Fund IRR sheet).
 
-   Also checked: the § note's wording and numbers for each case; a bucket with
+   Also checked: the IRR note's wording and numbers for each case; a bucket with
    no instrument is blank (not the base file's CMV-weighted figure); a holding
    whose transaction XIRR or BMXIRR cannot be computed is blank and counted
    (KI-100); the notes reach the workbook and a holdings-slide box that sits
@@ -96,7 +96,7 @@ function myXirr(cf) {
 /* this file's reading of the label rule: case, spacing, punctuation, singular / plural */
 const nlT = s => String(s == null ? '' : s).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
   .map(w => w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w)).join(' ');
-/* rupees -> the review's Cr display, as the § note writes it */
+/* rupees -> the review's Cr display, as the IRR note writes it */
 const crs = r => '₹' + (Math.round(r / 1e7 * 100) / 100).toFixed(2) + ' Cr';
 
 /* an IRR variant: relabel, rename, drop and add flows, then run the review */
@@ -222,7 +222,7 @@ function workbookEqual(name, v) {
   ok(bad.length === 0, name + ': on the workbook, each client sheet\'s subtotal XIRR / BMXIRR equals its Fund IRR sheet row' +
     (bad.length ? ' — ' + bad.join('; ') : ' (' + n + ' rows)'));
 }
-/* rupee flows of some instruments, as the § note quotes them */
+/* rupee flows of some instruments, as the IRR note quotes them */
 const flowsOf = (v, client, list) => { let i = 0, o = 0; v.irr.fund.filter(t => t.client === client && list.indexOf(t.instrument) >= 0)
   .forEach(t => { if (t.a < 0) i -= t.a; else o += t.a; }); return '(' + crs(i) + ' invested, ' + crs(o) + ' redeemed or closing value'; };
 const cmvShare = (client, names) => { const c = base0[0].indexOf('Current Market Value (Cr.)'), cc = base0[0].indexOf('Client Name'), cn = base0[0].indexOf('Instrument Name');
@@ -286,11 +286,11 @@ workbookEqual('consistent labels', variant({}));
 const clG = vG.m.clients.find(c => c.name === A), nG = clG.irrNote;
 ok(has(nG, '2 instruments not held or not matched to a holding are in no row ' + flowsOf(vG, A, [EXITED, RENAMED]) + ')') &&
    vG.m.clients.find(c => c.name === B).irrNote == null && /under 90%/.test(clG.covNote || ''),
-  'redeemed + unresolved: Client A\'s § note gives the count and rupee flows of the instruments in no row, Client B has none (' + nG + ' | ' + clG.covNote + ')');
+  'redeemed + unresolved: Client A\'s IRR note gives the count and rupee flows of the instruments in no row, Client B has none (' + nG + ' | ' + clG.covNote + ')');
 const flexItem = clG.rows.find(r => r.level === 'item' && r.label === flexi), flexPlan = fx.book.find(h => h.client === A && h.name === flexi);
 ok(has(nG, '1 holding (' + cmvShare(A, [flexi]) + ') matches no instrument in the IRR file and shows the base file\'s XIRR/BMXIRR') &&
    flexItem && same(flexItem.xirr, flexPlan.g * 100) && same(flexItem.bmxirr, flexPlan.gb * 100),
-  'redeemed + unresolved: the holding whose IRR name does not resolve keeps the base file\'s XIRR / BMXIRR, and the § note says so with its share of CMV');
+  'redeemed + unresolved: the holding whose IRR name does not resolve keeps the base file\'s XIRR / BMXIRR, and the IRR note says so with its share of CMV');
 
 /* ---- H: labels that are normalised, asset-only, unplaceable, conflicting; a benchmark with no fund flows ---- */
 console.log('--- label placement: normalised, asset only, unplaceable, conflicting; benchmark-only series ---');
@@ -313,9 +313,9 @@ ok(SHA && S0 && same(SHA.row.xirr, S0.row.xirr) && same(SHA.row.bmxirr, S0.row.b
 const nHA = vH.m.clients.find(c => c.name === A).irrNote, nHB = vH.m.clients.find(c => c.name === B).irrNote;
 ok(has(nHA, '3 instruments not held or not matched to a holding are in no row ' + flowsOf(vH, A, [X1, X2, X3]) + ')') &&
    has(nHA, '1 benchmark series with no fund transactions is in no row'),
-  'Client A\'s § note counts the instruments in no row with their flows, and the benchmark-only series (' + nHA + ')');
+  'Client A\'s IRR note counts the instruments in no row with their flows, and the benchmark-only series (' + nHA + ')');
 ok(has(nHB, '1 instrument not held or not matched to a holding is in no row ' + flowsOf(vH, B, [X4]) + ')'),
-  'Client B\'s § note counts its instrument in no row (' + nHB + ')');
+  'Client B\'s IRR note counts its instrument in no row (' + nHB + ')');
 
 /* ---- E: a bucket none of whose holdings has IRR transactions ---- */
 console.log('--- no IRR transactions for Client A\'s PMS holding ---');
@@ -335,7 +335,7 @@ ok(/under 90%/.test(clE.covNote || '') &&
    !has(clE.irrNote, 'not matched to a holding') &&
    pmsItem && same(pmsItem.xirr, pmsPlan.g * 100) && same(pmsItem.bmxirr, pmsPlan.gb * 100) &&
    vE.m.clients.find(c => c.name === B).irrNote == null,
-  'the § note says the PMS subtotal has no matching instrument and the holding has no transactions, with its share of CMV; ' +
+  'the IRR note says the PMS subtotal has no matching instrument and the holding has no transactions, with its share of CMV; ' +
   'the holding keeps the base file\'s XIRR / BMXIRR, as the note says; the other client, fully covered, has no note (' + clE.irrNote + ')');
 
 /* ---- F: KI-100 — transaction rates that cannot be computed are blank, not the base file's ---- */
@@ -356,7 +356,7 @@ ok(hybRow && hybRow.row.bmxirr == null && same(hybRow.row.xirr, hybRow.tx), 'KI-
 const nB = vF.m.clients.find(c => c.name === B).irrNote, nA = vF.m.clients.find(c => c.name === A).irrNote;
 ok(has(nB, '1 holding whose XIRR or BMXIRR cannot be computed from its transactions or benchmark series, left blank') &&
    has(nA, '1 holding whose XIRR or BMXIRR cannot be computed from its transactions or benchmark series, left blank'),
-  'KI-100: each client\'s § note counts its blank holding (' + nB + ' | ' + nA + '); a row of one such holding is that holding (CR-0028)');
+  'KI-100: each client\'s IRR note counts its blank holding (' + nB + ' | ' + nA + '); a row of one such holding is that holding (CR-0028)');
 
 /* ---- the notes reach the workbook and the holdings slides ---- */
 console.log('--- displays ---');
@@ -367,7 +367,7 @@ const EMU = 914400;
     const cs = aoa(wb, A);
     ok(!!clE.irrNote && cs.some(r => r && r[0] === clE.irrNote), 'workbook: the client sheet carries the IRR footnote');
     const pmsX = cs.find(r => r && r[0] === 'PMS');
-    const eqX = cs.find(r => r && r[0] === 'Equity (w)');
+    const eqX = cs.find(r => r && r[0] === 'Equity*');
     ok(pmsX && typeof pmsX[7] === 'number' && eqX && same(eqX[7], eqE.tx), 'workbook: the PMS row (one holding) prints its figure, the Equity row its average, marked (CR-0085)');
   } catch (e) { ok(false, 'workbook builds: ' + (e && e.message)); }
   try {
@@ -379,8 +379,8 @@ const EMU = 914400;
     const pages = xmls.filter(x => x.indexOf('PORTFOLIO HOLDINGS - ' + A.toUpperCase()) >= 0 || x.indexOf('Portfolio Holdings - ' + A) >= 0);
     const issues = [];
     pages.forEach((x, i) => {
-      const sp = x.split('<p:sp>').find(s => s.indexOf('§ Transaction-based XIRR/BMXIRR') >= 0);
-      if (!sp) { issues.push('page ' + (i + 1) + ': no § note'); return; }
+      const sp = x.split('<p:sp>').find(s => s.indexOf('Transaction-based XIRR/BMXIRR') >= 0);
+      if (!sp) { issues.push('page ' + (i + 1) + ': no IRR note'); return; }
       const off = /<a:off x="(\d+)" y="(\d+)"\/>/.exec(sp), ext = /<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(sp);
       const top = +off[2] / EMU, bot = (+off[2] + +ext[2]) / EMU;
       if (!/anchor="b"/.test(sp)) issues.push('page ' + (i + 1) + ': the note box is not bottom-anchored');

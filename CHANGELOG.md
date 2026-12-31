@@ -4,6 +4,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-324, CR-0086, current page; in review)
+- **One symbol for notes, the asterisk (the owner, 31 Dec 2026), on the current page too:** its screens, slides and sheets lose the daggers, the section sign, (w), (a), (c) and the doubled
+  asterisks. A mark is `*`, once, straight after the figure or the name, and its note says in words which rows it is about.
+- **XIRR by category** under each client's holdings table, on the screen and in the workbook, on the same rule as the new dashboard. No slide.
+- No figure moves; `data/` is untouched. `index.html` MD5 CD6D2978117BA28A6298A5DFC640BF38 -> 75B5D05F4F685A8F76D7603AD555D120, 16,026,696 -> 16,031,134 bytes.
+  Record: [CR-0086](docs/change-requests/CR-0086-one-asterisk-and-category-xirr.md).
+
 ### Changed (W-323, CR-0086, new dashboard; in review)
 - **One symbol for notes, the asterisk (the owner, 31 Dec 2026).** On every screen, slide and sheet the only mark that points to a note is `*`, once, straight after
   the figure or the name; each note opens with it and says in words which rows, funds or columns it is about. Gone are the daggers, the section sign, (w), the letters

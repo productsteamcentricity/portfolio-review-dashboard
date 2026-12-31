@@ -61,11 +61,11 @@ const plain = new T.Book().add(Object.assign({ nav: 120, lots: [['2021-06-01', 1
     const tx = T.text(T.renderTaxTab(m));
     ok(/2 holdings have lots of shares, equity-oriented fund units or REIT and InvIT units bought before 1 Feb 2018 \(Synthetic Large Cap Fund-Reg\(G\); Synthetic Industries Ltd\.\)\./.test(tx),
       'Taxation tab: a note counts and names the 2 holdings');
-    ok(tx.indexOf(SENT) >= 0 && tx.indexOf('*** ' + SENT) >= 0, 'Taxation tab: the sentence, in the note and as the harvest footnote');
+    ok(tx.indexOf(SENT) >= 0 && tx.indexOf(SENT, tx.indexOf('Tax implication excludes cess')) >= 0, 'Taxation tab: the sentence, in the note and as the harvest footnote');
     ok(T.text(T.renderTaxTab(plain)).indexOf('1 Feb 2018') < 0, 'Taxation tab: nothing about 2018 when no such lot is open');
     const sl = await T.taxSlidesText(m);
     ok(/Lots bought before 1 Feb 2018 are at actual cost \(no 31 Jan 2018 step-up\)\./.test(sl), 'class slide footnote: a short form (the tab names the holdings)');
-    ok(sl.indexOf('*** ' + SENT) >= 0, 'harvest slide footer: the sentence');
+    ok(sl.indexOf('surcharge. ' + SENT) >= 0, 'harvest slide footer: the sentence');
     ok((await T.taxSlidesText(plain)).indexOf('1 Feb 2018') < 0, 'slides: nothing about 2018 when no such lot is open');
     const sig = T.aiaTaxSignal({ name: EQ.name }, m);
     ok(/lots bought before 1 Feb 2018 are measured on actual cost, without the 31 Jan 2018 grandfathered cost, so the long-term gain and tax may be overstated/.test(sig.text) && sig.evidence.pre2018Lots === 1,

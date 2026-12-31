@@ -1215,4 +1215,4 @@ fix batch 5.
 - The owner: "if cashflow statement is given then compute xirrs for each instrument, entity, category, asset class seperately and if not then use the base file and
   do a weighted average using sumproduct". The holdings tables keep their rows; a table "XIRR by category" stands under each client's table, on the screen and in
   the workbook, on the rule of the other total rows (CR-0085).
-- Built in the new dashboard by W-323; the current dashboard's symbols follow in W-324.
+- Built in the new dashboard by W-323 and in the current one by W-324.

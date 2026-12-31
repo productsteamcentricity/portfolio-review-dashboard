@@ -54,7 +54,7 @@ const dp2 = (s: string | undefined): string => { const x = Number((s ?? '').repl
 
 /** The XIRR of each scope and of each asset class of a client, from the client sheets and slides' Grand Total and asset rows, the
  * Fund IRR sheet and the Analytics screen: 'NA' when none is printed. An average by market value (CR-0085) is not this figure and
- * reads 'NA' too: the current dashboard's cell says "9.46% (w)", the new one's sheet says so in words in its Note column (CR-0086). */
+ * reads 'NA' too: the current dashboard's sheet marks the row's name, "Equity*", the new one's says so in words in its Note column (CR-0086). */
 export function totalsStated(lines: readonly Line[]): Keyed[] {
   const out: Keyed[] = [];
   let client = '';

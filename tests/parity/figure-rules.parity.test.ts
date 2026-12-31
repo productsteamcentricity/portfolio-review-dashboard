@@ -146,7 +146,7 @@ describe('CR-0036 item 7: the cost at the plan held', () => {
 
 describe('CR-0036 item 8: the XIRR of several holdings', () => {
   const grand = async (k: Kind): Promise<Record<'live' | 'new', string[][]>> => {
-    const x = await every(k, /^Grand Total \|.*%(?: \(w\)†?|\*)?$/);
+    const x = await every(k, /^Grand Total \|.*%\*?$/);
     return Object.fromEntries(SIDES.map((s) => [s, [...new Map(x[s].map(cells).filter((c) => c.length === 10).map((c) => [c.join('|'), c.slice(7, 9)])).values()]])) as Record<'live' | 'new', string[][]>;
   };
   test('every holding with cash flows: the Grand Total is their pooled XIRR, the same on both', async () => {
@@ -159,7 +159,7 @@ describe('CR-0036 item 8: the XIRR of several holdings', () => {
     for (const k of ['partial', 'base'] as const) {
       const g = await grand(k), avg = (await run(k)).averages;
       assert.equal(g.new.length, avg.length, k);
-      assert.deepEqual(g.live.map((c) => c.map((x) => x.replace(/ \(w\)†?$/, '*'))), g.new, k); // the current page's marks follow in ticket W-324
+      assert.deepEqual(g.live, g.new, k);
       assert.deepEqual(g.new[0], avg[0], k);
       assert.deepEqual(g.new, g.new.map((c, i) => (k === 'base' || /\*$/.test(c[0]!) ? avg[i]! : c)), k);
     }

@@ -18,7 +18,7 @@
    Plus: a hybrid record with no equity sleeve is all debt; a Hybrid-tagged
    holding the engine matched to the equity universe counts its market-cap
    mix; a proposed hybrid in the Sample column is split by its own sleeve.
-   Not split (rule 3), shown as "Unallocated †" with a footnote, on screen and
+   Not split (rule 3), shown as "Unallocated*" with a footnote, on screen and
    on the slide, counted in the 100%:
      - a hybrid with no sleeve data;
      - a Fund-of-Funds, held or proposed: the engine never looks a FoF through,
@@ -197,7 +197,7 @@ async function main() {
       'Sample (no plan) the same: 80.00 / 0.00 / Unallocated 20.00');
     ok(u && u.note.indexOf(FOF) >= 0 && /\(Fund-of-Funds are not looked through\)/.test(u.note),
       'footnote names the FoF and says Fund-of-Funds are not looked through');
-    ok(scr(cv, 'Unallocated †').length === 1 && cv.dom.tableHtml().indexOf(FOF) >= 0, 'on screen: the Unallocated row and the FoF in the footnote');
+    ok(scr(cv, 'Unallocated*').length === 1 && cv.dom.tableHtml().indexOf(FOF) >= 0, 'on screen: the Unallocated row and the FoF in the footnote');
   }
 
   console.log('--- a proposed Fund-of-Funds: Unallocated in the Sample column (review case 2) ---');
@@ -248,7 +248,7 @@ async function main() {
     ok(t.indexOf(TYPED) >= 0, 'on screen: the footnote says the sample\'s Unallocated share follows the plan and cannot be typed over');
     ok(u && u.note.indexOf('follows the rebalancing plan') < 0 && u.note.indexOf('typed over') < 0,
       'slide note (snapshot): no "follows the rebalancing plan and cannot be typed over" sentence');
-    ok(t.indexOf('<td>Unallocated †</td>') >= 0, 'on screen: an "Unallocated †" row');
+    ok(t.indexOf('<td>Unallocated*</td>') >= 0, 'on screen: an "Unallocated*" row');
     ok(/Grand Total<\/td><td[^>]*>100\.00%<\/td>/.test(t), 'on screen: Grand Total allocation 100.00% (no warning)');
     ok(t.indexOf('Zzyzx Notional Balanced Hybrid Fund(G)') >= 0 && /has no equity \/ debt sleeve/.test(t), 'on screen: the footnote under the table');
 
@@ -271,7 +271,7 @@ async function main() {
     ok(u && u.note.indexOf(NEED) < 0 && u.note.indexOf(SHOWN0) >= 0 && /are shown as —\.$/.test(u.note),
       'slide note (snapshot): no instruction; ends "' + SHOWN0 + '" (got ' + J(u && u.note.slice(-120)) + ')');
     let s = await C.cvsSlideText(host, m);
-    let r = after(s, 'Unallocated †', 5);
+    let r = after(s, 'Unallocated*', 5);
     ok(!!r && r[0] === '20.00%' && r[1] === '—' && r[2] === '20.00%' && r[3] === '—' && r[4] === '+0.00%',
       'slide: Unallocated row 20.00% / — / 20.00% / — / +0.00% (got ' + J(r) + ')');
     let g = after(s, 'Grand Total', 4);
@@ -324,7 +324,7 @@ async function main() {
     st = await X.slide('cvs');
     const WARN1 = 'The Current vs Sample slide shows — for the sample totals: no expected return is set for the unallocated share (Current vs Sample tab).';
     ok(warned(st, WARN1), 'export: the warning now names the sample totals only: "' + WARN1 + '" (got ' + J(st) + ')');
-    r = after(s, 'Unallocated †', 5); g = after(s, 'Grand Total', 4); v = [3, 5, 10].map(y => after(s, 'Valuation After ' + y + 'Y', 3));
+    r = after(s, 'Unallocated*', 5); g = after(s, 'Grand Total', 4); v = [3, 5, 10].map(y => after(s, 'Valuation After ' + y + 'Y', 3));
     ok(!!r && r[1] === '9.00%' && r[3] === '—' && !!g && g[1] === pct(cur) && g[3] === '—',
       'slide: Unallocated 9.00% / —, Grand Total ' + pct(cur) + ' / — (got ' + J(r) + ' ' + J(g) + ')');
     ok(v.every((x, i) => x && x[0] === crP(10 * Math.pow(1 + cur / 100, [3, 5, 10][i])) && x[1] === '—' && x[2] === '—'),

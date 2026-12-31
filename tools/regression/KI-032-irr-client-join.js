@@ -22,8 +22,8 @@
      instrument of the same name (the synthetic names agree by construction);
    - a client that must not join: the Grand Total has no figure
      (no transactions to pool; CR-0036, item 8), every holding keeps its base-file XIRR /
-     BMXIRR, and the § note says why, naming no one;
-   - a variant join is named in the client's § note.
+     BMXIRR, and the IRR note says why, naming no one;
+   - a variant join is named in the client's IRR note.
    Synthetic data only. Exit code 1 on any failure.
    ========================================================================== */
 'use strict';
@@ -107,8 +107,8 @@ function checkClient(tag, r, name, to, from, notePart) {
     const kept = hold.filter(h => { const b = r.baseX[h.client + '|' + h.name]; return b && near(h.xirrFrac, b.x) && near(h.bmxirrFrac, b.b); }).length;
     ok(hold.length > 0 && kept === hold.length, tag + ': ' + name + ' holdings keep the base file\'s XIRR / BMXIRR (' + kept + '/' + hold.length + ')');
   }
-  if (notePart) ok(String(cl.irrNote || '').indexOf(notePart) >= 0, tag + ': ' + name + ' § note says "' + notePart + '"');
-  if (notePart !== undefined && !to) ok(!/sample|shah|mehta|rajesh|priya|anil|meera|iyer/i.test(String(cl.irrNote || '').replace(/^§ /, '')), tag + ': the note names no one');
+  if (notePart) ok(String(cl.irrNote || '').indexOf(notePart) >= 0, tag + ': ' + name + ' IRR note says "' + notePart + '"');
+  if (notePart !== undefined && !to) ok(!/sample|shah|mehta|rajesh|priya|anil|meera|iyer/i.test(String(cl.irrNote || '')), tag + ': the note names no one');
 }
 const counts = (tag, r, want) => ok(JSON.stringify(r.m.irrJoin) === JSON.stringify(want), tag + ': join counts ' + JSON.stringify(r.m.irrJoin) + ' = ' + JSON.stringify(want));
 
@@ -165,7 +165,7 @@ checkClient('sample names', r, B, null, null, 'Not joined to a client in the IRR
 /* 9. no IRR client near the name: the plain "no transactions" note, unchanged */
 r = runCase({ base: { [B]: 'Meera Iyer' }, irr: {}, drop: [B] });
 counts('no transactions', r, { exact: 1, variant: 0, refused: 0, none: 1 });
-checkClient('no transactions', r, 'Meera Iyer', null, null, '§ No transactions for this client in the IRR file: each holding\'s XIRR/BMXIRR is the base file\'s.');
+checkClient('no transactions', r, 'Meera Iyer', null, null, 'No transactions for this client in the IRR file: each holding\'s XIRR/BMXIRR is the base file\'s.');
 ok(String(r.m.clients.find(c => c.name === 'Meera Iyer').irrNote).indexOf('Not joined') < 0, 'no transactions: no "Not joined" sentence when no IRR client was near');
 
 /* Round 2 (financial review of d12eeeb): the marker words in brackets, the H.U.F. and U/G spellings, other holders
@@ -207,7 +207,7 @@ checkClient('Smt', r, 'Smt. Priya Shah', 'PRIYA SHAH', A, 'joined to the IRR fil
 /* 20. initials first (one full word only): never joined */
 r = runCase({ base: { [A]: 'K S Ramesh' }, irr: { [A]: 'Kothandaraman Subramaniam Ramesh' } });
 counts('initials first', r, { exact: 1, variant: 0, refused: 0, none: 1 });
-checkClient('initials first', r, 'K S Ramesh', null, null, '§ No transactions for this client in the IRR file');
+checkClient('initials first', r, 'K S Ramesh', null, null, 'No transactions for this client in the IRR file');
 /* 21. M/S: not joined (its letters are not a first name) */
 r = runCase({ base: { [A]: 'M/S ABC Traders' }, irr: { [A]: 'ABC Traders' } });
 counts('M/S', r, { exact: 1, variant: 0, refused: 1, none: 0 });
@@ -244,10 +244,10 @@ counts('U.G. initials, same spelling', r, { exact: 2, variant: 0, refused: 0, no
 checkClient('U.G. initials, same spelling', r, 'U. G. Shenoy', 'U.G. Shenoy', A);
 r = runCase({ base: { [A]: 'Udupi Ganesh Shenoy' }, irr: { [A]: 'U. G. Shenoy' } });
 counts('U.G. initials against the full name', r, { exact: 1, variant: 0, refused: 0, none: 1 });
-checkClient('U.G. initials against the full name', r, 'Udupi Ganesh Shenoy', null, null, '§ No transactions for this client in the IRR file');
+checkClient('U.G. initials against the full name', r, 'Udupi Ganesh Shenoy', null, null, 'No transactions for this client in the IRR file');
 r = runCase({ base: { [A]: 'U. G. Shenoy' }, irr: { [A]: 'Udupi Ganesh Shenoy' } });
 counts('the full name against U.G. initials', r, { exact: 1, variant: 0, refused: 0, none: 1 });
-checkClient('the full name against U.G. initials', r, 'U. G. Shenoy', null, null, '§ No transactions for this client in the IRR file');
+checkClient('the full name against U.G. initials', r, 'U. G. Shenoy', null, null, 'No transactions for this client in the IRR file');
 
 /* 10. the family Fund IRR tree groups by the IRR file's own labels, whatever the join. Its total follows the cover rule (CR-0036,
    item 8): a refused client's holdings have no transactions, so with client B's alone, under 90% of the value, there is no total.

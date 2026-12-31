@@ -3,8 +3,9 @@
 - **Request (the owner, 31 Dec 2026):** "only use asterisk symbol for notes *. Don't use complicated symbols for note making"; and "if cashflow statement
   is given then compute xirrs for each instrument, entity, category, asset class seperately and if not then use the base file and do a weighted average
   using sumproduct".
-- **Status:** in review (W-323, new dashboard). The current dashboard's symbols follow in W-324.
-- **Scope:** the new dashboard (`app/src`): every screen, slide and sheet. `index.html` and `data/` are untouched. No figure moves.
+- **Status:** in review (W-323, new dashboard; W-324, current dashboard).
+- **Scope:** the new dashboard (`app/src`): every screen, slide and sheet; and the current page (`index.html`), section C.
+  `data/` is untouched. No figure moves.
 - **Decision:** D553.
 
 ## A. One symbol
@@ -36,9 +37,19 @@ the file stand under "Category not given".
 With it the levels the owner names are all there: instrument (each holding's row), category (this table), asset class (its row), entity (the Grand Total of
 the client's table).
 
+## C. The current page (W-324)
+
+`tools/patches/2026-12-31-w324-one-asterisk.js`, anchored edits of `index.html`. MD5 CD6D2978117BA28A6298A5DFC640BF38 -> 75B5D05F4F685A8F76D7603AD555D120, 16,026,696 -> 16,031,134 bytes.
+
+- The same one mark, once, after the figure or the name, on the screen, the slides and the workbook. Gone: the dagger, the double dagger, the section sign, (w), (a), (c), `**`
+  and `***`. Captions that opened with `*` and explained no mark open without it.
+- Under a client's holdings table each note is a line of its own. The reasons of an "NA", which has no mark, have none either.
+- "XIRR by category" under each client's holdings table on the screen and on that client's sheet, by the rule of section B. No slide.
+
 ## Evidence
 
 - `tests/unit/views/holdings-by-category.test.ts`: an invented book worked by hand, with and without transactions, in the figures, the notes and the screen.
 - `tests/integration/one-note-mark.test.ts`: reads every text of the decks, the workbooks and the page of the fixture books; fails on any other mark, and on a
   mark with no note beside it.
-- The parity tests compare the notes with the current page by meaning: has a note or not, of which kind, on what share of the value.
+- The parity tests compare the marks, the average's notes and the category table (figures, marks and shares) of the two dashboards.
+- `tests/integration/one-note-mark.test.ts` reads the current page's deck, workbook and screens too; `tools/regression/CR-0085-weighted-base-xirr.js` has the category table worked by hand.

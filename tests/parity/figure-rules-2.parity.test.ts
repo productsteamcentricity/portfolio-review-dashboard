@@ -124,7 +124,7 @@ describe('a scheme with only a Direct plan says so (M3)', () => {
   test('the same words on both, and never that every fund shows the Regular plan', async () => {
     const { deck } = await second('irr');
     for (const s of SIDES) {
-      assert.ok(deck[s].some((t) => /† 1 scheme has only a Direct plan: the figures are that plan's\.|\* Only a Direct plan \(1 scheme\): the figures are that plan's\./.test(t)), s);
+      assert.ok(deck[s].some((t) => /\* Only a Direct plan \(1 scheme\): the figures are that plan's\./.test(t)), s);
       assert.deepEqual(deck[s].filter((t) => /as for every fund of this table/.test(t)), [], s);
     }
   });

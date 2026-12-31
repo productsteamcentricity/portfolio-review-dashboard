@@ -117,12 +117,12 @@ describe('CR-0056: every XIRR of the base file, on both dashboards', () => {
       for (const x of cl) {
         const mine = line(x.name);
         assert.ok(mine, `${x.name} is listed`);
-        assert.deepEqual([mine.xirr.display.text, KIND[mine.xirr.display.marker ?? ''] ?? null], [x.fundText?.replace(/ \([ac]\)$/, '') ?? `${x.fund.toFixed(2)}%`, x.mark || null], `${id}: ${x.name}`);
+        assert.deepEqual([mine.xirr.display.text, KIND[mine.xirr.display.marker ?? ''] ?? null], [x.fundText ?? `${x.fund.toFixed(2)}%`, x.mark || null], `${id}: ${x.name}`);
       }
       const five = host.E.computeReview(host.E.parseBaseRows([B.HEADERS, ...rows.filter((r) => r.name === name(5)).map((r) => B.sheetRow(r))]), host.REF, { familyName: 'S', asOnDate: B.AS_ON });
       assert.equal(r2(five.contribLag.contributors[0].fund), 12);
       const text = asOn === B.AS_ON ? '30 Nov 2026.' : '30 Nov 2026, the valuation date implied by the base file.';
-      /** A note's own sentence, without its mark and the names it ends with: the current page's, which has a letter in place of both (CR-0086; W-324). */
+      /** A note's own sentence, without its mark and the names it ends with (CR-0086). */
       const core = (t: string): string => t.slice(2, t.indexOf(text.slice(0, -1)) + text.length - 1).toLowerCase();
       const liveNote = String(model.contribLag.lagNote);
       const mine = vm.notes.filter((n) => n.id.startsWith('rows-xirr')).map((n) => n.text);
