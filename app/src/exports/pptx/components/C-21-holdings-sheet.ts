@@ -251,6 +251,10 @@ const KIND = { asset: 'assetClass', product: 'product', item: 'body', grand: 'gr
 /** A figure as the slide prints it: an average keeps its dagger (CR-0085: "10.57% (w)" on part of the value), any other figure its text. */
 const cellText = (d: CellDisplay, partMark: boolean): string => figureText(d) + (partMark && d.marker === DAGGER ? DAGGER : '');
 
+/** What the dagger after a row's name says where its shares have no room; beside averages, of the figure that is not one. */
+const pooledPart = (besideAverages: boolean): string =>
+  `${DAGGER} beside a name: ${besideAverages ? 'the figure without (w) is ' : ''}from its holdings with transactions only, 90% or more of its value.`;
+
 /** A row's texts as the client deck prints them, column by column; `marks` are the name markers whose note the slide prints. */
 function deckTexts(r: HoldingsRowVM, cols: readonly Col[], marks: ReadonlySet<string>, partMark: boolean): string[] {
   const item = r.level === 'item';
@@ -364,11 +368,20 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     const others = markerNotes(client.notes, nameMarks).filter((x) => !parts.includes(x));
     const reasons = client.notes.filter((x) => x.startsWith('Not calculated from transactions for '));
     const naNote = missing(client.rows) ? [NA_NOTE] : [];
-    const footnotes = ([[...averaged, ...parts, ...naNote], [...averaged, ...partRule, ...naNote], [...partRule, ...naNote, ...averaged]]).map((own) => clientFootnote([
-      opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, ...computed, client.caption, ...own, ...others, ...reasons,
-    ], measure));
+    // the dagger after a name: the figure calculated on part of the row's value. Where the shares do not fit, the sentence without them,
+    // and before the notes that can wait: such a figure never stands on the slide unmarked (V-281)
+    const isPooled = (x: string): boolean => x.startsWith(`${DAGGER} `) && !x.startsWith(AVERAGE_PART_LEAD);
+    const pooled = others.filter(isPooled);
+    const pooledRule = pooled.length === 0 ? [] : [pooledPart(averaged.length > 0)];
+    const rest = others.filter((x) => !isPooled(x));
+    const footnotes = [
+      [...averaged, ...parts, ...naNote, ...others], [...averaged, ...partRule, ...naNote, ...others], [...partRule, ...naNote, ...averaged, ...others],
+      [...pooledRule, ...parts, ...naNote, ...averaged, ...rest], [...pooledRule, ...partRule, ...naNote, ...averaged, ...rest],
+    ].map((own) => clientFootnote([opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, ...computed, client.caption, ...own, ...reasons], measure));
     const saysPart = (f: { kept: string[] }): boolean => f.kept.some((x) => x.startsWith(AVERAGE_PART_LEAD));
-    const foot = parts.length === 0 ? footnotes[0]! : footnotes.find((f, k) => (k === 0 ? parts.every((x) => f.kept.includes(x)) : saysPart(f)) && naNote.every((x) => f.kept.includes(x))) ?? footnotes[2]!;
+    const says = (f: { kept: string[] }, k: number): boolean => (parts.length === 0 || (k === 0 || k === 3 ? parts.every((x) => f.kept.includes(x)) : saysPart(f)))
+      && (pooled.length === 0 || f.kept.some(isPooled)) && naNote.every((x) => f.kept.includes(x));
+    const foot = parts.length + pooled.length === 0 ? footnotes[0]! : footnotes.find(says) ?? footnotes[pooled.length === 0 ? 2 : 4]!;
     const partMark = saysPart(foot);
     const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept.filter((x) => !x.startsWith(AVERAGE_PART_LEAD)), [m]).length > 0));
     const table = fitTable<HoldingsRowVM>({

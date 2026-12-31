@@ -163,7 +163,23 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
     assert.ok(of(m, P).notes.includes(`${DAGGER} XIRR and BMXIRR ${said}`), JSON.stringify(of(m, P).notes));
     assert.ok(liveOf(m, P).covNote.includes(`${DAGGER} XIRR/BMXIRR ${said}`), liveOf(m, P).covNote);
     const foot = (await deckOf((p: never) => renderC21(p, buildHoldingsVM(m.review, { returns: m.returns, deck: true }), { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Nov 2026' }))).inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text;
-    assert.ok(!foot.includes('Grand Total on 95%'), foot);
+    assert.ok(foot.includes(`${DAGGER} XIRR and benchmark XIRR ${said}`) || foot.includes(`${DAGGER} beside a name: the figure without (w) is from its holdings with transactions only`), foot);
+  });
+
+  test('V-281 M3: a figure calculated on part of a row\'s value never stands on the slide without its dagger and a sentence for it', async () => {
+    /* one client: Equity 6 + 3.2 of 10 with transactions, the 3.2 with no benchmark series; the note has three rows and no room */
+    const m = run((p) => {
+      for (const k of ['c', 'd', 'e', 'f', 'g']) delete p[k];
+      p.a = hold(P, FUND.flexi, 6, 20, 10, 12, 10);
+      p.b = { ...hold(P, FUND.mid, 3.2, 25, 15, 20, 9), bench: [] };
+      p.e = { ...hold(P, FUND.value, 0.8, 5, 5, 7, 5), fund: [], bench: [] };
+    }, true);
+    assert.deepEqual(totals(m, P).map((r) => [r[0], r[3], r[4]]), [['Equity', 'b', 92], ['Mutual Funds', 'b', 92], ['Grand Total', 'b', 92]]);
+    const s = (await deckOf((p: never) => renderC21(p, buildHoldingsVM(m.review, { returns: m.returns, deck: true }), { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Nov 2026' }))).inv.slides[0]!;
+    const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+    assert.ok(foot.includes(`${DAGGER} beside a name: the figure without (w) is from its holdings with transactions only, 90% or more of its value.`), foot);
+    const names = s.tables[0]!.rows.map((r) => r.cells[0]!.text);
+    for (const n of ['Equity', 'Mutual Funds', 'Grand Total']) assert.ok(names.some((x) => x.startsWith(`${n}${DAGGER}`)), JSON.stringify(names));
   });
 
   test('V-280 M2: the workbook names no basis for a total row with no figure', () => {

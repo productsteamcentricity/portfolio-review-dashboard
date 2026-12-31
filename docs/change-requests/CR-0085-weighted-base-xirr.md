@@ -62,9 +62,10 @@ CIO pages): they still need the transactions.
   pages, the AI Analyst and the Fund IRR pages keep `sleeveXirr`.
 - **Screen:** "11.00% (w)", with the dagger where the average stands on part of the value; the notes on the averages are the current page's, word for word.
 - **Slide:** the same figures and marks. The footnote has two lines: the caption says that (w) is the average weighted by market value, and the dagger has its own
-  sentence; the shares row by row are printed where they fit. A dagger is never printed without its sentence.
+  sentence; the shares row by row are printed where they fit. A dagger is never printed without its sentence, and a figure on part of a row's value, calculated or averaged,
+  never without its dagger: where the shares have no room a sentence without them stands.
 - **Workbook:** the client's sheet has the mark in its Marker column ("(w)", "(XIRR: w)", "(BMXIRR: w)", with the dagger) and "Average by market value (w)" as the basis;
-  a total row with no figure has no basis.
+  a row of several holdings with no figure has no basis.
 - **Two notes say more than the current page's**, and only these two (follow-ups F1, F2 and F5 of the financial review V-277): where both sides are averages for different
   reasons, the BMXIRR's own reason is printed beside the XIRR's; and where a market value is negative, the note reads "w averages only what has a figure and a market
   value above zero" and gives no share. The current page prints the XIRR's reason only, and a share. No figure differs.
