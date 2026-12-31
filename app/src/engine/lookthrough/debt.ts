@@ -5,6 +5,9 @@
 // for a hybrid (hybrid.ts). Sectors, ratings and issuers are shares of that sleeve. The source lists at most 30 issuers of
 // a scheme; what it leaves out is a line of its own, as a share of the whole debt exposure (KI-039: the issuers are never
 // scaled up to 100).
+//
+// CR-0076 (D490): an arbitrage fund split in its two parts (arbitrage.ts) is here with its debt part alone, without its cash. The
+// yield and the duration keep the weights they had (the owner's ruling of 17 Dec 2026): they read the holdings as held (`held`).
 
 import type { DebtAverage, DebtLookthrough, WeightRow } from '../../model/lookthrough.ts';
 import type { HoldingId } from '../../model/ids.ts';
@@ -156,7 +159,8 @@ function addDirectBonds(issuer: Map<string, Amount>, items: readonly Item[]): It
   return bonds;
 }
 
-export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Block | null): DebtLookthrough {
+/** The debt block of a scope. `held`: the same holdings as held, where an item of `items` is an arbitrage fund's debt part. */
+export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Block | null, held: readonly Item[] = items): DebtLookthrough {
   const b = blockOf(items, 'debt');
   const sector = new Map<string, Amount>();
   const rating = new Map<string, Amount>();
@@ -199,7 +203,7 @@ export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Bloc
       exposure: directCr > 0 ? present(b.total + directCr, 'cr', issuerProv) : b.exposure,
       directBonds: { holdingIds: bonds.map((x) => x.h.id), cr: present(directCr, 'cr', issuerProv) },
     },
-    ...debtAverages(items, mfPerf, new Set(b.members.map((x) => x.h.id))),
+    ...debtAverages(held, mfPerf, new Set((held === items ? b.members : held.filter((x) => exposureOf(x, 'debt') > 0)).map((x) => x.h.id))),
     issuerCoverage: issuerCoverage(b.members),
     cashByHolding,
   };

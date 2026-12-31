@@ -59,6 +59,9 @@ export function className(name: string): string {
 function capName(label: string): string {
   return label.replace(/ Cap$/, ' caps').toLowerCase();
 }
+/** CR-0076: the line of the arbitrage funds' cash in the market caps and the sectors (engine/lookthrough/block.ts): a part of the equity
+ * look-through, the last line of the table, and no size or sector, so no sentence ranks it. */
+export const isArbitrageCashRow = (r: { key?: string }): boolean => r.key?.endsWith('.beside:cash') === true;
 
 /** "a, b and c". */
 const list = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -80,10 +83,10 @@ export function assetInsight(overview: Pick<OverviewVM, 'charts'>, equity: Pick<
     : `no asset class holds half of the portfolio: ${mix(ranked)}.`;
   let out = against + (against === '' ? lead.charAt(0).toUpperCase() + lead.slice(1) : lead);
   const caps = equity ? equity.marketCap.rows.filter((r) => shown(r.pct.display) !== null) : [];
-  if (caps.length > 0 && caps.length === (equity?.marketCap.rows.length ?? 0)) {
+  if (caps.some((r) => !isArbitrageCashRow(r)) && caps.length === (equity?.marketCap.rows.length ?? 0)) {
     // The look-through's figures are not in C-08's table, so their markers are said in words, once, not beside each figure.
     const marks = new Set(caps.flatMap((r) => (r.pct.display.marker ? [r.pct.display.marker] : [])));
-    out += ` Within the equity${markerWords(marks)}, ${list(caps.map((r, i) => `${capName(r.label)} ${i === 0 ? 'are ' : ''}${r.pct.display.text}`))}.`;
+    out += ` Within the equity${markerWords(marks)}, ${list(caps.map((r, i) => (isArbitrageCashRow(r) ? `the cash of arbitrage funds ${r.pct.display.text}` : `${capName(r.label)} ${i === 0 ? 'are ' : ''}${r.pct.display.text}`)))}.`;
   }
   return out;
 }
@@ -116,15 +119,17 @@ export function amcInsight(amc: Pick<AmcConcentration, 'notGiven' | 'capPct'>, v
 }
 
 /** C-15 and section 4's equity: the largest ranked sector and the top-10 company share (live INS.equity). `firstSector` is
- * the engine's largest ranked sector key (ScopeLookthrough equity.sectorTop3.keys[0]), null when none is ranked. */
-export function equityInsight(vm: Pick<EquityVM, 'sectors' | 'topTen'>, firstSector: string | null): string | null {
-  const row = firstSector === null ? null : vm.sectors.rows.find((r) => r.key === `lt.equity.sectors.${firstSector}`) ?? null;
-  const sector = row && shown(row.pct.display) !== null ? `${row.label} is the largest sector, at ${shown(row.pct.display)} of the equity` : null;
-  const top = vm.topTen.count > 0 ? shown(vm.topTen.figure.display) : null;
+ * the engine's largest ranked sector key (ScopeLookthrough equity.sectorTop3.keys[0]), null when none is ranked. CR-0076 (D530): where
+ * an arbitrage fund is held both are shares of the shares held, as every finding on them is, and the line says so. */
+export function equityInsight(vm: Pick<EquityVM, 'sectors' | 'topTen' | 'shares'>, firstSector: string | null): string | null {
+  const e = vm.shares ?? vm, [of, ofIt] = vm.shares ? ['the shares held', 'them'] : ['the equity', 'it'];
+  const row = firstSector === null ? null : e.sectors.rows.find((r) => r.key === `lt.equity.sectors.${firstSector}`) ?? null;
+  const sector = row && shown(row.pct.display) !== null ? `${row.label} is the largest sector, at ${shown(row.pct.display)} of ${of}` : null;
+  const top = e.topTen.count > 0 ? shown(e.topTen.figure.display) : null;
   if (top === null) return sector === null ? null : `${sector}.`;
-  const n = vm.topTen.count;
+  const n = e.topTen.count;
   const stocks = n === 1 ? 'the one stock ranked is' : `the ${n >= 10 ? 'ten' : n} largest stocks are`;
-  return sector === null ? `${stocks.charAt(0).toUpperCase()}${stocks.slice(1)} ${top} of the equity.` : `${sector}, and ${stocks} ${top} of it.`;
+  return sector === null ? `${stocks.charAt(0).toUpperCase()}${stocks.slice(1)} ${top} of ${of}.` : `${sector}, and ${stocks} ${top} of ${ofIt}.`;
 }
 
 /** The pair of funds of the matrix that share most, with the figure as the matrix prints it; null when no pair shares anything. */

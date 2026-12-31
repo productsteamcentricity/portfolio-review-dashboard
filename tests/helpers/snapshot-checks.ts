@@ -20,7 +20,7 @@ import type { InsightFinding } from '../../app/src/insights/finding.ts';
 import type { IpsFacts, IpsLimits } from '../../app/src/insights/facts.ts';
 import type { AfterPlan } from '../../app/src/views/rebalancing-after.ts';
 import type { Holding } from '../../app/src/model/holding.ts';
-import type { HoldingLookthrough } from '../../app/src/model/lookthrough.ts';
+import type { HoldingLookthrough, ScopeLookthrough } from '../../app/src/model/lookthrough.ts';
 import { categoryName, fundName } from '../../app/src/insights/language/format.ts';
 import { exposureOf, expLines } from '../../app/src/insights/exposure.ts';
 import { isEquityFund } from '../../app/src/insights/shared.ts';
@@ -121,6 +121,26 @@ const cells = (c: Ctx, slide: string): string[][] => c.rows.filter((r) => r.slid
 /** Every figure printed on a slide of the deck. */
 const printedOn = (c: Ctx, ...slides: string[]): number[] => slides.flatMap((s) => cells(c, s).flat().flatMap((t) => (t.match(/-?\d[\d,]*(?:\.\d+)?/g) ?? []).map((x) => Number(x.replace(/,/g, '')))));
 const beside = (c: Ctx, slide: string, name: string): number[] => cells(c, slide).filter((r) => r.some((x) => plain(x.replace(/^\d+\. /, () => '')) === plain(name))).flatMap((r) => r.flatMap((x) => (/^-?[\u20b9\d]/.test(x) ? [num(x)] : [])));
+
+/** CR-0076 (D530): a judgment on a size or a sector is read on the shares held. The equity slide prints the cash of arbitrage funds as a line of the
+ * hundred, so the share is the printed one / (100 less that cash); `tol`: what the rounding of the printed figures allows. Without that line: the
+ * printed share itself. */
+export function ofShares(c: Ctx, slide: string, name: string): Array<{ v: number; tol: number }> {
+  const cash = beside(c, slide, 'Cash & Equivalents')[0] ?? 0, k = 100 / (100 - cash);
+  return beside(c, slide, name).map((x) => ({ v: x * k, tol: cash === 0 ? 0.00501 : 0.00501 * (1 + k + (x * k * k) / 100) }));
+}
+const about = (f: string, unit: 'pct' | 'gap', xs: ReadonlyArray<{ v: number; tol: number }>): boolean => { const bps = unit === 'gap' && / bps$/.test(f); return xs.some((x) => Math.abs(num(f) - (bps ? x.v * 100 : x.v)) <= (bps ? Math.max(0.501, x.tol * 100) : x.tol)); };
+/** The same of a scope of the engine, from its printed lines, to the last digit; null: no such sector. */
+function sectorOfShares(s: ScopeLookthrough | null | undefined, name: string): number | null {
+  const lines = s?.equity.sectors.lines ?? [], at = (l: (typeof lines)[number] | undefined): number | null => v<number>(l?.pct as never);
+  const own = at(lines.find((l) => l.label === name)), cash = at(lines.find((l) => l.key === 'beside:cash')) ?? 0;
+  return own === null ? null : (own / (100 - cash)) * 100;
+}
+/** CR-0076: whether the equity slide of the deck counts the cash of an arbitrage fund: a share of a sector or a company is then of the shares held. */
+const sharesHeld = (c: Ctx): boolean => beside(c, 'C-15:current', 'Cash & Equivalents').length > 0;
+/** The hybrid funds whose shares are in the figure of CIO-E1 (D435: those with a split on file). CR-0076: an arbitrage fund is none of them, its shares are cash. */
+export const hybridsInside = (c: Ctx): Ctx['facts']['holdings'] => c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && h.assetClass === 'Hybrid' && c.facts.detail?.holdings[h.id]?.exposure.sleeves.kind === 'value' && !/arbitrage/i.test(`${h.category ?? ''} ${h.name}`));
+const inArbitrage = (s: ScopeLookthrough | null | undefined): boolean => s?.equity.sectors.lines.some((l) => l.key === 'beside:cash') === true;
 
 type Check = (f: string, names: readonly string[], c: Ctx, kind: string, d: BookDeck) => boolean;
 const finding = (c: Ctx, id: string): InsightFinding[] => c.findings.filter((f) => f.testId === id);
@@ -292,8 +312,8 @@ const CHECK: Readonly<Record<string, Check>> = {
   'largest small line': (f, _n, c) => finding(c, 'CIO-A4').some((x) => is(f, 'pct', [(Math.max(...x.subjects.map((k) => sum(c.facts.holdings.filter((h) => h.fundKey === k || k === `holding:${h.id}`)))) / all(c)) * 100])),
   'plan value': (f, n, c) => { const own = c.facts.holdings.filter((h) => holdingsOf(c, n[0]!).some((x) => x.schemeKey === h.schemeKey)); return is(f, 'cr', [sum(own), ...['regular', 'direct'].map((p) => sum(own.filter((h) => v<string>(h.plan) === p)))]); },
   company: (f, n, c) => companies(c, n[0]!).some((x) => (money(f) ? is(f, 'cr', [x.directCr, x.viaFundsCr, x.viaDebtCr]) && Math.abs((x.directCr ?? 0) + (x.viaFundsCr ?? 0) + (x.viaDebtCr ?? 0) - (x.totalCr ?? 0)) < 0.011 : is(f, 'pct', [((x.totalCr ?? NaN) / all(c)) * 100, x.pctOfEquity]))),
-  sector: (f, n, c) => is(f, 'pct', beside(c, 'C-15:current', n[0]!)),
-  'sector above its limit': (f, n, c) => is(f, 'gap', beside(c, 'C-15:current', n[0]!).map((x) => x - LIMIT['CIO-B3']!(limits(c)))),
+  sector: (f, n, c) => about(f, 'pct', ofShares(c, 'C-15:current', n[0]!)),
+  'sector above its limit': (f, n, c) => about(f, 'gap', ofShares(c, 'C-15:current', n[0]!).map((x) => ({ ...x, v: x.v - LIMIT['CIO-B3']!(limits(c)) }))),
   'sector debt': (f, _n, c) => finding(c, 'CIO-B3').some((x) => is(f, 'cr', [fig<{ debtCr: number }>(x).debtCr])),
   'manager share': (f, n, c) => either(f, sum(equityFunds(c).filter((h) => (v<string[]>(c.facts.detail?.funds[h.fundKey!]?.managers) ?? []).includes(n[0]!))), sum(equityFunds(c))),
   'house shares': (f, n, c) => is(f, 'pct', n.flatMap((x) => beside(c, 'C-11', x))),
@@ -313,7 +333,7 @@ const CHECK: Readonly<Record<string, Check>> = {
   'gap to benchmark': (f, n, c) => is(f, 'gap', returnsOf(c, n[0]!)),
   'funds ahead': (f, _n, c) => either(f, ...read(c, 'earns-its-place')), 'funds behind': (f, _n, c) => either(f, ...read(c, 'review')),
   'share of the gain': (f, n, c) => { const own = holdingsOf(c, n[0]!), rest = c.facts.holdings.filter((h) => !own.includes(h)), g = sum(own) - invested(c, own); return money(f) ? is(f, 'cr', [g]) : is(f, 'pct', [(g / (all(c) - invested(c))) * 100, ((sum(rest) - invested(c, rest)) / invested(c, rest)) * 100]); },
-  'class counting hybrids': (f, _n, c) => (money(f) ? is(f, 'cr', [sum(c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && h.assetClass === 'Hybrid' && c.facts.detail?.holdings[h.id]?.exposure.sleeves.kind === 'value'))]) : is(f, 'pct', [...ips(c).map((r) => r.actual), throughHybrids(c), (sum(c.facts.holdings.filter((h) => h.assetClass === 'Equity')) / all(c)) * 100])),
+  'class counting hybrids': (f, _n, c) => (money(f) ? is(f, 'cr', [sum(hybridsInside(c))]) : is(f, 'pct', [...ips(c).map((r) => r.actual), throughHybrids(c), (sum(c.facts.holdings.filter((h) => h.assetClass === 'Equity')) / all(c)) * 100])),
   'distance to the range': (f, _n, c) => finding(c, 'CIO-E2').some((x) => { const a = fig<{ out: Array<{ pct: number; minPct: number; maxPct: number; side: string }> }>(x).out![0]!; return is(f, 'cr', [((a.side === 'above' ? a.pct - a.maxPct : a.minPct - a.pct) / 100) * all(c)]); }),
   issuer: (f, n, c) => companies(c, n[0]!).some((x) => (money(f) ? is(f, 'cr', [x.totalCr]) : is(f, 'pct', [x.pctOfDebt]))) || (!money(f) && is(f, 'pct', beside(c, 'C-16:current', n[0] ?? ''))),
   'high grade': (f, _n, c) => is(f, 'pct', [v<{ highGradePctOfCredit: number }>(c.facts.detail?.debt)?.highGradePctOfCredit]),
@@ -325,7 +345,7 @@ const CHECK: Readonly<Record<string, Check>> = {
     if (k === 'CIO-B4') return is(f, 'pct', (s?.amc.houses ?? []).map((h) => v<number>(h.pct as never))); // whose it is: tagFaults
     if (k === 'CIO-B1' || k === 'CIO-F1') { const x = companyIn(n[0]!, a.outcome.after, a.postHoldings!); return is(f, 'pct', [k === 'CIO-B1' ? x.ofBook : x.ofDebt]); }
     if (k === 'CIO-B5') return is(f, 'pct', [lineAfter(a, c, n[0]!)]);
-    if (k === 'CIO-B3') return is(f, 'pct', [v<number>(s?.equity.sectors.lines.find((l) => l.label === n[0])?.pct as never)]);
+    if (k === 'CIO-B3') return is(f, 'pct', [sectorOfShares(s, n[0]!)]);
     if (k !== 'CIO-E2' && k !== 'SNAP-GAPS') return false;
     const m = new Map<string, number>(); let whole = 0; // the asset classes after the plan, from its own holdings
     for (const h of a.outcome.after) if (h.inclusion.status === 'included' && h.cmv.kind === 'value') { m.set((h.assetClass ?? '').toLowerCase(), (m.get((h.assetClass ?? '').toLowerCase()) ?? 0) + h.cmv.v); whole += h.cmv.v; }
@@ -345,7 +365,7 @@ function counted(kind: string, f: InsightFinding | undefined, c: Ctx, named: num
   switch (kind) {
     case 'CIO-A1': return [new Set(equityFunds(c).map((h) => h.fundKey)).size, fig<{ distinctCompanies: number }>(f).distinctCompanies ?? NaN];
     case 'CIO-A2': case 'CIO-A4': return [n];
-    case 'CIO-E1': return [n - (fig<{ noSplit: string[] }>(f).noSplit?.length ?? 0)]; // those whose split is on file (D435)
+    case 'CIO-E1': return [n - (fig<{ noSplit: string[] }>(f).noSplit?.length ?? 0) - new Set(c.facts.holdings.filter((h) => h.fundKey !== null && f!.subjects.includes(h.fundKey) && /arbitrage/i.test(`${h.category ?? ''} ${h.name}`)).map((h) => h.fundKey)).size]; // those whose split is on file (D435), less the arbitrage funds (CR-0076)
     // CR-0061: the funds behind their benchmark and the funds behind their peers are one row, which counts both
     case 'CIO-D1': return [f ? trailing(f).length : NaN, reads('review')];
     // every category two or more funds share, and the companies in two or more funds of the one the row leads with
@@ -451,9 +471,10 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     }
     if (kind === 'CIO-B1' || kind === 'CIO-F1' || kind === 'CIO-B3') {
       const own = f?.figures as { company?: { label: string }; issuer?: { label: string }; sector?: string }, x = kind === 'CIO-B3' ? null : companyIn((own.company ?? own.issuer)!.label, a.outcome.after, a.postHoldings ?? []);
-      const then = kind === 'CIO-B1' ? x!.ofBook : kind === 'CIO-F1' ? x!.ofDebt : v<number>(a.postScope?.equity.sectors.lines.find((l) => l.label === own.sector)?.pct as never);
-      const m = /^(Lowers|Brings|Raises) it to ([\d.]+%) of (the portfolio|what stays invested|the debt|the equity)$/.exec(r.tag);
-      if (!m || then === null || m[3] !== (kind === 'CIO-B1' ? base : kind === 'CIO-F1' ? 'the debt' : 'the equity') || !is(m[2]!, 'pct', [then]) || (m[1] === 'Raises' ? !(num(m[2]!) > num(r.figure)) : !(num(m[2]!) < num(r.figure)))) bad.push(`${at}: "${r.tag}" beside ${r.figure}, and the plan brings it to ${then}`);
+      const then = kind === 'CIO-B1' ? x!.ofBook : kind === 'CIO-F1' ? x!.ofDebt : sectorOfShares(a.postScope, own.sector!);
+      const m = /^(Lowers|Brings|Raises) it to ([\d.]+%) of (the portfolio|what stays invested|the debt|the equity|the shares held)$/.exec(r.tag);
+      const equity = [a.curScope, a.postScope].some(inArbitrage) ? 'the shares held' : 'the equity';
+      if (!m || then === null || m[3] !== (kind === 'CIO-B1' ? base : kind === 'CIO-F1' ? 'the debt' : equity) || !is(m[2]!, 'pct', [then]) || (m[1] === 'Raises' ? !(num(m[2]!) > num(r.figure)) : !(num(m[2]!) < num(r.figure)))) bad.push(`${at}: "${r.tag}" beside ${r.figure}, and the plan brings it to ${then}`);
       return;
     }
     // CR-0059 (D444): a scheme that is a larger part after the plan has the figure in its tag
@@ -569,8 +590,8 @@ export function workingFaults(p: Printed, c: Ctx): string[] {
   // the card of the largest sector stands in the place of the card of the market-cap shares, and only there: it is the engine's own
   // finding on the largest sector within its limit, with that sector, its share of the equity and the limit
   p.cards.forEach((x, i) => {
-    const m = /^of the equity is in (.+), the largest sector: within the limit of ([\d.]+)% for one sector\.$/.exec(x.text.replace(/&amp;/g, '&'));
-    if (!m) return;
+    const m = (sharesHeld(c) ? /^of the shares held are in (.+), the largest sector: within the limit of ([\d.]+)% for one sector\.$/ : /^of the equity is in (.+), the largest sector: within the limit of ([\d.]+)% for one sector\.$/).exec(x.text.replace(/&amp;/g, '&'));
+    if (!m) { if (/the largest sector: /.test(x.text)) bad.push(`card ${i + 1}: "${x.text}" names another base than ${sharesHeld(c) ? 'the shares held' : 'the equity'}`); return; }
     const y = fig<{ sector: string; pctOfEquity: number; limitPct: number }>(finding(c, 'CIO-B3').find((f) => f.severity === 'positive'));
     if (y.sector === undefined || m[1] !== y.sector || !is(x.figure, 'pct', [y.pctOfEquity]) || Number(m[2]) !== y.limitPct || !(y.pctOfEquity! <= y.limitPct!)) bad.push(`card ${i + 1}: "${x.figure} ${x.text}", and the largest sector is ${y.sector ?? 'not known'} at ${y.pctOfEquity?.toFixed(2) ?? 'no share'}% against ${y.limitPct ?? 'no limit'}%`);
     if (!over('lgCap', 'mdCap', 'smCap')) bad.push(`card ${i + 1}: the largest sector has a card of its own, and no share of large, mid or small companies is outside its range`);
@@ -746,6 +767,7 @@ export function stripFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[
         case 'Highest overlap': return !c.inDeck.has(slide('C-17')) || is(f, 'pct', [most(slide('C-17'))]);
         case 'Largest fund house': { const by = new Map<string, number>(); for (const h of hs) if (['Mutual Funds', 'ETF'].includes(h.product) && inBook(h) && h.cmv.kind === 'value' && h.inclusion.status === 'included') by.set(plain(h.amcLabel ?? ''), (by.get(plain(h.amcLabel ?? '')) ?? 0) + h.cmv.v); return is(f, 'pct', [(Math.max(...[...by].flatMap(([k, x]) => (k === '' ? [] : [x]))) / [...by.values()].reduce((t, x) => t + x, 0)) * 100]); }
         case 'Large cap share': return !c.inDeck.has(slide('C-15')) || is(f, 'pct', beside(c, slide('C-15'), 'Large Cap'));
+        case 'Large caps, of the shares held': return !c.inDeck.has(slide('C-15')) || about(f, 'pct', ofShares(c, slide('C-15'), 'Large Cap'));
         case 'Debt yield to maturity': case 'Debt modified duration, years': return !c.inDeck.has(slide('C-16')) || is(f, 'pct', printedOn(c, slide('C-16')));
         default: return false;
       }
@@ -801,7 +823,7 @@ type PrintedRow = Printed['rows'][number];
 export function saysBreach(f: InsightFinding, r: PrintedRow): boolean {
   const t = r.text.replace(/&amp;/g, '&'), far = '(?:[^.]|\\.\\d)*?';
   switch (f.testId) {
-    case 'CIO-B1': { const x = fig<{ company: { label: string }; pctOfEquity: number; limitPct: number }>(f), m = new RegExp(`^${esc(companyName(x.company!.label))} is ([\\d.]+%) of the equity, above the limit of ([\\d.]+)% for one stock[.;]`).exec(t); return !!m && is(m[1]!, 'pct', [x.pctOfEquity]) && Number(m[2]) === x.limitPct; }
+    case 'CIO-B1': { const x = fig<{ company: { label: string }; pctOfEquity: number; limitPct: number }>(f), m = new RegExp(`^${esc(companyName(x.company!.label))} is ([\\d.]+%) of (?:the equity|the shares held), above the limit of ([\\d.]+)% for one stock[.;]`).exec(t); return !!m && is(m[1]!, 'pct', [x.pctOfEquity]) && Number(m[2]) === x.limitPct; }
     case 'CIO-F1': { const x = fig<{ issuer: { label: string }; pctOfDebt: number; limitPct: number }>(f), m = new RegExp(`^${esc(companyName(x.issuer!.label))} is \u20b9[\\d.,]+ (?:Cr|L) of the debt, against a limit of ([\\d.]+)% for one issuer[.;]`).exec(t); return !!m && Number(m[1]) === x.limitPct && is(r.figure, 'pct', [x.pctOfDebt]); }
     case 'CIO-B3': return r.headline === 'One sector above its limit' && t.startsWith(`${fig<{ sector: string }>(f).sector} is over the `);
     case 'CIO-B4': {

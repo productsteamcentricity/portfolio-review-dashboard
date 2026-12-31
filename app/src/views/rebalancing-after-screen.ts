@@ -36,7 +36,13 @@ export const POST_FAILED = 'The look-through after the plan could not be compute
 export const OVERLAP_POST_NONE = 'Fewer than two funds after the plan have a company list, so there is no overlap.';
 /** The funds are there, and fewer than two are of those the current matrix compares. */
 export const OVERLAP_POST_FEW = 'Fewer than two of the funds compared are held after the plan, so there is no overlap.';
-export const overlapPostWhy = (after: AfterPlan): string => ((after.postScope?.overlap.funds.length ?? 0) < 2 ? OVERLAP_POST_NONE : OVERLAP_POST_FEW);
+/** CR-0076 (D491): an arbitrage fund held after the plan has a company list and is left out by rule. */
+export const OVERLAP_POST_ARBITRAGE = 'Fewer than two funds after the plan are left to compare once arbitrage funds are left out, so there is no overlap.';
+export function overlapPostWhy(after: AfterPlan): string {
+  const o = after.postScope?.overlap;
+  if ((o?.funds.length ?? 0) >= 2) return OVERLAP_POST_FEW;
+  return o?.notCovered.some((x) => x.code === 'arbitrage-fund') ? OVERLAP_POST_ARBITRAGE : OVERLAP_POST_NONE;
+}
 export const IMPACT_NONE = 'Neither the equity nor the debt is looked through both before and after the plan, so there is no comparison.';
 export const HOUSES_NONE = 'No mutual fund is held before or after the plan, so there is no fund-house share.';
 

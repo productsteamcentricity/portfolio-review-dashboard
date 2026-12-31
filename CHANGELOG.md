@@ -4,6 +4,26 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-304, CR-0076, new dashboard; in review: figures on screen, deck and workbook change, merged only with the financial review's GO)
+- **An arbitrage fund counts as cash and debt, on the owner's rule of 30 Dec 2026.** Its shares and its cash are one line, "Cash & Equivalents", inside the 100% of the
+  equity analytics (market caps and sectors); its debt papers and debt funds alone are in the debt analytics. Its shares are no size of company, no sector, no
+  company of the top list and no stock of the counts. It has no net equity in the allocation by look-through, also where its shares are more than its futures.
+- **It is in no overlap:** not in the matrix, the pairs, the average, the slide, the workbook or the overlap after a plan. The sentence on how a hybrid fund is measured
+  loses the word "arbitrage", in every book.
+- **Said where it counts:** under the equity tables and on C-15, "Arbitrage funds: their hedged shares and cash are shown as cash; the rest is in debt."; under "Debt and cash" of
+  the allocation, "of which cash in arbitrage funds"; under the impact of a plan, whose cash its line is; C-15 draws the cash as a last column and a last bar, in dark grey.
+- **What is judged is the shares held.** A sentence on a size, a sector or one company (the Observations, the Snapshot and its strip, the glance, the SWOT, the CIO pages) reads the shares
+  without that cash, now and after a plan, and says "of the shares held". So do the IPS rows on market caps, the largest sector and the largest stock, and a line under the table says it. Where
+  only that cash is left, no such figure and nothing is said of it. The largest issuer and the ratings follow the debt analytics; the allocation rows and the cash row stay as ruled on 22 Dec
+  2026. The average yield and duration stay as they were.
+- **Current vs Sample Portfolio (the tab and C-26) counts all of an arbitrage fund as debt**, as the IPS rows do, and the expected return and the values follow. One line says so where such a fund is
+  in a column. For arbitrage funds only this replaces the ruling OD-30 (a) of 19 Oct 2026.
+- **The CIO pages and the AI Analyst read the fund the same way:** the economic look-through has the cash on a line of its own above the total of the sectors, "net of hedges" is said only where
+  another hybrid fund hedges, and the AI Analyst marks the overlap of such a fund "left out", with the rule as its reason.
+- A record that cannot be split counts as before and is named with the reason. Every other hybrid fund, the tax class and the current dashboard with its bundle are unchanged.
+- **Joined to the deck update (W-321):** its cards on the sizes and on the largest sector name the cash of arbitrage funds and judge the shares held; C-12, C-16 and the slide picker say it as the pages do.
+  Record: [CR-0076](docs/change-requests/CR-0076-arbitrage-as-cash.md).
+
 ### Fixed (W-319, KI-599, new dashboard; in review)
 - **A product written out is what it says:** "Portfolio Management Services", "Alternative Investment Fund" and "Specialised Investment Fund" (singular or plural, "Specialized" too) are a PMS, an AIF and
   a SIF. They were looked up among the mutual funds, so such a holding stood without its own returns, look-through and tax class. The current dashboard keeps its rule.

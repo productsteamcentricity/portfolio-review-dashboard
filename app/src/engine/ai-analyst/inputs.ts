@@ -75,7 +75,11 @@ export function aiaOverlapOf(scope: ScopeLookthrough | null): AiaOverlap | null 
     matrix[p.a]![p.b] = v;
     matrix[p.b]![p.a] = v;
   }
-  return { eligible: n >= 2 && ov.unavailable === null, funds: ov.funds.map((f) => f.label), fundHoldings: ov.funds.map((f) => f.holdingIds), matrix };
+  const leftOut = ov.notCovered.filter((e) => e.code === 'arbitrage-fund').map((e) => e.holdingId);
+  return {
+    eligible: n >= 2 && ov.unavailable === null, funds: ov.funds.map((f) => f.label), fundHoldings: ov.funds.map((f) => f.holdingIds), matrix,
+    ...(leftOut.length > 0 ? { leftOut } : {}),
+  };
 }
 
 export function aiaInputOf(review: Review, family: ScopeLookthrough | null, tax: AiaTax | null, packLoaded: boolean, flows: HoldingFlowIndex | null = null): AiaInput {

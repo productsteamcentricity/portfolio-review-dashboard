@@ -49,10 +49,11 @@ import { PREVIEW_MARKER } from './overview.ts';
 import { scopeOptions } from './scope-options.ts';
 import { frameDeckFileName } from './labels.ts';
 import type { IndexProxy } from '../engine/lookthrough/index-proxy.ts';
+import { sharesOf } from '../engine/lookthrough/block.ts'; // CR-0076
 import type { ScenarioPlan } from '../model/scenario.ts';
 import type { AfterPlan } from './rebalancing-after.ts';
 import type { AiaResult } from '../engine/ai-analyst/types.ts'; // W-178
-import { OVERLAP_POST_FEW, overlapPostWhy, rbDeckVMs } from './rebalancing-after-screen.ts';
+import { OVERLAP_POST_NONE, overlapPostWhy, rbDeckVMs } from './rebalancing-after-screen.ts';
 import type { Composition } from '../observations/compose.ts';
 import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, scopeHoldingsOf, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
 import { portfolioQuants } from '../engine/returns/quants.ts';
@@ -119,6 +120,8 @@ export const R_LT_SCOPE = 'The look-through has no line for this scope';
 export const R_C15_NONE = 'This scope has no equity looked through';
 export const R_C16_NONE = 'This scope has no debt looked through';
 export const R_C17_NONE = 'Fewer than two funds of this scope have a company list, so there is no overlap';
+/** CR-0076 (D491). */
+export const R_C17_ARBITRAGE = 'Fewer than two funds of this scope are left to compare once arbitrage funds are left out, so there is no overlap';
 export const R_C17_SELECTION = 'Fewer than two funds are ticked in the overlap of section 4';
 export const R_C11_NONE = 'This scope holds no mutual fund, so there is no fund-house share';
 /** A35 (M5): the reasons of the observation slides. Defaults awaiting the owner (their wording and the rules above). */
@@ -364,10 +367,10 @@ function analyticsAbsent(inp: DeckInputs, key: string): Map<string, string> {
   }
   // The same facts as the renderers' inclusion rules (c15Included, c16Included, c17Included, c11Included), on the engine's result.
   const e = lt.equity;
-  if (!positive(e.exposure) || (e.marketCap.shown.length + e.sectors.shown.length + e.companies.shown.length) === 0) out.set('C-15:current', R_C15_NONE);
+  if (!positive(sharesOf(lt).exposure) || (e.marketCap.shown.length + e.sectors.shown.length + e.companies.shown.length) === 0) out.set('C-15:current', R_C15_NONE);
   const d = lt.debt;
   if (!positive(d.exposure) || (d.ratings.shown.length + d.issuers.shown.length) === 0) out.set('C-16:current', R_C16_NONE);
-  if (lt.overlap.unavailable !== null || lt.overlap.funds.length < 2) out.set('C-17:current', R_C17_NONE);
+  if (lt.overlap.unavailable !== null || lt.overlap.funds.length < 2) out.set('C-17:current', lt.overlap.notCovered.some((x) => x.code === 'arbitrage-fund') ? R_C17_ARBITRAGE : R_C17_NONE);
   else if (deckOverlapSelection(lt, inp.overlap).length < 2) out.set('C-17:current', R_C17_SELECTION);
   if (lt.amc.houses.length === 0 && lt.amc.notGiven === null) out.set('C-11', R_C11_NONE);
   return out;
@@ -447,9 +450,10 @@ function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, strin
   // CR-0065: a page with nothing to show is left out and says why: after the plan, and before it where no mutual fund is held and nothing is known
   if (sc.analyticsNone && !out.has('C-54:post')) out.set('C-54:post', R_C54_POST_NONE);
   if (inp.analyticsNowNone && !out.has('C-54:pre')) out.set('C-54:pre', R_C54_NOW_NONE);
-  if (!v.post.equity) out.set('C-15:post', v.post.why ?? R_RB_C15);
+  if (!v.post.equity || (sc.after.postScope && !positive(sharesOf(sc.after.postScope).exposure))) out.set('C-15:post', v.post.why ?? R_RB_C15);
   if (!v.post.debt) out.set('C-16:post', v.post.why ?? R_RB_C16);
-  if (!v.overlap) out.set('C-17:post', v.post.why ?? (overlapPostWhy(sc.after) === OVERLAP_POST_FEW ? OVERLAP_POST_FEW.slice(0, -1) : R_RB_C17));
+  const noPair = overlapPostWhy(sc.after);
+  if (!v.overlap) out.set('C-17:post', v.post.why ?? (noPair === OVERLAP_POST_NONE ? R_RB_C17 : noPair.slice(0, -1)));
   if (!v.impact.equity && !v.impact.debt) out.set('C-29', v.post.why ?? R_RB_C29);
   if (!v.proposed.vm || v.proposed.vm.buckets.length === 0) out.set('C-23', v.proposed.empty ?? R_RB_C23);
   if (sc.planTax?.kind !== 'tax') out.set('C-39', sc.planTax ? sc.planTax.reason : R_RB_TAX_NONE); // CR-0063

@@ -24,7 +24,8 @@
 //                                          the category-index row of the same record (index-proxy.ts categoryIndexRows, its word test)
 //                                          when the caller passes the index results of THIS scope; else null (not known)
 //   overlap.notCovered                     W-71: { holdings }: the length of OverlapResult.notCovered (holdings of funds without a
-//                                          company list, outside the matrix), copied
+//                                          company list, outside the matrix), copied; CR-0076: without the arbitrage funds, which
+//                                          are left out by rule (engine/overlap.ts withoutCompanyList), whatever their record holds
 //   amc.top2Pct                            AmcConcentration.top2.pct (W-38: the two largest houses over the mutual-fund book)
 //   lookthrough.equity.top10Pct            EquityLookthrough.top10.pct, with the equity coverage (W-38)
 //   lookthrough.equity.sectorTop2Pct       EquityLookthrough.sectorTop2.pct, with the equity coverage (W-38)
@@ -74,6 +75,7 @@ import { STATUS } from '../model/status.ts';
 import type { DayNumber, MissingValue, PresentValue, Provenance, Unit, Value } from '../model/value.ts';
 import type { PortfolioQuants, QuantsFund, WeightedReturn } from '../model/returns.ts';
 import { dayToIso } from '../engine/dates.ts';
+import { withoutCompanyList } from '../engine/overlap.ts';
 import { categoryIndexRows, INDEX_NAMES, isFundOfFundsName, NO_PROXY_REASON, NOT_EQUITY_WITH_INDEX, type ActiveShareRow, type CategoryIndexRow, type HeldFund, type IndexComparison, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
 import { countOf } from './rules/shared.ts';
 
@@ -174,11 +176,11 @@ function overlapFunds(s: ScopeLookthrough, passive: ReadonlyMap<string, boolean 
   return present(rows, 'pct', listProv(weights, 'OverlapResult.funds (weightPct)'));
 }
 
-/** overlap.notCovered (W-71): the number of holdings the engine lists as outside the matrix (OverlapResult.notCovered). */
+/** overlap.notCovered (W-71): the number of holdings the engine lists as outside the matrix for want of a company list (OverlapResult.notCovered). */
 function overlapNotCovered(s: ScopeLookthrough): Value<unknown> {
   const o = s.overlap;
   if (o.unavailable !== null) return o.unavailable;
-  return present({ holdings: o.notCovered.length }, 'count', { sources: [], method: `${METHOD} OverlapResult.notCovered (its length)` });
+  return present({ holdings: withoutCompanyList(o.notCovered).length }, 'count', { sources: [], method: `${METHOD} OverlapResult.notCovered (its length)` });
 }
 
 /**

@@ -1,4 +1,4 @@
-// covers: U-17 E-51 OD-13 KI-066 CR-0027
+// covers: U-17 E-51 OD-13 KI-066 CR-0027 CR-0076
 // CR-0027 round 2 (the Moderator's ruling D268, both dashboards): the IPS allocation rows place a holding only by its own split on file.
 //   A: a Hybrid holding with no equity and debt split on file is on no allocation row (REITs/InvITs and Commodities are their
 //      classes' market values) and its market value is stated once, under the table and on the slide, in the same words;
@@ -60,7 +60,8 @@ import { isLoaded } from '../../../app/src/ingest/load-base.ts';
 import { matchLoaded } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { isIncluded } from '../../../app/src/engine/aggregate/totals.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
-import { IPS_PROFILES, ipsActuals, ipsUnclassed, ipsUnsplitHybrid, type IpsInput } from '../../../app/src/engine/ips.ts';
+import { IPS_PROFILES, ipsUnclassed, ipsUnsplitHybrid, type IpsInput } from '../../../app/src/engine/ips.ts';
+import { ipsActualsOf } from '../../../app/src/engine/ips-arbitrage.ts'; // CR-0076 (D494): the rows as the new dashboard reads them
 import { buildIpsVM, unclassedSentence, unsplitSentence } from '../../../app/src/views/ips-vm.ts';
 
 type Rows = { effEq: number; effDebt: number; reit: number; commodity: number };
@@ -80,7 +81,7 @@ before(() => {
     const lt = lookthroughForReview(review, ctx, { ratingMap, amcCapPct: 20 });
     const inp: IpsInput = { holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity,
       family: lt.scopes.find((s) => s.basis.scope.kind === 'family') ?? null, lookthroughs: new Map(lt.holdings.map((x) => [x.holdingId, x])), cost: null };
-    const N = ipsActuals(inp), U = ipsUnsplitHybrid(inp), C = ipsUnclassed(inp), vm = buildIpsVM(N, IPS_PROFILES.indexOf('Balanced'), 'regular', U, C);
+    const N = ipsActualsOf(inp), U = ipsUnsplitHybrid(inp), C = ipsUnclassed(inp), vm = buildIpsVM(N, IPS_PROFILES.indexOf('Balanced'), 'regular', U, C);
     const { model } = legacyReview(host, bytes, review.holdings.filter(isIncluded));
     const L = legacyIps(host, model, null) as any;
     run[id] = {

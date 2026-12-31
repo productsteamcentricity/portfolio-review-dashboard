@@ -117,6 +117,8 @@ export function RebalancingAfter({ vm }: { vm: AfterPlanScreenVM }) {
                 <LtTableView id="rb-post-mcap" caption={`Market cap, ${post.equity.mix.shareOf}`} {...tableProps(post.equity.marketCap)} unit={post.equity.unit} labelHead="Market cap" />
                 <LtTableView id="rb-post-sectors" caption={`Sectors, ${post.equity.mix.shareOf}`} {...tableProps(post.equity.sectors)} unit={post.equity.unit} labelHead="Sector" />
               </div>
+              {/* CR-0076: as under section 4's split */}
+              {post.equity.arbitrage ? <p class="muted" id="rb-post-eq-arbitrage">{[post.equity.arbitrage.note, post.equity.arbitrage.asHeld].filter((x) => x !== null).join(' ')}</p> : null}
               <LtTableView id="rb-post-companies" caption={`Top companies, ${post.equity.mix.shareOf}`} {...tableProps(post.equity.companies)} unit={post.equity.unit} labelHead="Company" />
             </>
           )
@@ -159,7 +161,7 @@ export function RebalancingAfter({ vm }: { vm: AfterPlanScreenVM }) {
       </Group>
       <Group id="group-rb-impact" title={RB.impactTitle}>
         <p class="field-help" id="rb-impact-sub">{RB.impactSub}{impact.note ? ` ${impact.note}` : ''}</p>
-        {impact.equity ? <><h4 id="rb-impact-eq-title">Equity</h4><div class="rb-side">{impact.equity.map((t) => <ImpactTable key={t.id} t={t} />)}</div></> : null}
+        {impact.equity ? <><h4 id="rb-impact-eq-title">Equity</h4>{impact.cash ? <p class="field-help" id="rb-impact-cash">{impact.cash}</p> : null}<div class="rb-side">{impact.equity.map((t) => <ImpactTable key={t.id} t={t} />)}</div></> : null}
         {impact.debt ? <><h4 id="rb-impact-debt-title">Debt</h4><div class="rb-side">{impact.debt.map((t) => <ImpactTable key={t.id} t={t} />)}</div></> : null}
         {!impact.equity && !impact.debt ? <p class="muted" id="rb-impact-none">{vm.impactWhy}</p> : null}
       </Group>

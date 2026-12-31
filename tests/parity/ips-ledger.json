@@ -85,6 +85,17 @@
       "class": "correction",
       "reference": "cost-ledger.json CO-03 (KI-036)",
       "description": "The book with total rows: the Portfolio Cost differs as section 9's does (CO-03), and the IPS row reads that cost."
+    },
+    {
+      "id": "IP-10",
+      "run": "^sweep (regular|direct)( (Conservative|Balanced|Growth))?$",
+      "kind": "*",
+      "field": "lgCap|mdCap|smCap|snSector|snStock|snIssuer|rtSOV|rtAAA|rtAAp|rtAA|rtUR",
+      "legacy": "*",
+      "new": "*",
+      "class": "known difference",
+      "reference": "CR-0076 (the owner's words of 30 Dec 2026, new dashboard only; D490, D494, D528)",
+      "description": "In the new dashboard an arbitrage fund's shares and cash are one line of cash inside the equity analytics and only the rest of the fund is in the debt analytics. The rows on the ratings and the largest issuer follow that debt; the rows on a size, a sector or a stock are measured on the shares alone, without that cash, since a limit is a judgment on the shares held (the test works them out from the printed equity analytics); the current page keeps the fund's shares in its caps, sectors and stocks and its cash in its ratings. The same rows on the funds as held are compared as 'sweep regular as held' and 'sweep direct as held' under the entries above, without this one. The allocation rows and the cash row do not follow (the owner's rulings of 22 Dec 2026)."
     }
   ]
 }

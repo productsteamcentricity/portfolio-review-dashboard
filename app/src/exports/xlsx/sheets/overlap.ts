@@ -11,7 +11,7 @@
 // W-85 question 2). The colours are not printed. A pair without a figure has no band. DIV-03's own thresholds
 // (observations/thresholds.json) are not read here and are unchanged.
 //
-// Note rows: each fund held without a company list (never at 0%), the reason the overlap is unavailable, index overlap
+// Note rows: each fund held without a company list (never at 0%), each arbitrage fund held (CR-0076: "Left out", in no overlap by rule), the reason the overlap is unavailable, index overlap
 // (E-131 not built) and, when a fund of the sheet is hybrid, the measure sentence and the list naming them (KI-402; one Note row after the
 // upload row, a DEFAULT AWAITING THE OWNER, W-85 question 5).
 //
@@ -35,7 +35,7 @@ import { selectOverlap, tickedFunds } from '../../../engine/overlap.ts';
 import { R_C17_SELECTION } from '../../../views/deck-picker-vm.ts';
 import { overlapUploadItems, UPLOAD_NOTE_ROW, uploadNotes } from '../../upload-marks.ts';
 import {
-  buildOverlapVM, HEAT_LEGEND, heatBandLabel, hybridFundsNote, overlapCountSentence, OVERLAP_SCOPE_NOTE, LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_MEASURE_NOTE, overlapHeatBandOf,
+  buildOverlapVM, HEAT_LEGEND, heatBandLabel, hybridFundsNote, overlapCountSentence, OVERLAP_ARBITRAGE_NOTE, OVERLAP_SCOPE_NOTE, LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_MEASURE_NOTE, overlapHeatBandOf,
 } from '../../../views/overlap.ts';
 
 /** The four band labels of the screen legend, as printed there. */
@@ -142,9 +142,11 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
       });
     }
     for (const x of o.notCovered) {
+      const arbitrage = x.code === 'arbitrage-fund';
       rows.push({
-        row: strCell('Not covered'), fundA: strCell(label(x.holdingId)), cr: v(x.cmv, NUM), status: join([statusOf(x.cmv)]),
-        note: strCell(`${x.code}: ${x.reason.endsWith('.') ? x.reason : `${x.reason}.`} Held without a company list: not in the pairs, and not at 0% overlap.`),
+        row: strCell(arbitrage ? 'Left out' : 'Not covered'), fundA: strCell(label(x.holdingId)), cr: v(x.cmv, NUM), status: join([statusOf(x.cmv)]),
+        note: strCell(arbitrage ? `${OVERLAP_ARBITRAGE_NOTE} Not in the pairs, and not at 0% overlap.`
+          : `${x.code}: ${x.reason.endsWith('.') ? x.reason : `${x.reason}.`} Held without a company list: not in the pairs, and not at 0% overlap.`),
       });
     }
     if (o.unavailable) rows.push({ row: strCell('Note'), fundA: strCell('Overlap: no pair'), status: strCell(o.unavailable.status), note: strCell(reason(o.unavailable)!) });

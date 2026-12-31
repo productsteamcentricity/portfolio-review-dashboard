@@ -205,6 +205,7 @@ export function IpsBlock({ vm, on, notice = null }: { vm: IpsVM; on: IpsHandlers
       {vm.unsplit === null ? null : <p class="muted ips-unsplit">{vm.unsplit}</p>}
       {vm.unclassed === null ? null : <p class="muted ips-unclassed">{vm.unclassed}</p>}
       {vm.arbitrage === null ? null : <p class="muted ips-arbitrage">{vm.arbitrage}</p>}
+      {vm.arbitrageParts ? <p class="muted ips-arbitrage-parts">{vm.arbitrageParts}</p> : null}
       {vm.allocation ? <AllocationBlock a={vm.allocation} /> : null}
       <NotesFold n={vm.notes.length}><ul class="plain-list notes">{vm.notes.map((s) => <li key={s}>{s}</li>)}</ul></NotesFold>
     </Group>

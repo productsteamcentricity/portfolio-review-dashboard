@@ -24,11 +24,14 @@ import { runAllInsights, runStage2Insights } from '../insights/run-all.ts';
 import { runStage3Insights, type Stage3Input } from '../insights/stage3/run.ts';
 import { stage3Pages, STAGE3_PAGE_PURPOSE, STAGE3_PAGE_TITLES, type Stage3Page, type Stage3PageId } from '../insights/pages-stage3.ts';
 import type { Stage3Display } from '../insights/pages-stage3-tables.ts';
-import type { ChartData, EvidenceTable } from '../insights/pages-stage2-tables.ts';
+import type { ChartData, EvidenceTable, PageEvidence, TableRow } from '../insights/pages-stage2-tables.ts';
 import { date as dateText, money, sharePct } from '../insights/language/format.ts';
 import { evidenceTextLint } from '../insights/evidence-labels.ts';
-import { CIO_TAG, cioEvidenceFor, profiled, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
+import { CIO_TAG, cioEvidenceFor, profiled, type ArbitrageCash, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
 import { tableVM, withoutProfilePages, type CioStage2, type S2ChartVM, type S2TableVM } from './cio-stage2-vm.ts';
+import { pageOnShares } from './shares-held.ts'; // CR-0076
+import type { OnShares } from '../commentary/net-equity.ts';
+import { subjectCr, type GapRecord } from '../insights/stage3/methodology.ts';
 
 export const STAGE3_IDS: readonly Stage3PageId[] = ['lookthrough', 'liquidity', 'points', 'methodology'];
 /** The heading of the points on screen, on the slide and in the sheet (the page's own words, printStage3Page). */
@@ -50,9 +53,21 @@ const ORDER: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** The stage-3 run of one scope: the four pages, the facts they were written from and every finding by id. */
-export type CioStage3 = { pages: Stage3Page[]; facts: PortfolioFacts; byId: ReadonlyMap<string, InsightFinding>; pool: InsightFinding[]; scopeKey: string; asOf: string };
+export type CioStage3 = { pages: Stage3Page[]; facts: PortfolioFacts; byId: ReadonlyMap<string, InsightFinding>; pool: InsightFinding[]; scopeKey: string; asOf: string; arbitrageCash?: ArbitrageCash };
 
 const memo = new WeakMap<CioStage2, { key: string; out: CioStage3 }>();
+
+/** CR-0076: in a scope whose shares are all those of arbitrage funds no company list is lacking: those funds are taken out of the inputs not on file, and a line of another
+ * fund without a list stays. */
+function gapsOnShares(facts: PortfolioFacts, gaps: GapRecord[]): GapRecord[] {
+  const ours = (facts as PortfolioFacts & OnShares).asCash;
+  if (!ours || facts.detail?.equity.kind !== 'missing') return gaps;
+  return gaps.filter((g) => g.reason !== 'no equity line has a company list or a share identity').flatMap((g) => {
+    const mine = g.code === 'not-looked-through' ? g.subjects.filter((s) => ours.includes(s)) : [], subjects = g.subjects.filter((s) => !mine.includes(s));
+    if (mine.length === 0) return [g];
+    return subjects.length === 0 ? [] : [{ ...g, subjects, rupeesUnreadCr: g.rupeesUnreadCr && mine.reduce((left, s) => left - (subjectCr(facts, s) ?? 0), g.rupeesUnreadCr) }];
+  });
+}
 
 /** The four stage-3 pages of a scope's stage-2 run (its facts carry the stage-2 block), made once per stage-2 run and `key`
  * (the identity of `input`'s sources, given by the caller). `peek`: only pages already made. The pages are the engine's,
@@ -62,14 +77,14 @@ export function cioStage3Of(b: CioStage2, input: () => Stage3Input, key = '', pe
   if (hit && hit.key === key) return hit.out;
   if (peek) return undefined;
   const f = b.facts;
-  const run = runStage3Insights(f, input());
+  const all = runStage3Insights(f, input()), run = { ...all, methodology: { ...all.methodology, gaps: gapsOnShares(f, all.methodology.gaps) } };
   const results = [...runAllInsights(f).results, ...runStage2Insights(f), ...run.results];
-  const made = stage3Pages({ facts: f, stage3: run, results });
+  const made = pageOnShares(f, stage3Pages({ facts: f, stage3: run, results })); // CR-0076
   const pages = profiled(f) ? made : withoutProfilePages(made); // CR-0037
   const byId = new Map<string, InsightFinding>();
   const add = (x: InsightFinding): void => { byId.set(x.id, x); for (const c of x.children ?? []) add(c); };
   for (const r of results) if (r.kind === 'fired') for (const x of r.findings) add(x);
-  const out: CioStage3 = { pages, facts: f, byId, pool: [...byId.values()], scopeKey: b.scopeKey, asOf: b.asOf };
+  const out: CioStage3 = { pages, facts: f, byId, pool: [...byId.values()], scopeKey: b.scopeKey, asOf: b.asOf, ...(b.arbitrageCash ? { arbitrageCash: b.arbitrageCash } : {}) };
   memo.set(b, { key, out });
   return out;
 }
@@ -124,6 +139,36 @@ function dashed(v: S2TableVM): S2TableVM {
   return { ...v, rows: v.rows.map((r) => ({ ...r, cells: r.cells.map((c) => (c.text === '' ? { ...c, text: '—', num: false } : c)) })) };
 }
 
+const SECTORS = 'lookthrough.sectors', COMPANIES = 'lookthrough.companies';
+export const S3_ARBITRAGE_CASH = { note: 'the shares and the cash of arbitrage funds, counted as cash', leftOut: 'the cash of arbitrage funds' } as const;
+/** CR-0076: the equity the tables of this page take a share of holds the cash of the arbitrage funds, as in Equity Analytics, and that is no
+ * sector: a line of its own above the table's total, as the equity whose sector is not given has one, and named among what the chart leaves out.
+ * The facts carry the shares of the shares held (D530), which the sentences name; a table and its chart print each as a share of that whole. */
+function withArbitrageCash(e: PageEvidence, a: ArbitrageCash | undefined): PageEvidence {
+  if (!a) return e;
+  const part = 1 - a.pctOfEquity / 100;
+  const scaled = (t: EvidenceTable): EvidenceTable => ({ ...t, rows: t.rows.map((r) => {
+    const c = r.cells.equity;
+    if (c && 'n' in c) return { ...r, cells: { ...r.cells, equity: { ...c, n: c.n * part, text: sharePct(c.n * part) } } };
+    // with nothing but that cash the engine has no base for a share; this table has one, and no sector is any of it
+    return t.id === SECTORS && part < 1e-9 ? { ...r, cells: { ...r.cells, equity: { n: 0, text: sharePct(0) } } } : r;
+  }) });
+  const row: TableRow = { kind: 'line', cells: {
+    sector: { t: a.label }, gross: { n: a.cr, text: money(a.cr, 'Cr') }, equity: { n: a.pctOfEquity, text: sharePct(a.pctOfEquity) },
+    portfolio: { n: a.pctOfBook / 100, text: sharePct(a.pctOfBook), of: 'fraction' }, note: { t: S3_ARBITRAGE_CASH.note },
+  } };
+  return {
+    tables: e.tables.map((t) => (t.id === COMPANIES ? scaled(t) : t)).map((t) => {
+      if (t.id !== SECTORS) return t;
+      const rows = scaled(t).rows;
+      return { ...t, rows: [...rows.filter((r) => r.kind !== 'total'), row, ...rows.filter((r) => r.kind === 'total')] };
+    }),
+    charts: e.charts.map((c) => (c.id !== SECTORS ? c : {
+      ...c, series: c.series.map((s) => ({ ...s, points: s.points.map((p) => ({ ...p, y: p.y * part })) })), leftOut: [c.leftOut, S3_ARBITRAGE_CASH.leftOut].filter((x) => x !== null).join('; '),
+    })),
+  };
+}
+
 /** The chart of a page: the model's bars, in the model's order, each with its value in the unit of the axis; a bar the
  * sentences name in gold. The source line is the base of the chart's own table's first column, with the data's date. */
 function chartsOf(p: Stage3Page, names: ReadonlySet<string>, asOf: string): S2ChartVM[] {
@@ -143,7 +188,8 @@ function chartsOf(p: Stage3Page, names: ReadonlySet<string>, asOf: string): S2Ch
 
 /** The view-model of one of the four pages, with the analyst's edits and ticks. */
 export function cioStage3PageVM(b: CioStage3, id: Stage3PageId, st: CioState = NO_CIO): S3PageVM {
-  const p = b.pages.find((x) => x.id === id)!;
+  const page = b.pages.find((x) => x.id === id)!;
+  const p = { ...page, evidence: withArbitrageCash(page.evidence, b.arbitrageCash) };
   const scope = b.scopeKey;
   const findingsOf = (ids: readonly string[]): InsightFinding[] => ids.map((x) => b.byId.get(x)).filter((f): f is InsightFinding => f !== undefined);
   const itemOf = (it: PageItem, kind: S3Kind, key: string, cls: EvidenceClass | null, extra: Pick<S3ItemVM, 'n' | 'rank'> = {}): S3ItemVM => {

@@ -26,7 +26,7 @@ import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { contributorItems, UPLOAD_NOTE_ROW, uploadNotes, type UploadItem } from '../../upload-marks.ts';
 import { R_C15_NONE, R_LT_SCOPE } from '../../../views/deck-picker-vm.ts';
-import { equityVM, LT_DATED_PROVIDERS, LT_CONTRIBUTORS_SHARE_OF, LT_MIX_SHARE_OF, LT_NOT_RANKED_RULED, LT_NOT_RANKED_RULED_MORE, LT_NOTES, LT_POSITIONS_LABEL, topThreeLabel } from '../../../views/lookthrough.ts';
+import { equityVM, LT_ARBITRAGE, LT_DATED_PROVIDERS, LT_NOT_RANKED_RULED, LT_NOT_RANKED_RULED_MORE, LT_NOTES, LT_POSITIONS_LABEL, topThreeLabel } from '../../../views/lookthrough.ts';
 
 /** The store's look-through state (ui/store.ts LookthroughState): the engine's result, or null with the error when it failed;
  * W-55b (V-53 F2): with the MF Monitor's own date, as the screen reads it (s4-analytics mfMonitorAsOn), for the yield and the
@@ -288,36 +288,41 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
   const mix = (): { status: string[]; notes: string[] } => ({ status: partial, notes: [] });
   const floored = scope.allocation.arbitrageFloor.holdingIds.length > 0;
   const asOn = commonAsOn(e.contributors);
+  const noteText = (id: string): string => vm.notes.find((n) => n.id === id)?.text ?? '';
+  /* CR-0076: the exposure is the gross equity and this cash; the words of the shares (vm.mix, the basis note) say the same */
+  const cash = vm.arbitrage?.note ? scope.allocation.arbitrageCash : undefined;
   const dated = (ls: LtLine[]): LtLine[] => (asOn === undefined ? ls : ls.map((l) => ({ ...l, asOn })));
 
   const lines: LtLine[] = [
-    { block: 'Exposure', name: 'Equity exposure', cr: e.exposure, notes: [sentence(vm.asOn), ...(asOnNoteApplies(e.contributors) ? [LT_AS_ON_NOTE] : []), LT_NOTES.basisGross] },
+    { block: 'Exposure', name: 'Equity exposure', cr: e.exposure, notes: [sentence(vm.asOn), ...(asOnNoteApplies(e.contributors) ? [LT_AS_ON_NOTE] : []), noteText(vm.basisNote)] },
     ...uploadNoteLines('Exposure', 'sheet', contributorItems(e.contributors, label)), // W-74
     { block: 'Exposure', name: 'Effective equity, gross', cr: e.effective.gross.cr, pct: e.effective.gross.pctOfCmv, shareOf: scopeCmv, notes: effNotes('gross') },
     { block: 'Exposure', name: 'Hedged', cr: e.effective.hedged.cr, pct: e.effective.hedged.pctOfCmv, shareOf: scopeCmv, notes: effNotes('hedged') },
     { block: 'Exposure', name: 'Effective equity, net', cr: e.effective.net.cr, pct: e.effective.net.pctOfCmv, shareOf: scopeCmv, notes: effNotes('net') },
     ...(floored ? [{ block: 'Exposure', name: 'Effective equity, net before the floor of arbitrage schemes', cr: e.effective.netUnfloored.cr, pct: e.effective.netUnfloored.pctOfCmv, shareOf: scopeCmv, notes: effNotes('netUnfloored') }] : []),
-    ...dated(seriesLines('Market cap', e.marketCap, LT_MIX_SHARE_OF, mix)), // W-106 (KI-425)
-    ...dated(seriesLines('Sector', e.sectors, LT_MIX_SHARE_OF, mix)),
+    ...(cash ? [{ block: 'Exposure', name: LT_ARBITRAGE.cashRow, cr: cash.cr, pct: cash.pctOfCmv, shareOf: scopeCmv, notes: [vm.arbitrage!.note!] }] : []),
+    ...(vm.arbitrage?.asHeld ? [{ block: 'Exposure', name: 'Arbitrage funds counted as held', kind: 'Note', notes: [vm.arbitrage.asHeld] }] : []),
+    ...dated(seriesLines('Market cap', e.marketCap, vm.mix.shareOf, mix)), // W-106 (KI-425)
+    ...dated(seriesLines('Sector', e.sectors, vm.mix.shareOf, mix)),
     {
       block: 'Top sectors', name: topThreeLabel(e.sectorTop3.n, e.sectorTop3.notRanked.length, e.sectorTop3.keys.map((k) => e.sectors.lines.find((l) => l.key === k)?.label ?? k)),
-      pct: e.sectorTop3.pct, shareOf: LT_MIX_SHARE_OF,
+      pct: e.sectorTop3.pct, shareOf: vm.mix.shareOf,
       notes: [...new Set(e.sectorTop3.notRanked.map((x) => (x.why === 'catch-all' ? LT_NOT_RANKED_RULED : LT_NOT_RANKED_RULED_MORE[x.why])))],
     },
-    ...seriesLines('Company', e.companies, LT_MIX_SHARE_OF, (key) => ({ ...mix(), notes: e.companyMarketCap[key] !== undefined ? [`Market cap: ${e.companyMarketCap[key]!}.`] : [] })),
+    ...seriesLines('Company', e.companies, vm.mix.shareOf, (key) => ({ ...mix(), notes: e.companyMarketCap[key] !== undefined ? [`Market cap: ${e.companyMarketCap[key]!}.`] : [] })),
     // CR-0058: the ten largest companies together (the engine's top10); of fewer lines, the name says how many
     {
       block: 'Top companies', name: e.top10.n === 0 ? 'Top companies (no company line is ranked)' : e.top10.n === 1 ? 'The one company line' : `The ${e.top10.n} largest companies together`,
-      pct: e.top10.pct, shareOf: LT_MIX_SHARE_OF, notes: e.top10.notRanked.length > 0 ? [NOT_A_COMPANY] : [],
+      pct: e.top10.pct, shareOf: vm.mix.shareOf, notes: e.top10.notRanked.length > 0 ? [NOT_A_COMPANY] : [],
     },
-    { block: 'Count', name: LT_POSITIONS_LABEL, value: e.positions.total, unit: 'count', notes: [LT_NOTES.positions] },
+    { block: 'Count', name: LT_POSITIONS_LABEL, value: e.positions.total, unit: 'count', notes: [noteText('lt-positions')] },
     { block: 'Count', name: 'Different companies', value: e.positions.unique, unit: 'count' },
     { block: 'Count', name: 'Different companies told apart by name only (no ISIN in the reference data)', value: e.positions.byName, unit: 'count' },
     /* W-55b (V-53 F3): the observation figures the screen does not show are said to be left out */
     { block: 'Top sectors', name: 'Not in this sheet', kind: 'Note', notes: [LEFT_OUT_NOTE] },
     /* W-55b (V-53 F4): the screen's sentence beside the mix tables (whole or partial coverage) */
     ...coverageLines(e.coverage, [vm.mix.text]),
-    ...contributorLines(e.contributors, label, LT_CONTRIBUTORS_SHARE_OF.equity), // W-74: the mark of an uploaded statement in Note
+    ...contributorLines(e.contributors, label, vm.contributorsShareOf), // W-74: the mark of an uploaded statement in Note
     ...exclusionLines(e.exclusions, label),
   ];
   return ltSheet(SHEETS.equityAnalytics, [scopeLine(scope), ...noneLine(scope, R_C15_NONE, e.exposure, e.marketCap.shown.length + e.sectors.shown.length + e.companies.shown.length), ...lines]);

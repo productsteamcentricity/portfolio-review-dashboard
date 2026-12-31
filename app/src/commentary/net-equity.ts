@@ -3,6 +3,7 @@
 // here works it out again. The profile's equity row (engine/ips.ts) counts the same shares before hedges, so the two may differ.
 
 import type { DetailFacts, PortfolioFacts } from '../insights/facts.ts';
+import type { InsightFinding } from '../insights/finding.ts';
 import type { AssetClass, Holding } from '../model/holding.ts';
 import type { HoldingLookthrough } from '../model/lookthrough.ts';
 import { inMfBook } from '../engine/aggregate/amc.ts';
@@ -13,6 +14,12 @@ import { CIO_E1, type E1Figures } from '../insights/tests/cio-e1.ts';
 /** `pct` of the value and `cr`, Crore; `hedged`: a fund held hedges a part of its shares; `hybrid`: a hybrid fund is held. */
 export type NetEquity = { pct: number; cr: number; hedged: boolean; hybrid: boolean };
 export type EquityNet = { now: NetEquity; then: NetEquity };
+
+/** CR-0076 (D530): the facts of a scope with arbitrage funds (views/cio-pages-vm.ts factsOfScope), those funds by their keys. Their shares and cash are cash, and that cash is
+ * no part of a judgment on a size, a sector or a company: those are shares of the shares held there, and a sentence says so in place of "the equity". */
+export type OnShares = { asCash?: readonly string[] };
+export const onSharesHeld = (facts: PortfolioFacts): boolean => (facts as PortfolioFacts & OnShares).asCash !== undefined;
+export const equityBase = (facts: PortfolioFacts): 'the equity' | 'the shares held' => (onSharesHeld(facts) ? 'the shares held' : 'the equity');
 
 /** What CIO-E1 says of a portfolio whose hybrid funds add little: it lists no finding, and states how far the figure is from the asset class. */
 const LITTLE = /^effective equity is (-?[\d.]+(?:e-?\d+)?) points of the book above the labelled\b/, NONE = /^no hybrid line\b/;
@@ -106,8 +113,15 @@ export function hedgeOf(facts: PortfolioFacts): Hedge | null {
 /** Whether `pct`, a share of equity that counts the hybrid funds, is one before hedges: another figure, as printed, than the net one. */
 export const beforeHedges = (h: Hedge | null | undefined, pct: number): boolean => !!h && h.hedged && h.net?.toFixed(2) !== pct.toFixed(2);
 
-/** The hybrid funds inside a finding's share, and their value: those whose split is on file. */
-export const splitHybrids = (x: E1Figures): { n: number; cr: number } => (x.noSplitCr > 0 ? { n: x.hybrids - x.noSplit.length, cr: x.hybridCr - x.noSplitCr } : { n: x.hybrids, cr: x.hybridCr });
+/** The hybrid funds inside a finding's share, and their value: those whose split is on file. CR-0076: an arbitrage fund read by its two
+ * parts is none of them, since its shares are cash. */
+export function splitHybrids(f: Pick<InsightFinding, 'figures' | 'subjects'>, facts: PortfolioFacts): { n: number; cr: number } {
+  const x = f.figures as unknown as E1Figures, all = x.noSplitCr > 0 ? { n: x.hybrids - x.noSplit.length, cr: x.hybridCr - x.noSplitCr } : { n: x.hybrids, cr: x.hybridCr };
+  const arbitrage = (facts as PortfolioFacts & OnShares).asCash;
+  if (!arbitrage) return all;
+  const cash = expLines(facts).filter((l) => f.subjects.includes(l.key) && arbitrage.includes(l.key));
+  return { n: all.n - cash.length, cr: all.cr - cash.reduce((t, l) => t + l.valueCr, 0) };
+}
 /** D435: a slide that prints a share counting the hybrid funds says which of them it leaves out. `net`: it prints CIO-E1's share, which
  * leaves out every one with no split; `ranges`: a share set against the profile, which counts a fund labelled Equity whole (an arbitrage
  * fund excepted), and that is said as well. */

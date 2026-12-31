@@ -23,7 +23,7 @@ function unclassifiedLead(pct: number, classes: readonly string[]): string {
 }
 
 /** C-08: what the portfolio leans on, and what leads inside the equity. */
-export function deckAssetInsight(overview: Pick<OverviewVM, 'charts'>, equity: Pick<EquityVM, 'marketCap'> | null, profile: string | null): string | null {
+export function deckAssetInsight(overview: Pick<OverviewVM, 'charts'>, equity: Pick<EquityVM, 'marketCap' | 'shares'> | null, profile: string | null): string | null {
   if (assetInsight(overview, equity, profile) === null) return null;
   const ranked = [...overview.charts.asset.slices].sort((a, b) => num(b.pct) - num(a.pct));
   const top = className(ranked[0]!.category), next = ranked[1] ? className(ranked[1].category) : null;
@@ -31,9 +31,10 @@ export function deckAssetInsight(overview: Pick<OverviewVM, 'charts'>, equity: P
     : num(ranked[0]!.pct) >= HALF
     ? `the portfolio leans on ${top}${next === null ? ' alone' : `; ${next} is ${next === NOT_A_CLASS ? 'next' : 'the next largest class'}`}.`
     : `no asset class holds half of the portfolio; ${top} is the largest${next === null ? '' : ` and ${next} the next`}.`;
-  const all = (equity?.marketCap.rows ?? []).filter((r) => r.pct.value.kind === 'value').sort((a, b) => num(b.pct) - num(a.pct));
+  // CR-0076 (D527): the sizes are compared on the shares alone; the cash of arbitrage funds is a part of the equity look-through and no size
+  const all = ((equity?.shares ?? equity)?.marketCap.rows ?? []).filter((r) => r.pct.value.kind === 'value').sort((a, b) => num(b.pct) - num(a.pct));
   const inside = all.length === 0 || num(all[0]!.pct) <= 0 ? ''
-    : num(all[0]!.pct) >= HALF ? ` Within the equity, ${caps(all[0]!.label)} outweigh all other sizes together.` : ` Within the equity, ${caps(all[0]!.label)} are the largest part but hold less than half.`;
+    : num(all[0]!.pct) >= HALF ? ` Within the equity, ${caps(all[0]!.label)} outweigh all other sizes together.` : ` Within the equity, ${caps(all[0]!.label)} are the largest ${equity?.shares ? 'size' : 'part'} but hold less than half.`;
   return (profile === null ? lead.charAt(0).toUpperCase() + lead.slice(1) : `Reviewed against the ${profile} risk profile, ${lead}`) + inside;
 }
 

@@ -67,7 +67,8 @@ function cause(a: string, b: string, gap: number, ctx: LookthroughContext): stri
   return overseas > 0 && Math.abs(gap - overseas) < 0.0101 ? 'overlap-overseas' : 'overlap-unexplained';
 }
 
-export type OverlapStats = { funds: number; pairs: number };
+/** `arbitragePairs`: the pairs of the legacy matrix with a fund that is left out of the new one as an arbitrage fund (CR-0076). */
+export type OverlapStats = { funds: number; pairs: number; arbitragePairs: number };
 
 export function compareOverlap(fixture: string, pairs: Pairs, rows: readonly LegacyRow[], model: LegacyModel, ctx: LookthroughContext): { diffs: LtDiff[]; stats: OverlapStats; legacyKeys: string[] } {
   const diffs: LtDiff[] = [];
@@ -83,9 +84,13 @@ export function compareOverlap(fixture: string, pairs: Pairs, rows: readonly Leg
   if (keys.length !== L.funds.length) throw new Error(`${fixture}: the test reads ${keys.length} legacy funds, the legacy has ${L.funds.length}`);
   const at = new Map(now.funds.map((f) => [f.sourceKey, f]));
   const holder = new Map(pairs.map(({ h }) => [h.id, h]));
+  /* CR-0076 (D491): a kind of its own for an arbitrage fund, by the name of its record and by the reason the engine gives; a fund that is
+     missing for any other reason is an 'overlap-fund', as before */
+  const byRule = new Set(now.notCovered.filter((e) => e.code === 'arbitrage-fund').map((e) => e.holdingId));
+  const left = new Set(pairs.flatMap(({ h, row }) => (byRule.has(h.id) ? [row.eqKey || row.hyKey] : [])).filter((k) => /arbitrage/i.test(k ?? '')));
   keys.forEach((k, i) => {
     const f = at.get(k);
-    if (!f) { push('overlap-fund', k, 'in the matrix', 'not in the matrix'); return; }
+    if (!f) { push(left.has(k) ? 'overlap-arbitrage' : 'overlap-fund', k, 'in the matrix', 'not in the matrix'); return; }
     const set = (xs: Array<string | null>): string => [...new Set(xs.filter((x): x is string => x !== null).map(norm).filter((x) => x !== '' && x !== '—'))].sort().join('|');
     const hs = f.holdingIds.map((id) => holder.get(id)!);
     const legacy = `${set(L.meta[i]!.clients)} / ${set(L.meta[i]!.distributors)}`;
@@ -110,7 +115,8 @@ export function compareOverlap(fixture: string, pairs: Pairs, rows: readonly Leg
       push(legacy > 100 && mine === 100 ? 'overlap-above-100' : cause(shared[i]!, shared[j]!, legacy - mine, ctx), `${shared[i]} x ${shared[j]}`, legacy, mine);
     }
   }
-  return { diffs, stats: { funds: now.funds.length, pairs: n }, legacyKeys: keys };
+  const all = keys.length, others = keys.filter((k) => !left.has(k)).length;
+  return { diffs, stats: { funds: now.funds.length, pairs: n, arbitragePairs: (all * (all - 1) - others * (others - 1)) / 2 }, legacyKeys: keys };
 }
 
 /** E-23: each house's value, share, name and breach, and the holdings with no house given, at the live page's cap of 20%. */

@@ -38,7 +38,8 @@ export function LtTableView({ id, caption, rows, total = null, foldNote = null, 
   colourOf?: (label: string) => string | null;
 }) {
   if (rows.length === 0) return <p class="muted" id={`${id}-none`}>{caption}: no line.</p>;
-  const all = total ? [...rows, total] : rows;
+  /* CR-0076: a part of a line stands small under it, without a bar: it is in the line above, not beside it */
+  const all = [...rows.flatMap((r) => (r.ofWhich ? [r, r.ofWhich] : [r])), ...(total ? [total] : [])];
   return (
     <>
       <div class="table-scroll" tabIndex={0} role="region" aria-labelledby={`${id}-caption`}>
@@ -56,11 +57,11 @@ export function LtTableView({ id, caption, rows, total = null, foldNote = null, 
           <tbody>
             {all.map((r) => (
               <tr key={r.key} class={rowClass(r)} data-key={r.key}>
-                <th scope="row">{r.label}</th>
+                <th scope="row">{r.kind === 'of-which' ? <small>{r.label}</small> : r.label}</th>
                 {extra ? <td>{extra.byKey[r.key] ?? ''}</td> : null}
                 <FigureCell figure={r.cr} />
                 <FigureCell figure={r.pct} />
-                <td class="lt-bar-cell">{r.kind === 'total' ? null : <ShareBar row={r} fill={colourOf?.(r.label) ?? null} />}</td>
+                <td class="lt-bar-cell">{r.kind === 'total' || r.kind === 'of-which' ? null : <ShareBar row={r} fill={colourOf?.(r.label) ?? null} />}</td>
               </tr>
             ))}
           </tbody>

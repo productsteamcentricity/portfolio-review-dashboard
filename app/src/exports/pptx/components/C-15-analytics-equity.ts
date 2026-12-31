@@ -8,19 +8,19 @@
 
 import type { Figure, Note } from '../../../views/overview-vm.ts';
 import type { CellDisplay } from '../../../views/format.ts';
-import type { EquityVM, LtContributor, LtCoverage, LtRow, LtTable } from '../../../views/lookthrough-vm.ts';
+import { onShares, type EquityVM, type LtContributor, type LtCoverage, type LtRow, type LtTable } from '../../../views/lookthrough-vm.ts';
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
 import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { INSIGHT_PLACE, placeInsight, sectionLabel } from '../blocks.ts';
-import { INSIGHT_LABEL } from '../../../views/insights.ts';
+import { INSIGHT_LABEL, isArbitrageCashRow } from '../../../views/insights.ts';
 import { flowBlocks, type FlowBlock, type FlowColumn } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox, type Box } from '../units.ts';
 import { xmlSafe, type BarLabels, type BarRepair, type ChartLabels } from '../postprocess.ts';
 import { cutToWidth, deckFootnote, plainFigure, plainInsight, plainNote, proposedTitle, staleSentence, uploadSentence } from '../deck-notes.ts';
 import { FIT, fitChart, fitTable } from '../fit.ts';
-import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, HEADING_H, insightLineHeight, KPI_STRIP_LAYOUT } from '../native-objects.ts';
+import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, HEADING_H, insightLineHeight, KPI_STRIP_LAYOUT, paletteColour } from '../native-objects.ts';
 import { tableCell } from '../table-style.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import {
@@ -347,11 +347,15 @@ export const C15_LAYOUT = {
 } as const;
 /** The most companies in the table. */
 export const TOP_LINES = 20;
+/** CR-0076: the column of the arbitrage funds' cash beside the columns of the sizes, which are gold: a dark grey of the deck's chart palette,
+ * far enough from the gold to be apart in a grey print. */
+export const C15_CASH_COLOUR = 'textLabel';
 
 /** Whether the slide exists: equity looked through above 0 with a market-cap, sector or company line (deck-picker-vm.ts tests
- * the same facts on the engine's result). */
+ * the same facts on the engine's result). CR-0076: a scope whose only shares are those of arbitrage funds has no equity to show. */
 export function c15Included(vm: EquityVM | null | undefined): boolean {
-  return !!vm && vm.exposure.value.kind === 'value' && vm.exposure.value.v > 0
+  const own = vm ? onShares(vm).exposure.value : null;
+  return !!vm && own?.kind === 'value' && own.v > 0
     && (vm.marketCap.rows.length > 0 || vm.sectors.rows.length > 0 || vm.companies.rows.length > 0);
 }
 
@@ -432,7 +436,10 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   const insightH = insight ? insightLineHeight(insight, w, measure) : 0;
   const end = L.bottom - (insight ? insightH + L.gap : 0);
   const caps = vm.marketCap.rows.filter((r) => shareOf(r) !== null);
-  const sectors = vm.sectors.rows.filter((r) => r.kind === 'component' && shareOf(r) !== null);
+  const ranked = vm.sectors.rows.filter((r) => r.kind === 'component' && shareOf(r) !== null).length;
+  const sectors = ranked === 0 ? [] : vm.sectors.rows.filter((r) => (r.kind === 'component' || isArbitrageCashRow(r)) && shareOf(r) !== null);
+  const cashLast = (rows: readonly LtRow[]): boolean => rows.some(isArbitrageCashRow); // CR-0076: the last column and the last bar, in their own colour
+  const altCash = (rows: readonly LtRow[]): string => (cashLast(rows) ? ', the cash of arbitrage funds last' : '');
   const companies = vm.companies.rows.filter((r) => r.kind === 'component').slice(0, TOP_LINES);
   const printed = [vm.positions.total, vm.positions.unique, ...caps.map((r) => r.pct), ...sectors.map((r) => r.pct), ...companies.map((r) => r.pct)];
   const why = new Set(printed.filter((f) => plainFigure(f) !== f.display.text).flatMap((f) => f.notes));
@@ -442,7 +449,9 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
     ...(opts.post?.lead ?? []),
     // Every holding read from an uploaded statement: the statement's own date, below, is the date.
     uploads.length > 0 && uploads.length === vm.contributors.length && date === NO_EQUITY_DATE ? null : date,
-    basisSentence(vm, 'equity'),
+    basisSentence(vm, 'equity', vm.arbitrage?.note ? ' and the cash of arbitrage funds' : ''),
+    vm.arbitrage?.note ?? null, // CR-0076
+    vm.arbitrage?.asHeld ?? null,
     uploadSentence(uploads, ['holding', 'holdings']),
     ...vm.notes.filter((x) => why.has(x.id)).map((x) => plainNote(x.text)),
     'The total number counts a stock once in each holding that owns it.',
@@ -458,8 +467,8 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   const charts: AnalyticsResult['charts'] = [];
   const area: Box = { x: L.left.x, y: L.top + KPI_STRIP_LAYOUT.h + L.gap, w: L.left.w, h: end - L.top - KPI_STRIP_LAYOUT.h - L.gap };
   const blocks = [
-    ...(caps.length > 0 ? [{ id: 'marketCap', rows: caps, kind: 'column' as const, title: 'Market-Cap Allocation (% of equity)', part: sectors.length > 0 ? C15_LAYOUT.capShare : 1, names: [C15_NAMES.capLabel, C15_NAMES.capPanel, C15_NAMES.capChart] as const, alt: 'Column chart of the equity by market capitalisation, in percent' }] : []),
-    ...(sectors.length > 0 ? [{ id: 'sectors', rows: sectors, kind: 'bar' as const, title: `Top ${sectors.length} ${sectors.length === 1 ? 'Sector' : 'Sectors'} (% of equity)`, part: caps.length > 0 ? 1 - C15_LAYOUT.capShare : 1, names: [C15_NAMES.sectorLabel, C15_NAMES.sectorPanel, C15_NAMES.sectorChart] as const, alt: 'Bar chart of the largest sectors of the equity, in percent' }] : []),
+    ...(caps.length > 0 ? [{ id: 'marketCap', rows: caps, kind: 'column' as const, title: 'Market-Cap Allocation (% of equity)', part: sectors.length > 0 ? C15_LAYOUT.capShare : 1, names: [C15_NAMES.capLabel, C15_NAMES.capPanel, C15_NAMES.capChart] as const, alt: `Column chart of the equity by market capitalisation, in percent${altCash(caps)}` }] : []),
+    ...(sectors.length > 0 ? [{ id: 'sectors', rows: sectors, kind: 'bar' as const, title: `Top ${ranked} ${ranked === 1 ? 'Sector' : 'Sectors'}${cashLast(sectors) ? ' and Cash' : ''} (% of equity)`, part: caps.length > 0 ? 1 - C15_LAYOUT.capShare : 1, names: [C15_NAMES.sectorLabel, C15_NAMES.sectorPanel, C15_NAMES.sectorChart] as const, alt: `Bar chart of the largest sectors of the equity, in percent${altCash(sectors)}` }] : []),
   ];
   let y = area.y;
   const headH = HEADING_H + L.headingGap;
@@ -472,7 +481,8 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
     const categories = b.rows.map((r) => r.label);
     const { labelSize: fitted } = fitChart({ direction: b.kind, categories, dataLabels: b.rows.map((r) => plainFigure(r.pct)) }, box, measure);
     const labelSize = b.kind === 'column' ? Math.min(C15_LAYOUT.columnLabel, fitted) : fitted;
-    charts.push(addNativeChart(slide, { kind: b.kind, objectName: chartName(b.names[2], opts.post), altText: b.alt, box, categories, series: [{ name: '% of equity', values: b.rows.map((r) => shareOf(r) as number) }], labelSize, headRoom: true }));
+    const cash = cashLast(b.rows) ? { partColours: b.rows.map((r) => (isArbitrageCashRow(r) ? colour(C15_CASH_COLOUR) : paletteColour(0))) } : {};
+    charts.push(addNativeChart(slide, { kind: b.kind, objectName: chartName(b.names[2], opts.post), altText: b.alt, box, categories, series: [{ name: '% of equity', values: b.rows.map((r) => shareOf(r) as number) }], labelSize, headRoom: true, ...cash }));
     put(b.id, b.rows);
     y = panel.y + panel.h + L.gap;
   }

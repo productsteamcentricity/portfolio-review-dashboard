@@ -352,12 +352,17 @@ export function deckFacts(d: Deck): Fact[] {
   const debt = pagesOf(d, 'C-16:current')[0]?.s;
   const caps = new Map(chart('C-15:current', /marketCap/));
   for (const [k, v] of caps) out.push({ of: `market cap ${k}`, value: Number(v.toFixed(2)), decimals: 2, unit: '%', at: 'C-15' });
+  // CR-0076 (D528, D530): C-15 counts the cash of arbitrage funds among the equity, on a line of its own; a limit and a finding are read on the shares alone. Two
+  // measures, so two names; C-15's lines carried over to the second are held against the slides that print it
+  const cash = caps.get('Cash & Equivalents') ?? 0, ofHeld = cash > 0 ? ' of the shares held' : '';
+  const alone15 = (of: string, v: number): void => { if (ofHeld && cash < 100) out.push({ of: `${of}${ofHeld}`, value: v / (1 - cash / 100), decimals: 2, unit: '%', at: `C-15 without its cash, ${Math.ceil(2 / (1 - cash / 100))} lines added up` }); };
+  for (const [k, v] of caps) if (k !== 'Cash & Equivalents') alone15(`market cap ${k}`, v);
   const sector = chart('C-15:current', /sectors/)[0];
-  if (sector) out.push({ of: 'largest sector', value: Number(sector[1].toFixed(2)), decimals: 2, unit: '%', at: 'C-15' });
+  if (sector) { out.push({ of: 'largest sector', value: Number(sector[1].toFixed(2)), decimals: 2, unit: '%', at: 'C-15' }); alone15('largest sector', sector[1]); }
   const stock = equity?.tables.find((t) => /companies/.test(t.name))?.rows[1];
-  if (stock) put('largest stock', stock.cells[1]!.text, 'C-15', '%');
+  if (stock) { put('largest stock', stock.cells[1]!.text, 'C-15', '%'); alone15('largest stock', printed(stock.cells[1]!.text)!.value); }
   // each sector and stock by its name, so that the second and the third are held too
-  for (const [k, v] of chart('C-15:current', /sectors/)) out.push({ of: `sector ${k.toLowerCase()}`, value: Number(v.toFixed(2)), decimals: 2, unit: '%', at: 'C-15' });
+  for (const [k, v] of chart('C-15:current', /sectors/)) { out.push({ of: `sector ${k.toLowerCase()}`, value: Number(v.toFixed(2)), decimals: 2, unit: '%', at: 'C-15' }); if (k !== 'Cash & Equivalents') alone15(`sector ${k.toLowerCase()}`, v); }
   for (const r of equity?.tables.find((t) => /companies/.test(t.name))?.rows.slice(1) ?? []) put(`stock ${company(r.cells[0]!.text)}`, r.cells[1]!.text, 'C-15', '%');
   for (const [v, label] of strip('C-15:current', 'C-15 kpi strip')) put(/Unique/.test(label!) ? 'companies' : 'stock positions', v!, 'C-15 cards', 'stocks');
   const lines = equity?.tables.find((t) => /companies/.test(t.name))?.rows.slice(1, 11) ?? [];
@@ -370,9 +375,9 @@ export function deckFacts(d: Deck): Fact[] {
   if (against[0]) put('largest issuer', against[0].cells[1]!.text, 'C-48', '%');
   for (const r of against) put(`issuer ${company(r.cells[0]!.text)}`, r.cells[1]!.text, 'C-48', '%');
   const rows: ReadonlyArray<readonly [RegExp, string, string]> = [
-    [/^Large Cap$/, 'market cap Large Cap', '%'], [/^Mid Cap$/, 'market cap Mid Cap', '%'], [/^Small Cap$/, 'market cap Small Cap', '%'],
-    [/^Modified duration/, 'modified duration', 'years'], [/^Single Issuer/, 'largest issuer', '%'], [/^Single Sector/, 'largest sector', '%'],
-    [/^Single Stock/, 'largest stock', '%'], [/^Single AMC/, 'largest fund house', '%'], [/^Portfolio Cost$/, 'weighted cost', 'bps'],
+    [/^Large Cap$/, `market cap Large Cap${ofHeld}`, '%'], [/^Mid Cap$/, `market cap Mid Cap${ofHeld}`, '%'], [/^Small Cap$/, `market cap Small Cap${ofHeld}`, '%'],
+    [/^Modified duration/, 'modified duration', 'years'], [/^Single Issuer/, 'largest issuer', '%'], [/^Single Sector/, `largest sector${ofHeld}`, '%'],
+    [/^Single Stock/, `largest stock${ofHeld}`, '%'], [/^Single AMC/, 'largest fund house', '%'], [/^Portfolio Cost$/, 'weighted cost', 'bps'],
   ];
   each('C-12', /C-12 table/, (r) => { for (const [re, of, u] of rows) if (re.test(r[2]!)) put(of, r[4]!, 'C-12', u); });
   for (const [v, label] of strip('C-25', 'C-25 kpis kpi strip')) if (/Weighted/.test(label!)) put('weighted cost', v!, 'C-25 cards', 'bps');
@@ -398,19 +403,19 @@ export function deckFacts(d: Deck): Fact[] {
       take(body, /The (\u20B9[\d.,]+ \w+) invested is/, 'invested');
       if (/^The yield to maturity of the debt/.test(body)) { put('yield to maturity', figure!, 'C-07', '%'); take(body, /modified duration of ([\d.]+) years/, 'modified duration', 'years'); }
       if (/^The value of the portfolio today/.test(body)) put('portfolio value', figure!, 'C-07', unitOf(figure!));
-      const names = /^([A-Z][a-z]+(?:(?:, | and )[a-z]+)*?)(?: cap share of the equity| share of the value)?(?: today)?(?:\.|, with )/.exec(body)?.[1]?.split(/, | and /) ?? [];
+      const names = /^([A-Z][a-z]+(?:(?:, | and )[a-z]+)*?)(?: cap share of the equity| share of the value)?(?: today)?(?:\.|, with |, beside )/.exec(body)?.[1]?.split(/, | and /) ?? [];
       if (/cap share of the equity/.test(body)) names.forEach((n, i) => put(`market cap ${n.charAt(0).toUpperCase()}${n.slice(1)} Cap`, parts[i]!, 'C-07', '%'));
       else if (names.length === parts.length) names.forEach((n, i) => { const c = [...classes].find((k) => k.toLowerCase() === n.toLowerCase()); if (c) put(`share of ${c}`, parts[i]!, 'C-07', '%'); });
     }
     if (/^C-07 row \d+$/.test(x.name)) {
       const f = shotText(`${x.name} figure`).split('\n')[0]!;
-      if (figure === 'One sector above its limit') { put('largest sector', f, 'C-07', '%'); take(`${body} ${f}`, /([\d.]+%)$/, `sector ${/^(.+?) is over/.exec(body)![1]!.toLowerCase()}`, '%'); }
+      if (figure === 'One sector above its limit') { put(`largest sector${ofHeld}`, f, 'C-07', '%'); take(`${body} ${f}`, /([\d.]+%)$/, `sector ${/^(.+?) is over/.exec(body)![1]!.toLowerCase()}${ofHeld}`, '%'); }
       if (figure === 'One fund house above the cap') { put(`fund house ${/^(.+?) runs/.exec(body)![1]!.toLowerCase()}`, f, 'C-07', '%'); put('largest fund house', f, 'C-07', '%'); }
       if (figure === 'Funds that own the same shares') put('highest overlap', f, 'C-07', '%');
       if (figure === 'More funds than separate ideas') { put('number of equity funds', f, 'C-07', 'funds'); take(body, /behind the ([\d,]+) stock positions/, 'stock positions', 'stocks'); take(body, /^Only ([\d,]+) different companies/, 'companies', 'stocks'); }
     }
     if (/^C-07 measure \d+$/.test(x.name)) {
-      const now = body.split(/\s+\u2192/)[0]!, of = ({ 'Value today': 'portfolio value', Value: 'portfolio value', 'Highest overlap': 'highest overlap', 'Largest fund house': 'largest fund house', 'Large cap share': 'market cap Large Cap', 'Debt yield to maturity': 'yield to maturity', 'Debt modified duration, years': 'modified duration' } as Record<string, string>)[figure!];
+      const now = body.split(/\s+\u2192/)[0]!, of = ({ 'Value today': 'portfolio value', Value: 'portfolio value', 'Highest overlap': 'highest overlap', 'Largest fund house': 'largest fund house', 'Large cap share': 'market cap Large Cap', 'Large caps, of the shares held': 'market cap Large Cap of the shares held', 'Debt yield to maturity': 'yield to maturity', 'Debt modified duration, years': 'modified duration' } as Record<string, string>)[figure!];
       // the asset mix, where a class is outside its range (CR-0058)
       const kinds = figure!.replace(/ share of the value$/, '').split(/, | and /).map((n) => [...classes].find((k) => k.toLowerCase() === n.toLowerCase())), mix = now.split(' / ');
       if (kinds.length === mix.length) kinds.forEach((k, i) => { if (k) put(`share of ${k}`, mix[i]!, 'C-07', '%'); });

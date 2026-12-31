@@ -42,11 +42,12 @@ import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { STATUS } from '../model/status.ts';
 import { fundOrderValues, observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
 import { indexResultsOf, type IndexProxy, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
-import { itemsOf } from '../engine/lookthrough/block.ts';
+import { itemsOf, sharesOf } from '../engine/lookthrough/block.ts';
 import type { HoldingLookthrough } from '../model/lookthrough.ts';
 import type { HoldingId } from '../model/ids.ts';
 import { portfolioQuants } from '../engine/returns/quants.ts';
 import { formatIndian } from './format.ts';
+import { cardsOnShares } from './shares-held.ts'; // CR-0076
 import { DEFAULT_DECIMALS } from '../config/formats.ts';
 import { evaluateRules, ruleRunsOnScope, type AnyRule } from '../observations/framework.ts';
 import { composeRun, NARRATIVE_DRIVERS, WORDING_AWAITING_OWNER, type ComposedObservation, type Composition } from '../observations/compose.ts';
@@ -233,8 +234,11 @@ export function compositionFor(
   if (!composition) {
     const r = scope ? returnsOfScope(scope, returns) : null;
     const ix = scope && lt.result ? indexOfScope(scope, lt.result, index, ixKey) : null;
-    const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why, ix?.results, ix?.why, ix?.values) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
-    composition = withOutcomeNotes(composeRun(evaluateRules(shippedRules(), input), RULES), input.metrics, scope?.amc ?? null);
+    // CR-0076 (D530): the cards on ten stocks and on two or three sectors read the shares held, and say so, where an arbitrage fund is in the scope
+    const alone = !!scope?.arbitrage?.sharesAlone;
+    const input = scope ? observationInputOf(alone ? { ...scope, equity: sharesOf(scope) } : scope, mode, asOf, r?.returns, r?.why, ix?.results, ix?.why, ix?.values) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
+    const made = composeRun(evaluateRules(shippedRules(), input), RULES);
+    composition = withOutcomeNotes(alone ? cardsOnShares(made) : made, input.metrics, scope?.amc ?? null);
     byKey.set(key, composition);
   }
   return { composition, lead };
