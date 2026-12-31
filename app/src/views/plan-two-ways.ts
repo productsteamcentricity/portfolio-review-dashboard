@@ -13,7 +13,7 @@ import type { DayNumber } from '../model/value.ts';
 import { formatDay } from '../engine/dates.ts';
 import { formatIndian } from './format.ts';
 import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxLines, planTaxPrinted, type PlanTaxWords } from './plan-tax-detail.ts';
-import { PLAN_TAX, type PlanTaxVM } from './plan-tax-vm.ts';
+import { NO_MARGINAL_RELIEF, PLAN_TAX, type PlanTaxVM } from './plan-tax-vm.ts';
 import { stagesAlone, type PlanStagesVM, type StageCompareLine, type StageCompareSide, type StageRow, type StageTaxCell } from './plan-stages-vm.ts';
 import { WHEN_LABEL, WHEN_OPTIONS } from './worksheet-vm.ts';
 
@@ -154,10 +154,12 @@ export function planTwoWays(tax: PlanTaxVM | null | undefined, stages: PlanStage
   if (!tax || tax.kind !== 'tax' || !stages || stages.kind !== 'stages' || stages.onlyTicked !== null) return null;
   if (kept && kept.tax === tax && kept.stages === stages) return kept.out;
   const set = setInPlan(stages, investorOf(tax, stages));
+  // D548: said once in the block and once on the sheet, in the plan's own paragraph on the surcharge, as on the slide (C-39)
+  const once = tax.paragraphs.some((p) => p.text.includes(NO_MARGINAL_RELIEF));
   const out: PlanTwoWays = {
     lines: twoWaysLines(stages.compare, stages.engine.fy), investors: investorsOf(tax, stages),
     // the block and the sheet show the value of a unit, so they keep that slide's line on it, which Cost and Tax Impact leaves out (stagesAlone)
-    notes: [...stagesAlone(stages, true), ...(set === null ? [] : [{ id: 'set', lead: PLAN_TWO_WAYS.setLead, text: set }])],
+    notes: [...stagesAlone(stages, true).map((p) => (once ? { ...p, text: p.text.replace(` ${NO_MARGINAL_RELIEF}`, () => '') } : p)), ...(set === null ? [] : [{ id: 'set', lead: PLAN_TWO_WAYS.setLead, text: set }])],
   };
   kept = { tax, stages, out };
   return out;

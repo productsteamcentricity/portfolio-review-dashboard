@@ -250,8 +250,8 @@ describe('the tax entries of section 7 go with the plan (W-319)', () => {
       slab: { 'client:cl_b_2': 10, 'client:cl_a_2': 20 }, used: { 'client:cl_a_2': 50_000, unnamed: 1 }, surcharge: { 'client:cl_b_2': 0 },
     });
   });
-  test('an entry on the screen that the saved plan does not have stays: said in the question and after the loading (V-285)', () => {
-    const STAY = 'Tax entries on the screen that the saved plan does not have stay, and count in its tax.';
+  test('an entry on the screen that the saved plan does not replace stays: said in the question and after the loading (V-285, V-286)', () => {
+    const STAY = "Tax entries on the screen that the saved plan does not replace stay, and count in the plan's tax where that investor sells.";
     const none = joinPlan(fileOf(TEXT), REVIEW, LIST), some = joinPlan(fileOf(text), REVIEW, LIST);
     const on = (rows: number, tax: object) => ({ rows, profile: 'Growth', tax: { slab: {}, used: {}, ...tax } });
     // a plan saved without a tax entry, and one typed since
@@ -272,6 +272,9 @@ describe('the tax entries of section 7 go with the plan (W-319)', () => {
       'Tax entries of Sample Client Gamma: not a client of this review.', 'Tax entries of Sample Client Beta: the slab rate in percent cannot be read.',
       'Tax entries of Sample Client Alpha: the exemption already used in rupees cannot be read.', 'Tax entries: a line cannot be read.',
     ]]);
+    // V-286: the file has the entry but it cannot be read: the one on the screen stays, and nothing says that the file has none
+    const said = planLoadedSaid(load, { rows: 0, profile: 'Growth', tax: { slab: {}, used: { 'client:cl_a': 5 } } }).said!;
+    assert.ok(said.includes('that the saved plan does not replace stay') && !said.includes('does not have'), said);
   });
   test('an entry on the screen that would change: asked first, and named; after it: said', () => {
     const load = joinPlan(fileOf(text), REVIEW, LIST), now = (tax: object) => ({ rows: 0, profile: 'Growth', tax: { slab: {}, used: {}, ...tax } });

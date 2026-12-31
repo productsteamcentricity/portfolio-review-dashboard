@@ -279,9 +279,10 @@ const profileMoves = (load: PlanLoad, now: PlanOnScreen): boolean => now.profile
 const taxMoves = (load: PlanLoad, now: PlanOnScreen): string[] =>
   load.tax.filter((s) => TAX_FIELDS.some((f) => s[f] !== undefined && now.tax?.[f]?.[s.key] !== undefined && now.tax[f]![s.key] !== s[f])).map((s) => s.name);
 const profileStays = (load: PlanLoad, now: PlanOnScreen): string[] => (load.noProfile && now.profile !== null ? [`The saved plan names no risk profile: ${now.profile} stays.`] : []);
-/** A tax entry on the screen that the saved plan does not have stays, and the plan's tax is worked with it: said, so that a tax other than the saved one is no surprise. */
+/** A tax entry on the screen that the saved plan does not replace stays (it has none there, or one that cannot be read, which the line of what was left out names), and the plan's
+ * tax is worked with it where that investor sells: said, so that a tax other than the saved one is no surprise. */
 const taxStays = (load: PlanLoad, now: PlanOnScreen): string[] =>
-  (TAX_FIELDS.some((f) => Object.keys(now.tax?.[f] ?? {}).some((k) => load.tax.find((s) => s.key === k)?.[f] === undefined)) ? ['Tax entries on the screen that the saved plan does not have stay, and count in its tax.'] : []);
+  (TAX_FIELDS.some((f) => Object.keys(now.tax?.[f] ?? {}).some((k) => load.tax.find((s) => s.key === k)?.[f] === undefined)) ? ["Tax entries on the screen that the saved plan does not replace stay, and count in the plan's tax where that investor sells."] : []);
 /** Whether loading would take something off the screen, so that the analyst is asked first: a plan, the profile he chose (its own limits go with it, D261), or a tax entry. */
 export const planFileAsks = (load: PlanLoad, now: PlanOnScreen): boolean => now.rows > 0 || profileMoves(load, now) || taxMoves(load, now).length > 0;
 

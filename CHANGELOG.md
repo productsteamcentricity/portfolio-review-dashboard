@@ -58,7 +58,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **A product written out is what it says:** "Portfolio Management Services", "Alternative Investment Fund" and "Specialised Investment Fund" (singular or plural, "Specialized" too) are a PMS, an AIF and
   a SIF. They were looked up among the mutual funds, so such a holding stood without its own returns, look-through and tax class. The current dashboard keeps its rule.
 - **An AIF written out is close-ended** in the liquidity of the portfolio, as "AIF" is (W-320); it was counted as open-ended where the file gives no liquidity label.
-- **Loading a saved plan** says when a tax entry on the screen that the plan does not have stays and counts in its tax (W-320, CR-0073).
+- **Loading a saved plan** says when a tax entry on the screen that the plan does not replace stays, and that it counts in the plan's tax where that investor sells (W-320, W-322, CR-0073).
 - **Portfolio Holdings** keeps the date it is as on in its foot before the sentence on units sold earlier (W-320, CR-0072).
 - IPS Compliance, where one category target alone was changed: the foot says "the category target for large cap funds", so that no one takes it for the row "Large Cap". The longest name with a range drops the word "category" and "funds", so that no amount and no line on government paper is left out (W-320).
 
