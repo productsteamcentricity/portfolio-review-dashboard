@@ -104,18 +104,20 @@ describe('the text at its longest beside a family: no paragraph is ever left off
     const d = await family(8), vm = vmOf(d);
     // the fund no purchase of which is on file, Rs 70,000 with each of the eight: named once (before: eight times, once an investor)
     assert.ok(vm.paragraphs[0]!.text.startsWith('8 holdings sold, worth ₹5.60 L, are outside the gains and the tax: Sample Nu Focused Fund - Regular Plan - Growth (8 investors, ₹5.60 L), as the transactions on file do not account for the units held.'), vm.paragraphs[0]!.text);
-    // By hand, each investor (tests/helpers/plan-tax-book.ts): redeemed 29,70,000; long term 7,05,000; short term 70,000; exemption
+    // By hand, each investor (tests/helpers/plan-tax-book.ts): the plan names 29,70,000, of which the tax saver fund's 100 units bought
+    // on 15 Jan 2024, 15,000, are still in their lock-in and cannot be sold: redeemed 29,55,000 (D539; before: the 15,000 stood among
+    // the value redeemed, 29.70 and 237.60); long term 7,05,000; short term 70,000; exemption
     // 1,25,000; at the slab rate 20,000; tax 82,500 (0.825, which rounds to 0.83); with cess 85,800 (0.86). The family: tax 6,60,000
     // (6.60) and 6,86,400 (6.86). Eight times 0.83 is 6.64, four hundredths over; eight times 0.86 is 6.88, two over. The four and the
     // two are taken one a row from the first rows (alike, so the first), the two together where both fall: no investor reads more than
     // a hundredth from his own figure (before: one read 0.79), and "Surcharge and cess" (3,300: 0.03) reads 0.03 or 0.04.
-    const own = ['29.70', '7.05', '0.70', '-', '1.25', '0.20'];
+    const own = ['29.55', '7.05', '0.70', '-', '1.25', '0.20'];
     const name = (i: number): string => `Sample Investor P0${i}`;
     assert.deepEqual(slidesOf(d)[0]!.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [
       ...[1, 2].map((i) => [name(i), ...own, '0.82', '0.03', '0.85']),
       ...[3, 4].map((i) => [name(i), ...own, '0.82', '0.04', '0.86']),
       ...[5, 6, 7, 8].map((i) => [name(i), ...own, '0.83', '0.03', '0.86']),
-      ['Total', '237.60', '56.40', '5.60', '-', '10.00', '1.60', '6.60', '0.26', '6.86'],
+      ['Total', '236.40', '56.40', '5.60', '-', '10.00', '1.60', '6.60', '0.26', '6.86'],
     ]);
   });
   test('where the text stands: under the table while it has room, smaller before a slide is added, then on a slide of its own', async () => {

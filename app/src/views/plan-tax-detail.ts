@@ -9,7 +9,7 @@ import type { ClientId } from '../model/ids.ts';
 import type { DayNumber, Value } from '../model/value.ts';
 import { formatDay } from '../engine/dates.ts';
 import type { LotBucket } from '../engine/tax/lots.ts';
-import type { PlanSale, PlanTaxClient } from '../engine/tax/plan-tax.ts';
+import { planSaleSold, type PlanSale, type PlanTaxClient } from '../engine/tax/plan-tax.ts';
 import { displayRounded, formatIndian } from './format.ts';
 import { PLAN_TAX, planLeftOutWhy, planMoney, planRate, planSaleNoUnit, type PlanTaxRow, type PlanTaxVM } from './plan-tax-vm.ts';
 import { FROM_REPORT, type TaxChoice } from './tax-vm.ts';
@@ -30,6 +30,9 @@ export const PLAN_TAX_DETAIL = {
   part: { long: 'Sale: the long-term part', short: 'Sale: the short-term part' },
   whole: 'The whole holding is sold.',
   lot: 'Purchase taken',
+  /** D539: the units of a sale still inside their lock-in, which are no part of the sale: on a line of their own, and each such purchase. */
+  locked: 'In lock-in: not sold, in no figure',
+  lotLocked: 'Purchase in lock-in',
   onUnits: 'Worked on units',
   /** A sale on units whose amount comes to no unit. */
   noUnit: 'Worked on units: the amount comes to no unit, so nothing is sold',
@@ -222,8 +225,11 @@ export type PlanTaxSaleLine = {
   key: string; clientId: ClientId | null; investor: string; name: string;
   /** The units sold and the value of one unit, rupees; null where the holding has no units on file or the plan keeps it in rupees (a large unit). */
   units: number | null; unitValue: number | null;
-  /** The sale as the plan gives it, rupees. */
+  /** What is sold, rupees (D539): the amount the plan gives, less the units still inside a lock-in (`locked`), as the slides count it.
+   * `whole`: the whole holding is sold, none of it in a lock-in. */
   value: number; whole: boolean;
+  /** The units the plan names that are still inside their lock-in: not sold, in no figure, and no part of `units` and `value`. Null: none. */
+  locked: { units: number | null; value: number } | null;
   way: 'units' | 'value' | 'left-out';
   /** How the sale is worked, or why it is in no figure. */
   wayText: string;
@@ -231,14 +237,14 @@ export type PlanTaxSaleLine = {
   ltGain: number | null; stGain: number | null;
   /** The two together: the gain of the sale that is in the figures; null where either is not known. */
   gain: number | null;
-  /** The part of the sale in units in lock-in or with no holding period: in no figure. */
+  /** The value of the units the plan names that are in no figure: in lock-in (`locked`), or with no holding period on file. */
   outside: number;
   parts: PlanTaxPartLine[];
   lots: PlanTaxLotLine[];
 };
 
 /** A line of an investor's ladder: an amount in rupees (null: not known) and, for surcharge and cess, the rate. */
-export type PlanTaxLadderLine = { id: keyof typeof PLAN_TAX_DETAIL.investorLines | 'realisedUsed'; label: string; amount: number | null; rate: number | null; note: string;
+export type PlanTaxLadderLine = { id: keyof typeof PLAN_TAX_DETAIL.investorLines | 'realisedUsed' | 'locked'; label: string; amount: number | null; rate: number | null; note: string;
   /** The same figure as the slide's table prints it, in ₹ Lakh; null where the slide has no such column or the figure is not known. */
   printed: number | null };
 /** A gain pool of an investor after the set-off: the class and the term, the gains before losses, what is left to tax and the rate. */
@@ -273,11 +279,20 @@ function partsOf(s: PlanSale): PlanTaxPartLine[] {
   return out;
 }
 
+/** Units as the file gives them, without the noise of adding them up (as engine/tax/plan-stages.ts, which leaves the same units out). */
+const tidyUnits = (units: number): number => Math.round(units * 1e6) / 1e6;
+
 function saleLine(s: PlanSale, i: number, investor: string): PlanTaxSaleLine {
   const way: PlanTaxSaleLine['way'] = s.leftOut !== null ? 'left-out' : s.inUnits ? 'units' : 'value';
   const lt = s.leftOut !== null ? null : s.lt.gain, st = s.leftOut !== null ? null : s.st.gain;
+  // D539: the sale is what can be sold. The units still inside a lock-in stand apart: in units as the purchases have them, or, for a
+  // sale worked on value, their value at the value of one unit
+  const per = s.perUnit, inLock = s.lots.filter((l) => l.term === 'locked');
+  const lockedUnits = s.inUnits ? tidyUnits(sum(inLock.map((l) => l.units))) : per === null ? 0 : tidyUnits(s.other.locked / per);
+  const locked = s.other.locked > 0 ? { units: s.units === null ? null : lockedUnits, value: s.other.locked } : null;
   return {
-    key: `s${i}`, clientId: s.clientId, investor, name: s.name, units: s.units, unitValue: s.perUnit, value: s.value, whole: s.whole, way,
+    key: `s${i}`, clientId: s.clientId, investor, name: s.name, units: s.units === null || locked === null ? s.units : tidyUnits(s.units - lockedUnits), unitValue: s.perUnit,
+    value: planSaleSold(s), whole: s.whole && locked === null, locked, way,
     wayText: s.leftOut !== null ? `${PLAN_TAX_DETAIL.leftOut}: ${planLeftOutWhy(s)}` : planSaleNoUnit(s) ? PLAN_TAX_DETAIL.noUnit : s.inUnits ? PLAN_TAX_DETAIL.onUnits
       : s.valueWhy === null ? PLAN_TAX_DETAIL.onValue : `${PLAN_TAX_DETAIL.onValue}: ${PLAN_TAX.valueWhy[s.valueWhy]}`,
     ltGain: lt, stGain: st, gain: lt === null || st === null ? null : lt + st, outside: s.other.value,
@@ -290,14 +305,17 @@ function saleLine(s: PlanSale, i: number, investor: string): PlanTaxSaleLine {
 }
 
 /** `realisedUsed` (CR-0069): the losses already realised this year among those set off; its line only where there is one. */
-function ladder(c: Pick<PlanTaxClient, 'redeemed' | 'ltGains' | 'stGains' | 'lossUsed' | 'lossUnused' | 'exemptionUsed' | 'slabGain' | 'tax' | 'surcharge' | 'cess' | 'total'>,
+function ladder(c: Pick<PlanTaxClient, 'redeemed' | 'locked' | 'ltGains' | 'stGains' | 'lossUsed' | 'lossUnused' | 'exemptionUsed' | 'slabGain' | 'tax' | 'surcharge' | 'cess' | 'total'>,
   step: PlanTaxClient['step'], at: Record<PlanTaxMoney, number | null> | null, realisedUsed: number, usedFrom = ''): PlanTaxLadderLine[] {
   const L = PLAN_TAX_DETAIL.investorLines;
   const p = (k: PlanTaxMoney): number | null => (at === null || at[k] === null ? null : (at[k] as number) / 100);
   const s = num(c.surcharge), x = num(c.cess);
-  const line = (id: PlanTaxLadderLine['id'], amount: number | null, printed: number | null, rate: number | null = null, note = ''): PlanTaxLadderLine => ({ id, label: id === 'realisedUsed' ? PLAN_TAX_DETAIL.realisedUsedLine : L[id], amount, rate, note, printed });
+  const line = (id: keyof typeof L | 'realisedUsed', amount: number | null, printed: number | null, rate: number | null = null, note = ''): PlanTaxLadderLine => ({ id, label: id === 'realisedUsed' ? PLAN_TAX_DETAIL.realisedUsedLine : L[id], amount, rate, note, printed });
   return [
-    line('redeemed', c.redeemed, p('redeemed')), line('ltGains', c.ltGains, p('ltGains')), line('stGains', c.stGains, p('stGains')),
+    line('redeemed', c.redeemed, p('redeemed')),
+    // D539: the units the plan names that are still inside their lock-in, on a line of their own: no part of the value redeemed, and in no column of the slide
+    ...(c.locked > 0 ? [{ id: 'locked' as const, label: PLAN_TAX_DETAIL.locked, amount: c.locked, rate: null, note: '', printed: null }] : []),
+    line('ltGains', c.ltGains, p('ltGains')), line('stGains', c.stGains, p('stGains')),
     line('lossUsed', c.lossUsed, p('lossUsed')), ...(realisedUsed > 0.5 ? [line('realisedUsed', realisedUsed, null, null, FROM_REPORT)] : []), line('lossUnused', c.lossUnused, null),
     line('exemptionUsed', c.exemptionUsed, p('exemptionUsed'), null, usedFrom), line('slabGain', c.slabGain, p('slabGain')),
     line('tax', num(c.tax), p('tax')),

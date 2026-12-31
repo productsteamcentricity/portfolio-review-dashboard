@@ -7,7 +7,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
-import { planRulesOpen, planTax, poolCategory, takeOldestFirst, takeOldestFirstByValue, type PlanChange, type PlanTax } from '../../../app/src/engine/tax/plan-tax.ts';
+import { planRulesOpen, planSaleSold, planTax, poolCategory, takeOldestFirst, takeOldestFirstByValue, type PlanChange, type PlanTax } from '../../../app/src/engine/tax/plan-tax.ts';
 import { roundUnits, unitsOfAmount, valuePerUnit } from '../../../app/src/engine/plan-units.ts';
 import { SURCHARGE_BANDS, TAX_RULES_V1, surchargeBandFor, surchargeCapFor } from '../../../app/src/engine/tax/rules.ts';
 import { PLAN_TAX, noPlanTax, planMoney, planRate, planTaxActionsNote, planTaxOfReview, planTaxPlace, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
@@ -259,6 +259,23 @@ describe('what the estimate leaves out is one list, read by the slide and by the
     assert.ok(slide.includes(`The cost of 1 holding sold, worth ₹8.00 L, is not on file, so its gain is not known and in no figure: ${KIND.noCost} (₹8.00 L).`));
     assert.ok(slide.includes('₹0.15 L of the sales is in units still inside their lock-in'));
     assert.ok(slide.includes(`${KIND.noLots} (₹0.70 L), as the transactions on file do not account for the units held`));
+  });
+  test('D539: units still inside a lock-in are no part of the value redeemed: it counts what can be sold, and they stand apart', () => {
+    // the plan names 19,20,000 in five holdings; the tax saver fund's 100 units of 15 Jan 2024, 15,000, are still in their lock-in
+    const t = vm.engine, c = t.clients[0]!;
+    near(c.redeemed, 1_905_000, 'what can be sold'); near(c.locked, 15_000, 'in lock-in');
+    near(t.family.redeemed, 1_905_000, 'the family'); near(t.family.locked, 15_000, 'the family, in lock-in');
+    near(vm.all.redeemed, 1_905_000, 'the row of the slide');
+    // of the value redeemed, outside the gains and the tax: the fund with no purchase on file alone (the units in lock-in are no part of it)
+    near(c.leftOutValue, 70_000, 'left out of the gains');
+    const elss = t.sales.find((x) => x.name === KIND.elss)!;
+    assert.deepEqual([planSaleSold(elss), elss.value, elss.other.locked].map(Math.round), [15_000, 30_000, 15_000]);
+    // a sale wholly in its lock-in sells nothing, whatever the rounding of the plan's amount leaves; a sale with nothing locked is its amount
+    assert.equal(planSaleSold({ value: 360_000, other: { value: 360_000, locked: 359_999.999 } }), 0);
+    assert.equal(planSaleSold({ value: 120_000, other: { value: 0, locked: 0 } }), 120_000);
+    // the first book has no unit in a lock-in: its figures are as they were
+    const first = (setup().run() as On).engine;
+    assert.deepEqual([first.family.locked, Math.round(first.family.redeemed)], [0, KNOWN.family.redeemed]);
   });
   test('a book that leaves nothing out has an empty list and no "excluding"', () => {
     const whole = setup(PLAN_TAX_BOOK, SALES.filter(([n]) => n === FUND.mid || n === FUND.value)).run() as On;

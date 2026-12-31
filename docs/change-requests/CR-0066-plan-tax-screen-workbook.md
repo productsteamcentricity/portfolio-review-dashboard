@@ -211,6 +211,8 @@
     2027-28 is 7,800 for one investor and 6,500 for the other, 14,300 in all: 0.08 and 0.07 are a hundredth over 0.14, and the
     second, at the half, gives it: 0.08 and 0.06 (before: 0.07 each, the first nearly a hundredth from his own figure). Two
     expectations of that slide's tests moved with this.
+    *Since [CR-0082](CR-0082-two-ways-screen-workbook.md):* the value is one in every case, also for a plan that names units
+    still inside a lock-in (D539: neither slide counts them), and the years of the tax in stages add up by the same rule.
 22. **A purchase asks nothing of the tax ([CR-0070](CR-0070-plan-in-units.md), D510).** The tax reads the sales of the plan, the
     holdings whose units go down, and nothing else. A purchase in whole units, worth its units with the rest left as cash, is in no
     line of it. On the fifth book, with all ₹30,00,000 of the sale typed into a share worth ₹7,000 (428 shares, ₹29,96,000; ₹4,000
@@ -251,9 +253,9 @@ those of 15%. With nothing entered the figures are those of CR-0063 (8,97,325.00
     carries (rule 20; when a deck has the second table is the Moderator's decision, D529);
   - (the join) in that paragraph "In stages." the lines of the other slide's footnote stand as they are written there, a label and
     its sentence ("NAV: market value over units on 30 Sep 2026, used for every date; ..."), though this slide has no column of
-    that name;
+    that name (changed by CR-0082: the slide leaves that sentence out);
   - (the join) 0.00 for a figure that comes to nothing, "-" only for a later year on the "All now" side, and no colour for a
-    difference under nothing;
+    difference under nothing (changed by CR-0082: an amount of exactly nothing has the mark of the investors' table);
   - (the join) What to Sell, and When rounds its investors' gains and taxes by the same rule as their value, not only the value the
     two slides share: one rule on the slide;
   - (the join) the picker's list names the AI Analyst's draft with the plan: it is the same input of the deck.
@@ -265,12 +267,13 @@ those of 15%. With nothing entered the figures are those of CR-0063 (8,97,325.00
 - The Review Snapshot's line is prepared (`planTaxNextStep`) and **to wire** in the snapshot's own files once that piece is committed.
 - The plan in stages (CR-0067) and the plan in units (CR-0070) are joined here: the deck shows the stages (rule 20) and the tax
   reads the plan's own units (rule 17). **The block of section 6 and the sheet "Tax of the plan" show nothing of the stages:** they
-  give the tax of selling now only. The two ways there, with their basis, are a piece of its own (CR-0082, after this landing). The
+  give the tax of selling now only. The two ways there, with their basis, are a piece of its own:
+  [CR-0082](CR-0082-two-ways-screen-workbook.md). The
   gains already realised this year (the capital gains report) are another piece.
 - In a deck that holds What to Sell, and When, a family of 8 or 12 investors at the longest text has no second table on Cost and
   Tax Impact: it would cost a slide (D529), and the next slide gives the comparison.
 - The lines of the two ways carry printed figures only: an exact nothing and an amount that rounds to nothing both read 0.00
-  there, while the investors' table above says "-" or "Nil" of an exact nothing.
+  there, while the investors' table above says "-" or "Nil" of an exact nothing. (Done since, in CR-0082.)
 - **Known from the financial review of this piece, and left for a piece of their own:**
   - a surcharge rate entered for an investor none of whose gains has a tax figure changes nothing, and nothing beside the box says so;
   - where the units of the portfolio file differ from the units bought within the tolerance, a purchase reads in the scaled units

@@ -47,7 +47,8 @@ import { profileNameOf } from '../../views/profile-choice.ts';
 import { afterAction, nextSort, NO_PLAN_VIEW, planRowsShown, toggleFilter, type PlanView } from '../../views/plan-view.ts';
 // CR-0066 (the owner's point 6 of 29 Dec 2026 and his rule of 30 Dec, by the Moderator's ticket): the block "Tax of this plan" under
 // the plan's table. The ruling "no tax figure" above stands for the worksheet's own rows: no tax column, no suggestion.
-import { planTaxOfState } from '../store.ts';
+import { planStagesOfState, planTaxOfState } from '../store.ts';
+import { planTwoWays } from '../../views/plan-two-ways.ts'; // CR-0082
 import { PlanTaxBlock } from '../components/plan-tax-block.tsx';
 
 export const NO_UI: WsUi = { open: null, fundKey: null, errors: {}, picker: null };
@@ -377,6 +378,6 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   // CR-0066: the tax of the plan as it stands: the store's own reading, the one the deck and the workbook print; worked once a plan
   // (planTaxOfReview keeps the last result), read at each draw
   const planTax = state.scenario.plan.rows.length > 0 ? planTaxOfState(state) : null;
-  const tax = planTax ? <PlanTaxBlock vm={planTax} choice={state.tax} onChoice={(choice) => store.dispatch({ type: 'tax-choice', choice })} open={taxOpen} onOpen={setTaxOpen} /> : null;
+  const tax = planTax ? <PlanTaxBlock vm={planTax} choice={state.tax} onChoice={(choice) => store.dispatch({ type: 'tax-choice', choice })} open={taxOpen} onOpen={setTaxOpen} ways={planTwoWays(planTax, planStagesOfState(state))} /> : null;
   return <Worksheet vm={vm} ui={ui.linked && ui.linked.serial !== state.reviewSerial ? { ...ui, linked: null } : ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} file={<PlanFileBar vm={fileVM} fns={fileFns} />} view={view} tax={tax} />;
 }

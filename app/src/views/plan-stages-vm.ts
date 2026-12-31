@@ -111,7 +111,7 @@ const list = (xs: readonly string[]): string => (xs.length <= 1 ? xs.join('') : 
 const orList = (xs: readonly string[]): string => `${xs.slice(0, -1).join(', ')}, or ${xs[xs.length - 1] as string}`;
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Two or three rounded figures that miss their total by rounding alone: the miss stands on the largest of them (the years of a tax; the investors only where a hundredth a row cannot take it). */
+/** Two or three rounded figures that miss their total by rounding alone: the miss stands on the largest of them (the years of a tax and the investors, only where a hundredth a row cannot take it). */
 function settled(parts: readonly Cents[], total: Cents): Cents[] {
   const out = [...parts], miss = total - sum(out);
   if (miss !== 0 && out.length > 0) out[out.reduce((m, x, i) => (Math.abs(x) > Math.abs(out[m] as number) ? i : m), 0)]! += miss;
@@ -293,8 +293,13 @@ function leftOutText(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 'tax' }>): s
 // ---------------------------------------------------------------------------------------------------------------
 // The lines for Cost and Tax Impact
 
-/** A line of "All now" beside "In stages": hundredths of a lakh; null: not known, or there is no figure on that side. `difference`: in stages less all now. */
-export type StageCompareLine = { id: string; label: string; allNow: Cents | null; staged: Cents | null; difference: Cents | null };
+/** A line of "All now" beside "In stages": hundredths of a lakh; null: not known, or there is no figure on that side. `difference`: in stages less all now.
+ * `nothing` (CR-0082, V-274): the sides that are an amount of exactly nothing, not one that only rounds to it, so that a reader gives them the mark Cost and
+ * Tax Impact's own table gives such an amount ("Nil" for a tax); absent where there is none. */
+export type StageCompareSide = 'allNow' | 'staged' | 'difference';
+export type StageCompareLine = { id: string; label: string; allNow: Cents | null; staged: Cents | null; difference: Cents | null; nothing?: readonly StageCompareSide[] };
+/** Half a paisa: an amount under it is exactly nothing, as in the table of Cost and Tax Impact (views/plan-tax-detail.ts planTaxLines). */
+const EXACT = 0.005;
 
 /**
  * The two ways side by side: the value sold and the tax of each year, the gains by term before losses, and the tax in all. The gains at the slab
@@ -310,23 +315,39 @@ export function stageCompare(s: PlanStages, byDate: readonly Cents[]): StageComp
   // what is sold now falls in the review's own year, whatever year the stages reach
   const years = s.years.some((y) => y.fy === s.fy) ? s.years : [{ fy: s.fy, rates: 'own' as const }, ...s.years];
   const at = <T>(fy: number, xs: readonly T[], none: T): T => { const i = s.years.findIndex((y) => y.fy === fy); return i < 0 ? none : xs[i] as T; };
+  // CR-0082 (V-274): which sides of a line are an amount of exactly nothing; `was`: the amounts themselves, rupees (the difference: in stages less all now)
+  const marked = (l: StageCompareLine, allNow: number | null, staged: number | null, difference: number | null = allNow === null || staged === null ? null : staged - allNow): StageCompareLine => {
+    const was = { allNow, staged, difference };
+    const nothing = (['allNow', 'staged', 'difference'] as const).filter((k) => l[k] === 0 && was[k] !== null && Math.abs(was[k] as number) < EXACT);
+    return nothing.length > 0 ? { ...l, nothing } : l;
+  };
+  const sold = s.years.map((y) => y.value), gained = (k: 'ltGains' | 'stGains'): number | null => (s.years.some((y) => y.tax.family[k] === null) ? null : sum(s.years.map((y) => y.tax.family[k] as number)));
+  const rest = (f.staged ?? 0) - f.turned.tax;
+  // CR-0082 (V-274): every gain at the slab rate is a short-term gain (each class at that rate is always short term: data/refdata/TAX_RULES.json), so the line
+  // stands under "Short-term gains" as a part of them. Were a long-term gain ever at the slab rate, it would keep its own name: it is no part of the line above it.
+  const slabShort = [s.allNow, ...s.years.map((y) => y.tax)].every((t) => t.clients.every((c) => (c.setOff?.pools ?? []).every((q) => q.rate !== null || q.rateMissing !== null || q.term === 'ST' || q.gross < HALF)));
   return [
-    ...years.map((y) => line(`value-${y.fy}`, `Value sold in ${stageYear(y.fy)}`, y.fy === s.fy ? value : 0, at(y.fy, values, 0))),
-    line('long', 'Long-term gains', known(s.allNow.family.ltGains), add('ltGains')),
-    line('short', 'Short-term gains', known(s.allNow.family.stGains), add('stGains')),
-    ...(slab ? [line('slab', 'Gains at the slab rate, in no tax figure', known(f.slab.allNow), known(f.slab.staged))] : []),
-    ...years.map((y) => line(`tax-${y.fy}`, taxLabel(y), y.fy === s.fy ? all : 0, at(y.fy, taxes, 0))),
-    ...(apart ? [line('turned', 'Of it on gains at the slab rate if sold now', null, p.turned)] : []),
-    line('tax', apart ? 'Tax on the other gains, with surcharge and cess' : 'Tax with surcharge and cess', all, apart ? p.rest : known(stagedTax(s)), f.ways === 'compared' ? p.rest - p.now : null),
+    ...years.map((y) => marked(line(`value-${y.fy}`, `Value sold in ${stageYear(y.fy)}`, y.fy === s.fy ? value : 0, at(y.fy, values, 0)), y.fy === s.fy ? sum(sold) : 0, at(y.fy, sold, 0))),
+    marked(line('long', 'Long-term gains', known(s.allNow.family.ltGains), add('ltGains')), s.allNow.family.ltGains, gained('ltGains')),
+    marked(line('short', 'Short-term gains', known(s.allNow.family.stGains), add('stGains')), s.allNow.family.stGains, gained('stGains')),
+    ...(slab ? [marked(line('slab', slabShort ? 'Of these, at the slab rate, in no tax figure' : 'Gains at the slab rate, in no tax figure', known(f.slab.allNow), known(f.slab.staged)), f.slab.allNow, f.slab.staged)] : []),
+    ...years.map((y) => marked(line(`tax-${y.fy}`, taxLabel(y), y.fy === s.fy ? all : 0, at(y.fy, taxes, 0)), y.fy === s.fy ? f.allNow : 0, at(y.fy, s.years.map((x) => (noFigure(x) ? null : x.total)), 0))),
+    ...(apart ? [marked(line('turned', 'Of it on gains at the slab rate if sold now', null, p.turned), null, f.turned.tax)] : []),
+    marked(line('tax', apart ? 'Tax on the other gains, with surcharge and cess' : 'Tax with surcharge and cess', all, apart ? p.rest : known(stagedTax(s)), f.ways === 'compared' ? p.rest - p.now : null),
+      f.allNow, apart ? rest : stagedTax(s), f.ways === 'compared' && f.allNow !== null ? rest - f.allNow : null),
     ...(f.band !== null && cents(Math.abs(f.band)) !== 0 ? [line('band', 'Of the difference, surcharge alone', null, null, -cents(f.band))] : []),
   ];
 }
 
 const taxLabel = (y: { fy: number; rates: 'own' | 'this-year' }): string => `Tax ${stageYear(y.fy)}${y.rates === 'this-year' ? ', at today\'s rates' : ''}`;
-/** The tax of each year as printed: the years add up to the tax in stages. */
+/** The tax of each year as printed: the years add up to the tax in stages. CR-0082 (V-274): what their roundings miss of it is given or taken a hundredth a
+ * year by the years nearest to rounding the other way, the rule of the investors of Cost and Tax Impact (views/plan-tax-detail.ts planTaxColumn, rule 11 of
+ * CR-0066), never the whole of it on the largest year; a year of exactly nothing keeps its mark. */
 function yearTaxes(s: PlanStages): Array<Cents | null> {
   const own = s.years.map((y) => (y.total === null ? null : cents(y.total)));
-  return s.family.staged === null || own.some((x) => x === null) ? own : settled(own as Cents[], cents(s.family.staged));
+  if (s.family.staged === null || own.some((x) => x === null)) return own;
+  const total = cents(s.family.staged);
+  return planTaxColumn(s.years.map((y) => y.total as number), total) ?? settled(own as Cents[], total);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -412,16 +433,19 @@ export function planStagesVMOf(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 't
 
 /**
  * D529: what Cost and Tax Impact has to say of the two ways where a deck prints them there and leaves this slide out, so that no figure stands without
- * its basis (D460). First the dates and how they are set, the value of a unit used for every date and what is assumed of a later year: this slide's
- * paragraph on the dates and the lines of its footnote that speak of them. Then this slide's own paragraph on the tax, which carries what the figures
+ * its basis (D460). First the dates and how they are set and what is assumed of a later year: this slide's paragraph on the dates and the lines of its
+ * footnote that speak of a date or a year. Then this slide's own paragraph on the tax, which carries what the figures
  * of the dates leave open (a surcharge that is not certain, a loss that is not carried over). Every word is this slide's: nothing is said there that
  * is not said here. What neither total has is not repeated: that slide names it for its own figures.
+ * CR-0082 (V-274): the footnote's line on the value of a unit opens with the name of a column of this slide ("NAV:"), which Cost and Tax Impact does not
+ * have, so it is left out there; that slide's own footnote says on which day's values its estimates stand. `unit`: the reader shows the value of a unit
+ * (the block of section 6 and the sheet "Tax of the plan", views/plan-two-ways.ts) and keeps the line.
  */
-export function stagesAlone(vm: Extract<PlanStagesVM, { kind: 'stages' }>): StageParagraph[] {
+export function stagesAlone(vm: Extract<PlanStagesVM, { kind: 'stages' }>, unit = false): StageParagraph[] {
   const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
   const dates = `${vm.dates.length > 1 ? 'The dates' : 'The date'}: ${vm.dates.map((d) => lower(d.label)).join('; ')}.`;
   const set = vm.paragraphs.find((p) => p.id === 'dates')?.text ?? '';
-  const foot = vm.foot.filter((t) => t.startsWith(`${vm.oneUnit}: `) || vm.dates.some((d) => t.startsWith(`${d.label}: `)) || vm.engine.years.some((y) => t.startsWith(`${stageYear(y.fy)}: `)));
+  const foot = vm.foot.filter((t) => (unit && t.startsWith(`${vm.oneUnit}: `)) || vm.dates.some((d) => t.startsWith(`${d.label}: `)) || vm.engine.years.some((y) => t.startsWith(`${stageYear(y.fy)}: `)));
   return [{ id: 'dates', lead: 'In stages.', text: [dates, set, ...foot].filter((t) => t !== '').join(' ') }, ...vm.paragraphs.filter((p) => p.id === 'tax')];
 }
 
