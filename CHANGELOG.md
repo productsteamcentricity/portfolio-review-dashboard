@@ -82,7 +82,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **One note corrected on both dashboards:** where a row's XIRR is calculated on part of its value and its BMXIRR is an average, the note gives that share for
   the XIRR alone ("Grand Total XIRR on 95% of its value"). The workbook of the new dashboard names no basis for a row
   of several holdings with no figure. On the slide the dagger of a figure calculated on part of a row's value always has its sentence, a shorter one where the shares have
-  no room (it was left out there, mark and all); a slide with many notes has the caption and the notes in fewer words, and none of its marks is lost. No figure moves.
+  no room (it was left out there, mark and all); a slide with many notes has the caption and the notes in fewer words, so a figure on part of a value
+  keeps its mark. No figure moves.
 - Unchanged: each holding's row, the Fund IRR pages, the AI Analyst and every sentence that ranks asset classes by XIRR. The page: MD5
   `9E096F5E8906E585D012B844BE1F48D5` -> `CD6D2978117BA28A6298A5DFC640BF38` (the note only); `data/` is untouched. Record: [CR-0085](docs/change-requests/CR-0085-weighted-base-xirr.md).
 
