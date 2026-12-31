@@ -52,7 +52,7 @@ const inside = (b: Book): string => deckAssetInsight(overview, equityOf(arbRun(b
 describe('D527: the mix of sizes is judged on the shares alone', () => {
   test('a mid-cap fund beside an arbitrage fund: 88 of the 100 shares are mid and small caps, though only 48.55 of the table', () => {
     assert.equal(glance(MID), 'Within the equity sleeve, market-cap allocation is distributed as: 6.62% large-cap, 36.41% mid-cap, 12.14% small-cap, 44.83% cash of arbitrage funds, a mid/small-cap tilt.');
-    assert.equal(caps(design(MID)), '6.62% / 36.41% / 12.14%: Large, mid and small cap share of the equity. Mid and small companies lead: more room to grow, and wider swings.');
+    assert.equal(caps(design(MID)), '6.62% / 36.41% / 12.14%: Large, mid and small cap share of the equity, beside 44.83% in cash of arbitrage funds. Mid and small companies lead: more room to grow, and wider swings.');
     assert.equal(inside(MID), 'Within the equity, mid caps outweigh all other sizes together.');
     assert.equal(swot(swotBook(MID)).S4, 'The equity sleeve spans Large, Mid and Small caps (6.62% large-cap, 36.41% mid-cap, 12.14% small-cap, 44.83% cash of arbitrage funds), spreading market-cap risk rather than concentrating in one segment.');
     /* 1 of Mike beside 9 of Theta: of the table 1.75, 9.64 and 3.21; of the shares 12, 66 and 22 as before: three sizes, and no call for more large caps */
@@ -62,7 +62,7 @@ describe('D527: the mix of sizes is judged on the shares alone', () => {
   });
   test('a large-cap fund beside one: large companies lead, though they are 14.60 of the table', () => {
     assert.equal(glance(LARGE), 'Within the equity sleeve, market-cap allocation is distributed as: 14.60% large-cap, 85.40% cash of arbitrage funds, a large-cap-led construction.');
-    assert.equal(caps(design(LARGE)), '14.60%: Large cap share of the equity. Large companies lead, which steadies the equity in a fall.');
+    assert.equal(caps(design(LARGE)), '14.60%: Large cap share of the equity, beside 85.40% in cash of arbitrage funds. Large companies lead, which steadies the equity in a fall.');
     assert.equal(inside(LARGE), 'Within the equity, large caps outweigh all other sizes together.');
     assert.match(swot(swotBook(LARGE)).O7!, /^In the equity sleeve, large-cap exposure can be built/);
   });
@@ -92,7 +92,7 @@ describe('D527: the mix of sizes is judged on the shares alone', () => {
       assert.deepEqual(Object.keys(swot(w)), Object.keys(swot({ ...w, equity: o.equity })), what);
       const tail = (t: string): string => t.slice(t.lastIndexOf(', ') + 2);
       assert.equal(tail(glance(b)), tail(glance(without(b))), what);
-      assert.equal(caps(design(b))!.replace(/^.*?equity\. /, ''), caps(design(without(b)))!.replace(/^.*?equity\. /, ''), what);
+      assert.equal(caps(design(b))!.replace(/^.*?equity, beside [\d.]+% in cash of arbitrage funds\. /, ''), caps(design(without(b)))!.replace(/^.*?equity\. /, ''), what);
       assert.equal(inside(b).replace('largest size', 'largest part'), inside(without(b)), what);
     }
   });

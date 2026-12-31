@@ -150,7 +150,6 @@ The current dashboard keeps its figures, so the two now differ where an arbitrag
 | `parity/lookthrough.parity.test.ts` | LT-25: an arbitrage fund is not in the overlap's matrix. The equity and debt blocks are compared with every fund as held |
 | `parity/ips.parity.test.ts` | IP-10: the rows on the make-up of the equity (on the shares alone) and of the debt |
 | `parity/cvs.parity.test.ts` | the shares of an arbitrage fund move from the Equity to the Debt row, and nothing else |
-| `parity/swot.parity.test.ts` | the sentence on index funds for large caps, on the book of every scheme |
 
 ## Decisions
 

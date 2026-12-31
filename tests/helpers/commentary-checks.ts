@@ -12,7 +12,7 @@
 
 import type { BookDeck } from './deck-books-run.ts';
 import { chartDetail, type Slide } from './slide-inventory.ts';
-import { bookKnown, companyIn, hybridOf, looksThrough, ofShares, sharesKnown, takenOut } from './snapshot-checks.ts';
+import { bookKnown, companyIn, hybridOf, hybridsInside, looksThrough, ofShares, sharesKnown, takenOut } from './snapshot-checks.ts';
 import { cioWordedRunOfState, deckInputsOf } from '../../app/src/ui/store.ts';
 import { deckRun, saidOf } from '../../app/src/commentary/page1.ts';
 import { deckPlans } from '../../app/src/exports/pptx/screen-deck.ts';
@@ -299,7 +299,7 @@ const WORK: Readonly<Record<string, Work>> = {
   'distance to the range': (f, _n, c, s) => { const m = /(\w+) (?:is|are)(?: [\d.]+% of the portfolio,)? (above|below) the range of ([\d.]+)% to ([\d.]+)%/.exec(s); const own = m && ipsShare(c, m[1]!); return !!m && own !== null && Math.abs(numbers(f)[0]! / (/ L$/.test(f) ? 100 : 1) - (Math.abs(own - Number(m[2] === 'above' ? m[4] : m[3])) / 100) * total(c)) < 0.02; },
   // a class with the parts of the hybrid funds in it, as the IPS table has it; and the hybrid funds themselves, added
   'class counting hybrids': (f, _n, c, s) => {
-    if (f.startsWith('\u20b9')) return near(f, sumCr(c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && h.assetClass === 'Hybrid' && c.facts.detail?.holdings[h.id]?.exposure.sleeves.kind === 'value')), 'cr');
+    if (f.startsWith('\u20b9')) return near(f, sumCr(hybridsInside(c)), 'cr');
     if (/By asset class, equity is $/.test(s.slice(0, s.indexOf(f)))) return near(f, (classOf(c, 'Equity') / total(c)) * 100, 'pct');
     const said = s.slice(0, s.indexOf(f)).match(/\b(equity|debt|commodities|REITs)\b/gi)?.pop(), own = said === undefined ? null : /Including the shares held by /.test(s) && c.findings.some((x) => x.testId === 'CIO-E1' && (x.figures as { noSplitCr: number }).noSplitCr > 0) ? equityInside(c) : ipsShare(c, said) ?? (/^equity$/i.test(said) ? equityInside(c) : null);
     return own !== null && near(f, own, 'pct');

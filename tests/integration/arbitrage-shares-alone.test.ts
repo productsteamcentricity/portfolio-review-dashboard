@@ -120,6 +120,27 @@ describe('CR-0076 (D530): a finding reads the shares of the IPS table, and names
   });
 });
 
+describe('CR-0076 (D530): the Snapshot\'s cards on the sizes and on the largest sector (CR-0061)', () => {
+  const cards = (d: BookDeck): string[] => slidesOf(d, 'C-07').flatMap((s) => s.shapes.filter((x) => /^C-07 card \d+$/.test(x.name)).map((x) => x.text.replace(/\s+/g, ' ').replace(/&amp;/g, '&')));
+  test('a size outside its range: the largest sector has the card to itself, with its share of the shares held', async () => {
+    const [sector, share] = largest(nowOf('midCaps').sectors)[0]!;
+    assert.ok(share < 35, 'within the limit');
+    assert.ok(cards(await deckOf('midCaps', 'RO')).includes(`${two(share)} of the shares held are in ${sector}, the largest sector: within the limit of 35% for one sector.`), cards(await deckOf('midCaps', 'RO')).join('\n'));
+    // the same money without the arbitrage fund: the same share, of the equity, in the words of before
+    const plain = await deckOfBook(without(besideMidCaps()), { channel: 'release', profile: BALANCED });
+    assert.ok(cards(plain).includes(`${two(share)} of the equity is in ${sector}, the largest sector: within the limit of 35% for one sector.`), cards(plain).join('\n'));
+  });
+  test('every size inside its range: the card names the cash beside the sizes, and the largest sector is of the shares held', async () => {
+    const d = await deckOf('most', 'RO'), [sector, share] = largest(nowOf('most').sectors)[0]!, card = cards(d).find((x) => /cap share of the equity/.test(x))!;
+    const m = /^([\d.]+)% \/ ([\d.]+)% \/ ([\d.]+)% Large, mid and small cap share of the equity, beside ([\d.]+)% in cash of arbitrage funds\. The largest sector is (.+): ([\d.]+%) of the shares held, within the limit of 35% for one sector\.$/.exec(card);
+    assert.ok(m, card);
+    assert.deepEqual([m[5], m[6]], [sector, two(share)]);
+    // the three sizes on the slide are those of the table: each share of the shares held, times what the cash leaves
+    const left = 1 - Number(m[4]) / 100, s = nowOf('most');
+    (['Large Cap', 'Mid Cap', 'Small Cap'] as const).forEach((k, i) => assert.ok(Math.abs(Number(m[i + 1]) - (s.caps.get(k) ?? 0) * left) < 0.0101, `${k}: ${m[i + 1]} on the slide`));
+  });
+});
+
 describe('CR-0076 (D527): the strip "What the plan changes"', () => {
   const strip = (d: BookDeck): string[] => slidesOf(d, 'C-07').flatMap((s) => s.shapes.filter((x) => /^C-07 measure \d+$/.test(x.name)).map((x) => x.text.replace(/\s+/g, ' ')));
   test('shares sold into an arbitrage fund lower the large caps of the shares held; bonds sold into it leave them as they are', async () => {
