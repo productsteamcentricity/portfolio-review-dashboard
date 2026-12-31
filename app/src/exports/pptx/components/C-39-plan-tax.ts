@@ -111,7 +111,7 @@ export function renderC39(pptx: PptxPresentation, vm: TaxOn, opts: { logo: Logo 
   const ways = opts.stages && opts.stages.lines.length > 0 ? opts.stages : null;
   // D529: in a deck without What to Sell, and When the two ways have their basis here, in that slide's words, after the slide's own paragraphs
   const once = vm.paragraphs.some((p) => p.text.includes(NO_MARGINAL_RELIEF)); // D548: said once on this slide, in its own paragraph on the surcharge
-  const paragraphs = [...vm.paragraphs, ...(ways?.alone ? ways.notes.map((p) => ({ ...p, id: `stages-${p.id}`, text: once ? p.text.replace(` ${NO_MARGINAL_RELIEF}`, '') : p.text })) : [])].map((p) => ({ id: p.id as string, lead: slideProse(p.lead), text: slideProse(p.text) }));
+  const paragraphs = [...vm.paragraphs, ...(ways?.alone ? ways.notes.map((p) => ({ ...p, id: `stages-${p.id}`, text: once ? p.text.replace(` ${NO_MARGINAL_RELIEF}`, () => '') : p.text })) : [])].map((p) => ({ id: p.id as string, lead: slideProse(p.lead), text: slideProse(p.text) }));
   const head = L.heading + 3, w = CONTENT_AREA.w;
   const foot = deckFootnote(vm.foot.map(slideProse), measure);
   const last = rows[rows.length - 1]!;
