@@ -405,10 +405,10 @@ async function runMode({ browser, mode, files, opt, expect }) {
   const screener = await page.eval(TEXT('#group-screener-pack'));
   expect('"Disclaimer in use" shows the approved disclaimer, and the MF Screener slot says the pack is not loaded (M10, W-45)',
     /in use in every deck/.test(disclaimer ?? '') && /This material is intended for informational purposes only/.test(disclaimer ?? '') && /MF Screener data pack not loaded/.test(screener ?? ''), { disclaimer, screener });
-  // The Templates group (U-06): its four templates before any file; the base file template by a real click.
+  // The Templates group (U-06): every template before any file; the base file template by a real click.
   const templates = await page.eval(`[...document.querySelectorAll('#group-templates button')].map((b) => b.textContent.trim())`);
-  expect('the Templates group offers the base file, transactions (IRR) file, PMS/AIF statement and bonds templates before any file',
-    JSON.stringify(templates) === JSON.stringify(['base file', 'transactions (IRR) file', 'PMS/AIF statement', 'bonds'].map((t) => `Download a blank ${t} template`)), templates);
+  expect('the Templates group offers every blank template before any file',
+    templates.join('; ') === ['base file', 'transactions (IRR) file', 'capital gains', 'PMS/AIF statement', 'bonds'].map((t) => `Download a blank ${t} template`).join('; '), templates);
   {
     const done = nextDownload(15000);
     await page.click(await page.eval(CENTRE('#download-base-template')));

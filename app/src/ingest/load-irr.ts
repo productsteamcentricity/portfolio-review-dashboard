@@ -10,6 +10,7 @@ import type { LoadError } from '../model/review.ts';
 import type { IrrFileImport } from '../model/transactions.ts';
 import { readWorkbook, WorkbookReadError } from './workbook.ts';
 import { IRR_PARSER_VERSION, parseIrrFile } from './irr-file.ts';
+import { cleanFileName } from './capital-gains.ts';
 import { BASE_FILE_LIMITS } from './load-base.ts';
 import { sha256Hex } from '../services/sha256.ts';
 
@@ -35,7 +36,7 @@ export function loadIrrFile(bytes: Uint8Array, fileName: string, xlsx: SheetJSLi
   const irr = parseIrrFile(wb, { sourceId, now: opts.now });
   const source: SourceFile = {
     id: sourceId,
-    fileName,
+    fileName: cleanFileName(fileName), // a PAN in the file's own name is never kept
     role: 'irr-file',
     class: 'N',
     // The data date of an IRR file is its last fund flow's day (the legacy IRR as-on date); missing without a flow.

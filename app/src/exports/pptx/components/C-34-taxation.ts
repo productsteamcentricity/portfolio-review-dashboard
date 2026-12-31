@@ -64,7 +64,7 @@ export function renderC34(pptx: PptxPresentation, vm: TaxOn, measure: Measure, c
     decorate: kpis([
       { figure: k.lt, label: `LTCG Gain/Loss ${vm.unitHead} (on ${k.ltCmv.display.text} long term)`, name: 'C-34 ltcg' },
       { figure: k.st, label: `STCG Gain/Loss ${vm.unitHead} (on ${k.stCmv.display.text} short term)`, name: 'C-34 stcg' },
-      { figure: k.gl, label: `Total Gain/Loss ${vm.unitHead} (unclassified ${k.unclass.display.text}${k.fundLevel ? `; fund level ${k.fundLevel.gain.display.text}` : ''}${k.glMissing ? `; ${k.glMissing} without invested value` : ''})`, name: 'C-34 total' },
+      { figure: k.gl, label: `Unrealised Gain/Loss ${vm.unitHead} (unclassified ${k.unclass.display.text}${k.fundLevel ? `; fund level ${k.fundLevel.gain.display.text}` : ''}${k.glMissing ? `; ${k.glMissing} without invested value` : ''})`, name: 'C-34 total' },
     ]),
   });
 }

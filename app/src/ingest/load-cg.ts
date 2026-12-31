@@ -3,7 +3,7 @@
 // file id and a saved person-year entry bound to the old id ("person:n", personSource) is never applied to it (the
 // roll-up raises tax.person-inputs-stale). The workbook is read within the upload limits, then the reader
 // (ingest/capital-gains.ts parseCapitalGains) and the source register record, as load-irr.ts and load-base.ts do.
-// Not wired into the page yet (the wiring pins it). Pure: SheetJS and the clock are passed in.
+// The page reads the report of section 1's slot with it (CR-0069; ui/cg-state.ts). Pure: SheetJS and the clock are passed in.
 
 import type { SheetJSLike } from './workbook.ts';
 import type { SourceFileId } from '../model/ids.ts';
@@ -11,7 +11,7 @@ import type { SourceFile } from '../model/source.ts';
 import type { LoadError } from '../model/review.ts';
 import type { CgImport, CgOptions } from './capital-gains.ts';
 import { readWorkbook, WorkbookReadError } from './workbook.ts';
-import { CG_PARSER_VERSION, parseCapitalGains } from './capital-gains.ts';
+import { CG_PARSER_VERSION, cleanFileName, parseCapitalGains } from './capital-gains.ts';
 import { BASE_FILE_LIMITS } from './load-base.ts';
 import { sha256Hex } from '../services/sha256.ts';
 import { missing } from '../engine/value.ts';
@@ -43,7 +43,7 @@ export function loadCgFile(bytes: Uint8Array, fileName: string, xlsx: SheetJSLik
   const cg = parseCapitalGains(wb, { ...opts, sourceId });
   const source: SourceFile = {
     id: sourceId,
-    fileName,
+    fileName: cleanFileName(fileName), // a PAN in the file's own name is never kept (design §3)
     role: 'capital-gains',
     class: 'N',
     asOn: missing(STATUS.NOT_AVAILABLE, 'the data date of a capital-gains statement is not read'),

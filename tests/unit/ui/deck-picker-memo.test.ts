@@ -67,7 +67,7 @@ test('the memo lists the state path of every input the plan reads', () => {
     if (f.field === 'indexProxies') continue; // A35: the page's proxies, computed once per page (memoised in data/index-proxy-sources.ts)
     if (f.field === 'refs') continue; // CR-0058: the page's reference blocks, read once per page and never replaced (pageCioRefs in ui/store.ts: `if (cioRefsMemo) return cioRefsMemo`)
     if (f.field === 'market') { assert.ok(deps.includes('state.market'), 'W-171: section 8\'s edits and exclusions (marketOfDeck reads state.market)'); continue; }
-    if (f.field === 'tax') { assert.ok(['state.tax', 'state.irr.loaded', 'state.irr.stage', 'state.review'].every((d) => deps.includes(d)), 'W-176: taxOfDeck reads the tab\'s choice, the IRR file and the review'); continue; }
+    if (f.field === 'tax') { assert.ok(['state.tax', 'state.irr.loaded', 'state.irr.stage', 'state.review', 'state.cg'].every((d) => deps.includes(d)), 'W-176: taxOfDeck reads the tab\'s choice, the IRR file and the review; CR-0069: and the capital gains report'); continue; }
     if (f.field === 'mfa') { assert.ok(deps.includes('state.review'), 'W-181: the MF Analysis blocks are the page\'s; their date follows the review (mfaAsOn reads s.review)'); continue; }
     if (f.field === 'cost') { assert.ok(deps.includes('state.cost'), 'W-175: section 9\'s choices (costOfDeck reads state.cost)'); continue; }
     if (f.field === 'ipsOverrides') continue; // CR-0025: the analyst's own numbers over it, read by C-12 likewise

@@ -30,7 +30,7 @@ export type SourceRegisterVM = { rows: SourceRegisterRow[] };
 export const ROLE_TEXT: Readonly<Record<SourceRole, string>> = {
   'base-file': 'Base file (holdings)',
   'irr-file': 'Transactions (IRR) file',
-  'capital-gains': 'Capital-gains statement',
+  'capital-gains': 'Capital gains report',
   'soa-lookthrough': 'PMS or AIF look-through statement',
   bonds: 'Bond holdings',
   'price-file': 'Price file',

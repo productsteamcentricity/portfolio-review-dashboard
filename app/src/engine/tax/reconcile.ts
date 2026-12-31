@@ -71,6 +71,9 @@ import type { DerivedLot, DerivedRealised } from './realised-irr.ts';
 import { DERIVED_SOURCE, derivedInstrumentKey } from './realised-irr.ts';
 
 export type StatementSide = { imp: CgImport; realised: Pick<RealiseResult, 'gains' | 'events'> };
+/** CR-0069 (F16): a scheme of the IRR file that the statement holds under another name (a fund or its house renamed), as the check of the
+ * year's sales finds it, sale by sale (sales-check.ts SaleCheck.renamed): the file's own client id and instrument name. */
+export type HeldScheme = { clientId: ClientId; scheme: string };
 
 export type ReconcileOutcome = 'reconciled' | 'differs' | 'insufficient-evidence' | 'not-reconciled' | 'statement-only' | 'irr-only';
 
@@ -513,9 +516,10 @@ function sumValues(vs: readonly Value<number>[], prov: Provenance): Value<number
 
 /**
  * The realised gains of a financial year for the review (`tax.realisedFY`): per client, the statement where it covers
- * the client's year, else the derived figure; the family figure their sum. Either side may be absent.
+ * the client's year, else the derived figure; the family figure their sum. Either side may be absent. `held` (CR-0069): the schemes of the
+ * IRR file that the statement has in this year under another name: not left out of it.
  */
-export function realisedForYear(fy: number, derived: DerivedRealised | null, statement: StatementSide | null): RealisedFY {
+export function realisedForYear(fy: number, derived: DerivedRealised | null, statement: StatementSide | null, held: readonly HeldScheme[] = []): RealisedFY {
   const fyLabel = fyLabelOf(fy);
   const irrClients = derived ? [...new Map(derived.instruments.map((x) => [x.clientId, { clientId: x.clientId, clientLabel: x.clientLabel }])).values()] : [];
   const bridge = statement ? clientBridge(statement.imp, irrClients) : (): null => null;
@@ -574,6 +578,7 @@ export function realisedForYear(fy: number, derived: DerivedRealised | null, sta
         const hit = names.length ? matchInstrument(g.schemeLabel, '', names, cache) : null;
         if (hit !== null) covered.add(derivedInstrumentKey(c, hit));
       }
+      for (const h of held) if (h.clientId === c) covered.add(derivedInstrumentKey(c, h.scheme));
       const leftLotsBy = new Map<string, number>();
       // Delta review N-5: only derived lots that are sales count (a transfer out or a row of amount 0 sells nothing).
       // Round 2c: a merger candidate's gap lot counts as the lots it keeps, so the statement figure stands as before.
