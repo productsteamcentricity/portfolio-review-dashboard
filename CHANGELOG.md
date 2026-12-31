@@ -213,6 +213,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   panel says so once. A cut that it places whole nets to zero in the plan too.
 - The current dashboard is unchanged. Record: [CR-0070](docs/change-requests/CR-0070-plan-in-units.md).
 
+### Added (W-301, CR-0073, new dashboard; in review)
+- **"Save plan" and "Load plan" in Rebalancing.** The page keeps client data in its memory only, so a reload, or a newer version of the page,
+  loses the plan. It can now be saved to a small file on the analyst's own computer, on the click, and loaded onto the same family again: every
+  row as it was typed, with "When to sell", the proposed funds and the rationale, the risk profile and the cash tick. A row finds its holdings by
+  client, fund, product and distributor, never by its place; what is no longer there is named, row by row, and left out. A plan on the
+  screen is replaced only after a question. The file names clients and holds no folio and no PAN; nothing goes to the browser's storage.
+- The plan's table keeps to a screen of 1280 px with a new addition in it: the list of clients in a row is narrower, and a longer name stands
+  whole under it. Under the amount of a holding that is worked in rupees, such as a PMS, it now says so: "no units on file: worked in rupees".
+- No figure, slide or sheet changes. The current dashboard is unchanged. Record: [CR-0073](docs/change-requests/CR-0073-save-the-plan.md).
+
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
   file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption

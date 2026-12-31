@@ -91,8 +91,8 @@ export function auditEdit(now: Clock, field: 'family-label' | 'client-labels' | 
   return { at: now(), kind: 'edit', summary: EDIT_SUMMARY[field](count), detail: { field, count } };
 }
 
-/** W-132: a committed change of the analyst's rebalancing plan. */
-export type PlanEditAction = 'row-added' | 'row-changed' | 'row-removed' | 'cash-on' | 'cash-off';
+/** W-132: a committed change of the analyst's rebalancing plan; CR-0073: the plan saved to a file, and a saved plan loaded. */
+export type PlanEditAction = 'row-added' | 'row-changed' | 'row-removed' | 'cash-on' | 'cash-off' | 'saved' | 'loaded';
 
 /**
  * W-132: the summaries of a plan edit. The ticket's words, a default awaiting the Moderator's wording (they are in no
@@ -104,6 +104,8 @@ const PLAN_SUMMARY: Record<PlanEditAction, (row: number | null, word: ScenarioAc
   'row-removed': (n) => `Rebalancing plan: row ${n} removed.`,
   'cash-on': () => 'Rebalancing plan: the unallocated balance is kept as cash.',
   'cash-off': () => 'Rebalancing plan: the unallocated balance is no longer kept as cash.',
+  saved: () => 'Rebalancing plan: saved to a file on the analyst\'s computer.',
+  loaded: () => 'Rebalancing plan: a saved plan loaded in place of the rows before.',
 };
 
 /**

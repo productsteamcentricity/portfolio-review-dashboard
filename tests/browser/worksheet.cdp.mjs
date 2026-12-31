@@ -383,6 +383,13 @@ try {
   await page.press('Tab');
   await sleep(200);
   check((await vx(`ws-row-${na}-pct`)) === '5.00' && (await vx(`ws-row-${na}-amount`)) === naTyping && /^\d+\.\d\d$/.test(naTyping) && (await tx(`ws-row-${na}-refusal`)) === null, `a New Addition by percent: 5.00, the amount ${naTyping} from the first keystroke on`, { pct: await vx(`ws-row-${na}-pct`), amount: await vx(`ws-row-${na}-amount`) });
+  // CR-0073: with a New Addition, whose client is chosen from a list, the plan keeps to its place at 1280 px too; the client's whole name is under the list
+  for (const w of [1280, 1440]) {
+    await page.viewport(w, 900);
+    await sleep(200);
+    const box = await page.eval(`(() => { const el = document.querySelector('#ws-plan').closest('.table-scroll'), c = document.getElementById('ws-row-${na}-client'); return { table: el.scrollWidth, place: el.clientWidth, list: c?.offsetWidth ?? null, chosen: c?.selectedOptions[0].textContent ?? null, under: document.getElementById('ws-row-${na}-client-name')?.textContent ?? null, columns: [...document.querySelectorAll('#ws-plan thead th')].map((x) => x.offsetWidth) }; })()`);
+    check(box.list !== null && box.table <= box.place && (box.under === null || box.chosen.startsWith(box.under)), `a New Addition with its list of clients at ${w} px: the table is ${box.table} px in ${box.place} px, the list ${box.list} px; under it ${JSON.stringify(box.under)}`, box);
+  }
   // fix round V-145a F4: a half-typed amount in "+ Add fund" and a half-typed search are both kept when the other opens
   await focus('ws-add-partial-rebalance');
   await page.press('Enter');

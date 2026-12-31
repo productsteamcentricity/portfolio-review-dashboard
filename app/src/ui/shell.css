@@ -683,7 +683,11 @@ table.data.overlap-matrix tbody td { position: relative; }
 .ws-pair .field label { text-transform: none; letter-spacing: 0; }
 .ws-pair .field .ws-num { width: 100%; box-sizing: border-box; }
 .ws-plan select { max-width: 11rem; }
-.ws-rationale { min-width: 17rem; width: 100%; min-height: 5.5rem; font-size: 0.85rem; line-height: 1.35; field-sizing: content; }
+/* CR-0073: a narrow list of clients, so that the plan keeps to a screen of 1280 px; a longer name stands whole under it */
+.ws-plan .ws-client { width: 8rem; }
+/* the line under "Save plan" and "Load plan" keeps clear of their focus ring */
+.ws-file .field-help { margin-top: 0.4rem; }
+.ws-rationale { min-width: 15rem; width: 100%; min-height: 5.5rem; font-size: 0.85rem; line-height: 1.35; field-sizing: content; }
 .ws-of { margin: 0.15rem 0 0; font-size: 0.8rem; color: var(--c-textLabel); }
 .ws-of-label { display: block; }
 /* CR-0070 (D481): of a quantity's two boxes the one typed counts and looks like a box; the other is worked out from it: lighter, with "="

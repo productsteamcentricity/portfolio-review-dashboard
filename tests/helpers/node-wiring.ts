@@ -91,14 +91,14 @@ export const NODE_BUILD: BuildStamp = {
 };
 
 export type Kept = { fileName: string; bytes: Uint8Array; deck?: DeckBuild; slideIds?: string[]; numbering?: Array<{ id: string; first: number; pages: number }> };
-export type NodeWiring = Wiring & { last: { pptx: Kept | null; xlsx: Kept | null } };
+export type NodeWiring = Wiring & { last: { pptx: Kept | null; xlsx: Kept | null; plan: { fileName: string; text: string } | null } };
 
 /** The Wiring of the page, in Node: the last exported bytes per kind are kept on `last` instead of downloaded. */
 export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE_NOW): NodeWiring {
   const now = fixedClock(nowIso);
   const xlsx = loadSheetJS() as unknown as SheetJSLike;
   const lib = loadPptxGenJS();
-  const last: NodeWiring['last'] = { pptx: null, xlsx: null };
+  const last: NodeWiring['last'] = { pptx: null, xlsx: null, plan: null };
   const finish = (kind: 'pptx' | 'xlsx', vm: OverviewVM, bytes: Uint8Array, fileName: string): ExportResult => {
     const sha256 = sha256Hex(bytes);
     return { kind, fileName, bytes: bytes.length, sha256, audit: auditExport(now, { kind, fileName, familyLabel: vm.meta.familyLabel, sha256, bytes: bytes.length }) };
@@ -128,6 +128,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
       return { kind: 'deck', result: finish('pptx', input.overview, deck.bytes, deck.fileName), slideIds: deck.slideIds, ...(deck.notices ? { notices: deck.notices } : {}) };
     },
     now,
+    savePlanFile: (text, fileName) => { last.plan = { fileName, text }; }, // CR-0073
     // M3a returns (NB-03): the transactions (IRR) file reader, as the browser wiring has it.
     loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, xlsx, { now }),
     loadCgFile: (bytes, fileName, opts) => loadCgFile(bytes, fileName, xlsx, { ...opts, now }), // CR-0069, as ui/wiring.ts

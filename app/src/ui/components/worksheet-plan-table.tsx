@@ -267,10 +267,11 @@ function PlanRow({ r, ui, fns, pick }: { r: RowVM; ui: WsUi; fns: WsFns; pick: W
             ? (
               <>
                 <label class="sr-only" for={`${base}-client`}>{cellLabel('Client', r.n, r.name)}</label>
-                <select id={`${base}-client`} value={r.clientSelect.value} aria-describedby={ids(refusalId)}
+                <select id={`${base}-client`} class="ws-client" value={r.clientSelect.value} aria-describedby={ids(refusalId)}
                   onChange={(ev) => fns.onClient(r.rowId, (ev.currentTarget as HTMLSelectElement).value)}>
                   {r.clientSelect.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
+                {r.clientSelect.whole !== null ? <p class="ws-of" id={`${base}-client-name`}>{r.clientSelect.whole}</p> : null}
               </>
             )
             : r.clientText}

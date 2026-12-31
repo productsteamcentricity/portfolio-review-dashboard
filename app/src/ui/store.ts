@@ -119,7 +119,8 @@ import { applyHoldingReturns } from '../engine/returns/holding-returns.ts';
 import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
 import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
 import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file for deckInputsOf
-import { isProfile } from '../views/profile-choice.ts'; // CR-0037: the risk profile selected in section 1
+import { isProfile, profileNamed, profileNameOf } from '../views/profile-choice.ts'; // CR-0037: the risk profile selected in section 1
+import { planFileName, planFileText, planReviewOf, type PlanLoad } from '../views/plan-file.ts'; // CR-0073
 import { checkDeckName, NO_DECK_NAMES, namesInFile, type DeckNames } from '../views/deck-names.ts'; // CR-0037
 import { categoryProblem, categoryText, CATEGORY_IDS, IPS_KEYS_OF, IPS_PARTICULARS, limitProblem, NO_IPS_OVERRIDES, PROFILE_NAMES, resolveIps, type Band, type CategoryId, type CategoryTarget, type IpsOverrides, type ProfileId } from '../engine/ips-profiles.ts'; // CR-0025
 import { IPS_KEYS } from '../engine/ips-rows.ts'; // W-220
@@ -627,6 +628,12 @@ export type Store = {
   /** W-179: section 6's Current vs Sample view-model: the review, the plan's after-list against the fund list in use now, the
    * engine's look-through of each holding (a holding the plan adds is looked through by the wiring) and the typed inputs. */
   cvs(): CvsVM;
+  /** CR-0073: saves the plan to a file on the analyst's computer, on his click only (views/plan-file.ts); its name, or null: no plan, no
+   * review, or a wiring that saves none. */
+  savePlan(): string | null;
+  /** CR-0073: a saved plan, joined to this review (joinPlan), in place of the plan (the caller has asked the analyst first): its rows as
+   * ordinary rows, the cash tick, and the risk profile when it names one. */
+  loadPlan(load: PlanLoad): void;
   /** W-178: writes the AI Analyst's draft over the plan as ordinary rows (the caller has asked the analyst first when the plan
    * holds rows) and records it as applied; null without a draft. */
   applyAiDraft(): AiaApplyReport | null;
@@ -892,6 +899,11 @@ export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): S
     }
   }
 }
+
+/** CR-0073: the plan with one audit entry more: it was saved to a file, or a saved one takes its place. Client data leaves or enters the
+ * page here, so it is recorded as the other files are; never a name, an amount or the file's name. */
+const planNoted = (sc: ScenarioState, action: 'saved' | 'loaded', now: () => string): ScenarioState =>
+  ({ ...sc, audit: [...sc.audit, { ...auditPlanEdit(now, { action, rows: sc.plan.rows.length }), id: `plan:${sc.audit.length + 1}` }] });
 
 /** W-190: the AIF sheet of the uploaded PMS/AIF performance file, standing in for AIF_PERF in section 7; null without one. */
 export function aifUploadedOf(monitors: AppState['monitors']): AifTable | null {
@@ -1941,6 +1953,23 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     cvs: cvsOf,
     scenarioOutcome: () => scenarioOutcomeOf(state, fundList()),
     scenarioStatus: () => scenarioStatusOf(state, fundList()),
+    // CR-0073: the plan saved to a file, and a saved one loaded
+    savePlan: () => {
+      const s = state;
+      if (!s.review || s.scenario.plan.rows.length === 0 || !deps.wiring.savePlanFile) return null;
+      const review = planReviewOf(s.review), fileName = planFileName(review.asOn);
+      deps.wiring.savePlanFile(planFileText(s.scenario.plan, review, { app: s.review.build.buildId, saved: deps.wiring.now(), profile: profileNameOf(s.ipsProfile) }), fileName);
+      set({ ...state, scenario: planNoted(state.scenario, 'saved', deps.wiring.now) });
+      return fileName;
+    },
+    loadPlan: (load) => {
+      if (!state.review) return;
+      set({ ...state, scenario: planNoted(state.scenario, 'loaded', deps.wiring.now) });
+      dispatch({ type: 'plan-replace', rows: load.rows });
+      dispatch({ type: 'plan-cash', on: load.cash });
+      const profile = profileNamed(load.profile);
+      if (profile !== null) dispatch({ type: 'ips-profile', profile });
+    },
     applyAiDraft: () => {
       const P = state.aiAnalyst;
       if (!state.review || !P || !P.ok) return null;
