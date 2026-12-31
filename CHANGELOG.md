@@ -21,6 +21,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The CIO pages and the AI Analyst read the fund the same way:** the economic look-through has the cash on a line of its own above the total of the sectors, "net of hedges" is said only where
   another hybrid fund hedges, and the AI Analyst marks the overlap of such a fund "left out", with the rule as its reason.
 - A record that cannot be split counts as before and is named with the reason. Every other hybrid fund, the tax class and the current dashboard with its bundle are unchanged.
+- **Joined to the deck update (W-321):** its cards on the sizes and on the largest sector name the cash of arbitrage funds and judge the shares held; C-12, C-16 and the slide picker say it as the pages do.
   Record: [CR-0076](docs/change-requests/CR-0076-arbitrage-as-cash.md).
 
 ### Fixed (W-319, KI-599, new dashboard; in review)

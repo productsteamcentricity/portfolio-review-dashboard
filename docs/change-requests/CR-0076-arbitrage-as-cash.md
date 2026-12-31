@@ -7,7 +7,7 @@
      becomes 0, debt remains the same and rest is allocated as cash".
   4. 14:09: "One correction - The rule shared earlier, just apply it to arbitrage funds, leave other hybrid funds as it is, no change".
 - He considered the same rule for every hybrid fund and kept it to arbitrage funds.
-- **Status:** in review (W-304, branch `feat/arbitrage-as-cash`, 30 Dec 2026). Figures on the screen, the deck and the workbook change, so it is merged only with the
+- **Status:** in review (W-304, 30 Dec 2026; joined to the deck update and the January join by W-321, branch `feat/arbitrage-join`, 31 Dec 2026). Figures on the screen, the deck and the workbook change, so it is merged only with the
   financial review's GO.
 - **Scope:** the new dashboard. The current dashboard's `index.html` and its insights bundle are byte for byte the same. The tax class, the category and asset class, the
   returns, the benchmark and the cost of an arbitrage fund do not change. Neither does anything of any other hybrid fund (equity savings, balanced advantage, multi asset,
@@ -167,12 +167,34 @@ The Moderator's, listed for the owner to overturn.
 | D528 | the IPS rows on sizes, the largest sector and the largest stock are measured on the shares alone; without a share, no figure |
 | D530 | the findings that judge the same limits (one company, one sector) read the same shares, now and after a plan, and say "of the shares held" |
 
+## Joined to the deck update (W-321, 31 Dec 2026)
+
+The rule was written beside the deck update (CR-0061) and the January join. In the joined code:
+
+- **The lines that waited for it are in:** the card on the three sizes names the cash beside them ("beside 44.83% in cash of arbitrage funds"); the IPS slide (C-12) has the sentence the page has; the debt
+  slide (C-16) says what its averages count; a scope whose only shares are an arbitrage fund's has no equity slide, now or after a plan; the slide picker names arbitrage funds where they are why there is
+  no overlap; "including the shares held by one hybrid fund" counts no arbitrage fund.
+- **The deck update's own sentences follow D530:** the card on the largest sector, its line on the card of the sizes, and the limit beside a sector above it say "of the shares held" where an arbitrage fund
+  is held, and give that share.
+- **A real book by hand,** from the vendor's rows: 10 Crore, 2 of it in two arbitrage funds, with 1.25 Crore moved from a large cap fund into one of them. Every figure is the slide's.
+
+| | Now | After the plan |
+| --- | --- | --- |
+| Shares; cash of arbitrage funds; the equity analytics, Crore | 4.7563; 1.3754; 6.1318 | 3.5063; 2.2518; 5.7581 |
+| Debt analytics, Crore | 3.8682 | 4.2419 |
+| Cash & Equivalents, of the equity analytics | 22.43% | 39.11% |
+| Large Cap: of the table; of the shares held (IPS, the strip) | 47.32%; 61.01% | 31.75%; 52.14% |
+| Bank: of the table; of the shares held | 20.32%; 26.20% | 14.88%; 24.44% |
+| ICICI Bank: of the table; of the shares held | 4.85%; 6.25% | 3.10%; 5.09% |
+| AAA; the largest issuer, of the debt | 47.71%; 7.47% | 43.51%; 6.82% |
+
+- **No change without an arbitrage fund, checked again on the join:** 20 books (hybrid funds, a fund of funds, a small and a large family, twelve varied ones), with a plan and without: every deck is equal to
+  the byte. In the workbooks and on the screens the sentence of D495 is the only difference.
+
 ## Not done here
 
-- **Lines in files that other changes in work hold**, written and tried out, to be merged together with this change and not after it: the Snapshot's card on the market caps names the cash beside
-  the three sizes; the IPS slide (C-12) has the sentence the page has; the debt slide (C-16) says what its averages count; a scope whose only shares are an arbitrage fund's has no equity slide
-  (without them C-15 shows one column of cash); the slide picker's reason names arbitrage funds where they are why there is no overlap; "including the shares held by 2 hybrid funds" no longer
-  counts an arbitrage fund among them.
+- **"What a 10% decline in equity prices means"** (Observations): the amount is worked on the products of the asset class Equity. An arbitrage fund the base file files under Equity counts in it with its
+  whole value, as before.
 - **The averages** of yield and duration count an arbitrage fund with its cash (his ruling of 17 Dec 2026). On the example they are 6.79% and 2.62 years; on the debt part alone they would be 6.81%
   and 2.67 years.
 - **The current dashboard**, by his scope. Two texts are shared with it and stay: the rule card on overlapping funds, whose note ("no holding of a fund expected to hold equity is without one") does

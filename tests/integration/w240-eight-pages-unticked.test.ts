@@ -131,10 +131,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // and the caption of Portfolio Holdings, by the same word on Taxation and, on family-a-fifty, by two SIFs counted as SIFs on the Performance Sheet (KI-599). A workbook moves by its
 // client sheets, Fund IRR and the Audit Log line on the deck. No printed figure of a row that stays differs; the contribution of a fund in several folios is its allocation times the XIRR
 // of its row (CR-0072, section 3), which moves one cell of the parity book family-a (cio-batch4-step2-pins.json) at the ninth decimal.
+// CR-0076 on the January join (W-321): the workbook digests below that moved are re-taken once from the joined head, in both zones: the sentence on how a hybrid fund is measured
+// (Overlap sheet) loses "or arbitrage" (D495). With the old sentence put back every digest of before stood, in both zones, so nothing else moved.
 const MAIN_DECKS = '9301a6b285c16235ca009493fb65cde6c250f078a5b43d8d4ccc32598ce17e9c';
 const MAIN_TWO = [
-  'pptx f5a3fef682a0d56433d430edb513eda3026ba9593d76d7540d91047eedd56844 xlsx 9ca7dd69fe6dd11f69e37efcbb4c727e5d1bddaa2167190bb3ce20f43bc1da34',
-  'pptx a4c026626fdaf47286af2ea5dcc697331703b565aea1c90a5ed3d0e80eb90f3f xlsx 5a25f8e21933da0c983381df7404d2713398c43a8f6ef3fa58466e7e4f254bce',
+  'pptx f5a3fef682a0d56433d430edb513eda3026ba9593d76d7540d91047eedd56844 xlsx c62aee15861ebd65bcfb927123cb030cb22e7754b881eb965e9870454910e16e',
+  'pptx a4c026626fdaf47286af2ea5dcc697331703b565aea1c90a5ed3d0e80eb90f3f xlsx 29fdf9872a48928991513811bf6f31d2b1bd1424e8466779745e334f37405b87',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
