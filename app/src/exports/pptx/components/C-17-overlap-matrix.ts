@@ -7,7 +7,7 @@
 // Equity funds only (CR-0038, the owner's client-ready deck: this replaces, for the deck alone, the hybrid rows of KI-402 and
 // D-025's rider; the screen's matrix still lists the hybrid funds ticked). The funds are numbered from 1 in the order shown, so a
 // number can differ from the screen's. A scope with fewer than two equity funds keeps every fund ticked, and the footnote says how a
-// hybrid fund is measured. Where more funds are ticked than one slide holds at the least type size (c17Capacity), the slide shows
+// hybrid fund is measured. Arbitrage funds are in no overlap (CR-0076); where one is held, the footnote says so once. Where more funds are ticked than one slide holds at the least type size (c17Capacity), the slide shows
 // the largest by value, always with the pair of the highest overlap, and the footnote gives the count of both.
 //
 // Heat fills: the cut-offs the owner ruled on 7 Dec 2026, "15 / 35 / 50 everywhere" (KI-401), read from views/overlap.ts and judged
@@ -197,6 +197,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     hybridsOut > 0 ? `${hybridsOut} hybrid ${hybridsOut === 1 ? 'fund is' : 'funds are'} not shown.` : null,
     ...(opts.post?.lead ?? []).map((x) => (x.includes(';') ? `${x.slice(0, x.indexOf(';'))}.` : x)),
     pick.hybrids && vm.hybridFundIndexes.length > 0 ? vm.measureNote : null,
+    vm.arbitrageNote ?? null,
     left > 0 ? `${left} other ${left === 1 ? 'holding has' : 'holdings have'} no company list and ${left === 1 ? 'is' : 'are'} not shown.` : null,
     uploadSentence(uploads, ['fund', 'funds']),
     listsDate(vm.asOn),

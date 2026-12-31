@@ -16,13 +16,14 @@ import type {
   EquityAmount, EquityTopShare, LookthroughAllocation, LookthroughBlock, LookthroughLine, LookthroughSeries, NotRankedWhy, ScopeLookthrough, RatingBucketLine,
 } from '../model/lookthrough.ts';
 import type {
-  AllocationVM, DebtVM, EquityVM, Figure, LtBlockVM, LtContributor, LtCoverage, LtCrLine, LtDebtAverage, LtExclusion, LtLeftOut, LtLeftOutVM, LtRow, LtTable, Note, RowFlag,
+  AllocationVM, DebtVM, EquityVM, Figure, LtArbitrage, LtBlockVM, LtContributor, LtCoverage, LtCrLine, LtDebtAverage, LtExclusion, LtLeftOut, LtLeftOutVM, LtRow, LtTable, Note, RowFlag,
 } from './lookthrough-vm.ts';
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
 import { uploadDateFromOf, type UploadDateFrom } from '../engine/lookthrough/client-uploads.ts'; // W-95: the source of a statement's date
 import { debtToAllocation, exclusionKind, seriesTotal } from '../engine/lookthrough/figures.ts';
-import { neverRankedLead, NO_COMPANY_LISTED } from '../engine/lookthrough/equity.ts';
+import { arbitrageCashLine } from '../engine/lookthrough/block.ts';
+import { neverRankedLead, NO_COMPANY_LISTED, ONLY_ARBITRAGE_LOOKED_THROUGH, ONLY_ARBITRAGE_SHARES } from '../engine/lookthrough/equity.ts';
 import { FUND_WEIGHT_REASON } from '../engine/overlap.ts';
 import { displayCount, displayMoney, displayNumber, displayPct, displayRounded, plainText, plural, scaleMoney, STATUS_PHRASE, unitName } from './format.ts';
 import { statusNoteId } from './notes.ts';
@@ -86,6 +87,27 @@ export const LT_NOTES = {
   debtVsAllocation: 'The debt look-through shows the debt and cash the source lists for each scheme, before the floor of arbitrage schemes; the allocation\'s Debt and cash line differs from it: lower by the floor of arbitrage schemes, higher by the equity of arbitrage schemes hedged by the arbitrage flag (by category or by name).',
   /** W-32 (review V-23 F5): what "Stock positions" counts: the live page's count, kept as is (E-35, "Total vs distinct companies"). */
   positions: 'Stock positions count each company line of each holding, as the live page does (parity row E-35, kept as is): a scheme two clients hold counts twice, and so does a company in two schemes. Different companies counts each company once.',
+} as const;
+
+/**
+ * CR-0076 (D490, D506; the owner's words of 30 Dec 2026): the words of a scope with an arbitrage fund counted in its two parts, its hedged
+ * shares and its cash as cash and the rest as debt (engine/lookthrough/arbitrage.ts). `note` is said once, small, under the equity split.
+ * `mix` to `positions` stand for the words of the same name above, which are not true of a base that holds the cash of such a fund. A
+ * scope without one prints none of them.
+ */
+export const LT_ARBITRAGE = {
+  note: 'Arbitrage funds: their hedged shares and cash are shown as cash; the rest is in debt.',
+  ofWhich: 'of which cash in arbitrage funds',
+  /** The same amount beside the equity, in the workbook. */
+  cashRow: 'Cash in arbitrage funds (their hedged shares and their cash)',
+  mix: 'shares of the gross equity looked through and the cash of arbitrage funds',
+  contributors: 'Share of the gross equity looked through and the cash of arbitrage funds',
+  basisGross: 'Market-cap, sector and company shares are of the gross equity, the shares held, and the cash of arbitrage funds; the allocation uses net equity.',
+  q50: 'Hedged equity is the short futures and sold options the vendor lists. Arbitrage funds are in none of these figures: they have no net equity.',
+  q50Beside: 'Hedged equity is the short futures and sold options the vendor lists, else the whole equity of an arbitrage scheme counted as held. The other arbitrage funds are in none of these figures: they have no net equity.',
+  positions: 'The shares of arbitrage funds are not counted: they are shown as cash.',
+  average: 'An arbitrage fund counts in this average with its debt and its cash together.',
+  added: 'Added: cash in arbitrage funds (their hedged shares and their cash)',
 } as const;
 
 /** W-32 (review V-23 F5): the words before the count of stock positions. */
@@ -181,6 +203,8 @@ export const LT_DECK_LEADS: ReadonlyArray<readonly [string, string]> = [
 export function deckScopeReason(reason: string): string {
   const exact = LT_DECK_REASONS[reason];
   if (exact !== undefined) return exact;
+  // CR-0076: here and not in the list, which the current page's bundle carries
+  if (reason === ONLY_ARBITRAGE_SHARES || reason === ONLY_ARBITRAGE_LOOKED_THROUGH) return reason.replace('of the scope', 'of the portfolio');
   for (const [engine, deck] of LT_DECK_LEADS) if (reason.startsWith(engine)) return `${deck}${deckScopeReason(reason.slice(engine.length))}`;
   const { head, mid } = FUND_WEIGHT_REASON;
   const at = reason.startsWith(head) ? reason.indexOf(mid, head.length) : -1;
@@ -317,6 +341,17 @@ function netBelowZeroNote(ctx: Ctx, ids: readonly HoldingId[]): string[] {
 function floorNote(ctx: Ctx, ids: readonly HoldingId[]): string[] {
   return ids.length === 0 ? [] : [note(ctx, 'lt-arbitrage-floor', LT_NOTES.floor)];
 }
+
+/** CR-0076: what a block says of the scope's arbitrage funds; undefined for nothing. The engine names the funds and the reasons
+ * (arbitrage.ts); the rule is said where the equity look-through has its line of cash. */
+function arbitrageOf(ctx: Ctx, scope: ScopeLookthrough): LtArbitrage | undefined {
+  const held = scope.arbitrage?.notSplit ?? [];
+  const note = arbitrageCashLine(scope.equity) !== null ? LT_ARBITRAGE.note : null;
+  const asHeld = held.length > 0 ? `Arbitrage funds counted as held: ${held.map((x) => `${ctx.label(x.holdingId, null)} (${x.reason})`).join('; ')}.` : null;
+  return note === null && asHeld === null ? undefined : { note, asHeld };
+}
+/** The note of the hedged equity (Q-50) by the scope's arbitrage funds. */
+const hedgedNote = (a: LtArbitrage | undefined): string => (!a?.note ? LT_NOTES.q50 : a.asHeld === null ? LT_ARBITRAGE.q50 : LT_ARBITRAGE.q50Beside);
 
 function context(o: LookthroughViewOptions, scope?: ScopeLookthrough): Ctx {
   const ctx: Ctx = {
@@ -462,13 +497,15 @@ export function lookthroughTable(s: LookthroughSeries, exposure: Value<number>, 
 /** W-29b (review B2): what the market cap, sector and company shares are shares of. */
 export const LT_MIX_SHARE_OF = 'shares of the gross equity looked through';
 
-/** The sentence beside the mix tables, worded from the engine's coverage (`by`): whole, or the part, by value or by number. */
-function mixText(c: LtCoverage, cov: number | null, deck = false): string {
+/** The sentence beside the mix tables, worded from the engine's coverage (`by`): whole, or the part, by value or by number. `cash`: the
+ * cash of arbitrage funds is in the base (CR-0076). */
+function mixText(c: LtCoverage, cov: number | null, deck = false, cash = false): string {
+  const and = cash ? ' and the cash of arbitrage funds' : '';
   if (c.share.value.kind === 'missing') return `No share: ${c.text.charAt(0).toLowerCase()}${c.text.slice(1)}.`;
   const how = c.by === 'holdings' ? `${c.text} by number of holdings (a holding has a negative value)` : `${c.text} by market value`;
-  if (cov !== null && cov >= 1) return `Shares of the gross equity looked through; every holding that belongs to the equity look-through is in it: coverage ${how}.`;
+  if (cov !== null && cov >= 1) return `Shares of the gross equity looked through${and}; every holding that belongs to the equity look-through is in it: coverage ${how}.`;
   /* W-163 (D189 U8): on a client slide "portfolio" for "scope" */
-  return `Shares of the gross equity that could be looked through, not of the ${deck ? 'portfolio' : 'scope'}'s whole equity: coverage ${how}. p marks these shares.`;
+  return `Shares of the gross equity that could be looked through${and}, not of the ${deck ? 'portfolio' : 'scope'}'s whole equity: coverage ${how}. p marks these shares.`;
 }
 
 /** W-42 (item 2): what each kind of line left out of the ranking is, and its standing: the owner's ruling of 4 Dec 2026 ("Never
@@ -566,20 +603,27 @@ function topTenOf(scope: ScopeLookthrough, o: LookthroughViewOptions): EquityVM[
   return { figure, count: t.n, notes: notesOf(ctx) };
 }
 
+/** CR-0076: the same scope with the shares alone as its equity look-through; null where its equity has no cash of arbitrage funds. */
+function scopeOnShares({ arbitrage, ...scope }: ScopeLookthrough): ScopeLookthrough | null {
+  return arbitrage?.sharesAlone ? { ...scope, equity: arbitrage.sharesAlone } : null;
+}
+
 /** The equity look-through of one scope. */
 export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): EquityVM {
+  const alone = scopeOnShares(scope);
   const ctx = context(o, scope);
   const e = scope.equity;
   const base = block(ctx, 'equity', e);
+  const arbitrage = arbitrageOf(ctx, scope), cash = !!arbitrage?.note; // CR-0076
   const whole = note(ctx, 'lt-default-whole', LT_NOTES.whole);
-  const q50 = note(ctx, 'lt-default-q50', LT_NOTES.q50);
+  const q50 = note(ctx, 'lt-default-q50', hedgedNote(arbitrage));
   const eff = (id: string, label: string, a: EquityAmount, flags: RowFlag[], extra: string[]): LtRow =>
     row(ctx, `lt.equity.effective.${id}`, label, 'component', a.cr, a.pctOfCmv, flags, extra);
   const net = e.effective.net;
   const a = scope.allocation;
   const netFlags: RowFlag[] = ['default', ...(a.netBelowZero.length > 0 ? ['net-below-zero' as const] : [])];
   const netNotes = [whole, q50, ...netBelowZeroNote(ctx, a.netBelowZero), ...floorNote(ctx, a.arbitrageFloor.holdingIds)];
-  const basis = note(ctx, 'lt-basis-gross', LT_NOTES.basisGross);
+  const basis = note(ctx, 'lt-basis-gross', cash ? LT_ARBITRAGE.basisGross : LT_NOTES.basisGross);
   const floored = a.arbitrageFloor.holdingIds.length > 0;
   const hedgedFloor = floored ? [note(ctx, 'lt-hedged-floor', LT_NOTES.hedgedFloor)] : [];
   /* W-29b (review B2): the mix tables are shares of the equity looked through; below whole coverage they carry the p mark */
@@ -592,15 +636,19 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
   ];
   /* W-29b (review F1): the engine's reasons for the dashes of the headline, to print beside it */
   const whyIds = [...new Set(effective.flatMap((r) => [...r.cr.notes, ...r.pct.notes]).filter((id) => id.startsWith('lt-why-')))];
+  const positions = ctx.deck ? LT_DECK.positions : LT_NOTES.positions;
   return {
     unit: o.unit,
     ...base,
+    ...(cash ? { contributorsShareOf: LT_ARBITRAGE.contributors } : {}),
     effective,
     why: whyIds.map((id) => ctx.notes.get(id)!),
     asOn: asOnHeading(base.contributors),
     ...uploadNotesOf(base.contributors), // W-63b F1; W-81: the sentence follows the marks (a typed date or none)
     basisNote: basis,
-    mix: { shareOf: LT_MIX_SHARE_OF, text: mixText(base.coverage, cov, ctx.deck) },
+    mix: { shareOf: cash ? LT_ARBITRAGE.mix : LT_MIX_SHARE_OF, text: mixText(base.coverage, cov, ctx.deck, cash) },
+    ...(arbitrage ? { arbitrage } : {}),
+    ...(alone ? { shares: equityVM(alone, o) } : {}),
     marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true, cov),
     sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true, cov),
     /* W-39 (review V-34b FU2): the engine's observation figure itself (equity.ts topOf: catch-all lines and lines of 0 or below
@@ -619,7 +667,7 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
       .map((l) => [`lt.equity.companies.${l.key}`, e.companyMarketCap[l.key]!])),
     positions: {
       label: LT_POSITIONS_LABEL,
-      total: fig(ctx, 'lt.equity.positions.total', e.positions.total, 'count', [note(ctx, 'lt-positions', ctx.deck ? LT_DECK.positions : LT_NOTES.positions)]),
+      total: fig(ctx, 'lt.equity.positions.total', e.positions.total, 'count', [note(ctx, 'lt-positions', cash ? `${positions} ${LT_ARBITRAGE.positions}` : positions)]),
       unique: fig(ctx, 'lt.equity.positions.unique', e.positions.unique, 'count'),
       byName: fig(ctx, 'lt.equity.positions.byName', e.positions.byName, 'count'),
     },
@@ -632,6 +680,7 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
   const ctx = context(o, scope);
   const d = scope.debt;
   const base = block(ctx, 'debt', d);
+  const arbitrage = arbitrageOf(ctx, scope), split = new Set((scope.arbitrage?.funds ?? []).map((f) => f.holdingId)); // CR-0076
   const bk = d.buckets;
   // W-115b: on the client deck neither note is printed (D27e; D27f SETTLED)
   const q46 = bk.map.approved === null && !ctx.deck ? [note(ctx, 'lt-default-q46', LT_NOTES.q46)] : [];
@@ -646,8 +695,9 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
   if (bk.unmapped) lines.push({ key: 'unmapped', label: 'Rating label not in the map', kind: 'component', cr: bk.unmapped.cr, pct: bk.unmapped.pct });
   if (bk.notRated) lines.push({ key: 'not-rated', label: 'No rating line in the source', kind: 'not-itemised', cr: bk.notRated.cr, pct: bk.notRated.pct });
   const rows = d.exposure.kind === 'value' ? lines.map((l) => row(ctx, `lt.debt.buckets.${l.key}`, l.label, l.kind, l.cr, l.pct, flags, q46)) : [];
-  /* W-32: the owner's rulings of 3 Dec 2026 on a hybrid scheme's debt and cash, said where a hybrid record adds to the debt */
-  const hybridCash = base.contributors.some((c) => c.provider === 'hybrid-vendor') ? [note(ctx, 'lt-debt-hybrid-cash', ctx.deck ? LT_DECK.hybridCash : LT_DEBT_RECONCILE.hybridCash)] : [];
+  /* W-32: the owner's rulings of 3 Dec 2026 on a hybrid scheme's debt and cash, said where a hybrid record adds to the debt. CR-0076: an
+     arbitrage fund counted in its two parts adds no cash */
+  const hybridCash = base.contributors.some((c) => c.provider === 'hybrid-vendor' && !split.has(c.holdingId)) ? [note(ctx, 'lt-debt-hybrid-cash', ctx.deck ? LT_DECK.hybridCash : LT_DEBT_RECONCILE.hybridCash)] : [];
   /* W-32: each weighted figure states its coverage and the basis of its weights; a partial figure carries the p mark (fig) */
   const avg = (id: string, a: DebtLookthrough['ytm'], kind: Kind): LtDebtAverage => {
     /* W-33 (review V-26 F1): a fund with the figure that the debt look-through leaves out makes the figure partial too: the
@@ -673,7 +723,7 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
       /* W-37 (review V-28 F5): "of it" named, so that it cannot be read as the yield */
       ? ` Of ${baseWords}, ${fig(ctx, `lt.debt.${id}.outside`, a.outside.cr, 'money').display.text} ${unitName(ctx.unit)} is in funds the debt look-through leaves out (${a.outside.holdingIds.map((h) => ctx.label(h, null)).join('; ')}): ${fig(ctx, `lt.debt.${id}.lookedThrough`, lt, 'ratio').display.text} of ${baseWords} is looked through, so the figure is partial (p).`
       : '';
-    return { figure, label: debtAverageLabel(id === 'ytm' ? 'Yield to maturity' : 'Modified duration', a.hybridIncluded > 0), text, base: baseFig, basis: `${ctx.deck ? LT_DEBT_AVERAGE_BASIS_DECK : LT_DEBT_AVERAGE_BASIS} ${text} ${verb} the figure${part}.${rest}${out}` };
+    return { figure, label: debtAverageLabel(id === 'ytm' ? 'Yield to maturity' : 'Modified duration', a.hybridIncluded > 0), text, base: baseFig, basis: `${ctx.deck ? LT_DEBT_AVERAGE_BASIS_DECK : LT_DEBT_AVERAGE_BASIS} ${text} ${verb} the figure${part}.${rest}${out}${arbitrage?.note && a.hybridIncluded > 0 ? ` ${LT_ARBITRAGE.average}` : ''}` };
   };
   /* CR-0040 (item 4) */
   const direct = d.issuerBase.directBonds;
@@ -683,6 +733,7 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
   return {
     unit: o.unit,
     ...base,
+    ...(arbitrage ? { arbitrage } : {}),
     exposure: { ...base.exposure, notes: [...base.exposure.notes, ...hybridCash] },
     buckets: { dimension: 'rating-group', basis: 'debt-exposure', rows, total: rows.length > 0 ? totalRow(ctx, 'lt.debt.buckets.total', lines, d.exposure, q46) : null, foldNote: null, foldedRows: [] },
     bucketsOfCredit: d.exposure.kind === 'value' ? bk.buckets.map((l) => row(ctx, `lt.debt.bucketsOfCredit.${l.id}`, l.label, 'component', l.cr, l.pctOfCredit, flags, q46)) : [],
@@ -735,6 +786,12 @@ export const LT_DEBT_RECONCILE = {
   flag: 'The equity of an arbitrage scheme whose vendor rows list no futures legs counts inside debt and cash: it is taken as hedged whole, net equity 0.',
 } as const;
 
+/** CR-0076: the sentence where the debt look-through leaves the cash of arbitrage funds out; `held`: a fund counted as held is beside them,
+ * with the floor or the flag of the rulings of 3 and 4 Dec 2026. */
+const reconcileWithCash = (held: boolean): string => 'Both figures are shown. The debt look-through is the debt and cash the source lists for each scheme (net of negative cash where the vendor\'s rows give it), an arbitrage fund without its cash; '
+  + `the allocation's Debt and cash line is that with the cash of arbitrage funds added (their hedged shares and their cash)${held ? ', less the floor of arbitrage schemes and with the equity of arbitrage schemes hedged by the arbitrage flag (by category or by name) added' : ''}. `
+  + 'The lines between them are the engine\'s figures and add up from one to the other.';
+
 function vsAllocationOf(ctx: Ctx, exposure: Value<number>, al: LookthroughAllocation): DebtVM['vsAllocation'] {
   const r = debtToAllocation(exposure, al);
   const k = 'lt.debt.vsAllocation';
@@ -742,6 +799,8 @@ function vsAllocationOf(ctx: Ctx, exposure: Value<number>, al: LookthroughAlloca
   const between: LtCrLine[] = [];
   if (nonZero(r.floor)) between.push({ key: `${k}.floor`, label: 'Taken off: the floor of arbitrage schemes at net equity 0', cr: fig(ctx, `${k}.floor.cr`, r.floor, 'money', floorNote(ctx, al.arbitrageFloor.holdingIds)) });
   if (nonZero(r.flag)) between.push({ key: `${k}.flag`, label: 'Added: equity of arbitrage schemes hedged by the arbitrage flag (by category or by name), no futures legs listed', cr: fig(ctx, `${k}.flag.cr`, r.flag, 'money', [note(ctx, 'lt-debt-flag', LT_DEBT_RECONCILE.flag)]) });
+  const cash = r.cash !== undefined && nonZero(r.cash) ? r.cash : null; // CR-0076
+  if (cash) between.push({ key: `${k}.cash`, label: LT_ARBITRAGE.added, cr: fig(ctx, `${k}.cash.cr`, cash, 'money') });
   if (nonZero(r.other)) between.push({ key: `${k}.other`, label: 'Added: debt and cash of holdings outside the debt look-through (a value of zero or below)', cr: fig(ctx, `${k}.other.cr`, r.other, 'money') });
   const same = between.length === 0;
   /* W-33 (review V-26 F3): the lines are rounded one by one; when the printed lines do not add up to the printed line (a
@@ -753,6 +812,7 @@ function vsAllocationOf(ctx: Ctx, exposure: Value<number>, al: LookthroughAlloca
   let sum = printed(r.exposure);
   if (nonZero(r.floor)) sum -= printed(r.floor);
   if (nonZero(r.flag)) sum += printed(r.flag);
+  if (cash) sum += printed(cash);
   if (nonZero(r.other)) sum += printed(r.other);
   const lineP = printed(r.line);
   const rounding = Number.isFinite(sum) && Number.isFinite(lineP) && displayRounded(sum) !== lineP;
@@ -760,11 +820,11 @@ function vsAllocationOf(ctx: Ctx, exposure: Value<number>, al: LookthroughAlloca
   return {
     rounding: rounding ? LT_NOTES.rounding : null,
     lines: [
-      { key: `${k}.exposure`, label: 'Debt look-through: the debt and cash the source lists', cr: fig(ctx, `${k}.exposure.cr`, r.exposure, 'money') },
+      { key: `${k}.exposure`, label: `Debt look-through: the debt and cash the source lists${cash ? ', without the cash of arbitrage funds' : ''}`, cr: fig(ctx, `${k}.exposure.cr`, r.exposure, 'money') },
       ...between,
       { key: `${k}.line`, label: 'Debt and cash in the market value split (the allocation)', cr: fig(ctx, `${k}.line.cr`, r.line, 'money', lineNotes) },
     ],
-    text: same ? LT_DEBT_RECONCILE.same : LT_DEBT_RECONCILE.differ,
+    text: same ? LT_DEBT_RECONCILE.same : cash ? reconcileWithCash(nonZero(r.floor) || nonZero(r.flag)) : LT_DEBT_RECONCILE.differ,
     same,
   };
 }
@@ -775,7 +835,8 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
   const ctx = context(o, scope);
   const a = scope.allocation;
   const names = (ids: readonly HoldingId[]): string => ids.map((id) => ctx.label(id, null)).join('; ');
-  const q50 = note(ctx, 'lt-default-q50', LT_NOTES.q50);
+  const arbitrage = arbitrageOf(ctx, scope); // CR-0076
+  const q50 = note(ctx, 'lt-default-q50', hedgedNote(arbitrage));
   const excessNotes: string[] = [];
   const excessFlags: RowFlag[] = [];
   if (a.excess.holdingIds.length > 0) {
@@ -794,10 +855,12 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
     : [];
   const r = (id: string, label: string, x: EquityAmount, flags: RowFlag[] = [], extra: string[] = []): LtRow =>
     row(ctx, `lt.allocation.${id}`, label, 'allocation', x.cr, x.pctOfCmv, [...flags, ...excessFlags.filter((f) => !flags.includes(f))], [...extra, ...excessNotes]);
+  /* CR-0076 (D506): the line itself is as it was; what the owner's rule calls cash is named under it, and is in no sum of the lines */
+  const ofWhich: LtRow | null = a.arbitrageCash && !(a.arbitrageCash.cr.kind === 'value' && a.arbitrageCash.cr.v === 0) ? { ...r('arbitrageCash', LT_ARBITRAGE.ofWhich, a.arbitrageCash), kind: 'of-which' } : null;
   const rows = [
     r('netEquity', 'Equity, net', a.netEquity, netFlags, netNotes),
     /* W-42, W-52: the floor's offset and which schemes count as arbitrage are the owner's rulings of 4 Dec 2026; the line rests on a default only for the flag (Q-50) */
-    r('debt', 'Debt and cash', a.debt, a.flagHedged.holdingIds.length > 0 ? ['default'] : [], [...debtNotes, ...floorNote(ctx, a.arbitrageFloor.holdingIds)]),
+    { ...r('debt', 'Debt and cash', a.debt, a.flagHedged.holdingIds.length > 0 ? ['default'] : [], [...debtNotes, ...floorNote(ctx, a.arbitrageFloor.holdingIds)]), ...(ofWhich ? { ofWhich } : {}) },
     r('otherDerivatives', 'Other derivatives (swaps and others)', a.otherDerivatives),
     r('notLookedThrough', 'Not looked through', a.notLookedThrough),
     ...(a.excess.holdingIds.length > 0 ? [r('excess', 'Counted above the value held', a.excess)] : []),

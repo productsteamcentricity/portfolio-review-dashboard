@@ -1,4 +1,4 @@
-// covers: E-83 E-40 KI-030 KI-401 KI-402 M4
+// covers: E-83 E-40 KI-030 KI-401 KI-402 M4 CR-0076
 // The Overlap sheet (app/src/exports/xlsx/sheets/overlap.ts, architecture §14 sheet 9): the numbered fund list, then every
 // pair of the engine in its order (Fund A, Fund B, Overlap %, common companies, the screen's colour band in its legend's
 // words, W-85), no merged cells; band edges 14.99 / 15.00 / 34.99 / 35.00 / 49.99 / 50.00; the funds without a company list
@@ -12,7 +12,7 @@ import type { OverlapFund, OverlapPair, OverlapResult, ReviewLookthrough } from 
 import type { HoldingId } from '../../../app/src/model/ids.ts';
 import type { Value } from '../../../app/src/model/value.ts';
 import { OVERLAP_HEADERS as H, overlapSheet, INDEX_OVERLAP_NOT_COMPUTED } from '../../../app/src/exports/xlsx/sheets/overlap.ts';
-import { HEAT_BAND_FROM_PCT, OVERLAP_MEASURE_NOTE, heatBand, heatBandLabel } from '../../../app/src/views/overlap.ts';
+import { HEAT_BAND_FROM_PCT, OVERLAP_ARBITRAGE_NOTE, OVERLAP_MEASURE_NOTE, heatBand, heatBandLabel } from '../../../app/src/views/overlap.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { sample } from './analytics-sample.ts';
 import { SCOPE_NOTE } from '../../../app/src/exports/xlsx/sheets/equity-analytics.ts';
@@ -122,6 +122,21 @@ test('a pair without a figure, the funds without a company list and an unavailab
   const u = rowsOf(su, 'Note').find((r) => cell(su, r, H.status) === STATUS.NOT_APPLICABLE)!;
   assert.ok(String(cell(su, u, H.note)).includes('The scope holds fewer than two funds with equity'));
   assert.equal(rowsOf(su, 'Pair').length, 0);
+});
+
+test('CR-0076: an arbitrage fund held is a "Left out" row with the owner\'s reason, not a fund without a company list; no such row without one', () => {
+  const [a, b] = [S.review.holdings[3]!.id, S.review.holdings[4]!.id];
+  const o: OverlapResult = {
+    funds: [0, 1].map(fund), pairs: [pair(0, 1, 20)], unavailable: null,
+    notCovered: [{ holdingId: a, code: 'arbitrage-fund', reason: 'Arbitrage fund: left out of the overlap by rule', cmv: v(4, 'cr') },
+      { holdingId: b, code: 'scheme-not-in-analytics', reason: 'The scheme is not in the analytics file of its asset class', cmv: v(5, 'cr') }],
+  };
+  const sh = overlapSheet({ result: withOverlap(o), error: null }, S.label);
+  const out = rowsOf(sh, 'Left out');
+  assert.deepEqual(out.map((r) => [cell(sh, r, H.fundA), cell(sh, r, H.cr), cell(sh, r, H.pct), cell(sh, r, H.note)]), [[S.label(a), 4, null, 'Arbitrage funds are left out: their shares are counted as cash. Not in the pairs, and not at 0% overlap.']]);
+  assert.deepEqual(rowsOf(sh, 'Not covered').map((r) => cell(sh, r, H.fundA)), [S.label(b)]);
+  assert.equal(OVERLAP_ARBITRAGE_NOTE, 'Arbitrage funds are left out: their shares are counted as cash.');
+  assert.equal(rowsOf(overlapSheet({ result: withOverlap({ ...o, notCovered: o.notCovered.slice(1) }), error: null }, S.label), 'Left out').length, 0);
 });
 
 test('F1: the first row names the scope (Family) and that the family only is a house default', () => {

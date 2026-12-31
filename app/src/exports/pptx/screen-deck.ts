@@ -69,6 +69,7 @@ import { debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookt
 import { buildOverlapVM } from '../../views/overlap.ts';
 import { buildAmcVM } from '../../views/amc.ts';
 import { selectOverlap, tickedFunds } from '../../engine/overlap.ts';
+import { sharesOf } from '../../engine/lookthrough/block.ts'; // CR-0076
 import type { HoldingLookthrough, ScopeLookthrough } from '../../model/lookthrough.ts';
 import { buildHoldingsVM, CLIENT_NEGATIVE_TOTAL_NOTE } from '../../views/holdings.ts';
 import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, type DeckObservations, deckPerformanceVM, deckQuantsVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
@@ -123,12 +124,15 @@ const afterThePlan = (t: string | null): string | null => (t === null ? null : `
 export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthrough'> & Partial<Pick<DeckInputs, 'cio'>>, ids: readonly string[]): PlanOnDeck[] {
   const after = inp.scenario?.after, P = inp.scenario?.aiAnalyst;
   const held = new Set<string>(inp.review.holdings.map((h) => h.id));
-  const sectors = (x: ScopeLookthrough | null | undefined): Map<string, number> => new Map((x?.equity.sectors.lines ?? []).flatMap((l) => (l.pct.kind === 'value' ? [[l.label.trim().toLowerCase(), l.pct.v] as const] : [])));
-  const now = sectors(after?.curScope ?? (inp.lookthrough ? deckLookthroughOf(inp, 'family') : null)), then = sectors(after?.postScope);
+  const sectors = (x: ScopeLookthrough | null | undefined): Map<string, number> => new Map(((x ? sharesOf(x) : null)?.sectors.lines ?? []).flatMap((l) => (l.pct.kind === 'value' ? [[l.label.trim().toLowerCase(), l.pct.v] as const] : [])));
+  const cur = after?.curScope ?? (inp.lookthrough ? deckLookthroughOf(inp, 'family') : null), now = sectors(cur), then = sectors(after?.postScope);
+  /* CR-0076: the shares of an arbitrage fund counted by its two parts are cash: a plan that adds to one leans to no sector, and the sectors
+     are compared on the shares alone (D527) */
+  const asCash = new Set<string>([cur, after?.postScope].flatMap((x) => x?.arbitrage?.funds ?? []).map((f) => f.holdingId));
   /** Whether one of the holdings a plan adds to has more of the sector, inside its equity, than the equity of the portfolio. */
   const heavier = (records: readonly HoldingLookthrough[], added: ReadonlySet<string>): Shift['leansTo'] => (sector) => {
     const key = sector.trim().toLowerCase(), own = now.get(key);
-    return own !== undefined && records.some((r) => added.has(r.holdingId) && (r.equity?.weightPct ?? 0) > 0 && (r.equity!.sectors.find((w) => w.label.trim().toLowerCase() === key)?.pct ?? 0) > own);
+    return own !== undefined && records.some((r) => added.has(r.holdingId) && !asCash.has(r.holdingId) && (r.equity?.weightPct ?? 0) > 0 && (r.equity!.sectors.find((w) => w.label.trim().toLowerCase() === key)?.pct ?? 0) > own);
   };
   const shift = (): Shift => {
     const cmv = (h: Holding | undefined): number => (h && h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0);
@@ -551,7 +555,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // the coverage of the equity its sentences read (the sectors, the companies): the Snapshot's note
       const x44 = deckLookthroughOf(inp, plan.scope.key);
       const eq44 = x44 ? equityVM(x44, screenLookthroughOptions(inp)) : null;
-      const part = eq44 !== null && eq44.topTen.figure.display.marker !== null && page.bullets.some((b) => /\bequity\b/.test(b.text)) ? PART_KNOWN : null;
+      const part = eq44 !== null && eq44.topTen.figure.display.marker !== null && page.bullets.some((b) => (eq44.shares ? /\b(?:equity|shares held)\b/ : /\bequity\b/).test(b.text)) ? PART_KNOWN : null; // CR-0076 (D530)
       const says = (re: RegExp): boolean => page.bullets.some((b) => re.test(b.text));
       const uncounted = 'why' in r ? [] : leftOutNotes(r.facts, { net: says(/Including the shares held by/), ranges: says(/Counting what the hybrid funds hold|look-through shows debt|% (?:before hedges, )?against a range of/) });
       return c44Renderer(page, asOnText, cambria, cioUpload(), footLabel, [...uncounted, ...(part ? [part] : [])])(pptx, slide, ctx); // W-205 round 3: W-74c's line

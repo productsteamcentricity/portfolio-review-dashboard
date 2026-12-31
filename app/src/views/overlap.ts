@@ -9,16 +9,19 @@
 //
 // W-85: the colour bands cut at 15%, 35% and 50% (the owner's ruling of 7 Dec 2026, "15 / 35 / 50 everywhere", KI-401),
 // judged by one function (overlapHeatBandOf) that the screen, slide C-17 and the Overlap sheet all call. When a hybrid fund is
-// in the overlap shown, a note names it (hybridFundsNote). The one sentence that says how a hybrid or arbitrage fund is
+// in the overlap shown, a note names it (hybridFundsNote). The one sentence that says how a hybrid fund is
 // measured (OVERLAP_MEASURE_NOTE) is the owner's own, his ruling of Dec 2026 (KI-402), merging two older sentences; the
 // words "This applies to:" and the naming of the funds are a default awaiting the owner.
+//
+// CR-0076 (D491): arbitrage funds are in no overlap ("Leave them out", the owner, 30 Dec 2026). They are in no matrix, no pair and no
+// chip, and not among the funds without a company list; where one is held, one sentence says so (OVERLAP_ARBITRAGE_NOTE).
 
 import type { Holding } from '../model/holding.ts';
 import type { ClientId, DistributorId, HoldingId } from '../model/ids.ts';
 import type { OverlapFund, OverlapPair, OverlapResult, OverlapSelection } from '../model/lookthrough.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import type { Value } from '../model/value.ts';
-import { SAME_PORTFOLIO_PCT } from '../engine/overlap.ts';
+import { SAME_PORTFOLIO_PCT, withoutCompanyList } from '../engine/overlap.ts';
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
 import { STATUS_PHRASE, displayCount, displayPct, displayRounded, plainText, plural } from './format.ts';
@@ -55,10 +58,15 @@ export const PAIRS_LIST_MAX = 200;
  * (ui/components/overlap-matrix.tsx) and, at a client or adviser scope, by the workbook's Overlap sheet (W-118b2 fix 1). */
 export const OVERLAP_SCOPE_NOTE = 'The scope picks the funds it holds; each overlap is of the two whole funds\' portfolios and is not re-based to the scope.';
 
-/** W-98 (KI-402): how a hybrid or arbitrage fund is measured, one sentence: the owner's ruling "Merge into one" (Dec 2026),
+/** W-98 (KI-402): how a hybrid fund is measured, one sentence: the owner's ruling "Merge into one" (Dec 2026),
  * his words as shown with that option; it replaces the two older sentences (W-37's gross measure and W-85's whole fund). The
- * measure itself is the engine's, not changed. */
-export const OVERLAP_MEASURE_NOTE = 'A hybrid or arbitrage fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".';
+ * measure itself is the engine's, not changed. CR-0076 (D491): without his words "or arbitrage", which are true of no fund any more. */
+export const OVERLAP_MEASURE_NOTE = 'A hybrid fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".';
+
+/** CR-0076 (D491): said once, only where an arbitrage fund is held. */
+export const OVERLAP_ARBITRAGE_NOTE = 'Arbitrage funds are left out: their shares are counted as cash.';
+/** CR-0076: the date sentence where the arbitrage funds are the only funds with a company list: none of them is compared. */
+const NONE_COMPARED = 'No fund is compared here, so there is no data date to show.';
 
 const pctText = (v: number, method: string): string => displayPct({ kind: 'value', v, unit: 'pct', prov: { sources: [], method } }).text;
 const countText = (n: number): string => displayCount({ kind: 'value', v: n, unit: 'count', prov: { sources: [], method: 'a count' } }).text;
@@ -125,8 +133,8 @@ export function heatBand(x: Value<number>, commonCompanies: number | null): Heat
 /**
  * W-85, W-98: the list of the hybrid funds ("This applies to: n. label; ...", numbered as in the matrix) that follows the
  * measure sentence (OVERLAP_MEASURE_NOTE), or null when none is named. The
- * words "This applies to:" and the naming of the funds are a DEFAULT AWAITING THE OWNER (W-85 owner question 5); an arbitrage
- * fund is named because the look-through routes it as hybrid (owner question 3). The engine's flag is read as given
+ * words "This applies to:" and the naming of the funds are a DEFAULT AWAITING THE OWNER (W-85 owner question 5). (An arbitrage
+ * fund, which the look-through routes as hybrid, is in no overlap: CR-0076.) The engine's flag is read as given
  * (`hybrid === true`); a fund is never named on a guess.
  */
 export function hybridFundsNote(named: ReadonlyArray<{ number: number; label: string }>): string | null {
@@ -235,7 +243,9 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
     figure: makeFigure(notes, unit, `overlap.pair.${p.a}.${p.b}.pct`, p.pct, 'pct'), heat: heatBand(p.pct, p.commonCompanies), commonCompanies: p.commonCompanies,
   }));
 
-  const notCovered: OverlapNotCoveredVM[] = result.notCovered.map((e) => ({
+  /* CR-0076: an arbitrage fund is not among the funds without a company list: it is left out by rule, which one sentence says */
+  const without = withoutCompanyList(result.notCovered), leftOut = without.length < result.notCovered.length;
+  const notCovered: OverlapNotCoveredVM[] = without.map((e) => ({
     key: `overlap.notcovered.${e.holdingId}`, holdingId: e.holdingId, label: held.has(e.holdingId) ? plainText(held.get(e.holdingId)!.instrumentName) : 'A fund held',
     cmv: makeFigure(notes, unit, `overlap.notcovered.${e.holdingId}.cmv`, e.cmv, 'money', [notCoveredNote(notes)]), reason: plainText(e.reason),
   }));
@@ -258,7 +268,7 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
   return {
     meta: { unit, thresholdPct: selection.thresholdPct, thresholdText },
     // W-260: the funds of the matrix, once it is drawn: a fund left unticked is not dated under it
-    asOn: asOnSentence(rows.length >= 2 ? rows.map((i) => result.funds[i]!) : result.funds, labels),
+    asOn: leftOut && result.funds.length === 0 ? NONE_COMPARED : asOnSentence(rows.length >= 2 ? rows.map((i) => result.funds[i]!) : result.funds, labels),
     measureNote: OVERLAP_MEASURE_NOTE,
     hybridNote,
     hybridFundIndexes,
@@ -271,6 +281,7 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
     chips: chipsOf(result.funds, held, selected),
     legend: HEAT_LEGEND.map((e) => ({ ...e })),
     notCovered,
+    ...(leftOut ? { arbitrageNote: OVERLAP_ARBITRAGE_NOTE } : {}),
     unavailable,
     notes: notes.list(),
   };

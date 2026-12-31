@@ -11,6 +11,9 @@
 // without a company list is never shown at 0%: it is not in the matrix, and OverlapResult.notCovered (overlapNotCovered())
 // lists it with its reason.
 //
+// CR-0076 (D491): an arbitrage fund is in no overlap, with a company list or without ("Leave them out", the owner, 30 Dec 2026): its
+// shares are hedged and count as cash. notCovered lists it under its own code; withoutCompanyList() is the list without it.
+//
 // Differences from the live page, each in tests/parity/lookthrough-ledger.json:
 //   - companies are told apart by ISIN where the stock reference has one (KI-041), an overseas company is not its Indian
 //     namesake, and the source's line "Others" is not a company two funds have in common;
@@ -30,6 +33,7 @@ import { sourcesOf } from './aggregate/totals.ts';
 import { nameKey } from './match/normalize.ts';
 import { isShareHolding } from './match/resolve-holdings.ts';
 import { exclusionReason } from './lookthrough/provider.ts';
+import { isArbitrageHolding } from './lookthrough/arbitrage.ts';
 import type { Item } from './lookthrough/block.ts';
 
 /** From this overlap on, two portfolios are the same one (the live page's rule). */
@@ -44,9 +48,9 @@ export const CLASSES_NOT_FUNDS: ReadonlySet<string> = new Set([
 /** Company key to weight in the whole fund, percent number. */
 type Weights = ReadonlyMap<string, number>;
 
-/** The companies of a holding's record; null when it is no fund or has no company of positive weight. */
+/** The companies of a holding's record; null when it is no fund, an arbitrage fund, or has no company of positive weight. */
 function weightsOf(x: Item): Weights | null {
-  if (x.lt.provider === 'direct-equity' || x.lt.sourceKey === null || !x.lt.equity) return null;
+  if (x.lt.provider === 'direct-equity' || x.lt.sourceKey === null || !x.lt.equity || isArbitrageHolding(x)) return null;
   const out = new Map<string, number>();
   for (const c of x.lt.equity.companies) if (c.pct > 0) out.set(c.key, (out.get(c.key) ?? 0) + c.pct);
   return out.size > 0 ? out : null;
@@ -56,12 +60,14 @@ function weightsOf(x: Item): Weights | null {
  * The funds the scope holds that belong to the equity look-through and have no company list, in review order, each with its
  * reason: not in the matrix, and never at 0%. One entry per holding. Shares, bonds, deposits, REITs and gold are no such
  * funds; a holding of zero or negative value is not held. (A fund the source lists in part is in the matrix, its overlaps then
- * being the least they can be: KI-030, OverlapFund.listedPct.)
+ * being the least they can be: KI-030, OverlapFund.listedPct.) CR-0076: an arbitrage fund is here with its own code and reason,
+ * left out by rule, whatever its record holds.
  */
 export function overlapNotCovered(items: readonly Item[]): LookthroughExclusion[] {
   const out: LookthroughExclusion[] = [];
   for (const x of items) {
     if (!(x.cmv > 0) || !x.lt.expected.includes('equity') || isShareHolding(x.h) || x.lt.provider === 'direct-equity' || weightsOf(x)) continue;
+    if (isArbitrageHolding(x)) { out.push({ holdingId: x.h.id, code: 'arbitrage-fund', cmv: x.h.cmv, reason: exclusionReason('arbitrage-fund', 'equity', null) }); continue; }
     const e = x.lt.exclusions.find((y) => y.sleeve === 'equity');
     if (e?.code === 'class-without-data' && CLASSES_NOT_FUNDS.has(e.detail ?? '')) continue;
     out.push({
@@ -71,6 +77,10 @@ export function overlapNotCovered(items: readonly Item[]): LookthroughExclusion[
   }
   return out;
 }
+
+/** The funds of `notCovered` that have no company list: without the arbitrage funds, which are left out by rule (CR-0076). A count or
+ * a sentence of "funds without a company list" reads this. */
+export const withoutCompanyList = (notCovered: readonly LookthroughExclusion[]): LookthroughExclusion[] => notCovered.filter((e) => e.code !== 'arbitrage-fund');
 
 /** Where a holding's record comes from: an analytics block or an upload. */
 const recordSources = (x: Item): string[] => x.lt.resolvedPct.prov?.sources ?? [];
@@ -155,15 +165,24 @@ function common(a: Weights, b: Weights): { sum: number; companies: number } {
 /** Two decimals, and 100 from 99.5 on: no pair reads above 100. */
 const overlapPct = (sum: number): number => (sum >= SAME_PORTFOLIO_PCT ? 100 : Math.round(sum * 100) / 100);
 
+/** CR-0076: the reason where the arbitrage funds are what leaves fewer than two funds to compare. */
+export const NO_PAIR_ARBITRAGE = 'arbitrage funds are left out, and fewer than two other funds with equity are held';
 /** A fund held by several holders or bought twice is one fund, also when it has no record. */
 const fundName = (h: Holding): string => h.instrument?.vendorKey ?? nameKey(h.instrumentName);
 
+/** Why there is no pair: too few funds with a company list, or too few funds. Where it is the arbitrage funds that make them too few,
+ * it says so (CR-0076). */
 function noPair(items: readonly Item[], funds: number): MissingValue {
   if (items.length === 0) return missing(STATUS.NOT_APPLICABLE, 'the scope has no included holding');
-  const notCovered = new Set(overlapNotCovered(items).map((e) => e.holdingId));
-  const without = new Set(items.filter((x) => notCovered.has(x.h.id)).map((x) => fundName(x.h))).size;
-  return funds + without >= 2
-    ? missing(STATUS.NOT_AVAILABLE, 'fewer than two funds of the scope have a company list')
+  const all = overlapNotCovered(items);
+  const names = (es: readonly LookthroughExclusion[]): number => {
+    const ids = new Set(es.map((e) => e.holdingId));
+    return new Set(items.filter((x) => ids.has(x.h.id)).map((x) => fundName(x.h))).size;
+  };
+  const without = names(withoutCompanyList(all));
+  if (funds + without >= 2) return missing(STATUS.NOT_AVAILABLE, 'fewer than two funds of the scope have a company list');
+  return funds + names(all) >= 2
+    ? missing(STATUS.NOT_APPLICABLE, NO_PAIR_ARBITRAGE)
     : missing(STATUS.NOT_APPLICABLE, 'the scope holds fewer than two funds with equity');
 }
 

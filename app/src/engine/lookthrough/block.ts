@@ -3,7 +3,7 @@
 
 import type { Holding } from '../../model/holding.ts';
 import type { HoldingId } from '../../model/ids.ts';
-import type { HoldingLookthrough, LookthroughBlock, LookthroughProvider, LookthroughSleeve } from '../../model/lookthrough.ts';
+import type { EquityLookthrough, HoldingLookthrough, LookthroughBlock, LookthroughLine, LookthroughProvider, LookthroughSleeve, RatingGroupId, ScopeLookthrough } from '../../model/lookthrough.ts';
 import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
@@ -81,6 +81,17 @@ export function blockOf(items: readonly Item[], sleeve: LookthroughSleeve): Bloc
       .map(({ x, e }) => ({ holdingId: x.h.id, code: e.code, reason: exclusionReason(e.code, e.sleeve, e.detail), cmv: x.h.cmv })),
   };
 }
+
+/** CR-0076: the line of the arbitrage funds' shares and cash in the market caps and in the sectors of an equity block, by the name of the
+ * house rating map's group; its key in a series is "beside:cash" (others-rule.ts `beside`: never folded, never ranked). */
+export const ARBITRAGE_CASH: { key: string; label: RatingGroupId } = { key: 'cash', label: 'Cash & Equivalents' };
+/** That line, from the market caps; null where the block counts no arbitrage fund by its two parts. */
+export const arbitrageCashLine = (e: Partial<Pick<EquityLookthrough, 'marketCap'>>): LookthroughLine | null => e.marketCap?.lines.find((l) => l.key === `beside:${ARBITRAGE_CASH.key}`) ?? null;
+
+/** CR-0076 (D527, D528, D530): the equity block a judgment reads, whatever is judged (a market cap, a sector, a company) and whoever judges it
+ * (a limit, a finding, a sentence): the shares alone, without the cash of the arbitrage funds, so each share is the printed one / (100 less
+ * that cash). The tables print `equity`, with that cash as a line of its own. The same block where the scope has no such cash. */
+export const sharesOf = (x: Pick<ScopeLookthrough, 'equity' | 'arbitrage'>): EquityLookthrough => x.arbitrage?.sharesAlone ?? x.equity;
 
 /** The contract's part of a block. */
 export function publicBlock(b: BlockBase): LookthroughBlock {

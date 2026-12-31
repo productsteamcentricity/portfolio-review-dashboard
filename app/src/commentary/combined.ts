@@ -16,6 +16,7 @@ import { isEquityFund } from '../insights/shared.ts';
 import { categoryName } from '../insights/language/format.ts';
 import { issuerRowsOf, nonIssuerOf } from '../insights/exposure.ts';
 import type { CombinedId } from './kinds.ts';
+import { equityBase } from './net-equity.ts'; // CR-0076 (D530)
 import { CASH_LINE, classShares, isYoung, noCushion, NOTHING_STAYS, nothingStays, orPlan, text, unless, val, lines, type Scene, type Tenor } from './observations.ts';
 import type { E2Figures } from '../insights/tests/cio-e2.ts';
 import { className, classKey } from './snapshot-rows.ts';
@@ -222,7 +223,7 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
       text: text(
         'The equity risk is a sector tilt, not stock concentration.',
         `The equity is spread across ${said.digits(unique, 'stock counts')} unique companies, and ${said.company(top.label)}, the largest, is within the limit for one stock.`,
-        `${said.name(x.sector)} is within its sector limit as well, but at ${said.pct(x.pctOfEquity, 'sector')} of the equity it has ${n >= 2 ? 'more than twice' : 'more than one and a half times'} the weight of ${said.name(next.sector)}, the next sector, at ${said.pct(next.pctOfEquity, 'sector')}.`, lent,
+        `${said.name(x.sector)} is within its sector limit as well, but at ${said.pct(x.pctOfEquity, 'sector')} of ${equityBase(s.facts)} it has ${n >= 2 ? 'more than twice' : 'more than one and a half times'} the weight of ${said.name(next.sector)}, the next sector, at ${said.pct(next.pctOfEquity, 'sector')}.`, lent,
         unless(s, (p) => p.shift?.leansTo(x.sector) === true, `We recommend that the next equity investment does not add to ${said.name(x.sector)}.`),
       ),
     };
@@ -244,7 +245,7 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
       from: d1 && w && d1.subjects.includes(w.f.key) ? [d1] : [], subjects: funds.map((f) => f.key),
       text: text(
         'The small-cap allocation is large relative to the evidence behind it.',
-        `Small caps are ${said.pct(small.pct, 'small caps')} of the equity, and ${said.count(funds.length, 'small cap funds')} dedicated small-cap ${funds.length === 1 ? 'fund is' : 'funds are'} held.`,
+        `Small caps are ${said.pct(small.pct, 'small caps')} of ${equityBase(facts)}, and ${said.count(funds.length, 'small cap funds')} dedicated small-cap ${funds.length === 1 ? 'fund is' : 'funds are'} held.`,
         young.length > 0 ? `${young.length === 1 ? `${label(s, young[0])} is` : `${said.count(young.length, 'young small cap funds', true)} of them are`} less than five years old, so no risk ratios are available for ${young.length === 1 ? 'it' : 'them'}.` : null,
         w ? `${label(s, w.f)} is behind its benchmark over ${joinList(w.w)}${behind.length > 1 ? `, and ${joinList(behind.slice(1).map((x) => label(s, x.f)))} over more than one period` : ''}.` : null,
         orPlan(s, `We recommend not adding to ${joinList(held.map((f) => label(s, f)))} until ${held.length === 1 ? 'its record supports' : 'their record supports'} the size of the allocation.`, NOT_ADDED_TO, lines(s, held.map((f) => f.key)), { what: held.length === 1 ? 'name' : 'funds named' }),

@@ -162,6 +162,16 @@ describe('C-17 overlap matrix', () => {
     assert.equal(sl.notes, '');
   });
 
+  test('CR-0076: where an arbitrage fund is held the footnote says once that they are left out, also on the proposed slide; without one it says nothing of them', async () => {
+    const said = 'Arbitrage funds are left out: their shares are counted as cash.';
+    const vm = { ...vmOf(), arbitrageNote: said };
+    const now = footOf((await draw(vm)).inv.slides[0]!);
+    assert.equal(now.split(said).length - 1, 1, now);
+    const post = await deckOf((p) => c17Renderer(vm, 'Family', cambria, undefined, { title: '', lead: [] } as never)(p, { id: 'C-17:post' } as never, { logo: null, previewMarker: MARKER } as never));
+    assert.equal(footOf(post.inv.slides[0]!).split(said).length - 1, 1);
+    assert.doesNotMatch(footOf((await draw(vmOf())).inv.slides[0]!), /arbitrage/i);
+  });
+
   test('the proposed portfolio: the same slide, "(PROPOSED)" in the title', async () => {
     const { inv } = await deckOf((pptx) => c17Renderer(vmOf(), 'Family', cambria, undefined, { title: '', lead: ['Synthetic lead sentence.'] } as never)(pptx, { id: 'C-17:post' } as never, { logo: null, previewMarker: MARKER } as never));
     assert.deepEqual([inv.slides.length, inv.slides[0]!.shapes.find((o) => o.name === 'chrome title')!.text], [1, 'OVERLAP MATRIX (PROPOSED)']);

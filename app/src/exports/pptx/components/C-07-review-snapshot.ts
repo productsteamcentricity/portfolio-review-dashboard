@@ -231,7 +231,7 @@ export function c07TopTenNotes(eq: EquityVM | null, printed: readonly string[], 
   const t = eq.topTen;
   if (t.figure.value.kind === 'missing') {
     const reason = t.figure.value.reason;
-    const plain = C07_TOP10_PLAIN_REASONS.includes(reason) ? top10PlainReason(reason) : null;
+    const plain = top10PlainReason(reason);
     const s = plain !== null ? `${C07_TOP10_NOT_AVAILABLE}: ${plain}.` : `${C07_TOP10_NOT_AVAILABLE}.`;
     return printed.includes(s) ? [] : [s];
   }

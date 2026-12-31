@@ -185,16 +185,17 @@ export function aiaPairs(P: AiaResult, unit: DisplayUnit): { blocks: AiaPairBloc
   };
 }
 
-const VERDICT_WORD = (v: Verdict): string => (v === 'na' ? 'no data' : v);
+/** A signal's verdict in a word. CR-0076: an arbitrage fund is in no overlap by rule, which is no want of data. */
+const VERDICT_WORD = (g: Signal): string => (g.verdict !== 'na' ? g.verdict : g.evidence.leftOut === true ? 'left out' : 'no data');
 
 export function aiaCards(P: AiaResult, unit: DisplayUnit): AiaCard[] {
   const m = (v: number): string => formatAmount(v, unit);
   return aiaActing(P).acting.map((r, i) => ({
     key: `c${i}`, action: r.action, name: r.name, open: i < 3,
     meta: `${r.client} · ${r.amc} · ${r.wt.toFixed(2)}% of portfolio${r.release > 0 ? ` · release ${m(r.release)}` : ''} · composite ${r.composite === null ? '—' : r.composite.toFixed(0)}/100 · assessed on ${r.assessed} of ${r.of} signals`,
-    chips: r.signals.map((g) => ({ label: `${g.label}${g.verdict === 'na' ? ' — no data' : ''}`, verdict: g.verdict })),
+    chips: r.signals.map((g) => ({ label: `${g.label}${g.verdict === 'na' ? ` — ${VERDICT_WORD(g)}` : ''}`, verdict: g.verdict })),
     rationale: r.rationale.map((x) => ({ kind: x.kind, text: x.text })),
-    evidence: r.signals.map((g: Signal) => ({ label: g.label, verdict: VERDICT_WORD(g.verdict), tone: g.verdict, weight: g.verdict === 'na' ? '—' : `${g.weight}%`, text: g.text })),
+    evidence: r.signals.map((g: Signal) => ({ label: g.label, verdict: VERDICT_WORD(g), tone: g.verdict, weight: g.verdict === 'na' ? '—' : `${g.weight}%`, text: g.text })),
     dests: r.destinations.map((d) => ({ name: d.name, kind: d.kind, amount: m(d.amount), share: r.release > 0 ? `${((d.amount / r.release) * 100).toFixed(1)}%` : '—', why: d.why })),
   }));
 }
@@ -260,7 +261,7 @@ export function aiaSheetRows(P: AiaResult, unit: DisplayUnit): AiaSheetCell[][] 
       r.targetWt === null ? '' : r.targetWt, r.destinations.map((d) => `${d.name} ${formatAmount(d.amount, unit)}`).join('; '), r.rationale.map((x) => x.text).join(' ')];
     for (const [id] of AIA_SIGNALS) {
       const g = r.signals.find((s) => s.id === id);
-      row.push(g ? VERDICT_WORD(g.verdict) : '', g ? g.text : '');
+      row.push(g ? VERDICT_WORD(g) : '', g ? g.text : '');
     }
     rows.push(row);
   }

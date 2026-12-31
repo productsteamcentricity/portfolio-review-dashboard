@@ -1,4 +1,4 @@
-// covers: E-40 E-59 E-83 U-26 DA-14 KI-401 KI-402
+// covers: E-40 E-59 E-83 U-26 DA-14 KI-401 KI-402 CR-0076
 // W-85: one set of overlap cut-offs (the owner's "15 / 35 / 50 everywhere", 7 Dec 2026) on the screen, slide C-17 and the
 // Overlap sheet, judged by one function on the figure as printed; and the list of the hybrid funds when one is in the overlap
 // shown (after the measure sentence, the owner's words; the words "This applies to:" a default awaiting the owner). Everything runs through the real engine
@@ -10,9 +10,9 @@
 //   band (screen | slide fill | sheet):  0.00 none | band 0 | Under 15%;  0.00 with one in common low | band 0 | Under 15%;
 //   14.99 low | band 0 | Under 15%;  15.00 medium | band 1 | 15% to under 35%;  34.99 medium | band 1 | 15% to under 35%;
 //   35.00 high | band 2 | 35% to under 50%;  49.99 high | band 2 | 35% to under 50%;  50.00 very-high | band 3 | 50% or more.
-// Hybrid funds (the route of the holding): Hotel (asset class Hybrid), India (an arbitrage category, class Equity, its record
-// in EQUITY_ANALYTICS), Juliet (a blank class, its scheme only in HYBRID_ANALYTICS), Kilo (a hybrid read from an uploaded
-// statement). Lima (a hybrid fund of funds) is excluded: in no matrix, never named.
+// Hybrid funds (the route of the holding): Hotel (asset class Hybrid), Juliet (a blank class, its scheme only in
+// HYBRID_ANALYTICS), Kilo (a hybrid read from an uploaded statement). Lima (a hybrid fund of funds) is excluded: in no matrix,
+// never named. India (an arbitrage category, class Equity, its record in EQUITY_ANALYTICS) is left out by rule (CR-0076, D491).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -128,15 +128,16 @@ describe('W-85: the bands of the screen, the slide and the sheet agree at every 
 
 describe('W-85: the list of the hybrid funds when a hybrid fund is in the overlap', () => {
   const r = run([row(BASE, 'Equity'), row(HOTEL, 'Hybrid'), row(INDIA, 'Equity', { cat: 'Arbitrage Fund' }), row(JULIET, ''), row(KILO, 'Hybrid'), row(LIMA, 'Hybrid', { cat: 'Fund of Funds' })]);
-  test('the engine marks each route: hybrid class, arbitrage category, blank class found only in HYBRID_ANALYTICS, uploaded statement', () => {
-    assert.deepEqual(r.o.funds.map((f) => [f.label, f.hybrid]), [[BASE, false], [HOTEL, true], [INDIA, true], [JULIET, true], [KILO, true]]);
+  test('the engine marks each route: hybrid class, blank class found only in HYBRID_ANALYTICS, uploaded statement; an arbitrage category is left out (CR-0076)', () => {
+    assert.deepEqual(r.o.funds.map((f) => [f.label, f.hybrid]), [[BASE, false], [HOTEL, true], [JULIET, true], [KILO, true]]);
+    assert.deepEqual(r.o.notCovered.map((x) => [r.label(x.holdingId), x.code]), [[INDIA, 'arbitrage-fund'], [LIMA, 'fund-of-funds']]);
     assert.equal(r.o.funds.find((f) => f.label === KILO)!.provider, 'soa-upload');
     assert.ok(r.o.funds.every((f) => f.label !== LIMA), 'a fund of funds is not in the matrix');
   });
   test('the screen: the hybrid funds ticked; the slide: how a hybrid is measured; the sheet: every hybrid fund of its list', async () => {
     const vm = vmOf(r);
-    assert.equal(vm.hybridNote, `This applies to: 2. ${HOTEL}; 3. ${INDIA}; 4. ${JULIET}; 5. ${KILO}.`);
-    assert.equal(vmOf(r, [0, 2]).hybridNote, `This applies to: 3. ${INDIA}.`);
+    assert.equal(vm.hybridNote, `This applies to: 2. ${HOTEL}; 3. ${JULIET}; 4. ${KILO}.`);
+    assert.equal(vmOf(r, [0, 2]).hybridNote, `This applies to: 3. ${JULIET}.`);
     assert.equal(vmOf(r, [1]).hybridNote, null, 'one fund ticked: no matrix, no note');
     assert.equal(vmOf(r, [0]).hybridNote, null);
     assert.equal(vm.measureNote, OVERLAP_MEASURE_NOTE);
@@ -144,14 +145,14 @@ describe('W-85: the list of the hybrid funds when a hybrid fund is in the overla
     // CR-0038: the deck's matrix is of equity funds; one alone is no matrix, so every fund stays and the slide says how a hybrid is measured.
     assert.equal(inv.slides.length, 1);
     const matrix = inv.slides[0]!.tables.find((t) => t.name === 'C-17 matrix')!;
-    assert.equal(matrix.rows.length, 1 + 5);
+    assert.equal(matrix.rows.length, 1 + 4);
     assert.ok(inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text.includes(vm.measureNote));
     assertContentArea(inv.slides[0]!);
     const sh = overlapSheet({ result: r.lt, error: null }, r.label);
     const at = (x: (typeof sh.rows)[number], h: string): unknown => (x[col(h, sh)] as { v?: unknown } | null)?.v ?? null;
     const notes = sh.rows.filter((x) => at(x, H.row) === 'Note' && at(x, H.fundA) === 'Hybrid funds');
     assert.equal(notes.length, 1);
-    assert.equal(at(notes[0]!, H.note), `${OVERLAP_MEASURE_NOTE} This applies to: 2. ${HOTEL}; 3. ${INDIA}; 4. ${JULIET}; 5. ${KILO}.`);
+    assert.equal(at(notes[0]!, H.note), `${OVERLAP_MEASURE_NOTE} This applies to: 2. ${HOTEL}; 3. ${JULIET}; 4. ${KILO}.`);
     /* after the scope row and the upload row (Kilo is from an uploaded statement) */
     assert.equal(sh.rows.indexOf(notes[0]!), 2);
     assert.ok(String(at(sh.rows[1]!, H.fundA)).length > 0 && at(sh.rows[1]!, H.fundA) !== 'Hybrid funds');

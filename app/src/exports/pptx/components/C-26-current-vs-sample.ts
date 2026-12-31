@@ -87,7 +87,7 @@ export function renderC26(pptx: PptxPresentation, source: CvsVM, opts: C26Option
   const L = C26_LAYOUT;
   const size = typeSize('dense');
   const slide = chromeSlide(pptx, { title: C26_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker,
-    footnote: clientFootnote([CVS.slideIllustrative, vm.hybridSplit ? HYBRID_SPLIT_NOTE : '', [...c26AllocationRows(vm), ...c26ProjectionRows(vm)].flat().includes(DECK_EMPTY.unknown) ? NA_NOTE : ''], opts.measure).text });
+    footnote: clientFootnote([CVS.slideIllustrative, vm.hybridSplit ? HYBRID_SPLIT_NOTE : '', vm.arbitrageAsDebt ?? '', [...c26AllocationRows(vm), ...c26ProjectionRows(vm)].flat().includes(DECK_EMPTY.unknown) ? NA_NOTE : ''], opts.measure).text });
   slide.addText(cvsSlideLead(vm), { ...inchBox(L.lead), fontFace: FONT, fontSize: size, color: colour('textLabel'), align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: C26_NAMES.lead });
 
   const figures: C26Figure[] = [];

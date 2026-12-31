@@ -341,8 +341,10 @@ function sigRisk(h: Position, REF: AiaRefs, peers: Peers): Signal {
   return sig('risk', 'Risk-reward', vd, ev, `${bits.join('; ')}${below ? ', on higher volatility than the category' : ''}.`);
 }
 
-// RULE 4: overlap, the pair always named and the weaker of the two called out.
-function sigOverlap(ov: AiaInput['overlap'], idxs: number[], comps: (number | null | undefined)[]): Signal {
+// RULE 4: overlap, the pair always named and the weaker of the two called out. CR-0076 (D491): an arbitrage fund is in no overlap by
+// rule, and that is the reason the signal gives, not a want of data (`leftOut`: its word is "left out", and it is among no missing data).
+function sigOverlap(ov: AiaInput['overlap'], idxs: number[], comps: (number | null | undefined)[], ids: readonly string[]): Signal {
+  if (ov?.leftOut?.some((id) => ids.includes(id))) return sig('overlap', 'Overlap', 'na', { leftOut: true }, 'Arbitrage funds are left out of the overlap: their shares are counted as cash.');
   idxs = idxs.filter((i) => i >= 0);
   if (!ov || !ov.eligible || !ov.matrix || !idxs.length) {
     return sig('overlap', 'Overlap', 'na', {}, 'Overlap needs look-through for at least two holdings; it is not available here.');
@@ -587,7 +589,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   const items: Item[] = pre.map((p) => {
     const { h, wt } = p;
     const oi = ovIdxOf(h);
-    const sOv = sigOverlap(ov, oi, compByOv);
+    const sOv = sigOverlap(ov, oi, compByOv, h.holdingIds);
     const sMgr = sigMgr(h, REF, asOn);
     const sWt = sigWeight(wt);
     const sTax = sigTax(h, input.tax, input.unit);

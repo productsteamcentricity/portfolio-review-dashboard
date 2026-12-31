@@ -36,18 +36,20 @@ const WORDS: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 export const withoutProfile = (text: string): string => (/profile/i.test(text) ? WORDS.reduce((t, [re, to]) => t.replace(re, to), text) : text);
 
-/** The same over every text of a page's plain data (sections, items, tables). */
-export function pageWithoutProfile<T>(x: T): T {
-  if (typeof x === 'string') return withoutProfile(x) as T;
-  if (Array.isArray(x)) return x.map((y: unknown) => pageWithoutProfile(y)) as T;
-  if (x !== null && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, pageWithoutProfile(v)])) as T;
+/** `say` over every text of a page's plain data (sections, items, tables). */
+export function overTexts<T>(x: T, say: (text: string) => string): T {
+  if (typeof x === 'string') return say(x) as T;
+  if (Array.isArray(x)) return x.map((y: unknown) => overTexts(y, say)) as T;
+  if (x !== null && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, overTexts(v, say)])) as T;
   return x;
 }
+export const pageWithoutProfile = <T>(x: T): T => overTexts(x, withoutProfile);
 
 /** The columns of the CIO sheets that hold a sentence, its edit or a holding's name: never rewritten (the engine's sentences come
  * already without a profile, and an analyst's words are his own). */
 const LEFT = new Set(['text', 'engine', 'note', 'holdings']);
-/** A CIO sheet without a profile: the test names, figures, bases, sources and dates of its cells. */
-export const sheetWithoutProfile = (t: SheetSpec): SheetSpec => ({
-  ...t, rows: t.rows.map((r) => r.map((c, i) => (c?.kind === 'str' && !LEFT.has(t.columns[i]?.key ?? '') ? { ...c, v: withoutProfile(c.v) } : c))),
+/** `say` over a CIO sheet: the test names, figures, bases, sources and dates of its cells. */
+export const overSheet = (t: SheetSpec, say: (text: string) => string): SheetSpec => ({
+  ...t, rows: t.rows.map((r) => r.map((c, i) => (c?.kind === 'str' && !LEFT.has(t.columns[i]?.key ?? '') ? { ...c, v: say(c.v) } : c))),
 });
+export const sheetWithoutProfile = (t: SheetSpec): SheetSpec => overSheet(t, withoutProfile);

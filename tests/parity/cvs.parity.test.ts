@@ -5,6 +5,8 @@
 // its footnotes (screen and slide), each group row, the Grand Total, the inflation-adjusted return and the 3, 5 and 10-year
 // values and differences, before and after a typed return, and with a rebalancing plan that exits a fund into a proposed
 // hybrid that is not held. CI runs this under TZ=Asia/Kolkata and TZ=UTC.
+// One named difference, CR-0076 (the owner, 30 Dec 2026; new dashboard only): the live page splits an arbitrage fund by the shares it holds
+// before hedges (OD-30 (a)), the new page counts all of it as debt. The last test shows that nothing else differs with such a fund.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -149,5 +151,22 @@ describe('W-179 Current vs Sample: the new block equals the live renderCVS on th
     compare(cv, vm, 'plan');
     // the proposed hybrid is split by its own sleeve: the sample's Equity MF row is neither 0 nor the whole 2.0 Cr
     assert.ok(vm.present && vm.groups[1]!.rows[0]!.cells[2]!.value > 0 && vm.groups[1]!.rows[0]!.cells[2]!.value < vm.groups[1]!.rows[0]!.cells[0]!.value);
+  });
+
+  test('CR-0076: an arbitrage fund: its shares are in the live page\'s Equity row and in the new page\'s Debt row, and nothing else differs', () => {
+    const spec: Spec[] = [...WIDE, ['Axis Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 'Hybrid', 'Axis Mutual Fund', 2.0]], total = spec.reduce((t, r) => t + r[4], 0);
+    const store = newStore(bytesOf(spec)), vm = store.cvs(), live = liveOf(C.bookModel(host, spec)).snap();
+    if (!vm.present) throw new Error(vm.reason);
+    const fund = store.get().review!.holdings.find((h) => h.instrumentName === 'Axis Arbitrage Fund-Reg(G)')!;
+    const shares = store.get().lookthrough.result!.holdings.find((x) => x.holdingId === fund.id)!.equity!.weightPct;
+    assert.ok(shares > 50 && shares < 100, `${shares}% of the fund is in shares`);
+    const moved = ((2.0 * shares) / 100 / total) * 100;
+    vm.groups.forEach((g, gi) => g.rows.forEach((r, ri) => [0, 2].forEach((c) => {
+      const l = live.groups[gi]!.rows[ri]!, was = c === 0 ? l.ca : l.pa, by = ri !== 0 || gi > 1 ? 0 : gi === 0 ? moved : -moved;
+      assert.ok(Math.abs(r.cells[c]!.value - was - by) <= (by === 0 ? 1e-9 : 0.0201), `${g.label} / ${r.label}: ${was} on the live page, ${r.cells[c]!.value} here, ${by.toFixed(2)} expected`);
+    })));
+    assert.deepEqual([vm.unalloc!.ca, vm.unalloc!.pa], [live.unalloc!.ca, live.unalloc!.pa]);
+    assert.equal(vm.slideNote, live.unalloc!.note);
+    assert.equal(vm.arbitrageAsDebt, CVS.arbitrageAsDebt);
   });
 });

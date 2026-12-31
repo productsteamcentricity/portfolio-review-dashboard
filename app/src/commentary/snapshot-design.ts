@@ -8,7 +8,7 @@
 import { DECK_EMPTY } from '../exports/pptx/deck-format.ts';
 import { plainFigure } from '../exports/pptx/deck-notes.ts';
 import type { AmcVM, OverlapVM } from '../views/overlap-vm.ts';
-import type { DebtVM, EquityVM } from '../views/lookthrough-vm.ts';
+import { onShares, type DebtVM, type EquityVM } from '../views/lookthrough-vm.ts';
 import type { HoldingsClientVM } from '../views/holdings.ts';
 import type { Figure, OverviewVM } from '../views/overview-vm.ts';
 import type { ReturnsScopeVM } from '../views/returns-vm.ts';
@@ -26,13 +26,13 @@ import type { D2Figures } from '../insights/tests/cio-d2.ts';
 import type { E2Figures } from '../insights/tests/cio-e2.ts';
 import type { F1PositiveFigures } from '../insights/tests/cio-f1.ts';
 import type { H2CFigures } from '../insights/tests/cio-h2c.ts';
-import { highestPair } from '../views/insights.ts';
+import { highestPair, isArbitrageCashRow } from '../views/insights.ts';
 import type { A3Figures } from '../insights/tests/cio-a3.ts';
 import type { B3Figures } from '../insights/tests/cio-b3.ts';
 import { categoryName } from '../insights/language/format.ts';
 import { INDEX_OUTCOME, mostlyActive, printedGap } from './combined.ts';
 import { kindOf, type Lead } from './kinds.ts';
-import { hedgeOf, leftOutNotes } from './net-equity.ts';
+import { equityBase, hedgeOf, leftOutNotes } from './net-equity.ts';
 import { CASH_LINE, NO_EXTRAS, NOTHING_STAYS, nothingStays, readAgainst, type Scene } from './observations.ts';
 import type { CompanyAfter, PlanOnDeck } from './plan.ts';
 import { behindRow, crowded, crowdSeat, feesByFundsRow, feesRow, gapsOf, gapsRow, INDEX_RETURN, largeCapRow, ROWS, tagOf, withGaps, withOthers, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
@@ -211,7 +211,7 @@ function planNow(a: DesignSources['adviser'], now: Side): PlanNow | null {
   return {
     plan: a.plan, fewer: a.after.funds !== null && fundsNow !== null && a.after.funds < fundsNow,
     houses: amc && now.amc ? { now: housesOf(now.amc), then: housesOf(amc) } : null, company: a.company, equity: a.equity, share: a.share,
-    sector: (label) => num(equity?.sectors.rows.find((r) => r.label === label)?.pct.value),
+    sector: (label) => num((equity && onShares(equity))?.sectors.rows.find((r) => r.label === label)?.pct.value), sectorOf: [now.equity, equity].some((e) => e?.shares) ? 'the shares held' : 'the equity', // CR-0076 (D530)
   };
 }
 
@@ -393,18 +393,21 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   const capsOut = beyond('lgCap', 'mdCap', 'smCap');
   if (equityNow && capsOut) card('sector', (s) => {
     const b3 = right('CIO-B3'), x = b3 ? figuresOf<B3Figures>(b3) : null;
-    return x && !CASH_LINE.test(x.sector) && x.pctOfEquity > 0 && x.pctOfEquity <= x.limitPct ? { figure: s.pct(x.pctOfEquity, 'sector'), text: `of the equity is in ${s.name(x.sector)}, the largest sector: within the limit of ${s.limit(x.limitPct, 'limit')} for one sector.` } : null;
+    return x && !CASH_LINE.test(x.sector) && x.pctOfEquity > 0 && x.pctOfEquity <= x.limitPct ? { figure: s.pct(x.pctOfEquity, 'sector'), text: `of ${equityBase(run!.facts)} ${equityBase(run!.facts) === 'the equity' ? 'is' : 'are'} in ${s.name(x.sector)}, the largest sector: within the limit of ${s.limit(x.limitPct, 'limit')} for one sector.` } : null;
   });
   if (equityNow && !capsOut) card('caps', (s) => {
     const caps = (['large', 'mid', 'small'] as const).map((k) => ({ k, f: equityNow.marketCap.rows.find((r) => r.label.toLowerCase() === `${k} cap`)?.pct }));
     const v = (k: string): number => num(caps.find((c) => c.k === k)?.f?.value) ?? 0;
     const shown = caps.flatMap(({ k, f }) => (f !== undefined && known(f) !== null && v(k) >= 0.005 ? [{ k, f }] : []));
+    // CR-0076 (D527): what the mix means is read on the shares alone; the figures are the table's, beside the cash of arbitrage funds
+    const held = (k: string): number => num(onShares(equityNow).marketCap.rows.find((r) => r.label.toLowerCase() === `${k} cap`)?.pct.value) ?? 0;
     if (shown.length === 0) return null;
-    const means = v('large') >= STEADY ? 'Large companies lead, which steadies the equity in a fall.' : v('mid') + v('small') > SWINGS ? 'Mid and small companies lead: more room to grow, and wider swings.' : 'Large companies give steadiness, and the smaller ones room to grow.';
+    const rest = equityNow.marketCap.rows.find(isArbitrageCashRow)?.pct, cash = rest ? known(rest) : null; // CR-0076: the rest of the hundred, and no size
+    const means = held('large') >= STEADY ? 'Large companies lead, which steadies the equity in a fall.' : held('mid') + held('small') > SWINGS ? 'Mid and small companies lead: more room to grow, and wider swings.' : 'Large companies give steadiness, and the smaller ones room to grow.';
     // CR-0061: the largest sector with its share, where it is within its limit (above it, it is a row)
     const b3 = right('CIO-B3'), x = b3 ? figuresOf<B3Figures>(b3) : null, shares = shown.map(({ f }) => s.printed(known(f)!, f.key)).join(' / ');
-    const sector = x && !CASH_LINE.test(x.sector) && x.pctOfEquity > 0 && x.pctOfEquity <= x.limitPct ? `The largest sector is ${s.name(x.sector)}: ${s.pct(x.pctOfEquity, 'sector')} of the equity, within the limit of ${s.limit(x.limitPct, 'limit')} for one sector.` : null;
-    return { figure: shares, text: `${cap(joinList(shown.map(({ k }) => k)))} cap share of the equity. ${sector ?? means}` };
+    const sector = x && !CASH_LINE.test(x.sector) && x.pctOfEquity > 0 && x.pctOfEquity <= x.limitPct ? `The largest sector is ${s.name(x.sector)}: ${s.pct(x.pctOfEquity, 'sector')} of ${equityBase(run!.facts)}, within the limit of ${s.limit(x.limitPct, 'limit')} for one sector.` : null;
+    return { figure: shares, text: `${cap(joinList(shown.map(({ k }) => k)))} cap share of the equity${cash === null ? '' : `, beside ${s.printed(cash, rest!.key)} in cash of arbitrage funds`}. ${sector ?? means}` };
   });
   const kept = adviser?.kept ? { ...adviser.kept, return3y: enough(adviser.kept.return3y) } : null;
   if (kept && kept.pct >= LEAST_PRAISE.kept) card('kept', (s) => ({
@@ -472,7 +475,9 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   }
   sides('overlap', 'Highest overlap', (x) => { const p = x.overlap ? highestPair(x.overlap) : null; return p ? p.text.replace(/ \([ps]\)$/, () => '') : null; });
   sides('house', 'Largest fund house', (x) => { const h = x.amc?.rows.find((r) => r.kind === 'house' && known(r.pct) !== null); return h ? known(h.pct) : null; });
-  sides('large', 'Large cap share', (x) => { const r = x.equity?.marketCap.rows.find((q) => /^large cap$/i.test(q.label)); return r ? known(r.pct) : null; });
+  // CR-0076 (D527): on the shares alone, so that money moved into an arbitrage fund, which sells no share, does not read as a move of the sizes
+  const largeOf = [src.now, after].some((x) => x?.equity?.shares) ? 'Large caps, of the shares held' : 'Large cap share';
+  sides('large', largeOf, (x) => { const r = x.equity && onShares(x.equity).marketCap.rows.find((q) => /^large cap$/i.test(q.label)); return r ? known(r.pct) : null; });
   if (money) add('value', after ? 'Value' : 'Value today', s0.money(money.value, 'cmv'), adviser ? s0.money(adviser.totals.portfolioAfter / 1e9, 'after the plan') : null);
   if (!debtAtFoot) debtMeasures();
 

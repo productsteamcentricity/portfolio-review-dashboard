@@ -8,6 +8,7 @@ import type {
 } from '../../model/lookthrough.ts';
 import type { HoldingId } from '../../model/ids.ts';
 import type { Provenance, Value } from '../../model/value.ts';
+import type { ArbitrageSplit } from './arbitrage.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { moneyTotal } from '../aggregate/sum.ts';
@@ -87,13 +88,14 @@ export function seriesTotal(lines: readonly LookthroughLine[]): Value<number> {
   return present(sum, 'pct', prov);
 }
 
-/** 'by-design': the holding is outside the look-through by a rule (a commodity, a value of zero or below); 'no-data': it
+/** 'by-design': the holding is outside the look-through by a rule (a commodity, a value of zero or below, an arbitrage fund in the
+ * overlap); 'no-data': it
  * belongs to a sleeve and the data to look it through is missing, a market value that is not given included (W-29b, review
  * F2: code 'value-not-positive' with a missing value is a data gap, not a rule). Give the exclusion's `cmv` to tell them apart. */
 export type ExclusionKind = 'by-design' | 'no-data';
 export function exclusionKind(code: LookthroughExclusionCode, cmv?: Value<number>): ExclusionKind {
   if (code === 'value-not-positive') return cmv !== undefined && cmv.kind === 'missing' ? 'no-data' : 'by-design';
-  return code === 'commodity' ? 'by-design' : 'no-data';
+  return code === 'commodity' || code === 'arbitrage-fund' ? 'by-design' : 'no-data';
 }
 
 /** The records a rule does not cover whose two sleeves together count more than the value held (KI-342), and the treatment
@@ -109,21 +111,22 @@ export function sleeveExcess(holdings: readonly HoldingLookthrough[]): { holding
  * arbitrage schemes takes off (the owner's ruling of 4 Dec 2026, "Yes, all arbitrage funds"), plus the equity the arbitrage flag hedges (the owner's ruling of
  * 3 Dec 2026, "As debt and cash"), plus the debt sleeve of holdings outside the debt block (a holding of negative value adds
  * to the line but not to the exposure). The four parts add up to the line, Crore; `other` is 0 within NOISE_CR when nothing
- * is outside the block. Missing parts give missing figures, never 0. */
-export type DebtToAllocation = { exposure: Value<number>; floor: Value<number>; flag: Value<number>; other: Value<number>; line: Value<number> };
+ * is outside the block. Missing parts give missing figures, never 0. CR-0076: `cash` is a fifth part, the shares and the cash of the
+ * arbitrage funds, which the debt look-through leaves out and the line holds; absent when no such fund is split. */
+export type DebtToAllocation = { exposure: Value<number>; floor: Value<number>; flag: Value<number>; cash?: Value<number>; other: Value<number>; line: Value<number> };
 export function debtToAllocation(exposure: Value<number>, a: LookthroughAllocation): DebtToAllocation {
   const prov: Provenance = { sources: [], method: 'engine: the allocation\'s Debt and cash line less the debt exposure, the equity the arbitrage flag hedges, plus the floor of arbitrage schemes' };
   /* a block with no debt exposure adds nothing to the line: its missing exposure counts 0 here only */
-  const parts = [exposure.kind === 'value' ? exposure : present(0, 'cr', prov), a.debt.cr, a.flagHedged.cr, a.arbitrageFloor.cr];
+  const parts = [exposure.kind === 'value' ? exposure : present(0, 'cr', prov), a.debt.cr, a.flagHedged.cr, a.arbitrageFloor.cr, ...(a.arbitrageCash ? [a.arbitrageCash.cr] : [])];
   const gap = parts.find((p) => p.kind === 'missing');
   let other: Value<number>;
   if (gap) other = gap;
   else {
-    const [x, line, flag, floor] = parts.map((p) => (p as { v: number }).v) as [number, number, number, number];
-    const rest = line - x - flag + floor;
+    const [x, line, flag, floor, cash = 0] = parts.map((p) => (p as { v: number }).v) as [number, number, number, number, number?];
+    const rest = line - x - flag + floor - cash;
     other = present(Math.abs(rest) <= NOISE_CR ? 0 : rest, 'cr', prov);
   }
-  return { exposure, floor: a.arbitrageFloor.cr, flag: a.flagHedged.cr, other, line: a.debt.cr };
+  return { exposure, floor: a.arbitrageFloor.cr, flag: a.flagHedged.cr, ...(a.arbitrageCash ? { cash: a.arbitrageCash.cr } : {}), other, line: a.debt.cr };
 }
 
 /** W-29b: a looked-through record's part in no sleeve at or below this many Crore (a thousandth of a paisa) is floating-point
@@ -136,8 +139,12 @@ export const NOISE_CR = 1e-12;
  * (in `debt`; `flagHedged` keeps the amount as a detail). The floor covers every arbitrage scheme, and the amount it adds is
  * taken off that scheme's own debt and cash, so the scheme still adds up to its value: the owner's ruling of 4 Dec 2026, "Yes,
  * all arbitrage funds" (W-42; a default of W-29 until then). `treatment` is for the tests of both renderings; the engine uses
- * the one in force. */
-export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>, treatment: SleeveExcessTreatment = SLEEVE_EXCESS_TREATMENT): LookthroughAllocation {
+ * the one in force.
+ *
+ * CR-0076 (D490): an arbitrage fund of `splits` (arbitrage.ts) has no net equity, also where its shares are more than its short
+ * futures: its whole value is debt and cash, its shares and cash named in `arbitrageCash`, and it is in no other figure. The items
+ * are the holdings as held. */
+export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>, treatment: SleeveExcessTreatment = SLEEVE_EXCESS_TREATMENT, splits?: ReadonlyMap<HoldingId, ArbitrageSplit>): LookthroughAllocation {
   const excess = { ...sleeveExcess(items.map((x) => x.lt)), treatment };
   const inExcess = new Set(excess.holdingIds);
   const negative = items.some((x) => x.cmv < 0);
@@ -149,7 +156,16 @@ export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>,
   const leftOut: { x: Item; cr: number }[] = [];
   const unexplainedIds: HoldingId[] = [];
   let leftOutCr = 0;
+  let arbitrageCash = 0;
+  const arbitrageIds: HoldingId[] = [];
   for (const x of items) {
+    const split = splits?.get(x.h.id);
+    if (split) {
+      arbitrageIds.push(x.h.id);
+      arbitrageCash += (split.cashPct / 100) * x.cmv;
+      t.debt += x.cmv; t.total += x.cmv;
+      continue;
+    }
     const n = holdingNet(x);
     const debt = exposureOf(x, 'debt');
     const s = x.lt.sleeveSum;
@@ -186,7 +202,8 @@ export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>,
     netEquityUnfloored: amount(t.unfloored, 'gross equity less the short futures, the sold options and the equity the arbitrage flag hedges, before the floor of arbitrage schemes'),
     arbitrageFloor: { ...amount(t.floor, `what the floor at 0 adds to the net equity of arbitrage schemes whose legs are larger than their shares, taken off their debt and cash`), holdingIds: flooredIds },
     flagHedged: { ...amount(t.flag, `the equity of schemes hedged by the arbitrage flag, no legs listed: counted in debt and cash`), holdingIds: flagIds },
-    debt: amount(t.debt, `the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes`),
+    debt: amount(t.debt, `the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes${arbitrageIds.length > 0 ? '; an arbitrage fund split in its two parts counted whole' : ''}`),
+    ...(arbitrageIds.length > 0 ? { arbitrageCash: { ...amount(arbitrageCash, 'the shares and the cash of the arbitrage funds, counted as cash'), holdingIds: arbitrageIds } } : {}),
     otherDerivatives: amount(t.other, 'interest-rate swaps and other negative derivative rows, not an equity hedge'),
     notLookedThrough: amount(t.rest, 'market value in no sleeve: excluded holdings and parts not explained'),
     notLookedThroughBy: {

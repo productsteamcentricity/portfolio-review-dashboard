@@ -41,7 +41,7 @@ export const c12Texts = (r: IpsRowVM): string[] => [r.section, r.sub, r.particul
  * on no row, or on another class's, make the rows add up to the portfolio, so only the mark of a changed band, or what else the analyst changed, stands before them. */
 export function c12Sentences(vm: IpsVM): string[] {
   const own = vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [targetSlideSentence(vm.resolved)].filter((x) => x !== null);
-  const amounts = [vm.unsplit, vm.unclassed, vm.arbitrage].filter((x): x is string => x !== null).map((x) => x.replace(/\bRs /g, () => '\u20b9'));
+  const amounts = [vm.unsplit, vm.unclassed, vm.arbitrage, vm.arbitrageParts ?? null].filter((x): x is string => x !== null).map((x) => x.replace(/\bRs /g, () => '\u20b9'));
   return [
     ...own, ...amounts, vm.governmentNote, vm.hybridSplit ? HYBRID_SPLIT_NOTE : undefined, C12_RANGE_NOTE,
     vm.rows.some((r) => c12Texts(r).includes(DECK_EMPTY.unknown)) ? NA_NOTE : undefined, vm.ratingNote, vm.reitNote,

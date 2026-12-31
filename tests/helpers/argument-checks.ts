@@ -96,7 +96,7 @@ export const CLAIMS: Readonly<Record<string, Claim>> = {
   'OBS-TILT': {
     opens: /^The equity risk is a sector tilt, not stock concentration\./,
     wrong: (t, c, all) => {
-      const s = v<{ sectors: Array<{ label: string; pct: number }> }>(c.facts.detail?.equity)?.sectors ?? [], m = /limit for one stock\. (.+?) is within its sector limit as well, but at [\d.]+% of the equity it has more than (twice|one and a half times) the weight of (.+?), the next sector, at [\d.]+%\./.exec(t);
+      const s = v<{ sectors: Array<{ label: string; pct: number }> }>(c.facts.detail?.equity)?.sectors ?? [], m = /limit for one stock\. (.+?) is within its sector limit as well, but at [\d.]+% of the (?:equity|shares held) it has more than (twice|one and a half times) the weight of (.+?), the next sector, at [\d.]+%\./.exec(t);
       const at = (n: string | undefined): number => s.find((x) => x.label === n)?.pct ?? NaN;
       return [(!m || !(at(m[1]) >= (m[2] === 'twice' ? 2 : 1.5) * at(m[3]))) && 'the sector does not outweigh the next by that much', num(/across ([\d,]+) unique companies/.exec(t)?.[1]) < 50 && 'the companies are few', !!m && !(at(m[1]) >= 2 * Math.max(0, ...c.findings.filter((f) => f.testId === 'CIO-B1').map((f) => (f.figures as { largest?: { pctOfEquity: number } }).largest?.pctOfEquity ?? 0))) && 'one company is as heavy as half the sector', c.findings.some((f) => (f.testId === 'CIO-B3' || f.testId === 'CIO-B1') && f.severity !== 'positive') && 'a sector or a company is a finding of its own', has(all, /^Exposure to .+ is higher than any single position/) && 'a company is said to be concentrated beside it', has(all, /exceeds the limit for one sector/) && 'the sector is said to be over its limit beside it'];
     },

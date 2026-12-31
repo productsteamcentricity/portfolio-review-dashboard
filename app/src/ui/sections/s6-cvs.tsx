@@ -40,6 +40,7 @@ export function CvsBlock({ vm, fns }: { vm: CvsVM; fns: CvsFns }) {
         </div>
       </div>
       <p class="field-help" id="cvs-scope">{scope.lead}<br />{scope.rest}</p>
+      {vm.arbitrageAsDebt ? <p class="field-help" id="cvs-arbitrage">{vm.arbitrageAsDebt}</p> : null}
       {vm.planNote ? <p class="field-help" id="cvs-plan-note">{vm.planNote}</p> : null}
       <div class="table-scroll">
         <table class="data cvs-table" id="cvs-table">

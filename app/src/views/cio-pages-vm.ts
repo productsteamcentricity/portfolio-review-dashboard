@@ -11,19 +11,22 @@
 // A Screener rank feeds the engine's readings only: no rank is ever in a table, an evidence line or a slide (D-026).
 
 import type { Review } from '../model/review.ts';
-import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
+import type { ReviewLookthrough, ScopeLookthrough, WeightRow } from '../model/lookthrough.ts';
+import { STATUS } from '../model/status.ts';
+import type { MissingValue, Value } from '../model/value.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import type { CostChoice, ErTable } from '../engine/cost.ts';
 import type { StockIndex } from '../engine/lookthrough/company.ts';
+import { arbitrageCashLine, sharesOf } from '../engine/lookthrough/block.ts'; // CR-0076
 import type { ObservationEdit } from './observations-vm.ts';
 import type { Evidence } from '../model/observation.ts';
 import type { CompanyRow, EvidenceClass, FundRow, HoldingRow, InsightFinding, PairRow } from '../insights/finding.ts';
-import type { PortfolioFacts } from '../insights/facts.ts';
+import type { ExposureFacts, PortfolioFacts, WeightLine } from '../insights/facts.ts';
 import type { Page2Data } from '../insights/pages.ts';
 import type { PageItem, PageText } from '../insights/language/pages-text.ts';
 import { runInsights, type InsightRun } from '../insights/index.ts';
-import { nextFactsWithDetail, type ReadingInput } from '../insights/next-adapter.ts';
+import { nextFactsWithDetail, type NextDetailInput, type ReadingInput } from '../insights/next-adapter.ts';
 import { page2Text as page2Lines } from '../insights/language/page2.ts';
 import { READING_LABEL, TAG_LABEL } from '../insights/language/bank/index.ts';
 import { bps, bpsAcross, bpsBeside, countDigits, date as dateText, fundName, money, moneyUnitOf, pct, sharePct, sharePctBeside } from '../insights/language/format.ts';
@@ -34,12 +37,17 @@ import { portfolioQuants } from '../engine/returns/quants.ts';
 import { dayToIso } from '../engine/dates.ts';
 import { exposures } from '../insights/exposure.ts';
 import type { CompanyAfter } from '../commentary/plan.ts';
-import { netEquity, type EquityNet } from '../commentary/net-equity.ts';
+import { netEquity, onSharesHeld, type EquityNet, type OnShares } from '../commentary/net-equity.ts';
 import type { AfterPlan } from './rebalancing-after.ts';
 import { scopeHoldingsOf } from './observations-vm.ts';
 import { formatIndian } from './format.ts';
 import { pageWithoutProfile } from './profile-choice.ts'; // CR-0037
+import { pageOnShares } from './shares-held.ts'; // CR-0076
 import type { IpsOverrides } from '../engine/ips-profiles.ts'; // W-241 (CR-0025)
+import { inUnit, ipsDeviation, type IpsKey } from '../engine/ips.ts';
+import { ipsActualsOf, IPS_SHARES_ROWS } from '../engine/ips-arbitrage.ts'; // CR-0076
+import { computeTotals } from '../engine/aggregate/totals.ts';
+import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
 
 export const CIO_PAGE1_TITLE = 'Portfolio Observations';
 export const CIO_PAGE2_TITLE = 'Mutual Funds: how many funds do the same job';
@@ -98,7 +106,10 @@ export type CioInput = {
   cost?: CostChoice;
 };
 
-export type CioRun = { run: InsightRun; facts: PortfolioFacts } | { why: string };
+/** CR-0076: the line "Cash & Equivalents" of the scope's equity analytics, the shares and cash of its arbitrage funds, for the page that
+ * lists the sectors of that equity. */
+export type ArbitrageCash = { label: string; cr: number; pctOfEquity: number; pctOfBook: number };
+export type CioRun = { run: InsightRun; facts: PortfolioFacts; arbitrageCash?: ArbitrageCash } | { why: string };
 
 const ids = new WeakMap<object, number>();
 let nextId = 0;
@@ -110,13 +121,87 @@ const idOf = (x: object | null | undefined): string => {
 };
 const memo = new WeakMap<ScopeLookthrough, { key: string; out: CioRun }>();
 
+/** CR-0076 (D494, D528): the adapter reads the IPS rows off the scope's own blocks, in which an arbitrage fund counts by its two parts. The rows
+ * engine/ips-arbitrage.ts reads its own way are taken from there, so that a finding quotes what section 2 and slide C-12 print: the cash row, on the
+ * funds as held, and the sizes, the largest sector and the largest stock, on the shares alone. Every other row is the adapter's. */
+function ipsRowsAsPrinted(facts: PortfolioFacts, inp: CioInput, scope: ScopeLookthrough): PortfolioFacts {
+  const ips = facts.detail?.ips;
+  if (!scope.arbitrage?.asHeld || ips?.kind !== 'value') return facts;
+  const held = scopeHoldingsOf(scope, inp.review.holdings), totals = computeTotals(held);
+  const printed = ipsActualsOf({
+    holdings: held, totals, assets: computeAssetAllocation(held, totals), liquidity: computeLiquidity(held, totals), family: scope,
+    lookthroughs: new Map(inp.lookthrough!.holdings.map((x) => [x.holdingId, x])), cost: null,
+  });
+  const rows = ips.v.rows.map((r) => {
+    const key = r.key as IpsKey;
+    if (key !== 'cashEq' && !IPS_SHARES_ROWS.includes(key)) return r;
+    const { v, why } = printed[key], deviation = v === null ? null : ipsDeviation(v, r.band, r.unit);
+    return { ...r, actual: v === null ? null : inUnit(v, r.unit), why, breach: deviation !== null && deviation !== 0, deviation };
+  });
+  return { ...facts, detail: { ...facts.detail!, ips: { ...ips, v: { ...ips.v, rows } } } };
+}
+
+type FundParts = NonNullable<ScopeLookthrough['arbitrage']>['funds'][number];
+const SHARES_AS_CASH = 'an arbitrage fund: its shares are counted as cash';
+/** The look-through record of an arbitrage fund as the scope's blocks count it: no shares, and its debt part alone. */
+function recordInParts(held: ExposureFacts, p: FundParts): ExposureFacts {
+  if (held.sleeves.kind === 'missing') return held;
+  const prov = { ...held.sleeves.prov, method: `${held.sleeves.prov.method}, by the parts of ScopeLookthrough.arbitrage` };
+  const have = <T,>(v: T): Value<T> => ({ kind: 'value', v, unit: 'pct', prov });
+  const gap = (status: MissingValue['status'], reason: string): MissingValue => ({ kind: 'missing', status, reason });
+  const noShares = gap(STATUS.NOT_APPLICABLE, SHARES_AS_CASH);
+  const noDebt = gap(STATUS.NOT_APPLICABLE, 'an arbitrage fund with no debt beside its cash');
+  /* an issuer keeps the identity the adapter gave it: the lines of the debt part are lines of the record */
+  const keys = new Map(held.issuers.kind === 'value' ? held.issuers.v.map((i) => [i.label, i.key]) : []);
+  const lines = (rows: readonly WeightRow[]): WeightLine[] => rows.map((r) => ({ key: keys.get(r.label) ?? r.label, label: r.label, pct: r.pct }));
+  return {
+    sleeves: have({ equityPct: 0, debtPct: p.debtPct, hedgedPct: 0 }), sectors: noShares, marketCap: noShares,
+    issuers: p.debt === null ? noDebt : p.debt.issuers.length > 0 ? have(lines(p.debt.issuers)) : gap(STATUS.NOT_AVAILABLE, 'the debt record lists no issuer'),
+    debtSectors: p.debt === null ? noDebt : have(lines(p.debt.sectors)), ratings: p.debt === null ? noDebt : have(lines(p.debt.ratings)),
+  };
+}
+/** CR-0076 (D494): the adapter copies each fund's own record, in which an arbitrage fund is as held, and the engine adds those records up to
+ * companies, sectors, issuers and equity net of hedges. A fund the scope splits is given by its two parts, as the scope's own blocks count
+ * it, so the pages say what Equity and Debt Analytics say; its value, class, category and dates stay. The adapter reads a fund off its first
+ * holding, and so does this. The facts themselves where no fund is split. */
+function fundsInParts(facts: PortfolioFacts, scope: ScopeLookthrough, run: boolean): PortfolioFacts {
+  const d = facts.detail, parts = new Map((scope.arbitrage?.funds ?? []).map((p) => [p.holdingId as string, p]));
+  if (!d || parts.size === 0) return facts;
+  const holdings = { ...d.holdings }, funds = { ...d.funds }, asCash: string[] = [];
+  /* with no other shares in the scope there is no company to read, and the engine is told so: it would call the largest issuer of the debt a company of 0% of the
+   * equity. The facts after a plan keep the empty list, since a line without one reads there as one that nobody looked through (companiesAfter) */
+  const none = run && scope.arbitrage?.sharesAlone?.exposure.kind === 'missing';
+  for (const [id, p] of parts) { const h = holdings[id]; if (h) holdings[id] = { ...h, exposure: recordInParts(h.exposure, p) }; }
+  const list = facts.funds.map((f) => {
+    const p = parts.get(f.holdingIds[0]!), fd = funds[f.key];
+    if (!p || !fd) return f;
+    const exposure = recordInParts(fd.exposure, p);
+    funds[f.key] = { ...fd, exposure };
+    asCash.push(f.key);
+    if (none) return { ...f, companies: { kind: 'missing' as const, status: STATUS.NOT_APPLICABLE, reason: SHARES_AS_CASH } };
+    /* an empty list, never a missing one: the fund is looked through, and none of its shares counts as a company held */
+    return exposure.sleeves.kind === 'value' ? { ...f, companies: { kind: 'value' as const, v: [], unit: 'pct' as const, prov: exposure.sleeves.prov } } : f;
+  });
+  const out: PortfolioFacts & OnShares = { ...facts, funds: list, detail: { ...d, holdings, funds }, asCash };
+  return out;
+}
+/** The facts of one scope, now or after the plan: the adapter's, with what an arbitrage fund changes (CR-0076). A size, a sector and a company are shares of the
+ * shares held, on the one block that every judgment reads (lookthrough/block.ts sharesOf; D530), and the facts say so for the words
+ * (commentary/net-equity.ts equityBase); each such fund counts by its two parts. The adapter's own where none is split. `run`: for the engine's own run. */
+const factsOfScope = (input: NextDetailInput, run: boolean): PortfolioFacts =>
+  fundsInParts(nextFactsWithDetail(input.scope.arbitrage?.sharesAlone ? { ...input, scope: { ...input.scope, equity: sharesOf(input.scope) } } : input), input.scope, run);
+const arbitrageCashOf = (scope: ScopeLookthrough): ArbitrageCash | null => {
+  const l = arbitrageCashLine(scope.equity), book = scope.allocation.arbitrageCash?.pctOfCmv;
+  return l && l.cr.kind === 'value' && l.pct.kind === 'value' && book?.kind === 'value' ? { label: l.label, cr: l.cr.v, pctOfEquity: l.pct.v, pctOfBook: book.v } : null;
+};
+
 /** The facts of the input's scope (the adapter call the run makes; exported for the parity tests). */
 export function cioFactsOf(inp: CioInput, scope: ScopeLookthrough, asOf: string): PortfolioFacts {
   const held = scopeHoldingsOf(scope, inp.review.holdings);
   const quants = inp.performance ? portfolioQuants(held, inp.performance, { scope: scope.basis.key, risk: null, perfCoversMore: true }) : undefined;
   const returns = inp.irrReturns?.scopes.find((s) => s.key === scope.basis.key)?.result ?? null;
   const r = inp.refs;
-  return nextFactsWithDetail({
+  return ipsRowsAsPrinted(factsOfScope({
     scope, holdings: inp.review.holdings, lookthrough: inp.lookthrough!.holdings, asOf,
     erTable: r.erTable, ...(r.erAsOf ? { erAsOf: r.erAsOf } : {}), ...(r.erTable ? {} : { noErWhy: 'this page carries no Expense Ratio file' }),
     ...(quants ? { quants } : { noQuantsWhy: 'the performance tables (section 5) are not computed for this review' }),
@@ -125,7 +210,7 @@ export function cioFactsOf(inp: CioInput, scope: ScopeLookthrough, asOf: string)
     fundManagers: r.fundManagers, ...(r.fundManagersAsOf ? { fundManagersAsOf: r.fundManagersAsOf } : {}),
     ...(returns ? { scopeReturns: returns } : { noScopeReturnsWhy: inp.irrReturns ? 'the transactions (IRR) file has no line for this portfolio' : 'no transactions (IRR) file is accepted: no sleeve XIRR' }),
     ipsProfile: inp.ipsProfile, ...(inp.ipsOverrides ? { ipsOverrides: inp.ipsOverrides } : {}), ...(inp.cost ? { costChoice: inp.cost } : {}),
-  });
+  }, true), inp, scope);
 }
 
 type PlanSide = Pick<AfterPlan, 'outcome' | 'postScope' | 'postHoldings'>;
@@ -135,10 +220,10 @@ function factsAfter(now: PortfolioFacts, r: CioRefs, after: PlanSide): Portfolio
   if (!after.postScope || !after.postHoldings) return null;
   const hit = factsOfPlan.get(after.outcome);
   if (hit?.now === now) return hit.then;
-  const then = nextFactsWithDetail({
+  const then = factsOfScope({
     scope: after.postScope, holdings: after.outcome.after, lookthrough: after.postHoldings, asOf: now.asOf, erTable: null, noErWhy: 'not read here', noQuantsWhy: 'not read here',
     noReadingsWhy: 'not read here', ...(r.stocks ? { stocks: r.stocks } : {}), noScopeReturnsWhy: 'not read here', ipsProfile: null,
-  });
+  }, false);
   factsOfPlan.set(after.outcome, { now, then });
   return then;
 }
@@ -187,8 +272,9 @@ export function cioRunOf(inp: CioInput, peek = false): CioRun | undefined {
   if (hit && hit.key === key) return hit.out;
   if (peek) return undefined;
   const facts = cioFactsOf(inp, scope, dayToIso(asOn.v));
-  const made = runInsights(facts);
-  const out: CioRun = { run: inp.ipsProfile === null ? { ...made, text: pageWithoutProfile(made.text) } : made, facts };
+  const made = runInsights(facts), arbitrageCash = arbitrageCashOf(scope);
+  const named = onSharesHeld(facts) ? { ...made, text: pageOnShares(facts, made.text) } : made; // CR-0076
+  const out: CioRun = { run: inp.ipsProfile === null ? { ...named, text: pageWithoutProfile(named.text) } : named, facts, ...(arbitrageCash ? { arbitrageCash } : {}) };
   memo.set(scope, { key, out });
   return out;
 }
@@ -468,13 +554,17 @@ function evidenceOf(item: PageItem, fs: readonly InsightFinding[], labelOf: (k: 
 
 /** CR-0037: a profile was chosen for the review the facts are of. */
 export const profiled = (f: PortfolioFacts): boolean => f.detail?.profile?.kind === 'value';
-/** An evidence panel as shown: with no profile chosen, its labels, bases and sources name the framework as the limits' owner. */
-const evidenceShown = (f: PortfolioFacts, ev: CioEvidenceVM): CioEvidenceVM => (profiled(f) ? ev : pageWithoutProfile(ev));
+/** An evidence panel as shown: with no profile chosen, its labels, bases and sources name the framework as the limits' owner; with an
+ * arbitrage fund in the scope (CR-0076), a share of one sector or company names the shares held as its base. */
+const evidenceShown = (f: PortfolioFacts, ev: CioEvidenceVM): CioEvidenceVM => {
+  const named = pageOnShares(f, ev);
+  return profiled(f) ? named : pageWithoutProfile(named);
+};
 /** Page 1 as this dashboard shows it: cioPage1VM (which the current dashboard shares, so it is left as it is) with the evidence
  * panels as shown. The items' texts are the run's; an analyst's own words are never touched. */
 export function cioPage1Shown(r: { run: InsightRun; facts: PortfolioFacts }, st: CioState = NO_CIO): CioPage1VM | null {
   const vm = cioPage1VM(r, st);
-  if (!vm || profiled(r.facts)) return vm;
+  if (!vm || (profiled(r.facts) && !onSharesHeld(r.facts))) return vm;
   const shown = (it: CioItemVM): CioItemVM => {
     let ev: CioEvidenceVM | null = null;
     return Object.defineProperty({ ...it, evidence: undefined as unknown as CioEvidenceVM }, 'evidence', { enumerable: true, get: () => (ev ??= evidenceShown(r.facts, it.evidence)) });

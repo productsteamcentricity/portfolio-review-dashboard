@@ -1,7 +1,9 @@
-// covers: KI-402 E-40 U-26
-// W-98: how a hybrid or arbitrage fund is measured is ONE sentence (the owner's ruling "Merge into one"), on the overlap
+// covers: KI-402 E-40 U-26 CR-0076
+// W-98: how a hybrid fund is measured is ONE sentence (the owner's ruling "Merge into one"), on the overlap
 // screen, slide C-17 and the Overlap sheet. Through the real engine (lookthroughForReview, computeOverlap) on a synthetic world:
-// a book with hybrid funds (Hotel: hybrid class; India: arbitrage category) and a book without. Known answers by hand:
+// a book with hybrid funds (Hotel: hybrid class; Juliet: a blank class, its record a hybrid's) and a book without. CR-0076
+// ("Leave them out", the owner, 30 Dec 2026): the sentence no longer names arbitrage funds; a book that holds one (India) says once
+// in each place that they are left out, and its overlap is that of the book without it. Known answers by hand:
 //   the sentence is the owner's words, with his quotation marks round "no overlap", and no "default awaiting the owner" tail;
 //   it prints once per place wherever the older futures sentence printed (screen, slide lead, every sheet Pair row), with or
 //   without a hybrid fund; the list "This applies to: n. label; ..." names the hybrid funds ticked (none without one); the
@@ -21,7 +23,7 @@ import { buildMatchContext, resolveHoldings } from '../../app/src/engine/match/r
 import { buildLookthroughContext, type Block } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
-import { buildOverlapVM, OVERLAP_MEASURE_NOTE } from '../../app/src/views/overlap.ts';
+import { buildOverlapVM, OVERLAP_ARBITRAGE_NOTE, OVERLAP_MEASURE_NOTE } from '../../app/src/views/overlap.ts';
 import type { OverlapVM } from '../../app/src/views/overlap-vm.ts';
 import { renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
@@ -84,7 +86,7 @@ const vmOf = (r: ReturnType<typeof run>, selected?: number[]): OverlapVM =>
   buildOverlapVM({ result: r.o, holdings: r.review.holdings, selection: selectOverlap(r.o, { selected: selected ?? r.o.funds.map((f) => f.index), thresholdPct: 0 }) });
 const col = (name: string, sh: ReturnType<typeof overlapSheet>): number => sh.columns.findIndex((c) => c.header === name);
 
-const MEASURE = 'A hybrid or arbitrage fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".';
+const MEASURE = 'A hybrid fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".';
 /** The wording of the two older sentences, as fragments that must never print again. */
 const OLD = ['this is a house default', 'measured on the shares it holds', 'before its short futures', 'Overlap with another fund is measured on the whole fund, so'];
 const count = (hay: string, needle: string): number => hay.split(needle).length - 1;
@@ -108,11 +110,12 @@ async function everyPlace(r: ReturnType<typeof run>, selected?: number[]) {
   return { vm, inv, bytes, slideText, sh, cells, at };
 }
 
-describe('W-98: one sentence on how a hybrid or arbitrage fund is measured', () => {
-  const withHybrid = run([row(BASE, 'Equity'), row(HOTEL, 'Hybrid'), row(INDIA, 'Equity', { cat: 'Arbitrage Fund' })]);
+describe('W-98: one sentence on how a hybrid fund is measured', () => {
+  const withHybrid = run([row(BASE, 'Equity'), row(HOTEL, 'Hybrid'), row(JULIET, '')]);
+  const withArbitrage = run([row(BASE, 'Equity'), row(HOTEL, 'Hybrid'), row(JULIET, ''), row(INDIA, 'Equity', { cat: 'Arbitrage Fund' })]);
   const without = run([row(BASE, 'Equity'), row(edge(15), 'Equity'), row(edge(35), 'Equity')]);
 
-  test('the sentence is the owner\'s words exactly, quotation marks kept, no default tail, no dash', () => {
+  test('the sentence is the owner\'s words, without "or arbitrage" (CR-0076), quotation marks kept, no default tail, no dash', () => {
     assert.equal(OVERLAP_MEASURE_NOTE, MEASURE);
     assert.ok(!dash(MEASURE));
     for (const old of OLD) assert.ok(!MEASURE.includes(old), old);
@@ -120,7 +123,7 @@ describe('W-98: one sentence on how a hybrid or arbitrage fund is measured', () 
 
   test('a book with hybrid funds: the sentence once on the screen, once in the slide lead, in every Pair row; the list names them; the Hybrid funds row is sentence + list', async () => {
     const p = await everyPlace(withHybrid);
-    const list = `This applies to: 2. ${HOTEL}; 3. ${INDIA}.`;
+    const list = `This applies to: 2. ${HOTEL}; 3. ${JULIET}.`;
     assert.equal(p.vm.measureNote, MEASURE);
     assert.equal(p.vm.hybridNote, list);
     assert.ok(!p.vm.hybridNote!.includes('measured'), 'the list does not repeat the sentence');
@@ -154,6 +157,29 @@ describe('W-98: one sentence on how a hybrid or arbitrage fund is measured', () 
       assert.equal(vm.hybridNote, null);
     }
     assert.equal(vmOf(withHybrid, [0, 1]).hybridNote, `This applies to: 2. ${HOTEL}.`);
+  });
+
+  test('CR-0076: a book that also holds an arbitrage fund: the same matrix, pairs and list; in each place one sentence says it is left out; no such word in the other books', async () => {
+    const a = await everyPlace(withArbitrage), h = await everyPlace(withHybrid);
+    /* the overlap is that of the book without the fund, figure for figure */
+    assert.deepEqual(a.vm.matrix.cells.map((x) => x.map((c) => c.text)), h.vm.matrix.cells.map((x) => x.map((c) => c.text)));
+    assert.deepEqual(a.vm.pairs.map((x) => [x.labelA, x.labelB, x.figure.display.text]), h.vm.pairs.map((x) => [x.labelA, x.labelB, x.figure.display.text]));
+    assert.equal(a.vm.hybridNote, h.vm.hybridNote);
+    assert.deepEqual(a.vm.notCovered, []);
+    /* the screen, the slide and the sheet: once, and never "no company list" or "no data" of the fund */
+    assert.equal(a.vm.arbitrageNote, OVERLAP_ARBITRAGE_NOTE);
+    assert.equal(count(a.slideText, OVERLAP_ARBITRAGE_NOTE), 1);
+    assert.ok(!a.slideText.includes(INDIA) && !a.slideText.includes('no company list'), a.slideText);
+    const rows = a.sh.rows.filter((x) => a.at(x, H.fundA) === INDIA);
+    assert.deepEqual(rows.map((x) => [a.at(x, H.row), a.at(x, H.pct), a.at(x, H.cr), a.at(x, H.note)]), [['Left out', null, 1, `${OVERLAP_ARBITRAGE_NOTE} Not in the pairs, and not at 0% overlap.`]]);
+    assert.equal(a.sh.rows.filter((x) => a.at(x, H.row) === 'Not covered').length, 0);
+    assert.equal(a.cells.filter((t) => t.includes(OVERLAP_ARBITRAGE_NOTE)).length, 1);
+    /* a book without one says nothing of them, in no place */
+    for (const p of [h, await everyPlace(without)]) {
+      assert.equal('arbitrageNote' in p.vm, false);
+      for (const t of [p.slideText, ...p.cells, p.vm.measureNote, ...p.vm.notes.map((n) => n.text)]) assert.doesNotMatch(t, /arbitrage/i);
+    }
+    for (const t of [...a.cells, a.slideText]) assert.ok(!dash(t), t);
   });
 
   test('the two older sentences print nowhere: screen strings, slide shapes and notes, slide XML, sheet cells (both books)', async () => {

@@ -42,7 +42,7 @@ function engine(book: readonly BookRow[]) {
 
 /** Book K as the engine would return it: three funds, the pairs worked out by hand. */
 function bookK(): { result: OverlapResult; holdings: OverlapHolding[] } {
-  const names = ['Alpha Flexi Cap Fund', 'Beta Balanced Advantage Fund', 'Gamma Arbitrage Fund'];
+  const names = ['Alpha Flexi Cap Fund', 'Beta Balanced Advantage Fund', 'Gamma Equity Savings Fund'];
   const holdings: OverlapHolding[] = names.map((n, i) => ({
     id: `h${i}` as HoldingId, instrumentName: n, assetClass: i === 0 ? 'Equity' : 'Hybrid', product: 'Mutual Funds', categoryLabel: null,
     clientId: null, clientLabel: null, distributorId: null, distributorLabel: null,
@@ -77,13 +77,13 @@ describe('overlap view-model: known answers', () => {
       ['self', 'very-high', 'high'], ['very-high', 'self', 'none'], ['high', 'none', 'self'],
     ]);
     assert.deepEqual(vm.funds.map((f) => [f.number, f.label, f.cmv.display.text, f.listedPct.display.text, f.listedInPart]), [
-      [1, 'Alpha Flexi Cap Fund', '1.00', '90.00%', true], [2, 'Beta Balanced Advantage Fund', '1.00', '60.00%', true], [3, 'Gamma Arbitrage Fund', '1.00', '70.00%', true],
+      [1, 'Alpha Flexi Cap Fund', '1.00', '90.00%', true], [2, 'Beta Balanced Advantage Fund', '1.00', '60.00%', true], [3, 'Gamma Equity Savings Fund', '1.00', '70.00%', true],
     ]);
   });
 
   test('book K: the pairs at or above 0% and at 45%', () => {
     assert.deepEqual(view(0).pairs.map((p) => [p.labelA, p.labelB, p.figure.display.text]), [
-      ['Alpha Flexi Cap Fund', 'Beta Balanced Advantage Fund', '50.00%'], ['Alpha Flexi Cap Fund', 'Gamma Arbitrage Fund', '40.00%'], ['Beta Balanced Advantage Fund', 'Gamma Arbitrage Fund', '0.00%'],
+      ['Alpha Flexi Cap Fund', 'Beta Balanced Advantage Fund', '50.00%'], ['Alpha Flexi Cap Fund', 'Gamma Equity Savings Fund', '40.00%'], ['Beta Balanced Advantage Fund', 'Gamma Equity Savings Fund', '0.00%'],
     ]);
     const at45 = view(45);
     assert.deepEqual(at45.pairs.map((p) => [p.labelA, p.labelB, p.figure.display.text]), [['Alpha Flexi Cap Fund', 'Beta Balanced Advantage Fund', '50.00%']]);
@@ -116,7 +116,7 @@ describe('overlap view-model: known answers', () => {
   });
 
   test('W-85: the list of the hybrid funds names the hybrid funds ticked (Beta and Gamma), only when a matrix is drawn', () => {
-    assert.equal(view(0).hybridNote, `This applies to: 2. Beta Balanced Advantage Fund; 3. Gamma Arbitrage Fund.`);
+    assert.equal(view(0).hybridNote, `This applies to: 2. Beta Balanced Advantage Fund; 3. Gamma Equity Savings Fund.`);
     assert.deepEqual(view(0).hybridFundIndexes, [1, 2]);
     assert.equal(view(0, [0, 1]).hybridNote, `This applies to: 2. Beta Balanced Advantage Fund.`);
     for (const sel of [[0], [1], []]) assert.deepEqual([view(0, sel).hybridNote, view(0, sel).hybridFundIndexes], [null, []], String(sel));

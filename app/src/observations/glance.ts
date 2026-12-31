@@ -34,8 +34,11 @@ export type GlanceBook = {
   /** Each product with its market value (Crore), in first appearance; and the total. */
   products: readonly { k: string; cmv: number }[];
   totalCmv: number;
-  /** The equity look-through's market caps, in their order; null without one. */
+  /** The equity look-through's market caps, in their order; null without one, and where only the cash of arbitrage funds is left of it. */
   mcap: readonly { k: string; pct: number }[] | null;
+  /** CR-0076, only where arbitrage funds are held: the share of their cash beside those sizes, percent, and the sizes on the shares alone,
+   * which the words on the mix read (D527). */
+  mcapBeside?: { cash: number; onShares: readonly { k: string; pct: number }[] };
   /** The debt look-through: the averages (null when not computed) and the share in sovereign / AAA / A1+ ratings; null without one. */
   debt: null | { ytm: number | null; modDur: number | null; highGradePct: number };
   /** The fund-house shares of the mutual-fund book with the cap; null when the cap is not tested (a client's or an adviser's book). */
@@ -60,10 +63,11 @@ export function glanceOf(b: GlanceBook): GlanceResult {
   const mix = b.assets.map((a) => `${pct2(a.pct)} ${a.k.toLowerCase()}`).join(', ');
   let mcapPart = '';
   if (b.mcap) {
-    const of = (k: string): number => b.mcap!.find((m) => m.k === k)?.pct ?? 0;
+    const own = b.mcapBeside?.onShares ?? b.mcap, cash = b.mcapBeside ? [`${pct2(b.mcapBeside.cash)} cash of arbitrage funds`] : [];
+    const of = (k: string): number => own.find((m) => m.k === k)?.pct ?? 0;
     const lg = of('Large Cap'), mdsm = of('Mid Cap') + of('Small Cap');
     const skew = lg >= 60 ? ', a large-cap-led construction' : mdsm >= 55 ? ', a mid/small-cap tilt' : ', broadly spread across market caps';
-    mcapPart = `. Within the equity sleeve, market-cap allocation is distributed as: ${b.mcap.map((m) => `${pct2(m.pct)} ${m.k.toLowerCase().replace(' cap', '-cap')}`).join(', ')}${skew}`;
+    mcapPart = `. Within the equity sleeve, market-cap allocation is distributed as: ${[...b.mcap.map((m) => `${pct2(m.pct)} ${m.k.toLowerCase().replace(' cap', '-cap')}`), ...cash].join(', ')}${skew}`;
   }
   out.asset.push(fact('A1', b.profile === null ? `The overall portfolio holds ${mix}${mcapPart}.` : `The overall portfolio is reviewed against the ${b.profile} risk profile, with ${mix}${mcapPart}.`));
   const debtShare = b.assets.find((a) => a.k === 'Debt')?.pct ?? 0;

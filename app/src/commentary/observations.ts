@@ -42,7 +42,7 @@ import { displayRounded } from '../views/format.ts';
 import { PART2_DEFAULTS } from '../insights/defaults.ts';
 import { readingOf } from '../insights/readings.ts';
 import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
-import { beforeHedges, hedges, splitHybrids, type Hedge } from './net-equity.ts';
+import { beforeHedges, equityBase, hedges, splitHybrids, type Hedge } from './net-equity.ts';
 import { companyName, joinList, type Said } from './say.ts';
 import { advise, classGrows, classIsCut, closingAt, companyTarget, FEW_STAY, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, mixMoves, NOT_ADDED_TO, oneOfEach, partOf, shareFalls, shareGrows, shareTargets, SOME_LEAVE, type Agrees, type Naming, type PlanOnDeck, type Shift, type Target } from './plan.ts';
 
@@ -499,7 +499,7 @@ const RULES: Readonly<Record<string, Rule>> = {
       if (!x.largest) return null;
       said.rests('sector');
       if (s.onPage.has('OBS-TILT')) return LEFT_OFF;
-      return `Single-company risk is contained. ${said.company(x.largest.label)} is the largest across shares and funds, and it is within the limit of ${said.limit(x.limitPct, 'limit')} of the equity for one stock. We recommend maintaining this by reviewing the funds' own holdings before adding any share directly.`;
+      return `Single-company risk is contained. ${said.company(x.largest.label)} is the largest across shares and funds, and it is within the limit of ${said.limit(x.limitPct, 'limit')} of ${equityBase(facts)} for one stock. We recommend maintaining this by reviewing the funds' own holdings before adding any share directly.`;
     }
     const x = figures<B1Figures>(f);
     const name = said.company(x.company.label);
@@ -511,7 +511,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     const f1 = byTest(all, 'CIO-F1');
     const breach = f1 !== undefined && f1.severity !== 'positive';
     const issuer = breach ? ` It is also ${said.pct(figures<F1Figures>(f1).pctOfDebt, 'issuer')} of the debt, against a limit of ${said.limit(figures<F1Figures>(f1).limitPct, 'limit')} for one issuer.` : '';
-    const limit = x.aboveLimit && x.limitPct !== null ? ` On a look-through basis that is ${said.pct(x.pctOfEquity, 'company')} of the equity, above the limit of ${said.limit(x.limitPct, 'limit')} for one stock.` : '';
+    const limit = x.aboveLimit && x.limitPct !== null ? ` On a look-through basis that is ${said.pct(x.pctOfEquity, 'company')} of ${equityBase(facts)}, above the limit of ${said.limit(x.limitPct, 'limit')} for one stock.` : '';
     const own = companyTarget(facts, x.company, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund)));
     // CR-0043 (D339): the action answers the limit that is passed, the issuer's in the debt before the share's
     const next = !breach ? 'We recommend reviewing what the funds already hold before adding to the share.'
@@ -536,7 +536,7 @@ const RULES: Readonly<Record<string, Rule>> = {
         ? text(`${said.name(x.sector)} is a common risk across the equity and the debt. It is the largest equity sector, ${near} the limit of ${limit}, and ${lent} of the debt is lent to it as well. Stress in the sector would therefore affect both at the same time.`, unless(s, leans, 'We recommend assessing the two together before selecting a fund with the same sector tilt.'))
         : text(`${said.name(x.sector)} is the largest equity sector, ${near} the limit of ${limit} for one sector.`, next ? `${said.name(next.sector)} is the next largest.` : null, unless(s, leans, 'We recommend confirming that the next fund does not add to the same sector.'));
     }
-    return text(`${said.name(x.sector)} exceeds the limit for one sector.`, `It is over the ${limit} of the equity permitted by ${said.gap(x.pctOfEquity - x.limitPct, 'sector above its limit')}${next ? `, with ${said.name(next.sector)} the next largest` : ''}.`, lent !== null ? `Of the debt, ${lent} is lent to the same sector, so stress there would affect both the equity and the debt.` : null, unless(s, leans, `We recommend directing new investments to funds with a lower exposure to it${deck && deck.plans.length > 0 ? '' : ', and reducing the fund most exposed to it first if a sale is required'}.`));
+    return text(`${said.name(x.sector)} exceeds the limit for one sector.`, `It is over the ${limit} of ${equityBase(s.facts)} permitted by ${said.gap(x.pctOfEquity - x.limitPct, 'sector above its limit')}${next ? `, with ${said.name(next.sector)} the next largest` : ''}.`, lent !== null ? `Of the debt, ${lent} is lent to the same sector, so stress there would affect both the equity and the debt.` : null, unless(s, leans, `We recommend directing new investments to funds with a lower exposure to it${deck && deck.plans.length > 0 ? '' : ', and reducing the fund most exposed to it first if a sale is required'}.`));
   },
   'CIO-B4': houseRule,
   'CIO-B5': sizeRule,
@@ -672,7 +672,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     const x = figures<E1Figures>(f);
     // with a profile, the figure the deck's own table prints (C-12): one share of equity in a deck, never two by two methods
     // but where the funds hedge a part of their shares, that table's figure is before hedges and risk rests on the one after them (D425)
-    const net = hedges(x), inside = splitHybrids(x), own = net || x.noSplitCr > 0 ? x.effectivePct : val<{ rows: Array<{ key: string; actual: number | null }> }>(facts.detail?.ips)?.rows.find((r) => r.key === 'effEq')?.actual ?? x.effectivePct;
+    const net = hedges(x), inside = splitHybrids(f, facts), own = net || x.noSplitCr > 0 ? x.effectivePct : val<{ rows: Array<{ key: string; actual: number | null }> }>(facts.detail?.ips)?.rows.find((r) => r.key === 'effEq')?.actual ?? x.effectivePct;
     const eff = said.pct(own, net ? 'equity net of hedges' : 'class counting hybrids');
     return `Effective equity exposure is higher than the asset table indicates. By asset class, equity is ${said.pct(x.labelledPct, 'class counting hybrids')}. Including the shares held by ${said.count(inside.n, 'count')} hybrid ${plural(inside.n, 'fund', 'funds')} (${said.money(inside.cr, 'class counting hybrids')})${net ? ', net of hedges' : ''}, equity is ${eff}. We recommend assessing risk, and the next purchase, on the look-through figure of ${eff}.`;
   },

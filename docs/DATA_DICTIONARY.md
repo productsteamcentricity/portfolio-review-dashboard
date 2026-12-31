@@ -337,6 +337,26 @@ sleeve the holding adds nothing to.
 Every chart and table series built from look-through declares one `dimension` and one `basis` (equity exposure, debt
 exposure, MF book or total CMV) and never mixes two (`03` §9 rule 8; PRD R-AN-9).
 
+**An arbitrage fund counts by two parts (CR-0076, the owner's rule of 30 Dec 2026; the new dashboard only).** Its record keeps
+the shares as held; the blocks of a scope (`ScopeLookthrough`) read the parts, which `engine/lookthrough/arbitrage.ts` works out
+and nothing else does. Percent of the fund, adding up to 100:
+
+| Part | Definition | Where it counts |
+|---|---|---|
+| debt | the debt and cash of the record less its lines of the rating group "Cash & Equivalents": debt papers and units of debt funds | the debt block (ratings, issuer types, issuers) |
+| cash | 100 less the debt part: the shares held and the fund's cash, net of the short futures the source lists | the equity block, as one line "Cash & Equivalents" (key `beside:cash`) in the market caps and in the sectors; no stock position, no company, no top 10; in the allocation it is inside debt and cash (`allocation.arbitrageCash`) |
+
+It has no net equity, and it is in no overlap. `ScopeLookthrough.arbitrage` names each fund's two parts, the funds whose record
+cannot be split (they count as held, with the reason) and the two blocks as held, which the average yield, the average duration
+and the IPS cash row still read. The CIO pages read each fund by its two parts too (`views/cio-pages-vm.ts`). Any other hybrid
+fund counts as before.
+
+**Of the shares held.** `ScopeLookthrough.arbitrage.sharesAlone` is the equity block without that cash: each share is the printed one
+/ (100 less the cash line), the block of the same holdings without the arbitrage funds. Every judgment on a size, a sector or a company
+reads it, through `sharesOf` (`engine/lookthrough/block.ts`), and says "of the shares held": the insight engine's facts, the
+Observations, the Snapshot, the glance, the SWOT and the IPS rows on market caps, the largest sector and the largest stock. Where the
+arbitrage funds hold the scope's only shares it has no exposure (NOT APPLICABLE), and nothing is said.
+
 ### 5.8 `ValidationResult` (L3)
 
 | Field | Meaning | Phase 0 source |
@@ -629,12 +649,12 @@ path is a `Value<T>` in the `Review` (rule bank §2; `03` §11, §16).
 | `alloc.liquidity[l].{cmv,pct}` | liquidity lines; lines with a CMV of 0 or less are left out (M1.4). In the overview view-model (`views/overview-vm.ts` `AllocationRow`) a row's `product` and `liquidity` (added in the M1.4 fix round) are the engine's labels as read, the join key of the figure keys, the workbook's product and liquidity keys and the liquidity colours; `label` is the text shown, passed through `plainText`, so two labels that print alike keep their own keys (D-039 point 3) |
 | `distributors[d].{cmv,sharePct,assetMix}`, `clients[c].cmv` | the distributor matrix, and the client CMV (M1.4) |
 | `holdings[i].{gain,cmvPct}` | per holding (`holdingMetrics`; `cmvPct` NOT APPLICABLE for an excluded holding, M1.4) |
-| `alloc.effectiveEquity.gross`, `.netOfHedges` | look-through equity share of the book (E-134, Q-50) |
+| `alloc.effectiveEquity.gross`, `.netOfHedges` | look-through equity share of the book (E-134, Q-50); on the new dashboard an arbitrage fund adds to neither (CR-0076) |
 | `alloc.classesPresent[]` | classes at or above `class_present_pct` among equity, debt, gold and commodities, international, alternatives |
 | `holdings[i]` | holding: `id`, `label`, `category` (canonical), `assetClass`, `productClass`, `amcKey`, `clientId`, `distributorId`, `cmvPct`, `xirr`, `bmXirr`, `ageMonths`, `isPassive`, `isFoF`, `liquidity` |
 | `schemes[j]` | holdings merged per scheme across plans and accounts (`cmvPct`, `accounts`, `categories`) |
 | `lookthrough.equity.positions.total`, `.unique`, `.coverage` | stock positions and distinct companies |
-| `lookthrough.equity.mcap.{large,mid,small,others}` | market-cap split of equity |
+| `lookthrough.equity.mcap.{large,mid,small,others}` | market-cap split of equity; on the new dashboard the shares and cash of arbitrage funds are a line of their own, "Cash & Equivalents" (CR-0076) |
 | `lookthrough.equity.sectors[]`, `.top10Pct`, `.tailUnder1Pct` | sectors, top-10 stock share, count of stocks under 1% |
 | `lookthrough.equity.byFund[f].mcap` | per-fund equity-sleeve market cap |
 | `lookthrough.debt.buckets`, `.detail`, `.ytm`, `.modDur`, `.lowYieldPct`, `.creditRiskPct` | debt look-through |
@@ -686,12 +706,12 @@ Phase 0 (authority column). A change to any of them is a financial change (`CLAU
 | Missing CMV | the holding is excluded and listed | OD-8 |
 | Missing base expense ratio | blank with a footnote; no estimates | OD-9 |
 | Benchmarks | one table; arbitrage to Nifty 50 Arbitrage; BAF, multi-asset, equity savings, gold, silver and global have "no benchmark" until named | OD-7 |
-| Overlap | sum over common stocks of min(weight in A, weight in B); the diagonal is 100; at least 99.5 is shown as 100 | [IE E-40] |
+| Overlap | sum over common stocks of min(weight in A, weight in B); the diagonal is 100; at least 99.5 is shown as 100; arbitrage funds are left out on the new dashboard (CR-0076) | [IE E-40] |
 | Index overlap and active share | as overlap, against index constituents from the Screener pack when supplied, else a named index-fund proxy at a named date; active share = 100 minus index overlap | Q-30 |
 | Look-through blocks | each block normalised over its exposure base (equity CMV, debt CMV) and summing to 100.00%; truncated lists get an "Others" remainder that reconciles | [PO §3.3]; `03` §9 |
 | Credit ratings | an explicit mapping table over every label present; three buckets plus "Derivatives and hedges" and "Non-credit holdings" lines beside them; the seven-group detail kept | brief 6.4; Q-46 |
 | Debt "Others" | components under 2% of the debt exposure folded into "Others" on charts (full detail in tables, a note below the chart), within one dimension only, named ("Other issuers under 2%"); never applied to equity sectors | brief 6.3; Q-47 |
-| Effective equity | gross, with a separate figure excluding hedged arbitrage equity | OD-30a; Q-50 |
+| Effective equity | gross, with a separate figure excluding hedged arbitrage equity; on the new dashboard the hedged shares of an arbitrage fund are in neither figure, and Current vs Sample counts all of such a fund as debt (CR-0076) | OD-30a; Q-50 |
 | Performance order | Index, Large, Diversified (with ELSS, Dividend Yield, Contra, Value), Mid, Small, Thematic and Sectoral, Global, FoF; hybrid low to high risk; debt overnight to long duration; no 2Y column for Debt MF | brief 7.3; Q-45 |
 | Portfolio Quants | value-weighted over the funds that have the metric; coverage reported ("x% of value scored"); missing never zero; score, rank and ratios from the stored Screener pack (section 5.16), else the MF Monitor and the in-house risk workbook for the ratios; score and rank have no other source and show the dash with a footnote when no pack is stored; source and date per metric group | [DA §4 slide 5]; Q-20; D-026 |
 | Portfolio 3Y and 5Y return (mutual funds) | sum over funds with a return of (weight x return) divided by the sum of their weights, where weight = the fund's share of the MF value. A fund without a 3Y or 5Y return is left out of the weights, never counted as 0%, and the coverage is footnoted ("3Y covers x% of MF value; n funds without a 3Y return excluded"). Source order: the MF Monitor the analyst uploads for the review; else the latest monthly MF Monitor in the embedded vintage; else the MF Screener data pack. One figure uses one primary source; a fund missing there is filled from the next source only when that source has the same as-on date, otherwise it is excluded and counted in the footnote. Label: "weighted average return of current holdings", never the portfolio's realised return. M3b rules (MOD-04, 26 Nov 2026, after ARC-03's Gate B): a fund is its plan and scheme name (Regular and Direct are separate tables with their own dates; a plan the uploaded monitor lacks is read from the next source, both dates shown); only a fund absent from its primary table is filled (an explicit "no 3Y" means the fund lacks the history and is never overridden); the figure carries its primary source and that source's date (I-31), lists each (source, as-on) part with its share of the weights used when there is more than one (I-31 `parts`, contracts-3), and its dates are month-end labels with the true price day, when a source knows it, in the notes only (PD-57, PD-58; an uploaded monitor records none, because the date it states may be the month's label); an unknown plan is excluded and counted; a fund whose return is only in a table of another date is excluded and footnoted as "not in the primary table", not as "without a return" (L3); the coverage share is printed with one decimal ("63.0%") | D-023 point 3; KI-006 |
