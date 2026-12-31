@@ -422,10 +422,17 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // CR-0085 (W-318): the deck and workbook digests below that moved are re-taken once from this head, in both zones. Compared part by part with 714be1e7 on the 20
 // deck-scan families and the two-families fixture: each deck moves by its Portfolio Holdings slides alone (the total rows that were NA are averages marked (w), and
 // the caption says so; F04-one-holding by the caption only), each workbook by its client sheets and the Audit Log line on the deck. No section 4 (vm) digest moves.
+// The January join (W-319: CR-0069, CR-0072, CR-0073, CR-0075, KI-599): the deck and workbook digests below that moved are re-taken once from the joined head, in both zones.
+// Compared part by part with 05224ccb on the 20 deck-scan families, the two-families fixture, a book with a plan and the 188 books by scope of the w144b and w153 tests: a deck
+// moves by Contributors and Laggards (the order of its foot, "since purchase", no contributor at 0.00 or less, the note on a fund in both lists), by the header word "Unrealised"
+// and the caption of Portfolio Holdings, by the same word on Taxation and, on family-a-fifty, by two SIFs counted as SIFs on the Performance Sheet (KI-599). A workbook moves by its
+// client sheets, Fund IRR and the Audit Log line on the deck. No printed figure of a row that stays differs; the contribution of a fund in several folios is its allocation times the XIRR
+// of its row (CR-0072, section 3), which moves one cell of the parity book family-a (cio-batch4-step2-pins.json) at the ninth decimal.
+// The section 4 (vm) digests move by the keys of the lines, the basis of a list, those words and the lines that are no longer contributors (CR-0072): compared field by field.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'e1024b34777d3da80668e9c7873d605a7705af0131e489de1a84b7cc30838754', book: 'c5ea5be93b5f2f995d870f0fac0f6dfb0d064bb4f2ac8fb6a4b60273bdb1c66e', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: 'b13a26042a2c6631afc8bdca3be7a173c532560759d089bb07976de54c5a81b6', book: 'ef0e6a56a29de12a2ef470f104c4f93be55976acf3192dc448e9223dc41b6540', vm: '53aaa96dfa23f1407b7d1382cafa9ffe8a015052081f3650962b675fe2e493ef' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: 'cea42785028b625e93fa1a8e3049cf65d249d6ad60696b4503740e5b7c21ec4b', book: '4edf534c4dd8b372fcd59f029838bfdba987914345cf7657c6edffb204794917', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: 'f5a3fef682a0d56433d430edb513eda3026ba9593d76d7540d91047eedd56844', book: '3ce810b217fd0a5626df007987a645f5920008737f20e41470b32812d6f338b1', vm: 'f9f83c5286311ae95174225f6da4b6fd1b6936b1a764d6400ff290588d975e4e' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

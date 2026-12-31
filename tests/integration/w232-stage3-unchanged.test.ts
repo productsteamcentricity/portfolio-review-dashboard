@@ -132,10 +132,16 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0085 (W-318): the deck and workbook digests below that moved are re-taken once from this head, in both zones. Compared part by part with 714be1e7 on the 20
 // deck-scan families and the two-families fixture: each deck moves by its Portfolio Holdings slides alone (the total rows that were NA are averages marked (w), and
 // the caption says so; F04-one-holding by the caption only), each workbook by its client sheets and the Audit Log line on the deck. No section 4 (vm) digest moves.
-const BEFORE_DECKS = '2c3e0333484afb235c67ff100b082e8df7219837b6a5eaaa15902cd308608526';
+// The January join (W-319: CR-0069, CR-0072, CR-0073, CR-0075, KI-599): the deck and workbook digests below that moved are re-taken once from the joined head, in both zones.
+// Compared part by part with 05224ccb on the 20 deck-scan families, the two-families fixture, a book with a plan and the 188 books by scope of the w144b and w153 tests: a deck
+// moves by Contributors and Laggards (the order of its foot, "since purchase", no contributor at 0.00 or less, the note on a fund in both lists), by the header word "Unrealised"
+// and the caption of Portfolio Holdings, by the same word on Taxation and, on family-a-fifty, by two SIFs counted as SIFs on the Performance Sheet (KI-599). A workbook moves by its
+// client sheets, Fund IRR and the Audit Log line on the deck. No printed figure of a row that stays differs; the contribution of a fund in several folios is its allocation times the XIRR
+// of its row (CR-0072, section 3), which moves one cell of the parity book family-a (cio-batch4-step2-pins.json) at the ninth decimal.
+const BEFORE_DECKS = '749c30f6097bdd7951e0f2a80cf86173fce89d1523264888dbfa36694ce4afb4';
 const BEFORE_TWO = [
-  'pptx cea42785028b625e93fa1a8e3049cf65d249d6ad60696b4503740e5b7c21ec4b xlsx 91087ba4f1b17b96b7927e51bfbc28fc2bb18ed7924e2a6cfcff944e95d058ac',
-  'pptx d2d883cfbfdfa9317dbe4ed88d191b5a9f8eb605db279a939a1c5eee5db9aa38 xlsx b27a78447d4ff81ababd4ab600231a4e1eac4dd7967c92adb558c39eb5bb604e',
+  'pptx f5a3fef682a0d56433d430edb513eda3026ba9593d76d7540d91047eedd56844 xlsx d1cf862907c04fe93c22346a8519d702dfa91818367494ce6b27f946328f9522',
+  'pptx a4c026626fdaf47286af2ea5dcc697331703b565aea1c90a5ed3d0e80eb90f3f xlsx e983a3290af466863de4742779e4d5e10ae7264d464316a8fefd46841588d2f1',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

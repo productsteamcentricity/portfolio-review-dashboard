@@ -71,6 +71,7 @@ The open points of the unfinished review (V-266), each run, and what was mended:
 | Without the fund lists every listed fund read as gone | mended: it says that the lists cannot be read. The page always has them, unless reading them fails |
 | A file changed by hand | an amount below zero and two funds in one row are now left out and named. A holding named twice and 150% stand as rows that the plan refuses in its own words, as typed ones do. 377 files with one value broken each: none stops the page. 10,000 rows load in about six seconds. Anything unforeseen while a file is read says that it could not be read |
 | Escape at the question did nothing | it keeps the plan on the screen, with the focus back at "Load plan" |
+| "All clients" with its count is cut off in the list on the worksheet | not so: at 1280 and 1440 px the text of 91 px ("All clients (15)") stands in a box of 126 px, and nothing on the page is wider than it |
 
 ## Not done
 

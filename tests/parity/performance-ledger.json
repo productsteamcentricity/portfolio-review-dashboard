@@ -11,8 +11,8 @@
       "kind": "bucket-set",
       "list": "regular",
       "class": "correction",
-      "reference": "KI-072; OD-8; KI-147",
-      "description": "Buckets follow the route and class: an unmatched PMS, AIF or SIF has its own bucket (the legacy filed it under an MF bucket), and a holding the base-file rules exclude (an unreadable market value, OD-8) is in no bucket, so the list of buckets differs.",
+      "reference": "KI-072; OD-8; KI-147; KI-599",
+      "description": "Buckets follow the route and class: an unmatched PMS, AIF or SIF has its own bucket (the legacy filed it under an MF bucket), and a holding the base-file rules exclude (an unreadable market value, OD-8) is in no bucket, so the list of buckets differs. A product written out (\"Specialised Investment Fund\" in the fifty-line book) is a PMS, AIF or SIF here and a mutual fund on the legacy (KI-599).",
       "fixtures": [
         "family-a-fifty",
         "family-a-many-products",
@@ -172,7 +172,7 @@
       "kind": "fund-set",
       "list": "regular",
       "class": "correction",
-      "reference": "KI-072; OD-8; E-15",
+      "reference": "KI-072; OD-8; E-15; KI-599",
       "description": "Funds follow their route: PMS, AIF and SIF holdings to their own buckets, matched or not; bonds, InvITs, REITs and other classes out of the tables (counted, PerformanceResult.leftOut); excluded holdings in none.",
       "fixtures": [
         "family-a-dash-labels",

@@ -187,7 +187,13 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0085 (W-318): the deck and workbook digests below that moved are re-taken once from this head, in both zones. Compared part by part with 714be1e7 on the 20
 // deck-scan families and the two-families fixture: each deck moves by its Portfolio Holdings slides alone (the total rows that were NA are averages marked (w), and
 // the caption says so; F04-one-holding by the caption only), each workbook by its client sheets and the Audit Log line on the deck. No section 4 (vm) digest moves.
-const W115A_DECKS = '718ad4794f791698d0446bd844b0a3f067f719273aca9ef9f5d245b0ab0ad825';
+// The January join (W-319: CR-0069, CR-0072, CR-0073, CR-0075, KI-599): the deck and workbook digests below that moved are re-taken once from the joined head, in both zones.
+// Compared part by part with 05224ccb on the 20 deck-scan families, the two-families fixture, a book with a plan and the 188 books by scope of the w144b and w153 tests: a deck
+// moves by Contributors and Laggards (the order of its foot, "since purchase", no contributor at 0.00 or less, the note on a fund in both lists), by the header word "Unrealised"
+// and the caption of Portfolio Holdings, by the same word on Taxation and, on family-a-fifty, by two SIFs counted as SIFs on the Performance Sheet (KI-599). A workbook moves by its
+// client sheets, Fund IRR and the Audit Log line on the deck. No printed figure of a row that stays differs; the contribution of a fund in several folios is its allocation times the XIRR
+// of its row (CR-0072, section 3), which moves one cell of the parity book family-a (cio-batch4-step2-pins.json) at the ninth decimal.
+const W115A_DECKS = '5e0e237d509c7ced81ab0bc1cbb3f0914f09cc90171239e68d5ec27f3b9cbec5';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -224,8 +230,8 @@ const W115A_DECKS = '718ad4794f791698d0446bd844b0a3f067f719273aca9ef9f5d245b0ab0
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 // CR-0042 (W-265): re-pinned for the reasons given at W115A_DECKS.
 const TWO_FAMILIES = [
-  'pptx cea42785028b625e93fa1a8e3049cf65d249d6ad60696b4503740e5b7c21ec4b xlsx 804ea4264286c412901f1ae02af93707dcd77170a3a77c0447ee256229c8afed',
-  'pptx d2d883cfbfdfa9317dbe4ed88d191b5a9f8eb605db279a939a1c5eee5db9aa38 xlsx 1fe58ff8605e273377ce17103d2c2c43bffafaa95e74fc42e7679b7d160a444f',
+  'pptx f5a3fef682a0d56433d430edb513eda3026ba9593d76d7540d91047eedd56844 xlsx 36ef4f89f8c75b0aa1bfbbb4296c1c48740f3dd08deab6120bef81aa4d836a51',
+  'pptx a4c026626fdaf47286af2ea5dcc697331703b565aea1c90a5ed3d0e80eb90f3f xlsx cc25721c88124f8c40cb64090a39de2485d347fcf8fb7c5d7e82600adb9f7216',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
