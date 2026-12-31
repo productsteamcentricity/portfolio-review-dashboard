@@ -17,7 +17,7 @@ import { computePerformance } from '../../../app/src/engine/returns/performance.
 import type { FundReturnSource } from '../../../app/src/engine/returns/portfolio-returns.ts';
 import { portfolioQuants } from '../../../app/src/engine/returns/quants.ts';
 import { parseProductClassRules } from '../../../app/src/engine/match/product-class.ts';
-import { buildPerformanceVM, DIRECT_HOLDING_MARKER } from '../../../app/src/views/performance.ts';
+import { buildPerformanceVM, DIRECT_HOLDING_KIND, directPlanNotes } from '../../../app/src/views/performance.ts';
 import { performanceSheet } from '../../../app/src/exports/xlsx/sheets/performance.ts';
 import { dayToExcelSerial } from '../../../app/src/engine/dates.ts';
 import { displayPct } from '../../../app/src/views/format.ts';
@@ -66,8 +66,8 @@ const txt = (x: Value<number> | undefined): string => { const d = displayPct(x!)
 const mfRows = (p: PerformanceResult, list: 'regular' | 'direct' = 'regular'): FundRow[] => (p[list] ?? []).filter((b) => b.key.endsWith(' MF')).flatMap((b) => b.groups.flatMap((g) => g.funds));
 const brief = (f: FundRow): [string, string, string | null, string, string, string, number] => [f.name, f.plan, f.key, txt(f.r['1Y']), txt(f.r['3Y']), txt(f.r['5Y']), f.holdingIds.length];
 const held = (p: PerformanceResult): boolean[] => mfRows(p).map((f) => f.heldDirect === true);
-const NOTE = `${DIRECT_HOLDING_MARKER} Held in the Direct plan: the figures shown are the Regular plan's, as for every fund of this table.`;
-const vmRows = (p: PerformanceResult, deck = false) => buildPerformanceVM(p, 'regular', deck ? { deck: true } : {}).buckets.flatMap((b) => b.rows.filter((r) => r.kind === 'fund').map((r) => `${r.name}${r.kind === 'fund' ? r.marker ?? '' : ''} | ${Object.values(r.cells).map((c) => c!.text).join(' | ')}`));
+const NOTE = `* Held in the Direct plan: the figures shown are the Regular plan's, as for every fund of this table.`;
+const vmRows = (p: PerformanceResult, deck = false) => buildPerformanceVM(p, 'regular', deck ? { deck: true } : {}).buckets.flatMap((b) => b.rows.filter((r) => r.kind === 'fund').map((r) => `${r.name}${r.kind === 'fund' && r.marker === DIRECT_HOLDING_KIND ? '*' : ''} | ${Object.values(r.cells).map((c) => c!.text).join(' | ')}`));
 const vmNotes = (p: PerformanceResult) => buildPerformanceVM(p, 'regular').buckets.flatMap((b) => b.notes);
 
 describe('CR-0036 engine: a Direct-plan holding in the Regular list', () => {
@@ -111,7 +111,7 @@ describe('CR-0036 engine: a Direct-plan holding in the Regular list', () => {
     const p = perfOf(H);
     const rows = mfRows(p);
     assert.deepEqual(rows.map((f) => [f.name, f.plan, f.key]), [[ALD, 'regular', ALR]]);
-    assert.ok(vmRows(p).some((r) => r.startsWith(`${ALD}d `) && r.includes('6.90%')));
+    assert.ok(vmRows(p).some((r) => r.startsWith(`${ALD}* `) && r.includes('6.90%')));
     for (const v of Object.values(mfRows(p, 'direct')[0]!.r)) assert.deepEqual(v!.kind === 'missing' ? v!.reason : 'value', 'no Direct plan of this scheme in the Direct data');
     // amendment 1: the Direct list does not vanish; amendment 2: the Direct list's names are not counted twice
     assert.notEqual(p.direct, null);
@@ -139,18 +139,18 @@ describe('CR-0036 engine: a Direct-plan holding in the Regular list', () => {
     const p = perfOf([h(AF, 1, 'c1', AF), h(BF, 2, 'c2', BF)]);
     assert.deepEqual(mfRows(p).map((f) => f.plan), ['regular', 'regular']);
     assert.deepEqual(held(p), [false, false]);
-    assert.ok(!vmNotes(p).some((x) => x.startsWith(`${DIRECT_HOLDING_MARKER} `)));
+    assert.ok(!vmNotes(p).some((x) => x.startsWith('* ')));
   });
 });
 
 describe('CR-0036 view and sheet: the mark, the one note, Plan / As On / Note', () => {
-  test('screen and deck: the row marked "d", one note; the title is unchanged', () => {
+  test('screen and deck: the row marked, one note; the title is unchanged', () => {
     const p = perfOf([h(AF, 1, 'c1', AF), h(AFD, 3, 'c1', AF), h(AFD, 2, 'c2', AF)]);
     for (const deck of [false, true]) {
       const vm = buildPerformanceVM(p, 'regular', deck ? { deck: true } : {});
       const b = vm.buckets.find((x) => x.key === 'Equity MF')!;
       assert.equal(b.title, 'Equity MF, Regular plans, as on 31 Oct 2026');
-      assert.deepEqual(vmRows(p, deck), [`${AF}d | — | — | 4.40% | 6.60% | 7.70% | — | —`], deck ? 'deck' : 'screen');
+      assert.deepEqual(vmRows(p, deck), [`${AF}* | — | — | 4.40% | 6.60% | 7.70% | — | —`], deck ? 'deck' : 'screen');
       assert.equal(b.notes.filter((x) => x === NOTE).length, 1);
     }
   });
@@ -165,7 +165,7 @@ describe('CR-0036 view and sheet: the mark, the one note, Plan / As On / Note', 
   test('"d" marks nothing else in the performance tables (the single plan keeps its dagger, "a" stays the absolute return)', () => {
     const p = perfOf([h(DDO, 1, 'c1', DDO), h(AF, 1, 'c1', AF)]);
     const vm = buildPerformanceVM(p, 'regular');
-    assert.ok(!vm.buckets.some((b) => b.rows.some((r) => r.kind === 'fund' && r.marker === DIRECT_HOLDING_MARKER)));
+    assert.ok(!vm.buckets.some((b) => b.rows.some((r) => r.kind === 'fund' && r.marker === DIRECT_HOLDING_KIND)));
   });
 
   test('sheet: the row\'s Plan is Regular, As On the Regular date, and the note says the Direct plan is held', () => {
@@ -195,7 +195,7 @@ describe('CR-0036 C-22: the marked row and its note on the slide; a split page c
     const { inv, result } = await deckOf((pp) => renderC22(pp, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.ok(result.pages >= 2, `pages ${result.pages}`);
     const foot = (i: number): string => inv.slides[i]!.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '';
-    const withMark = inv.slides.map((sl, i) => (sl.tables.some((t) => t.rows.some((r) => r.cells[0]!.text === AFD + DIRECT_HOLDING_MARKER)) ? i : -1)).filter((i) => i >= 0);
+    const withMark = inv.slides.map((sl, i) => (sl.tables.some((t) => t.rows.some((r) => r.cells[0]!.text === `${AFD}*`)) ? i : -1)).filter((i) => i >= 0);
     assert.equal(withMark.length, 1);
     inv.slides.forEach((sl, i) => {
       const has = foot(i).replace(/\s+/g, ' ').includes(NOTE);
@@ -203,4 +203,13 @@ describe('CR-0036 C-22: the marked row and its note on the slide; a split page c
       assert.ok(sl.shapes.filter((o) => o.kind === 'shape' && o.hasText).length <= C22_LAYOUT.textBoxes.table, `page ${i + 1} text boxes`);
     });
   });
+});
+
+test('CR-0086: a table with both kinds of Direct plan has one note, which names the funds of the shorter list; with one kind, that kind\'s own', () => {
+  const both = directPlanNotes([DDO], [AFD, ALD], { all: false });
+  assert.deepEqual(both, [{ text: `* Direct plans: the figures shown are the Regular plan's; for ${DDO} (only a Direct plan) that plan's.`, short: "* Direct plans: the Regular plan's figures; for Delta Direct Only Fund that plan's." }]);
+  assert.deepEqual(directPlanNotes([DDO, GDO], [AFD], { all: false, bought: ', as on 30 Sep 2026' }), [
+    { text: `* Direct plans: the figures shown are that plan's, as on 30 Sep 2026; for ${AFD} the Regular plan's.`, short: "* Direct plans: that plan's figures, as on 30 Sep 2026; for Alpha Flexi Cap Fund the Regular plan's." }]);
+  assert.deepEqual([directPlanNotes([DDO], [], { all: false }), directPlanNotes([], [AFD], { all: true }), directPlanNotes([], [], { all: true })].map((x) => x.map((n) => n.text)), [
+    ["* Only a Direct plan (1 scheme): the figures are that plan's."], [NOTE], []]);
 });

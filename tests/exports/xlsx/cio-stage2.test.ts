@@ -3,7 +3,7 @@
 // the page's reference data served. Known answers: one sheet per page after the two CIO page sheets; an Item row per sentence
 // as the screen prints it (the analyst's edit, the engine's text beside it, "No" when unticked), its figures as numbers; every
 // column of every evidence table (not only the seven on screen) with a Header row carrying the units, a Bases row, numbers as
-// numbers, a "not read" cell as its code and the reason once; the chart's data as rows; the Audit Log line and the Read Me
+// numbers, a "not read" cell in words and the reason once, with its columns or rows (CR-0086); the chart's data as rows; the Audit Log line and the Read Me
 // row; no rank or score in any cell. Synthetic books only.
 
 import { test } from 'node:test';
@@ -70,9 +70,9 @@ test('sweep-1: the four sheets, items as printed, every column as numbers, the r
       full.rows.forEach((r, ri) => full.columns.forEach((c, ci) => {
         const cell = r.cells[c.key]; const got = body[ri]![7 + ci];
         if (cell && 'n' in cell) assert.equal(typeof got, 'number', `${full.id} ${c.key}: a number`);
-        if (cell && 'gap' in cell) assert.equal(got, `[${cell.code}]`);
+        if (cell && 'gap' in cell) assert.equal(got, 'Not read');
       }));
-      for (const rs of full.reasons ?? []) assert.ok(t.some((r) => r[0] === 'Reason' && r[3] === `[${rs.code}] ${rs.text}`));
+      for (const rs of full.reasons ?? []) assert.ok(t.some((r) => r[0] === 'Reason' && String(r[3]).startsWith('Not read, ') && String(r[3]).endsWith(`: ${rs.text}`)));
     }
     for (const c of vm.chartData) assert.ok(t.some((r) => r[0] === 'Chart' && String(r[3]).startsWith(c.title)) && t.filter((r) => r[0] === 'Point').length > 0);
   }

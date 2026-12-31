@@ -79,7 +79,7 @@ describe('CR-0068: what the two lines of the footnote hold', () => {
   const mark = c12Sentences(own)[0]!;
 
   test('the analyst\'s mark, an amount on no row and the government\'s line, on the slide', async () => {
-    assert.equal(mark, 'A band marked a is the analyst\'s own: Single Issuer (in debt) 0-15% to 0-20%.');
+    assert.equal(mark, '* IPS range changed by the analyst: Single Issuer (in debt) 0-15% to 0-20%.');
     const vm: IpsVM = { ...own, unsplit: amounts.unsplit, hybridSplit: true, ratingNote: RATING_NOTE, reitNote: REIT_NOTE };
     const { inv, result: r } = await draw(vm);
     const foot = r.footnotes[0]!;

@@ -4,6 +4,7 @@
 // (KI-150: never by position, never random) and a label on every slice, the content area, overlaps, text boxes, repeats, embedded
 // workbooks, the footnote, and two builds byte-identical. Set UPDATE_SNAPSHOTS=1 to rewrite the snapshot after a deliberate change.
 
+import { PARTIAL_NOTE } from '../../../app/src/views/note-mark.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -219,7 +220,7 @@ test('KI-150: six slices keep their colours over three builds and in a shuffled 
 test('the insight stands in one box under the table, without a marker', async () => {
   const pptx = new (loadPptxGenJS().PptxGenJS)() as PptxPresentation;
   pptx.layout = 'LAYOUT_WIDE';
-  const r = renderC08(pptx, standardVM(), { logo: null, measure: cambria, insight: 'Large 60.00% (p) and Mid 40.00% (partial coverage).' });
+  const r = renderC08(pptx, standardVM(), { logo: null, measure: cambria, insight: 'Large 60.00%* and Mid 40.00% (partial coverage).' });
   const inv = await slideInventory((await pptx.write({ outputType: 'uint8array' })) as Uint8Array, loadPptxGenJS().JSZip);
   const s = inv.slides[0]!;
   const box = shapeNamed(s, 'C-08 insight');
@@ -607,7 +608,7 @@ test('CR-0038: more notes than two lines hold: the reasons of a missing figure f
   const parts = standardParts();
   const fill = Array.from({ length: 8 }, (_, i) => ({ id: `f${i}`, text: `Synthetic general note ${i + 1} about a figure of this slide in one plain sentence.` }));
   const reason = { id: 'why', text: 'A dash marks a figure that is missing: not available in supplied data.' };
-  parts.notes = [...fill, reason, { id: 'why-again', text: reason.text }, { id: 'mark', text: 'p marks a figure from part of the data.' }];
+  parts.notes = [...fill, reason, { id: 'why-again', text: reason.text }, { id: 'mark', text: PARTIAL_NOTE }];
   parts.kpi.cmv = fig('totals.cmv', 4, '4.00', { notes: [...fill.map((f) => f.id), 'mark'] });
   parts.kpi.gain = missing('totals.gain', 'NOT AVAILABLE IN SUPPLIED DATA', ['why', 'why-again']);
   const { inv, c08 } = await buildDeck(standardVM(parts));
@@ -615,7 +616,7 @@ test('CR-0038: more notes than two lines hold: the reasons of a missing figure f
   const foot = shapeNamed(s, 'chrome footnote').text;
   assert.ok(foot.startsWith('Portfolio as on 30 Sep 2026. NA marks a figure that is missing: not available in supplied data. Synthetic general note 1 '), foot);
   assert.ok(cambria.lines(foot, 8, false, 931) <= 2);
-  assert.ok(!foot.includes('p marks') && !foot.includes('slide notes'));
+  assert.ok(!foot.includes('Partial coverage') && !foot.includes('slide notes'));
   assert.equal(s.notes, '');
   assert.deepEqual([...fill.filter((x) => foot.includes(x.text)).map((x) => x.text), ...c08.overflowNotes], fill.map((x) => x.text), 'every note once: printed or reported');
 });

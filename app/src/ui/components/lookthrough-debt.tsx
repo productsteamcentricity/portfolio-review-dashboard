@@ -8,9 +8,10 @@
 // never theirs); yield and duration carry the MF Monitor's own date.
 
 import { NotesFold } from './notes-fold.tsx';
-import type { DebtVM, LtCrLine } from '../../views/lookthrough-vm.ts';
+import type { DebtVM, LtCrLine, LtDebtAverage } from '../../views/lookthrough-vm.ts';
 import { creditColour } from '../../views/credit-colours.ts';
 import { unitName } from '../../views/format.ts';
+import { noted } from '../../views/note-mark.ts';
 import { LT_DEBT_YTM_MEANING } from '../../views/lookthrough.ts';
 import { Group } from './group.tsx';
 import { FigureCell, FigureText } from './figure-text.tsx';
@@ -43,6 +44,9 @@ function Reconcile({ id, lines, unit }: { id: string; lines: readonly LtCrLine[]
     </div>
   );
 }
+
+/** What an average rests on; the note of its mark where the figure carries one (CR-0086). */
+const averageNote = (name: string, a: LtDebtAverage): string => { const text = `${name}: ${a.basis}`; return a.figure.display.marker ? noted(text) : text; };
 
 /** A debt series: the table (fold applied), its fold note, and the folded components one by one (AC-07: full detail). */
 function DebtSeries({ id, caption, t, unit, labelHead }: { id: string; caption: string; t: LtTable; unit: DisplayUnit; labelHead: string }) {
@@ -87,8 +91,8 @@ export function DebtLookthrough({ vm, scopeLabel, shownNotes = [] }: { vm: DebtV
         <Reconcile id="lt-debt-vs-allocation" lines={vm.vsAllocation.lines} unit={unit} />
         <NotesFold n={vm.vsAllocation.rounding ? 5 : 4} label="How the yield, the duration and the exposure are worked">
           <p class="muted" id="lt-debt-ytm-meaning">{LT_DEBT_YTM_MEANING}</p>
-          <p class="muted" id="lt-debt-ytm-basis">Yield: {vm.ytm.basis}</p>
-          <p class="muted" id="lt-debt-duration-basis">Duration: {vm.modifiedDuration.basis}</p>
+          <p class="muted" id="lt-debt-ytm-basis">{averageNote('Yield', vm.ytm)}</p>
+          <p class="muted" id="lt-debt-duration-basis">{averageNote('Duration', vm.modifiedDuration)}</p>
           <p class="muted" id="lt-debt-vs-allocation-text">{vm.vsAllocation.text}</p>
           {vm.vsAllocation.rounding ? <p class="muted" id="lt-debt-vs-allocation-rounding">{vm.vsAllocation.rounding}</p> : null}
         </NotesFold>

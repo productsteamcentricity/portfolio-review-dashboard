@@ -51,7 +51,7 @@ export const C40_DRAFT = 'This is a draft for the adviser to review, not an inst
 /** The deck's draft line (the live footnote's first sentence) and the data dates. */
 export function c40Draft(P: AiaResult): string {
   const v = P.vintages;
-  return `*A draft for the adviser, not an instruction. Every figure is computed from the portfolio file and the fund data of this review. `
+  return `A draft for the adviser, not an instruction. Every figure is computed from the portfolio file and the fund data of this review. `
     + `A full redemption requires at least two independent faults of the fund, one of them from rules 1–4, and a funded destination. `
     + `AMC concentration is assessed at the ${P.amcCap}% Centricity house cap, on the mutual-fund book. `
     + `Ranks ${P.packLoaded ? v.ranks || NA : 'not used, so no fund score is shown'} · manager history ${v.fmgr || NA} · performance ${v.performance || NA} · analytics ${v.analytics || NA}.`;
@@ -160,7 +160,7 @@ export function c40PairRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
 
 export function c40PairLead(unit: DisplayUnit): string[] {
   return [
-    `*“Total CMV” is the whole position — Regular and Direct plans together where both are held; for a destination it is the value after the trade. Amounts in ${unitName(unit)}.`,
+    `“Total CMV” is the whole position — Regular and Direct plans together where both are held; for a destination it is the value after the trade. Amounts in ${unitName(unit)}.`,
     C40_DRAFT,
   ];
 }
@@ -208,11 +208,11 @@ export function c40Renderer(P: AiaResult, unit: DisplayUnit, measure: Measure, b
     if (pairs.length) {
       pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Rebalancing`, label: labelOf('Funds to be rebalanced, and the rebalancing opportunity (draft)', P), heads: C40_PAIR_HEADS, colW: C40_PAIR_COLW, rows: pairs, rowMax: 60, lead: lead(...c40PairLead(unit), ...c40PairGeneral(P)), general: [] }).pages;
       pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Analyst Rationale`, label: labelOf('Why each holding is acted on (draft)', P), heads: C40_RATIONALE_HEADS, colW: C40_RATIONALE_COLW, rows: c40RationaleRows(P, unit),
-        lead: lead('*Each sentence is composed from the evidence of the holding; a clause with no supporting number is not written. Expected effects are computed from this plan, not asserted.', C40_DRAFT), general: [] }).pages;
+        lead: lead('Each sentence is composed from the evidence of the holding; a clause with no supporting number is not written. Expected effects are computed from this plan, not asserted.', C40_DRAFT), general: [] }).pages;
     }
     if (P.notAssessed.length) {
       pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Not Assessed`, label: 'Holdings with too little reference data', heads: C40_NA_HEADS, colW: C40_NA_COLW, rows: c40NaRows(P, unit),
-        lead: lead('*Listed rather than omitted. A holding with too little reference data to form a view is reported as such and is never given a recommendation by default.', `Amounts in ${unitName(unit)}.`), general: [] }).pages;
+        lead: lead('Listed rather than omitted. A holding with too little reference data to form a view is reported as such and is never given a recommendation by default.', `Amounts in ${unitName(unit)}.`), general: [] }).pages;
     }
     return { pages, charts: [] };
   };

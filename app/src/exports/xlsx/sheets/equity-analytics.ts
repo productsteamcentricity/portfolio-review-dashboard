@@ -27,6 +27,7 @@ import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { contributorItems, UPLOAD_NOTE_ROW, uploadNotes, type UploadItem } from '../../upload-marks.ts';
 import { R_C15_NONE, R_LT_SCOPE } from '../../../views/deck-picker-vm.ts';
 import { equityVM, LT_ARBITRAGE, LT_DATED_PROVIDERS, LT_NOT_RANKED_RULED, LT_NOT_RANKED_RULED_MORE, LT_NOTES, LT_POSITIONS_LABEL, topThreeLabel } from '../../../views/lookthrough.ts';
+import { noteWords } from '../../../views/note-mark.ts';
 
 /** The store's look-through state (ui/store.ts LookthroughState): the engine's result, or null with the error when it failed;
  * W-55b (V-53 F2): with the MF Monitor's own date, as the screen reads it (s4-analytics mfMonitorAsOn), for the yield and the
@@ -122,7 +123,7 @@ function lineCells(l: LtLine): CellSpec[] {
     }
   }
   for (const s of l.status ?? []) if (!statuses.includes(s)) statuses.push(s);
-  for (const n of l.notes ?? []) if (n !== '' && !notes.includes(n)) notes.push(n);
+  for (const n of (l.notes ?? []).map(noteWords)) if (n !== '' && !notes.includes(n)) notes.push(n);
   const v = (x: Value<number> | undefined, style: StyleSpec): CellSpec => (x && x.kind === 'value' ? numCell(x.v, style) : null);
   const row: Partial<Record<Col, CellSpec>> = {
     block: strCell(l.block), name: strCell(l.name), kind: l.kind ? strCell(l.kind) : null,
@@ -283,7 +284,7 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
   };
   const effNotes = (id: string): string[] => [...new Set(effVM(id).flatMap((f) => vmNotes(f, vm.notes)))];
   const scopeCmv = 'the scope\'s market value';
-  /* a share of the part looked through carries the partial mark below whole coverage (the screen's p) */
+  /* a share of the part looked through carries the partial mark below whole coverage (which the screen marks) */
   const partial = e.coverage.share.kind === 'value' && e.coverage.share.v < 1 ? [STATUS.PARTIAL] : [];
   const mix = (): { status: string[]; notes: string[] } => ({ status: partial, notes: [] });
   const floored = scope.allocation.arbitrageFloor.holdingIds.length > 0;

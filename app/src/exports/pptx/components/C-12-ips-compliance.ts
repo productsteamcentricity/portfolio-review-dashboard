@@ -7,7 +7,7 @@
 // the footnote sentence that explains it comes first.
 
 import type { IpsRowVM, IpsVM } from '../../../views/ips-vm.ts';
-import { HYBRID_SPLIT_NOTE, IPS_COLS, IPS_OWN_MARKER, fitParticulars, targetSlideSentence } from '../../../views/ips-vm.ts';
+import { HYBRID_SPLIT_NOTE, IPS_COLS, fitParticulars, targetSlideSentence } from '../../../views/ips-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { chromeSlide, colour, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
@@ -15,7 +15,8 @@ import type { ContentRenderer } from '../frame-build.ts';
 import { addFittedTable, clientFootnote, deckText, fittedCell, NA_NOTE, pageHeights } from '../client-table.ts';
 import { DECK_EMPTY } from '../deck-format.ts';
 import { CONTENT_AREA, FIT, fitTable } from '../fit.ts';
-import { markedRuns, markerNotes, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { notesOf, withMark } from '../../../views/note-mark.ts';
+import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
 
 export const C12_ID = 'C-12';
 const n = (s: string): string => `${C12_ID} ${s}`;
@@ -33,14 +34,13 @@ export const C12_RANGE_NOTE = 'IPS range: the least to the most the selected pro
 export type C12Figure = { page: number; row: number; cell: string; text: string };
 export type C12Result = { pages: number; overflowNotes: string[]; figures: C12Figure[]; footnotes: string[]; charts: [] };
 
-/** W-220: a band the analyst changed carries the mark IPS_OWN_MARKER, which the footnote explains. */
-const ownMarks = (r: IpsRowVM): string[] => (r.own ? [IPS_OWN_MARKER] : []);
-export const c12Texts = (r: IpsRowVM): string[] => [r.section, r.sub, r.particulars, `${r.band}${ownMarks(r).join('')}`, r.actual, r.status].map(deckText);
+/** W-220: a band the analyst changed carries the mark of the footnote's note on it. */
+export const c12Texts = (r: IpsRowVM): string[] => [r.section, r.sub, r.particulars, withMark(r.band, r.own), r.actual, r.status].map(deckText);
 
 /** The footnote's sentences by their weight: one that does not fit two lines after those before it is left out. CR-0027 (D268 A): the amounts that are
  * on no row, or on another class's, make the rows add up to the portfolio, so only the mark of a changed band, or what else the analyst changed, stands before them. */
 export function c12Sentences(vm: IpsVM): string[] {
-  const own = vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [targetSlideSentence(vm.resolved)].filter((x) => x !== null);
+  const own = vm.rows.some((r) => r.own) ? notesOf(vm.slide.notes, ['own-range']) : [targetSlideSentence(vm.resolved)].filter((x) => x !== null);
   const amounts = [vm.unsplit, vm.unclassed, vm.arbitrage, vm.arbitrageParts ?? null].filter((x): x is string => x !== null).map((x) => x.replace(/\bRs /g, () => '\u20b9'));
   return [
     ...own, ...amounts, vm.governmentNote, vm.hybridSplit ? HYBRID_SPLIT_NOTE : undefined, C12_RANGE_NOTE,
@@ -83,12 +83,11 @@ export function renderC12(pptx: PptxPresentation, source: IpsVM, opts: { logo: L
       IPS_COLS.map((h) => fittedCell(table, 'header', h)),
       ...page.rows.map((r, i) => {
         const t = c12Texts(r);
-        const band = fittedCell(table, 'body', t[3] as string);
         const status = fittedCell(table, 'body', t[5] as string);
         return [
           ...label(t[0] as string, sections[i] as number, 'category'), ...label(t[1] as string, subs[i] as number, 'body'),
           fittedCell(table, 'body', t[2] as string, { name: true }),
-          ownMarks(r).length > 0 ? { ...band, text: markedRuns(deckText(r.band), ownMarks(r)) } : band,
+          fittedCell(table, 'body', t[3] as string),
           fittedCell(table, 'body', t[4] as string),
           { ...status, options: { ...status.options, bold: r.state !== 'none', color: colour(r.state === 'within' ? 'positive' : r.state === 'breach' ? 'negative' : 'ink') } },
         ];

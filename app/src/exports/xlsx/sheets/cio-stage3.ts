@@ -19,7 +19,7 @@ import { headerOf } from '../../../views/cio-stage2-vm.ts';
 import { cioStage3PageVM, isNotANumber, S3_POINTS_HEADING, STAGE3_IDS, type CioStage3, type S3ItemVM } from '../../../views/cio-stage3-vm.ts';
 import type { Stage3PageId } from '../../../insights/pages-stage3.ts';
 import { numCell } from '../spec.ts';
-import { itemRows, S2_HEADERS, txt, valueCell, type Row } from './cio-stage2.ts';
+import { itemRows, reasonRows, S2_HEADERS, txt, valueCell, type Row } from './cio-stage2.ts';
 
 export type CioStage3Export = CioStage3 | { why: string; fault?: string } | null;
 export const S3_SHEET: Readonly<Record<Stage3PageId, string>> = { lookthrough: SHEETS.cioLookthrough, liquidity: SHEETS.cioLiquidity, points: SHEETS.cioPoints, methodology: SHEETS.cioMethodology };
@@ -52,7 +52,7 @@ export function cioStage3Sheet(x: CioStage3Export, st: CioState, page: Stage3Pag
       rows.push({ fixed: { row: strCell('Header') }, values: cols.map((c) => strCell(headerOf(c))) });
       rows.push({ fixed: { row: strCell('Bases') }, values: cols.map((c) => txt(c.base)) });
       for (const r of t.rows) rows.push({ fixed: { row: strCell(r.kind === 'total' ? 'Total' : r.kind === 'line' ? 'Line' : 'Row') }, values: cols.map((c) => (isNotANumber(r.cells[c.key]) ? null : valueCell(r.cells[c.key], c))) });
-      for (const r of t.reasons ?? []) rows.push({ fixed: { row: strCell('Reason'), text: txt(`[${r.code}] ${r.text}`) } });
+      rows.push(...reasonRows(t));
     }
     for (const c of vm.chartData) {
       rows.push({ fixed: { row: strCell('Chart'), text: txt(`${c.title}: ${c.x.label} (${c.x.unit}) against ${c.y.label} (${c.y.unit})`) }, values: [strCell('Label'), strCell('Series'), strCell(c.y.label)], ids: c.id });

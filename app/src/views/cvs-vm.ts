@@ -19,6 +19,10 @@ import type { Holding } from '../model/holding.ts';
 import type { HoldingLookthrough } from '../model/lookthrough.ts';
 import { isArbitrageHolding } from '../engine/lookthrough/arbitrage.ts';
 import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
+import { NOTE_MARK, withMark } from './note-mark.ts';
+
+/** The row's name with the mark of its note, on the screen and the slide. */
+export const unallocatedName = (): string => withMark(CVS.unallocated, true);
 
 export type CvsField = 'currAlloc' | 'currRet' | 'propAlloc' | 'propRet';
 export const CVS_FIELDS: readonly CvsField[] = ['currAlloc', 'currRet', 'propAlloc', 'propRet'];
@@ -246,7 +250,7 @@ export const CVS = {
   particulars: 'Particulars',
   alloc: 'Alloc %',
   ret: 'Exp. Return %',
-  unallocated: 'Unallocated †',
+  unallocated: 'Unallocated',
   unallocatedTitle: 'Hybrid holdings not split between Equity and Debt: no sleeve in the look-through data, or a Fund-of-Funds',
   grand: 'Grand Total',
   remaining: 'Remaining allocation (to reach 100%)',
@@ -343,7 +347,7 @@ export function buildCvsVM(inp: CvsInput): CvsVM {
   if (un.any) {
     const n = un.names.length;
     const fof = cur.unFof || !!prop?.unFof;
-    un.note = `† Unallocated: ${n} hybrid holding${n === 1 ? '' : 's'} (${un.names.slice(0, 5).join('; ')}${n > 5 ? `; and ${n - 5} more` : ''}) ${n === 1 ? 'has' : 'have'} no equity / debt sleeve in the look-through data${fof ? ' (Fund-of-Funds are not looked through)' : ''}, so ${un.ca.toFixed(2)}% of the current portfolio and ${un.pa.toFixed(2)}% of the sample are not split between Equity and Debt.`;
+    un.note = `${NOTE_MARK} Unallocated: ${n} hybrid holding${n === 1 ? '' : 's'} (${un.names.slice(0, 5).join('; ')}${n > 5 ? `; and ${n - 5} more` : ''}) ${n === 1 ? 'has' : 'have'} no equity / debt sleeve in the look-through data${fof ? ' (Fund-of-Funds are not looked through)' : ''}, so ${un.ca.toFixed(2)}% of the current portfolio and ${un.pa.toFixed(2)}% of the sample are not split between Equity and Debt.`;
   }
   const ur = st.unRet;
   const unNote = (slide: boolean): string => {

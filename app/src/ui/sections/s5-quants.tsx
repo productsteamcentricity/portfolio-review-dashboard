@@ -12,6 +12,7 @@ import { STATUS_PHRASE } from '../../views/format.ts';
 import { MISSING_MARKER } from '../../config/formats.ts';
 import { Group } from '../components/group.tsx';
 import { NotesFold } from '../components/notes-fold.tsx';
+import { NOTE_MARK } from '../../views/note-mark.ts';
 
 export function S5Quants({ state }: { state: AppState }) {
   const review = state.review;
@@ -39,7 +40,7 @@ export function QuantsBlock({ vm }: { vm: QuantsVM }) {
               <li class="ledger-cell" key={k.id}>
                 <span class="ledger-label">{k.label}</span>
                 <span class={k.display.negative ? 'ledger-value neg' : 'ledger-value'}>
-                  {k.display.text}{k.display.marker ? <sup class="marker">{k.display.marker}</sup> : null}
+                  {k.display.text}{k.display.marker ? <span class="marker">{NOTE_MARK}</span> : null}
                 </span>
               </li>
             ))}
@@ -55,7 +56,7 @@ export function QuantsBlock({ vm }: { vm: QuantsVM }) {
                     <th scope="row">{r.name}</th>
                     {r.cells.map((d, i) => (
                       <td key={vm.cols[i + 1]} class={d.negative ? 'num neg' : 'num'}>
-                        {d.text}{d.marker ? <sup>{d.marker}</sup> : null}
+                        {d.text}{d.marker ? <span class="marker">{NOTE_MARK}</span> : null}
                         {d.text === MISSING_MARKER && d.footnoteStatus ? <span class="sr-only"> ({STATUS_PHRASE[d.footnoteStatus]})</span> : null}
                       </td>
                     ))}

@@ -15,7 +15,7 @@ import { creditColour } from '../../../views/credit-colours.ts';
 import type { PostprocessSpec } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
 import { displayRounded } from '../../../views/format.ts';
-import type { S2CellVM, S2ChartVM, S2TableVM } from '../../../views/cio-stage2-vm.ts';
+import { reasonNote, type S2CellVM, type S2ChartVM, type S2TableVM } from '../../../views/cio-stage2-vm.ts';
 
 const A = CONTENT_AREA;
 export const TABLES_LAYOUT = {
@@ -85,7 +85,7 @@ export function renderTables(pptx: PptxPresentation, id: string, page: Page, opt
   const L = TABLES_LAYOUT;
   const headOf = (t: S2TableVM): string[] => t.head.slice(0, t.visible).map((h) => h.replace(/\u20b9 /g, () => '\u20b9\u00a0'));
   const textsOf = (t: S2TableVM, r: Row): string[] => r.cells.slice(0, t.visible).map(cellOf);
-  const noteOf = (t: S2TableVM): string => (t.notes.length > 0 ? `Not read: ${t.notes.map((x) => `[${x.code}] ${x.text}`).join('; ')}.` : '');
+  const noteOf = (t: S2TableVM): string => t.notes.map(reasonNote).join(' ');
   const noteH = (t: S2TableVM): number => (t.notes.length > 0 ? measure.lines(noteOf(t), typeSize('footnote'), false, A.w) * typeSize('footnote') * FIT.leading + 6 : 0);
 
   /** The reasons stand under every page that prints one of their marks, and under the table's last page in any case. */

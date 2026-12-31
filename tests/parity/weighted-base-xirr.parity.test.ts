@@ -90,7 +90,11 @@ const WANT_P: Total[] = [
   ['Grand Total', 10.37, 9.5, 'xb', 95, 90], /* (88 + 10.5) / 9.5, on 9.5 of 10; (74 + 11.5) / 9, on 9 of 10 */
 ];
 const WANT_Q: Total[] = [['Equity', 8, 7.5, 'xb', null, null], ['Mutual Funds', 8, 7.5, 'xb', null, null], ['Grand Total', 8, 7.5, 'xb', null, null]]; /* (1x5 + 3x9) / 4; (1x6 + 3x8) / 4 */
-const W_BASE = "w: weighted by market value, from the base file's XIRR; BMXIRR the same way.";
+const W_BASE = "* Total rows: XIRR and BMXIRR are averages of the base file's figures, weighted by market value.";
+/** The current page's sentence for the same (its symbols follow in ticket W-324). */
+const W_LIVE = "w: weighted by market value, from the base file's XIRR; BMXIRR the same way.";
+const PART = '* An average counts only what has a figure:';
+const live = (s: string): string => s.replace(W_BASE, () => W_LIVE).replace(PART, () => `${DAGGER} w averages only what has a figure:`);
 
 describe('CR-0085: the total rows averaged by market value, on both dashboards', () => {
   const base = run(null, false);
@@ -98,9 +102,9 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
   test('the base file alone: the hand answers, the notes word for word, each holding as the file states it', () => {
     assert.deepEqual(totals(base, P), WANT_P);
     assert.deepEqual(totals(base, Q), WANT_Q);
-    assert.equal(wNotes(base, P), `${W_BASE} ${DAGGER} w averages only what has a figure: Equity BMXIRR on 87%; Equity / Mutual Funds BMXIRR on 75%; Debt on 75% (BMXIRR on 100%); Debt / Mutual Funds on 75% (BMXIRR on 100%); Grand Total on 95% (BMXIRR on 90%) of its value.`);
+    assert.equal(wNotes(base, P), `${W_BASE} ${PART} Equity BMXIRR on 87%; Equity / Mutual Funds BMXIRR on 75%; Debt on 75% (BMXIRR on 100%); Debt / Mutual Funds on 75% (BMXIRR on 100%); Grand Total on 95% (BMXIRR on 90%) of its value.`);
     assert.equal(wNotes(base, Q), W_BASE);
-    for (const c of [P, Q]) assert.equal(wNotes(base, c), liveOf(base, c).covNote);
+    for (const c of [P, Q]) assert.equal(live(wNotes(base, c)), liveOf(base, c).covNote);
     const items = of(base, P).sheet.rows.filter((r) => r.level === 'item');
     assert.deepEqual(items.map((r) => [r.label, val(r.xirr), val(r.bmXirr)]), liveOf(base, P).rows.filter((r: Any) => r.level === 'item').map((r: Any) => [r.label, r2(r.xirr), r2(r.bmxirr)]));
     assert.ok(items.every((r) => !r.xirrAverage && !r.bmXirrAverage));
@@ -128,7 +132,7 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
     /* all bought on one day a year ago: the rate of the whole is value / invested. Debt: 2 / (1.5 / 1.07 + 0.5 / 1.05) - 1 = 6.49% */
     assert.deepEqual(t[3], ['Debt', 6.49, 5.75, '', null, null]);
     assert.ok(t.every((r) => r[3] === '' && r[1] !== null && r[2] !== null));
-    assert.ok(!of(m, P).notes.some((x) => /\bw\b/.test(x)), JSON.stringify(of(m, P).notes));
+    assert.ok(!of(m, P).notes.some((x) => /average/.test(x)), JSON.stringify(of(m, P).notes));
     assert.deepEqual(totals(m, Q), WANT_Q);
     assert.equal(wNotes(m, Q), W_BASE);
   });
@@ -138,8 +142,8 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
     assert.deepEqual(t[0], ['Equity', 22.5, 15.71, 'xb', null, 87.5]); /* (3x20 + 1x20 + 4x25) / 8; (3x10 + 4x20) / 7 */
     assert.deepEqual(t[1], ['Mutual Funds', 20, 10, 'xb', null, 75]);
     assert.deepEqual(t[5], ['Grand Total', 20.05, 13.5, 'xb', 95, 90]); /* (180 + 10.5) / 9.5; (110 + 9 + 2.5) / 9 */
-    assert.ok(wNotes(m, P).startsWith("w: weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way. Not calculated from transactions for Equity: its holdings with transactions hold 87% of its value, under 90%;"), wNotes(m, P));
-    const lead = (s: string): string => s.slice(0, s.indexOf(DAGGER)).trim();
+    assert.ok(wNotes(m, P).startsWith("* Equity, Equity / Mutual Funds, Debt, Debt / Mutual Funds, Grand Total: XIRR and BMXIRR are averages weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way. Not calculated from transactions for Equity: its holdings with transactions hold 87% of its value, under 90%;"), wNotes(m, P));
+    const lead = (s: string): string => s.slice(s.indexOf('from the XIRR of each'), s.indexOf(PART)).trim();
     assert.ok(liveOf(m, P).covNote.includes(lead(wNotes(m, P))), 'word for word');
   });
 
@@ -160,13 +164,13 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
     const g = totals(m, P)[5]!;
     assert.deepEqual([g[0], g[3], g[4]], ['Grand Total', 'b', 95]); /* 9.5 of 10 with transactions; 6.5 of 10 with a benchmark series */
     const said = 'of the holdings with transactions only: Grand Total XIRR on 95% of its value.';
-    assert.ok(of(m, P).notes.includes(`${DAGGER} XIRR and BMXIRR ${said}`), JSON.stringify(of(m, P).notes));
+    assert.ok(of(m, P).notes.includes(`* XIRR and BMXIRR ${said}`), JSON.stringify(of(m, P).notes));
     assert.ok(liveOf(m, P).covNote.includes(`${DAGGER} XIRR/BMXIRR ${said}`), liveOf(m, P).covNote);
     const foot = (await deckOf((p: never) => renderC21(p, buildHoldingsVM(m.review, { returns: m.returns, deck: true }), { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Nov 2026' }))).inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text;
-    assert.ok(foot.includes(`${DAGGER} XIRR and benchmark XIRR ${said}`) || foot.includes(`${DAGGER} beside a name: the figure without (w) is from its holdings with transactions only`), foot);
+    assert.ok(foot.includes(`* XIRR and benchmark XIRR ${said}`) || foot.includes('* Some figures count only part of their row; beside a name, 90% or more of the value.'), foot);
   });
 
-  test('V-281 M3: a figure calculated on part of a row\'s value never stands on the slide without its dagger and a sentence for it', async () => {
+  test('V-281 M3: a figure calculated on part of a row\'s value never stands on the slide without its mark and a sentence for it', async () => {
     /* one client: Equity 6 + 3.2 of 10 with transactions, the 3.2 with no benchmark series; the note has three rows and no room */
     const m = run((p) => {
       for (const k of ['c', 'd', 'e', 'f', 'g']) delete p[k];
@@ -177,12 +181,12 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
     assert.deepEqual(totals(m, P).map((r) => [r[0], r[3], r[4]]), [['Equity', 'b', 92], ['Mutual Funds', 'b', 92], ['Grand Total', 'b', 92]]);
     const s = (await deckOf((p: never) => renderC21(p, buildHoldingsVM(m.review, { returns: m.returns, deck: true }), { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Nov 2026' }))).inv.slides[0]!;
     const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
-    assert.ok(foot.includes(`${DAGGER} beside a name: the figure without (w) is from its holdings with transactions only, 90% or more of its value.`), foot);
+    assert.ok(foot.includes('* Some figures count only part of their row; beside a name, 90% or more of the value.'), foot);
     const names = s.tables[0]!.rows.map((r) => r.cells[0]!.text);
-    for (const n of ['Equity', 'Mutual Funds', 'Grand Total']) assert.ok(names.some((x) => x.startsWith(`${n}${DAGGER}`)), JSON.stringify(names));
+    for (const n of ['Equity', 'Mutual Funds', 'Grand Total']) assert.ok(names.some((x) => x.startsWith(`${n}*`)), JSON.stringify(names));
   });
 
-  test('V-282 M4: nor beside a fund computed from the file\'s rows ("a", "c"), whose note takes its own room', async () => {
+  test('V-282 M4: nor beside a fund computed from the file\'s rows (absolute, or an XIRR), whose note takes its own room', async () => {
     /* the same Equity rows; the two holdings outside the report are on several rows of the file, each with its own XIRR, so the page computes theirs;
        the others state their true XIRR, as the page reads the file's valuation date off them */
     const long = (name: string, mv: number, rate: number, bench: number): Any => T.held(P, name, 'alpha', mv * CR / (1 + rate / 100) ** 3, rate, bench);
@@ -204,9 +208,9 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
       const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
       const rows = s.tables[0]!.rows.map((r) => r.cells.map((c) => c.text));
       const at = `${kind} ${shift}: ${foot}`;
-      assert.ok(rows.some((r) => r[0]!.endsWith(kind)) && foot.includes(` ${kind}: `), at);
-      for (const n of ['Equity', 'Mutual Funds', 'Grand Total']) assert.ok(rows.some((r) => r[0]!.startsWith(`${n}${DAGGER}`) && r.some((x) => x.endsWith(`% (w)${DAGGER}`))), at);
-      assert.ok((foot.includes(`${DAGGER} beside a name: the figure without (w)`) && foot.includes(`${DAGGER} w averages only what has a figure`)) || foot.includes(`${DAGGER} counts only part of its row; beside a name, 90% or more of the value.`), at);
+      assert.ok(rows.some((r) => r[0]!.endsWith('Growth*')) && foot.includes(kind === 'a' ? "* Absolute returns (held under one year), from the portfolio file's rows" : "from the portfolio file's rows"), at);
+      for (const n of ['Equity', 'Mutual Funds', 'Grand Total']) assert.ok(rows.some((r) => r[0]!.startsWith(`${n}*`) && r.some((x) => x.endsWith('%*'))), at);
+      assert.ok(foot.includes('* Some figures count only part of their row; beside a name, 90% or more of the value.'), at);
       assert.ok(rows.some((r) => r.includes('NA')) && foot.includes('NA: not available.'), at);
     }
   });
@@ -214,30 +218,29 @@ describe('CR-0085: the total rows averaged by market value, on both dashboards',
   test('V-280 M2: the workbook names no basis for a total row with no figure', () => {
     const m = run((p) => { p.f.base[0].mv = 0; p.g.base[0].mv = 0; }, false);
     const t = sheetTable(sheetByName(readXlsx(buildOverviewWorkbook({ ...workbookInputFrom(m.review, buildOverviewVM(m.review)), clientHoldings: buildHoldingsVM(m.review) })), Q)) as Any[][];
-    const sheet = t.filter((r) => ['Asset class', 'Product', 'Grand Total'].includes(r[0]));
+    const sheet = t.filter((r) => ['Asset class', 'Product', 'Grand Total'].includes(r[0]) && r[1] !== 'Category');
     assert.deepEqual(sheet.map((r) => ['XIRR (%)', 'BMXIRR (%)', 'XIRR Basis'].map((k) => r[t[0]!.indexOf(k)] ?? null)), [[null, null, null], [null, null, null], [null, null, null]]);
   });
 
   test('the slide and the workbook: the same figures, each marked', async () => {
     const vm = buildHoldingsVM(base.review, { deck: true });
     const { inv } = await deckOf((p: never) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Nov 2026' }));
-    const say = (v: number | null, w: boolean, c: number | null): string => `${v!.toFixed(2)}%${w ? ' (w)' : ''}${c !== null ? DAGGER : ''}`;
+    const say = (v: number | null, w: boolean, c: number | null): string => `${v!.toFixed(2)}%${w || c !== null ? '*' : ''}`;
     const rows = inv.slides[0]!.tables[0]!.rows.map((r) => r.cells.map((c) => c.text)).filter((c) => /^(Equity|Debt|Mutual Funds|PMS|Grand Total)$/.test(c[0]!));
     assert.deepEqual(rows.map((c) => [c[0], c[7], c[8]]), WANT_P.map((r) => [r[0], say(r[1], r[3] !== '', r[4]), say(r[2], r[3] !== '', r[5])]));
     const foot = inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text;
-    assert.match(foot, /is their average weighted by market value \(w\)\. The file's XIRR also counts units sold earlier, so it can differ in sign from the unrealised gain\. w: weighted by market value, from the portfolio file's XIRR; benchmark XIRR the same way\./);
-    assert.ok(foot.includes(`${DAGGER} w averages only what has a figure`), foot);
-    /* with a report the long note on (w) has no room: the caption says what (w) is, and the dagger's note stands wherever a dagger does */
+assert.ok(foot.includes("is their average weighted by market value. The file's XIRR also counts units sold earlier, so it can differ in sign from the unrealised gain. * Total rows: XIRR and benchmark XIRR are averages of the portfolio file's figures, weighted by market value. * An average counts only what has a figure."), foot);
+    /* with a report the long note on the averages has no room: a shorter one stands, and the note on a part wherever a figure is one */
     const part = run(none('b', 'e'), true);
     const irr = (await deckOf((p: never) => renderC21(p, buildHoldingsVM(part.review, { returns: part.returns, deck: true }), { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Nov 2026' }))).inv.slides[0]!;
-    assert.ok(irr.tables[0]!.rows.some((r) => r.cells.some((c) => c.text.endsWith(`% (w)${DAGGER}`))));
+    assert.ok(irr.tables[0]!.rows.some((r) => r.cells.some((c) => c.text.endsWith('%*'))));
     const irrFoot = irr.shapes.find((o) => o.name === 'chrome footnote')!.text;
-    assert.ok(irrFoot.includes('else their average weighted by market value (w)') && irrFoot.includes(`${DAGGER} w averages only what has a figure`), irrFoot);
+    assert.ok(/average,? weighted by market value/.test(irrFoot) && /\* (?:An average counts only what has a figure|Some figures count only part of their row)/.test(irrFoot), irrFoot);
     const t = sheetTable(sheetByName(readXlsx(buildOverviewWorkbook({ ...workbookInputFrom(base.review, buildOverviewVM(base.review)), clientHoldings: buildHoldingsVM(base.review) })), P)) as Any[][];
     const at = (k: string): number => t[0]!.indexOf(k);
-    const sheet = t.filter((r) => ['Asset class', 'Product', 'Grand Total'].includes(r[0]));
+    const sheet = t.filter((r) => ['Asset class', 'Product', 'Grand Total'].includes(r[0]) && r[1] !== 'Category');
     assert.deepEqual(sheet.map((r) => [r[1], r2(r[at('XIRR (%)')]), r2(r[at('BMXIRR (%)')])]), WANT_P.map((r) => r.slice(0, 3)));
-    assert.deepEqual(sheet.map((r) => r[at('Marker')]), WANT_P.map((r) => (r[3] === '' ? null : r[4] !== null || r[5] !== null ? `(w) ${DAGGER}` : '(w)')));
-    assert.ok(t.some((r) => r[0] === 'Note' && r[1] === W_BASE));
+    assert.deepEqual(sheet.map((r) => r[at('Note')]), WANT_P.map((r) => (r[3] === '' ? null : `Average weighted by market value${r[4] !== null || r[5] !== null ? ', on part of its value' : ''}`)));
+    assert.ok(t.some((r) => r[0] === 'Note' && r[1] === W_BASE.slice(2)));
   });
 });

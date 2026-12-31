@@ -32,6 +32,7 @@ import {
   AMC_EMPTY, AMC_EXCLUDED_TITLE, AMC_RULING, amcBookLine, amcCaption, amcExactRule, amcExcludedLine, amcLineText, amcOutsideLine, buildAmcVM,
   type AmcHolding,
 } from '../../../views/amc.ts';
+import { noteWords } from '../../../views/note-mark.ts';
 
 /** The screen's column labels (amc-table.tsx), "(%)" on the share as the Overlap sheet's headers, then Status and Note. */
 export function fundHousesHeaders(vm: AmcVM): { house: string; holdings: string; value: string; share: string; cap: string | null; status: string; note: string } {
@@ -82,7 +83,7 @@ export function fundHousesRows(vm: AmcVM, scopeLabel: string, scopeNote: string 
     rows.push(noteRow(AMC_EXCLUDED_TITLE));
     for (const x of vm.excluded) rows.push(noteRow(amcLineText(amcExcludedLine(x, vm.meta.unit))));
   }
-  for (const n of vm.notes) rows.push(noteRow(n.text));
+  for (const n of vm.notes) rows.push(noteRow(noteWords(n.text)));
   return rows;
 }
 

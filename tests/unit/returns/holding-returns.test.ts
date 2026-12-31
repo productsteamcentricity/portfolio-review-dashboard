@@ -189,7 +189,7 @@ describe('applyHoldingReturns: one place, any order of loading (D213 (4))', () =
     const vm = buildHoldingsVM({ ...reviewStub(), holdings: applied.holdings });
     const client = vm.clients.find((c) => c.key === cA)!;
     assert.equal(client.caption, `${xirrCaption('rows')} ${UNITS_SOLD}`);
-    const marked = client.rows.filter((r) => r.markers.includes('§')).map((r) => r.name);
+    const marked = client.rows.filter((r) => r.markers.includes('irr-file')).map((r) => r.name);
     assert.ok(marked.includes(FOCUSED) && !marked.includes(UNTOUCHED), marked.join(', '));
     assert.ok(client.notes.some((n) => n.startsWith(`${SAMEDAY}: XIRR from the IRR file is blank.`)), client.notes.join(' | '));
     const b = vm.clients.find((c) => c.key === cB)!;

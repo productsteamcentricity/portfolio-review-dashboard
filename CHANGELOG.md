@@ -4,6 +4,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-323, CR-0086, new dashboard; in review)
+- **One symbol for notes, the asterisk (the owner, 31 Dec 2026).** On every screen, slide and sheet the only mark that points to a note is `*`, once, straight after
+  the figure or the name; each note opens with it and says in words which rows, funds or columns it is about. Gone are the daggers, the section sign, (w), the letters
+  a, c, d, p and s, the letters in square brackets of the CIO pages and the doubled asterisks of the tax pages. In the workbook a client's Marker column is "Note",
+  in words.
+- **XIRR by category:** under each client's holdings table, on the screen and in the workbook, a line for each category of the base file with its market value, XIRR and
+  BMXIRR, on the rule of the other total rows: the pooled transactions with a cash flow report, else the average weighted by market value. No slide.
+- No figure moves. `index.html` and `data/` are untouched. Record: [CR-0086](docs/change-requests/CR-0086-one-asterisk-and-category-xirr.md).
+
 ### Changed (W-304, CR-0076, new dashboard; in review: figures on screen, deck and workbook change, merged only with the financial review's GO)
 - **An arbitrage fund counts as cash and debt, on the owner's rule of 30 Dec 2026.** Its shares and its cash are one line, "Cash & Equivalents", inside the 100% of the
   equity analytics (market caps and sectors); its debt papers and debt funds alone are in the debt analytics. Its shares are no size of company, no sector, no

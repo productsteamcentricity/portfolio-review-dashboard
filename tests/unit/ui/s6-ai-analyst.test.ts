@@ -149,7 +149,7 @@ describe('W-178: C-40, the With Rebalancing deck only', () => {
     assert.deepEqual(tableText(sum[0]!, 0)[0]!.filter((x) => x !== ''), s.kpis.map((k) => `${k.value}\n${k.label}`));
     assert.deepEqual(tableText(sum[0]!, 1), [s.actions.heads, ...s.actions.rows.map((r) => r.map((c) => c.text))]);
     assert.deepEqual(tableText(sum[0]!, 2), [s.effect.heads, ...s.effect.rows.map((r) => r.map((c) => c.text))]);
-    assert.ok(sum[0]!.shapes.some((x) => x.name === 'chrome footnote' && x.text.startsWith('*A draft for the adviser, not an instruction.')));
+    assert.ok(sum[0]!.shapes.some((x) => x.name === 'chrome footnote' && x.text.startsWith('A draft for the adviser, not an instruction.')));
     const plan = deckPlanOf({ ...deckInputsOf(store.get())!, scopeKey: `client:${store.get().review!.clients[0]!.id}` });
     assert.equal(plan.manifest.slides.find((x) => x.id === 'C-40')!.reason, R_AIA_SCOPE);
   });

@@ -27,17 +27,17 @@ import type { AmcConcentration } from '../model/lookthrough.ts';
 import type { CellDisplay } from './format.ts';
 import { MISSING_MARKER, PARTIAL_MARKER, STALE_MARKER } from '../config/formats.ts';
 import { ASSET_LABEL } from '../model/review.ts';
+import { withMark } from './note-mark.ts';
 
 /** The label printed before the sentence (live's "INSIGHT", gold bold on the slide). */
 export const INSIGHT_LABEL = 'INSIGHT';
 
 export type InsightMode = 'RO' | 'RB';
 
-/** A figure's text as its table prints it, its marker in brackets ("18.15% (p)": the table prints it raised, and its note
- * explains it), or null when it is a dash (a sentence never quotes a missing figure). */
+/** A figure's text as its table prints it, with the mark of its note ("18.15%*", which the table's note explains), or null when it is a dash (a sentence never quotes a missing figure). */
 function shown(d: CellDisplay): string | null {
   if (d.text === MISSING_MARKER || d.text === '') return null;
-  return d.marker ? `${d.text} (${d.marker})` : d.text;
+  return withMark(d.text, d.marker);
 }
 
 /** What a marker means, in words, for a clause whose figures the slide's tables do not print (C-08's market-cap mix). */

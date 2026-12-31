@@ -40,7 +40,7 @@ test('with its own equity base, the same rows keep their numbers', () => {
   assert.ok('n' in c && Number.isFinite(c.n), JSON.stringify(c));
 });
 
-test('the screen, the slide and the sheet print the dash with the reason\'s code and the reason in words', () => {
+test('the screen, the slide and the sheet print the dash and the reason in words', () => {
   const b0 = cioStage3Of({ facts: f, scopeKey: f.scopeKey, asOf: f.asOf } as unknown as CioStage2, () => ({}), 'w236')!;
   const ev = lookThroughEvidence(zero, new Map());
   const b: CioStage3 = { ...b0, pages: b0.pages.map((p) => (p.id === 'lookthrough' ? { ...p, evidence: { tables: ev.tables, charts: ev.charts } } : p)) };
@@ -59,10 +59,10 @@ test('the screen, the slide and the sheet print the dash with the reason\'s code
   const dt = deck?.tables.find((t) => t.id === 'lookthrough.sectors');
   assert.ok(dt, 'the slide carries the sectors table');
   assert.ok(dt.notes.some((x) => x.text === note!.text) && dt.rows.some((r) => r.cells.some((c) => c.code === cell.code)));
-  // the sheet: the cell prints its code, the reason its own row
+  // the sheet: the cell says so, the reason has its own row
   const rows = cioStage3Sheet(b, NO_CIO, 'lookthrough', 'Family').rows;
   const flat = rows.map((r) => r.map((c) => (c && typeof c === 'object' && 'v' in c ? String((c as { v: unknown }).v) : '')).join('|'));
-  assert.ok(flat.some((r) => r.startsWith('Reason|') && r.includes(`[${cell.code}] ${NO_EQUITY_BASE}`)), flat.filter((r) => /^Reason/.test(r)).join('\n'));
-  assert.ok(flat.some((r) => r.startsWith('Total|') && r.includes('All sectors given') && r.includes(`|[${cell.code}]|`)));
+  assert.ok(flat.some((r) => r.startsWith('Reason|') && r.includes(`: ${NO_EQUITY_BASE}`)), flat.filter((r) => /^Reason/.test(r)).join('\n'));
+  assert.ok(flat.some((r) => r.startsWith('Total|') && r.includes('All sectors given') && r.includes('|Not read|')));
   assert.ok(!flat.some((r) => /NaN/.test(r)));
 });

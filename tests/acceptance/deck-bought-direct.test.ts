@@ -36,24 +36,26 @@ describe('CR-0077: the returns of a Direct plan the plan buys', () => {
   });
   test('Performance: Proposed Funds has a row for each fund bought, the Direct ones marked and explained', () => {
     const t = text('C-23');
-    for (const k of [SWITCH, NEW_DIRECT]) assert.ok(new RegExp(`${k.replace(/[()]/g, '\\$&')}\u2020\t.*\t${two(DIR[k]!.r['1Y']!)}\t${two(y3(DIR, k))}\t`).test(t), t);
+    for (const k of [SWITCH, NEW_DIRECT]) assert.ok(new RegExp(`${k.replace(/[()]/g, '\\$&')}\\*\t.*\t${two(DIR[k]!.r['1Y']!)}\t${two(y3(DIR, k))}\t`).test(t), t);
     assert.ok(new RegExp(`360 ONE Flexicap Fund-Reg\\(G\\)\t.*\t${two(y3(REG, NEW_REGULAR))}\t`).test(t), t);
-    assert.ok(t.includes("\u2020 In the Direct plan: the figures are that plan's.") && !t.includes('No performance data'), t);
+    assert.ok(t.includes("* In the Direct plan: the figures are that plan's.") && !t.includes('No performance data'), t);
   });
   test('the workbook: the same figures, the record named, and the note', () => {
     const rows = sheetTable(sheetByName(readXlsx(d.wiring.last.xlsx!.bytes), 'Proposed Funds')), head = rows[0]!;
     for (const [k, l] of [[SWITCH, DIR], [NEW_DIRECT, DIR], [NEW_REGULAR, REG]] as const) {
-      const r = rows.find((x) => String(x[head.indexOf('Name')]).replace(' \u2020', '') === k)!;
-      assert.equal(/ \u2020$/.test(String(r[head.indexOf('Name')])), l === DIR, 'the mark of the note');
+      const r = rows.find((x) => String(x[head.indexOf('Name')]) === `${k}*` || x[head.indexOf('Name')] === k)!;
+      assert.equal(/\*$/.test(String(r[head.indexOf('Name')])), l === DIR, 'the mark of the note');
       assert.equal(r[head.indexOf('Matched To')], k);
       assert.equal(two(Number(r[head.indexOf('3Y')])), two(y3(l, k)), k);
     }
-    assert.ok(rows.some((r) => r.some((c) => /\u2020 In the Direct plan: the figures are that plan's/.test(String(c)))));
+    assert.ok(rows.some((r) => r.some((c) => /\* .*In the Direct plan: the figures are that plan's/.test(String(c)))));
   });
 });
 
 const KOTAK = 'Kotak Mid Cap Fund-Reg(G)', KOTAK_D = 'Kotak Mid Cap Fund(G)-Direct Plan', BOND = 'HSBC Corporate Bond Fund-Reg(G)', BOND_D = 'Kotak Corporate Bond Fund(G)-Direct Plan';
-const NOTE = "\u2020 In the Direct plan: the figures are that plan's.", HELD_NOTE = "d Held in the Direct plan: the figures shown are the Regular plan's";
+/** The notes of a fund in the Direct plan the plan buys, of one held in it, and of a scheme with only that plan; a table with two of the kinds has one note, which names the funds of the shorter list (CR-0086). */
+const NOTE = /\* (?:In the Direct plan|Direct plans): [^*]*that plan's/g, HELD_NOTE = /\* (?:Held in the Direct plan|Direct plan held|Direct plans): [^*]*the Regular plan's/g, ONLY_NOTE = /\* (?:Only a Direct plan|Direct plans)[^*]*that plan's/g;
+const times = (t: string, re: RegExp): number => [...t.matchAll(re)].length;
 /** Kotak Mid Cap 2.00, SBI Focused 1.00, HSBC Corporate Bond 1.00 and the Mirae Direct plan 0.50 Crore. */
 const other = (): DeckBook => {
   const b = equityBook(), at = (i: number, name: string, amc: string, cat: string, mv: number) => ({ ...b.book[i]!, name, amc, cat, mv, invested: Math.round(mv * 0.8) });
@@ -75,8 +77,8 @@ describe('CR-0077: the marks and notes of Performance: Proposed Funds', () => {
     const { slides } = await proposed(move(KOTAK, 10000, [[KOTAK_D, 10000]]), move(BOND, 10000, [[BOND_D, 10000]]));
     assert.equal(slides.length, 1);
     const t = slides[0]!;
-    for (const k of [KOTAK_D, BOND_D]) assert.ok(t.includes(`${k}\u2020`), k);
-    assert.equal(t.split(NOTE).length, 2, 'once');
+    for (const k of [KOTAK_D, BOND_D]) assert.ok(t.includes(`${k}*`), k);
+    assert.equal(times(t, NOTE), 1, 'once');
     assert.doesNotMatch(t, /\d+ schemes? (?:is|are) in the Direct plan/);
     assert.equal(cell(t, BOND_D, '2Y'), two(DIR[BOND_D]!.r['2Y']!));
   });
@@ -88,8 +90,8 @@ describe('CR-0077: the marks and notes of Performance: Proposed Funds', () => {
     const few = await proposed(move(KOTAK, 10000, [[KOTAK_D, 5000], [HELD, 5000]]));
     const full = await proposed(move(KOTAK, 10000, [[KOTAK_D, 3000], [HELD, 1000], ['Axis Balanced Advantage Fund(G)-Direct Plan', 1500], ['Axis Gold Fund(G)-Direct Plan', 1500], ['Altiva Equity Long-Short Fund-Reg(G)', 1000], ['2Point2 Capital - Long term Value', 1000], ['Aionios Alpha Fund I', 1000]]), move(BOND, 5000, [[BOND_D, 10000]]));
     for (const [name, { slides }] of [['few', few], ['full', full]] as const) for (const t of slides) {
-      if (t.includes(`${KOTAK_D}\u2020`)) assert.ok(t.includes(NOTE), `${name}: ${t}`);
-      if (t.includes(HELD)) assert.ok(t.includes(`${HELD}d`) && t.includes(HELD_NOTE), `${name}: ${t}`);
+      if (t.includes(`${KOTAK_D}*`)) assert.ok(times(t, NOTE) === 1, `${name}: ${t}`);
+      if (t.includes(HELD)) assert.ok(t.includes(`${HELD}*`) && times(t, HELD_NOTE) === 1, `${name}: ${t}`);
       assert.doesNotMatch(t, /as for every fund of this table/, 'a bought Direct plan stands in it');
     }
     assert.ok(full.slides.join('\n').includes(HELD));
@@ -98,10 +100,10 @@ describe('CR-0077: the marks and notes of Performance: Proposed Funds', () => {
     const { d } = await proposed(move(KOTAK, 10000, [[KOTAK_D, 5000], [HELD, 5000]]));
     await d.store.exportWorkbook();
     const rows = sheetTable(sheetByName(readXlsx(d.wiring.last.xlsx!.bytes), 'Proposed Funds')), names = rows.map((r) => String(r[rows[0]!.indexOf('Name')] ?? '')), notes = rows.filter((r) => r[0] === 'Note').map((r) => String(r[1]));
-    assert.ok(names.includes(`${KOTAK_D} \u2020`) && names.includes(`${HELD} d`), names.join(' | '));
-    for (const m of ['\u2020', 'd', 'a']) assert.equal(notes.some((n) => new RegExp(`: ${m}:? `).test(n)), names.some((n) => n.endsWith(` ${m}`)), `the mark ${m}`);
+    assert.ok(names.includes(`${KOTAK_D}*`) && names.includes(`${HELD}*`), names.join(' | '));
+    assert.deepEqual([NOTE, HELD_NOTE].map((re) => times(notes.join('\n').replace(/\* [^:\n]*: /g, '* '), re)), [1, 1], notes.join('\n'));
     const screen = (await screenLines(d.store)).map((l) => l.text);
-    for (const [n, m] of [[KOTAK_D, '\u2020'], [HELD, 'd']] as const) assert.ok(screen.some((x) => x.replace(/[\s|]+/g, ' ').includes(`${n} ${m}`)), `${n} ${m}`);
+    for (const n of [KOTAK_D, HELD]) assert.ok(screen.some((x) => x.replace(/[\s|]+/g, ' ').replace(/ \*/g, '*').includes(`${n}*`)), n);
   });
   test('a retirement plan that holds shares stands in no debt table, and is named as without returns', async () => {
     const R = 'HDFC Retirement Fund-Equity Plan(G)-Direct Plan', { slides } = await proposed(move(KOTAK, 10000, [[KOTAK_D, 5000], [R, 5000]])), t = slides.join('\n');
@@ -121,12 +123,12 @@ const noPlan = (only: boolean): DeckBook => {
 describe('CR-0077: the notes of the Performance Sheet, no plan', () => {
   for (const only of [true, false]) test(`a held Direct plan in two tables of a slide${only ? ', one with a scheme that has only a Direct plan' : ''}: one note, and the fund without a row by its name`, async () => {
     const d = await deckOfBook(noPlan(only), { channel: 'release', profile: 1 });
-    const slides = d.inv.slides.filter((_s, i) => d.ofSlide[i] === 'C-22').map((s) => s.shapes.map((x) => x.text).join('\n')), t = slides.find((x) => x.includes(`${HELD}d`))!;
-    assert.ok(t.includes('HDFC Balanced Advantage Fund - Direct Plan - Growth Optiond'), t);
-    assert.equal(t.match(/\bd (?:Held in the Direct plan|Direct plan held)/g)?.length, 1, t);
+    const slides = d.inv.slides.filter((_s, i) => d.ofSlide[i] === 'C-22').map((s) => s.shapes.map((x) => x.text).join('\n')), t = slides.find((x) => x.includes(`${HELD}*`))!;
+    assert.ok(t.includes('HDFC Balanced Advantage Fund - Direct Plan - Growth Option*'), t);
+    assert.equal(times(t, HELD_NOTE), 1, t);
     assert.ok(t.includes('1 holding is not matched to the return data, so its returns are not shown: Sample Unmatched Fund.'), t);
     assert.match(t, /Benchmarks as on /);
-    if (only) { assert.doesNotMatch(t, /as for every fund of this table/); assert.match(t, /\u2020 (?:1 scheme has only|Only) a Direct plan/); }
+    if (only) { assert.doesNotMatch(t, /as for every fund of this table/); assert.equal(times(t, ONLY_NOTE), 1, t); }
   });
 });
 
@@ -135,9 +137,9 @@ test('CR-0077: a full slide of the Performance Sheet, with a fund sold whole and
   const b = noPlan(true), rows = [...b.book, { ...b.book.at(-1)!, name: 'Sample Unmatched Credit Fund', amc: 'Sample Mutual Fund', cat: 'Credit Risk Fund', folio: 'TN-8', mv: 2_000_000, invested: 1_600_000 }];
   const d = await deckOfBook({ ...b, id: 'full-foot' as never, holdings: rows.length, book: rows }, { channel: 'release', profile: 1, rebalance: move(FROM, 10000, [['HDFC Small Cap Fund-Reg(G)', 10000]]) });
   const slides = d.inv.slides.filter((_s, i) => d.ofSlide[i] === 'C-22').map((s) => s.shapes.map((x) => x.text).join('\n')), t = slides.find((x) => x.includes(FROM))!;
-  for (const x of [`${HELD}d`, 'Index Fund(G)-Direct Plan\u2020', 'Kotak Multi Asset', BOND]) assert.ok(t.includes(x), `one slide with every table: ${x}\n${t}`);
+  for (const x of [`${HELD}*`, 'Index Fund(G)-Direct Plan*', 'Kotak Multi Asset', BOND]) assert.ok(t.includes(x), `one slide with every table: ${x}\n${t}`);
   assert.match(t, /Shaded: sold whole in the plan\./);
   assert.match(t, /Equity MF, Hybrid MF and Debt MF, Regular plans, as on \d+ [A-Z][a-z]{2} \d{4}\./);
   // and nothing pays for it: the units, both counts, both marks' notes and the benchmarks' date
-  for (const x of [/Returns, market cap split and YTM in %\./, /1 holding \(Equity MF\) |Sample Unmatched Fund/, /1 holding \(Debt MF\) |Sample Unmatched Credit Fund/, /\bd (?:Held in the Direct plan|Direct plan held)/, /\u2020 (?:1 scheme has only|Only) a Direct plan/, /Benchmarks as on /]) assert.match(t, x);
+  for (const x of [/Returns, market cap split and YTM in %\./, /1 holding \(Equity MF\) |Sample Unmatched Fund/, /1 holding \(Debt MF\) |Sample Unmatched Credit Fund/, new RegExp(HELD_NOTE.source), new RegExp(ONLY_NOTE.source), /Benchmarks as on /]) assert.match(t, x);
 });

@@ -70,13 +70,13 @@ describe('W-32: the debt screen prints the view-model', () => {
     assert.equal(r.byId.get('note-lt-debt-flag'), LT_DEBT_RECONCILE.flag);
   });
 
-  test('yield 6.80%p on 2 of 2 funds (W-33: Epsilon, 1.00 of its 3.00, is left out of the debt look-through); duration 3.00p on 1 of 2 funds holding 66.67% of their value; the basis of the weights is printed', () => {
+  test('yield 6.80%* on 2 of 2 funds (W-33: Epsilon, 1.00 of its 3.00, is left out of the debt look-through); duration 3.00* on 1 of 2 funds holding 66.67% of their value; the basis of the weights is printed', () => {
     const { vm, r } = screen([DELTA, EPSILON]);
-    assert.equal(r.byId.get('lt-debt-ytm'), '6.80%p');
+    assert.equal(r.byId.get('lt-debt-ytm'), '6.80%*');
     assert.equal(vm.modifiedDuration.figure.display.text, '3.00');
     assert.equal(vm.modifiedDuration.figure.display.marker, 'p');
-    assert.equal(r.byId.get('lt-debt-ytm-basis'), `Yield: ${LT_DEBT_AVERAGE_BASIS} 2 of 2 pure debt funds have the figure. It rests on 3.00 Crore of market value of those funds, not on the debt looked through. Of that 3.00 Crore, 1.00 Crore is in funds the debt look-through leaves out (Epsilon Gilt Fund-Reg(G)): 66.67% of that 3.00 Crore is looked through, so the figure is partial (p).`);
-    assert.equal(r.byId.get('lt-debt-duration-basis'), `Duration: ${LT_DEBT_AVERAGE_BASIS} 1 of 2 pure debt funds has the figure; it holds 66.67% of the market value of those funds, so the figure is partial (p). It rests on 2.00 Crore of market value of those funds, not on the debt looked through.`);
+    assert.equal(r.byId.get('lt-debt-ytm-basis'), `* Yield: ${LT_DEBT_AVERAGE_BASIS} 2 of 2 pure debt funds have the figure. It rests on 3.00 Crore of market value of those funds, not on the debt looked through. Of that 3.00 Crore, 1.00 Crore is in funds the debt look-through leaves out (Epsilon Gilt Fund-Reg(G)): 66.67% of that 3.00 Crore is looked through, so the figure is partial.`);
+    assert.equal(r.byId.get('lt-debt-duration-basis'), `* Duration: ${LT_DEBT_AVERAGE_BASIS} 1 of 2 pure debt funds has the figure; it holds 66.67% of the market value of those funds, so the figure is partial. It rests on 2.00 Crore of market value of those funds, not on the debt looked through.`);
     assert.ok(r.byId.has('note-status-partial-coverage'));
   });
 

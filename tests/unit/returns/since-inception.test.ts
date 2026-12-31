@@ -30,7 +30,7 @@ import type { PerformanceSources, PerfRecord } from '../../../app/src/engine/ret
 import {
   computePerformance, sinceInception, SI_ANNUALISED_SOURCES, SI_BASIS_NOT_STATED_SOURCES, SI_MIN_DAYS, SI_YEAR_DAYS,
 } from '../../../app/src/engine/returns/performance.ts';
-import { ABSOLUTE_MARKER, buildPerformanceVM, RETURNS_NOTE, SI_NOT_SHOWN_TEXT } from '../../../app/src/views/performance.ts';
+import { ABSOLUTE_KIND, buildPerformanceVM, RETURNS_NOTE, SI_NOT_SHOWN_TEXT } from '../../../app/src/views/performance.ts';
 import { performanceSheet } from '../../../app/src/exports/xlsx/sheets/performance.ts';
 import { performanceSourcesFrom } from '../../../app/src/data/performance-sources.ts';
 import { PRICE_DAYS, priceDayOf, type PricedBlock } from '../../../app/src/data/price-days.ts';
@@ -440,12 +440,11 @@ describe('the screen: the returns note, the marker and the reasons', () => {
     }
   });
 
-  test('an absolute since-inception return carries the marker "a" and its note; the old fund\'s cell has none', () => {
-    assert.equal(ABSOLUTE_MARKER, 'a');
-    assert.deepEqual([rowOf('Equity MF', 'Young Index Fund').cells.SI!.text, rowOf('Equity MF', 'Young Index Fund').cells.SI!.marker], ['12.74%', 'a']);
+  test('an absolute since-inception return carries the mark and its note; the old fund\'s cell has none', () => {
+    assert.deepEqual([rowOf('Equity MF', 'Young Index Fund').cells.SI!.text, rowOf('Equity MF', 'Young Index Fund').cells.SI!.marker], ['12.74%', ABSOLUTE_KIND]);
     assert.deepEqual([rowOf('Equity MF', 'Old Flexi Cap Fund').cells.SI!.text, rowOf('Equity MF', 'Old Flexi Cap Fund').cells.SI!.marker], ['9.00%', null]);
-    assert.ok(bucketVM('Equity MF').notes.includes('a: 1 fund is under one year old, so its since-inception return is shown as an absolute return, worked from the data\'s annualised figure over the days from the fund\'s inception to the day the data is priced to.'));
-    assert.ok(!bucketVM('PMS').notes.some((n) => n.startsWith('a: ')));
+    assert.ok(bucketVM('Equity MF').notes.includes('* Since inception: Young Index Fund is under one year old, so its since-inception return is shown as an absolute return, worked from the data\'s annualised figure over the days from the fund\'s inception to the day the data is priced to.'));
+    assert.ok(!bucketVM('PMS').notes.some((n) => n.startsWith('* ')));
   });
 
   test('a since-inception return that is not shown: a dash, and a note that names the funds and the reason', () => {

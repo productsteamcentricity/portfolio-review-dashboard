@@ -4,6 +4,7 @@
 import type { Value } from '../model/value.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import type { MissingStatus } from '../model/status.ts';
+import { PARTIAL_NOTE, STALE_NOTE } from './note-mark.ts';
 import { STATUS } from '../model/status.ts';
 import type { Figure, Note } from './overview-vm.ts';
 import { STATUS_PHRASE, displayCount, displayMoney, displayPct, scaleMoney } from './format.ts';
@@ -23,8 +24,8 @@ export class NoteBook {
 
   /** The note of a missing, stale or partial status (the overview's wording), registered on first use. */
   status(status: MissingStatus): string {
-    const text = status === STATUS.PARTIAL ? 'p marks a figure with partial coverage.'
-      : status === STATUS.STALE ? 's marks a figure from stale data.'
+    const text = status === STATUS.PARTIAL ? PARTIAL_NOTE
+      : status === STATUS.STALE ? STALE_NOTE
         : `A dash marks a figure that is missing: ${STATUS_PHRASE[status]}.`;
     return this.add(statusNoteId(status), text);
   }

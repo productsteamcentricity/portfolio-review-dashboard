@@ -4,7 +4,7 @@
 // typing never redraws the table and the focus stays.
 
 import type { AppState, Store } from '../store.ts';
-import { CVS, cvsScopeText, type CvsEdit, type CvsField, type CvsVM } from '../../views/cvs-vm.ts';
+import { CVS, unallocatedName, cvsScopeText, type CvsEdit, type CvsField, type CvsVM } from '../../views/cvs-vm.ts';
 import { Group } from '../components/group.tsx';
 
 export type CvsFns = { onEdit: (e: CvsEdit) => void };
@@ -76,7 +76,7 @@ export function CvsBlock({ vm, fns }: { vm: CvsVM; fns: CvsFns }) {
             ])}
             {vm.unalloc ? (
               <tr class="row-asset" id="cvs-unalloc" title={CVS.unallocatedTitle}>
-                <th scope="row">{CVS.unallocated}</th>
+                <th scope="row">{unallocatedName()}</th>
                 <td class="num">{vm.unalloc.caText}</td>
                 <td class="num"><input type="number" class="cvs-num" id="cvs-un-cr" placeholder="—" value={vm.unalloc.crText} step="0.25" min="0" max="100" title={CVS.unRetTitle('cr')} aria-label={`${CVS.unallocated} ${CVS.current} ${CVS.ret}`} onChange={(e) => fns.onEdit({ kind: 'un', k: 'cr', text: val(e) })} /></td>
                 <td class="num">{vm.unalloc.paText}</td>

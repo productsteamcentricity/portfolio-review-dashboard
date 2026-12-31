@@ -12,14 +12,15 @@
 //   exactly those ten: 48.20 -> "48.20%", count 10.   4 companies 8.40 7.10 6.30 5.20 = 27.00 -> "The 4 largest companies", 27.00%.
 //   1 company 8.40: fewer than two ranked -> "The share of the largest companies is not shown: fewer than two companies are ranked."
 //   Partial: the fund at 0.90 Crore and a fund of funds of 0.10 Crore with no look-through: coverage 0.90 / 1.00 = 90.00%; the
-//     share is of the part looked through: 0.90 x 48.20% / 0.90 = 48.20% -> "48.20%p".
+//     share is of the part looked through: 0.90 x 48.20% / 0.90 = 48.20% -> "48.20%*".
 //   CON-04 firing: 12 companies 12, 11, ..., 1 (78 listed): ten largest 12 + 11 + ... + 3 = 75 -> "75.00%" (60 bar, D-030).
 //   CON-04 firing with its coverage clause: the fund at 0.75 and the fund of funds at 0.25: coverage 75.00% (below 0.8):
 //     card "The top 10 holdings are 75.00% of the equity portfolio across the 75.00% of the equity holdings with look-through
-//     data, ..." (CON-04's own card, not this piece); note "The 10 largest companies are 75.00%p of the gross equity looked through."
+//     data, ..." (CON-04's own card, not this piece); note "The 10 largest companies are 75.00%* of the gross equity looked through."
 // W-107b fix 2: the words are the Moderator's decision D113 and the reason allow-list his decision D112 (under the owner's
 // delegation of 10 Dec 2026; he can overturn them).
 
+import { PARTIAL_NOTE } from '../../../app/src/views/note-mark.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { BookRow } from '../../fixtures/make-books.ts';
@@ -145,9 +146,9 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     const vm = vmOf(book, scopeOf(book, cos(W12.slice(0, 10))));
     assert.equal(vm.topTen.figure.display.marker, 'p');
     const f = factsOf(vm);
-    assert.deepEqual(topNotes(f), [sentenceOf(10, '48.20%p')]);
+    assert.deepEqual(topNotes(f), [sentenceOf(10, '48.20%*')]);
     assert.ok(f.notes.includes('Coverage: 90.00% of 1.00 Crore.'), f.notes.join(' | '));
-    assert.ok(f.notes.some((n) => n.startsWith('Shares of the gross equity that could be looked through') && n.endsWith('p marks these shares.')), f.notes.join(' | '));
+    assert.ok(f.notes.some((n) => n.startsWith('* Shares of the gross equity that could be looked through')), f.notes.join(' | '));
     assert.ok(f.displays.some((d) => d.text === '48.20%' && d.marker === 'p' && d.footnoteStatus === 'PARTIAL COVERAGE'), 'the figure is among the displays the status sentences explain');
     assert.ok(!f.notes.some((n) => n.includes('with look-through data')), 'CON-04\'s coverage clause is not printed');
   });
@@ -232,9 +233,9 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     const vm = vmOf(book, scopeOf(book, cos(W12.slice(0, 10))));
     const f = factsOf(vm);
     // the engine leaves the holding of negative value out by design and counts the coverage by holdings: 1 of 2, so the p mark
-    assert.deepEqual(topNotes(f), [sentenceOf(10, '48.20%p')]);
+    assert.deepEqual(topNotes(f), [sentenceOf(10, '48.20%*')]);
     assert.ok(f.notes.includes('Coverage: 1 of 2 holdings.'), f.notes.join(' | '));
-    assert.deepEqual(vm.topTen.notes.map((n) => n.text), ['p marks a figure with partial coverage.']);
+    assert.deepEqual(vm.topTen.notes.map((n) => n.text), [PARTIAL_NOTE]);
   });
 
   test('the F9 note has lost its last sentence; the top 10 note follows it, also with no fund house', () => {
@@ -280,7 +281,7 @@ describe('W-107b D4: on the rendered slide', () => {
     const rows = sl.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
     const notes = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-07 notes').map((o) => o.text).join(' ');
     assert.ok(rows.some((r) => r.includes(cardText)), rows.join(' | '));
-    assert.ok(notes.includes(sentenceOf(10, '75.00%p')), notes);
+    assert.ok(notes.includes(sentenceOf(10, '75.00%*')), notes);
     assert.ok(notes.includes('Coverage: 75.00% of 1.00 Crore.'), notes);
     assertContentArea(sl);
   });

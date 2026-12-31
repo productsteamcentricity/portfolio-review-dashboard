@@ -31,6 +31,7 @@ import { evidenceTextLint } from '../insights/evidence-labels.ts';
 import { CIO_TAG, cioEvidenceFor, profiled, type ArbitrageCash, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
 import { tablesWithoutProfile } from './no-profile-tables.ts';
 import { formatIndian } from './format.ts';
+import { noted } from './note-mark.ts';
 
 export const STAGE2_IDS: readonly Stage2PageId[] = ['quality', 'cost', 'debt', 'alternates'];
 /** CR-0052: the pages no deck prints: no tick on the screen, "No" in the workbook. Fund Quality and Risk, on the owner's decision of 28 Dec 2026. */
@@ -111,16 +112,16 @@ export function cioStage2Of(r: { run: InsightRun; facts: PortfolioFacts; arbitra
 
 export type S2ItemVM = Omit<CioItemVM, 'kind'> & { kind: S2Kind };
 export type S2SectionVM = { kind: S2Kind; heading: string; items: S2ItemVM[] };
-/** A cell; a "not read" cell prints a dash and its reason's code (`code`), the reason in words in `title` (hover) and once in
- * the table's `notes` (W-208 round 5's reason codes). */
+/** A cell; a "not read" cell prints a dash with the mark of its note, the reason in words in `title` (hover) and once in the table's
+ * `notes`; `code`: the key of its reason, never printed (W-208 round 5's reason codes; CR-0086). */
 export type S2CellVM = { text: string; num: boolean; code?: string; title?: string };
 export type S2TableVM = {
   id: string; title: string;
   /** Every column of the model's table, header with its unit; `visible` of them are on screen, the rest under "More columns". */
   head: string[]; keys: string[]; visible: number;
   rows: Array<{ kind: 'total' | 'line' | 'row'; cells: S2CellVM[] }>;
-  /** The reasons behind the dashes, each once, by the code their cells print, in the order they first appear. */
-  notes: Array<{ code: string; text: string }>;
+  /** The reasons behind the dashes, each once, in the order they first appear; `who`: the columns or rows it is about. */
+  notes: Array<{ code: string; text: string; who: string }>;
   /** The bases of the columns, in words. */
   bases: string;
   /** The section's own table that already prints the columns left out here; null when none is left out. */
@@ -194,6 +195,28 @@ function cellText(c: Cell | undefined, col: Column): { text: string; num: boolea
   return { text: c.text, num: true };
 }
 
+/**
+ * CR-0086: what each reason is about, in words: its columns, where every marked cell of them has that reason, else its rows in the same way, by
+ * whichever is shorter; else its rows with their columns. The longest list of a table with other reasons is "the other marked cells", as the rest
+ * are named.
+ */
+export function reasonsAbout(codes: readonly string[], heads: readonly string[], rows: ReadonlyArray<{ name: string; codes: ReadonlyArray<string | undefined> }>): string[] {
+  const full = codes.map((code) => {
+    const at = rows.flatMap((r) => r.codes.flatMap((c, j) => (c === code ? [{ r, j }] : [])));
+    if (at.length === 0) return 'a column that is not shown';
+    const js = [...new Set(at.map((x) => x.j))], rs = [...new Set(at.map((x) => x.r))];
+    const byColumn = js.every((j) => rows.every((r) => r.codes[j] === undefined || r.codes[j] === code)) ? `${js.length === 1 ? 'column' : 'columns'} ${js.map((j) => heads[j]!).join(', ')}` : null;
+    const byRow = rs.every((r) => r.codes.every((c) => c === undefined || c === code)) ? [...new Set(rs.map((r) => r.name))].join(', ') : null;
+    return [byColumn, byRow].filter((x) => x !== null).sort((a, b) => a.length - b.length)[0]
+      ?? rs.map((r) => `${r.name} (${js.filter((j) => r.codes[j] === code).map((j) => heads[j]!).join(', ')})`).join('; ');
+  });
+  const long = full.reduce((a, x, i) => (x.length > full[a]!.length ? i : a), 0);
+  return full.length > 1 && full[long]!.length > LONG_LIST ? full.map((x, i) => (i === long ? 'the other marked cells' : x)) : full.length === 1 && full[0]!.length > LONG_LIST ? ['the marked cells'] : full;
+}
+const LONG_LIST = 60;
+/** The note of a reason, on the screen and the slide. */
+export const reasonNote = (n: { who: string; text: string }): string => noted(`Not read, ${n.who}: ${n.text}${/[.?!]$/.test(n.text) ? '' : '.'}`);
+
 /** A table's view-model (W-232: exported, so the stage-3 pages lay out their tables the same way; `order`, the on-screen column
  * order, defaults to this page's). */
 export function tableVM(t: EvidenceTable, order: readonly string[] = ORDER[t.id] ?? []): S2TableVM {
@@ -217,8 +240,9 @@ export function tableVM(t: EvidenceTable, order: readonly string[] = ORDER[t.id]
       return x.gap !== undefined ? { text: x.text, num: false, code: noteOf(x.gap, x.code), title: cap(x.gap) } : { text: x.text, num: x.num };
     }),
   }));
+  const who = reasonsAbout(notes.map((n) => n.code), cols.map((c) => c.header), rows.map((r) => ({ name: r.cells.find((c) => !c.num && c.code === undefined && c.text !== '')?.text ?? '', codes: r.cells.map((c) => c.code) })));
   return {
-    id: t.id, title: t.title, head: cols.map(headerOf), keys: cols.map((c) => c.key), visible: Math.min(S2_VISIBLE_COLUMNS, cols.length), rows, notes,
+    id: t.id, title: t.title, head: cols.map(headerOf), keys: cols.map((c) => c.key), visible: Math.min(S2_VISIBLE_COLUMNS, cols.length), rows, notes: notes.map((n, i) => ({ ...n, who: who[i]! })),
     bases: `Read on: ${cols.filter((c) => c.base).map((c) => `${c.header}, ${c.base}`).join('; ')}.`,
     link: shown && shown.drop.length > 0 ? { href: shown.href, text: shown.text } : null,
   };

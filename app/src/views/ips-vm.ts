@@ -30,6 +30,7 @@ import { unitHeader } from './format.ts';
 import type { DisplayUnit, Review } from '../model/review.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
 import { PLAN_WORD } from './cost-vm.ts';
+import { noted } from './note-mark.ts';
 
 export const IPS_TITLE = 'IPS Profile Compliance';
 export const IPS_COLS = ['Asset Class', 'Asset Type', 'Particulars', 'IPS Range', 'Portfolio Actual', 'Status'] as const;
@@ -113,14 +114,12 @@ export type AllocationVM = {
 export function adjustedSentence(r: ResolvedIps): string | null {
   return r.adjusted ? `${r.label}. Changed by the analyst: ${r.changes.join('; ')}.` : null;
 }
-/** W-220: the mark slide C-12 puts beside a band the analyst changed (superscript, as the deck's other marks), and the
- * footnote's sentence that explains it, with each such band. CR-0068: the slide's title already says "adjusted by the analyst", and
+/** W-220: the footnote's sentence of slide C-12 that explains the mark beside a band the analyst changed, with each such band. CR-0068: the slide's title already says "adjusted by the analyst", and
  * a changed category target is on no row of the slide, so neither is here (the screen's note and the Audit Log list every change; targetSlideSentence
  * speaks where a target is all that was changed). */
-export const IPS_OWN_MARKER = 'a';
 export function adjustedSlideSentence(r: ResolvedIps): string | null {
   const bands = IPS_KEYS_ORDER.map((k) => r.limits[k]).filter((x) => x.own).map((x) => `${IPS_PARTICULARS[x.key]} ${x.profileBand} to ${x.band}`);
-  return bands.length > 0 ? `A band marked ${IPS_OWN_MARKER} is the analyst's own: ${bands.join('; ')}.` : null;
+  return bands.length > 0 ? noted(`IPS range changed by the analyst: ${bands.join('; ')}.`) : null;
 }
 /** The longest sentence of targetSlideSentence that leaves the footnote's two lines room for the three amounts on no row and the government's line, which are never left out: a longer one is said shorter (W-320). */
 const TARGET_SENTENCE_MAX = 147;

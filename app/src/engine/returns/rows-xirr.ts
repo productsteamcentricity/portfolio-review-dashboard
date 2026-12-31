@@ -51,11 +51,6 @@ export type RowsKind = 'annual' | 'absolute';
 export type RowsOn = { day: number | null; file: boolean; short: RowsKind | null };
 /** `kind` null: the XIRR is the one every row states, not a computed figure. */
 export type RowsXirr = { xirr: Value<number>; bmXirr: Value<number>; kind: RowsKind | null };
-/** The mark a page prints at a computed figure, and what it means (the live page's rowsMark, rowsNote). */
-export const ROWS_MARK: Readonly<Record<RowsKind, string>> = { annual: 'c', absolute: 'a' };
-export const rowsMarkNote = (kind: RowsKind, on: string): string => (kind === 'annual'
-  ? `c: XIRR (annualised) computed from the base file's purchase rows, to ${on}.`
-  : `a: absolute return (held under one year), and its benchmark the same way, computed from the base file's purchase rows, to ${on}.`);
 
 const num = (v: Value<number>): number | null => (v.kind === 'value' ? v.v : null);
 type Amounts = Pick<FolioLine, 'cmv' | 'invested' | 'rupees'>;

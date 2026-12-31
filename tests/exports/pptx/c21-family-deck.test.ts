@@ -78,7 +78,7 @@ test('W-187: three clients, the family deck: each client\'s sheet in section 5\'
     const grand = vm.clients[i]!.rows.find((r) => r.level === 'grand')!;
     const numeric = vm.columns.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor');
     const at = (id: string): number => vm.columns.findIndex((c) => c.id === id);
-    for (const c of numeric) assert.equal(last[at(c.id)], figureText(grand.cells[c.id as 'cmv']), `${vm.clients[i]!.title} ${c.id}`);
+    for (const c of numeric) assert.equal(last[at(c.id)], `${figureText(grand.cells[c.id as 'cmv'])}${grand.cells[c.id as 'cmv'].marker === 'average' ? '*' : ''}`, `${vm.clients[i]!.title} ${c.id}`);
   });
   // No client id on a slide: the ids are per-review keys; the labels are the file's (or the analyst's).
   for (const c of vm.clients) for (const sl of slides) assert.ok(!sl.xml.includes(`>${c.key}<`), 'no client id printed');

@@ -14,6 +14,7 @@ import type { Figure } from './overview-vm.ts';
 import { displayPct, displayRounded, plainText, plural, unitName } from './format.ts';
 import { NoteBook, makeFigure } from './overlap-figure.ts';
 import type { AmcExcludedVM, AmcRowVM, AmcVM } from './overlap-vm.ts';
+import { withMark } from './note-mark.ts';
 
 /** The rounding sentence (W-117a: exported, text unchanged, so the allocation slides C-09 and C-10 print the same words). */
 export const ROUNDING_SENTENCE = 'Shares may not add up to the total because of rounding.';
@@ -178,5 +179,5 @@ export const amcOutsideLine = (vm: AmcVM): AmcLine => (vm.outsideBook.holdingCou
   : [`Outside the mutual-fund book, in no share and outside the cap: ${vm.outsideBook.holdingCount === 1 ? '1 holding' : `${vm.outsideBook.holdingCount} holdings`}, `, vm.outsideBook.cmv, ` ${unitName(vm.meta.unit)}.`]);
 /** One mutual-fund row of negative value: "<label>: <value> <unit>. <reason>." */
 export const amcExcludedLine = (x: AmcExcludedVM, unit: DisplayUnit): AmcLine => [x.label, ': ', x.cmv, ` ${unitName(unit)}. ${x.reason}.`];
-/** A line as plain text: each figure its display text and its marker (as the slides print a figure). */
-export const amcLineText = (l: AmcLine): string => l.map((p) => (typeof p === 'string' ? p : `${p.display.text}${p.display.marker ?? ''}`)).join('');
+/** A line as plain text: each figure its display text and the mark of its note. */
+export const amcLineText = (l: AmcLine): string => l.map((p) => (typeof p === 'string' ? p : withMark(p.display.text, p.display.marker))).join('');

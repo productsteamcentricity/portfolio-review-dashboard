@@ -13,6 +13,7 @@ import { Group } from '../components/group.tsx';
 import { PerformanceCells } from '../components/performance-cells.tsx';
 import { S5Quants } from './s5-quants.tsx';
 import { NotesFold } from '../components/notes-fold.tsx';
+import { NOTE_MARK } from '../../views/note-mark.ts';
 
 const PLAN_LABEL: Readonly<Record<PerformancePlan, string>> = { regular: 'Regular plans', direct: 'Direct plans' };
 
@@ -58,7 +59,7 @@ export function S5Performance({ store, state }: { store: Store; state: AppState 
                 {vm.weighted.rows.map((r, ri) => (
                   <tr key={`w${ri}`} class={ri === 0 ? 'row-total' : 'row-item'}>
                     <th scope="row">{r.name}</th>
-                    {r.cells.map((d, i) => <td key={vm.weighted!.cols[i]} class={d.negative ? 'num neg' : 'num'}>{d.text}{d.marker ? <sup>{d.marker}</sup> : null}</td>)}
+                    {r.cells.map((d, i) => <td key={vm.weighted!.cols[i]} class={d.negative ? 'num neg' : 'num'}>{d.text}{d.marker ? <span class="marker">{NOTE_MARK}</span> : null}</td>)}
                   </tr>
                 ))}
               </tbody>
@@ -90,7 +91,7 @@ export function PerformanceBucket({ b }: { b: PerformanceBucketVM }) {
                 ? <tr key={`g${i}`} class="row-asset"><th scope="rowgroup" colSpan={b.leadHeads.length + b.cols.length + b.tailHeads.length + 1}>{r.name}</th></tr>
                 : (
                   <tr key={`r${i}`} class={r.kind === 'bench' ? 'row-bench' : 'row-item'}>
-                    <th scope="row">{r.name}{r.kind === 'fund' && r.marker ? <span class="marker"> {r.marker}</span> : null}</th>
+                    <th scope="row">{r.name}{r.kind === 'fund' && r.marker ? <span class="marker">{NOTE_MARK}</span> : null}</th>
                     <PerformanceCells b={b} r={r} />
                   </tr>
                 )))}

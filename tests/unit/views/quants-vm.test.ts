@@ -19,7 +19,7 @@ import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { inMfBook } from '../../../app/src/engine/aggregate/amc.ts';
-import { buildQuantsVM, cellText, negativeHoldingsSentence, P1_REASON, P1_SCREEN_LINE, pctText, TILE_LABEL, CATEGORY_NOT_KNOWN, DASH_NO_VALUE_SENTENCE, DASH_VALUED_SENTENCE, DASH_SENTENCE, P_SENTENCE, RISK_SENTENCE, R_NO_RETURN, TABLE_COLS, type QuantsVM } from '../../../app/src/views/quants-vm.ts';
+import { buildQuantsVM, cellText, negativeHoldingsSentence, P1_REASON, P1_SCREEN_LINE, pctText, TILE_LABEL, CATEGORY_NOT_KNOWN, DASH_NO_VALUE_SENTENCE, DASH_VALUED_SENTENCE, DASH_SENTENCE, PART_SENTENCE, RISK_SENTENCE, R_NO_RETURN, TABLE_COLS, type QuantsVM } from '../../../app/src/views/quants-vm.ts';
 import { RETURNS_NOT_COMPUTED, scopeHoldingsOf } from '../../../app/src/views/observations-vm.ts';
 import { R_LT_NONE, R_LT_SCOPE } from '../../../app/src/views/deck-picker-vm.ts';
 import { R_BOOK_TOTAL, R_NO_MF } from '../../../app/src/exports/pptx/deck-reasons.ts';
@@ -131,14 +131,14 @@ describe('C-20a: the view-model, book by book (hand-worked first)', () => {
     for (const o of L.options) dump(`A ${o.label}`, L.vm(o.key));
     assert.ok(fam.present);
     assert.deepEqual(printed(fam), [
-      'Funds: 3', '3Y weighted average return of current holdings: 7.75%p', '5Y weighted average return of current holdings: 12.00%p',
+      'Funds: 3', '3Y weighted average return of current holdings: 7.75%*', '5Y weighted average return of current holdings: 12.00%*',
       TABLE_COLS.join(' | '),
-      'Flexi Cap Fund | 3 | 100.00 | 4.25p | 7.75p | 12.00p',
-      'Total | 3 | 100.00 | 4.25p | 7.75p | 12.00p',
+      'Flexi Cap Fund | 3 | 100.00 | 4.25* | 7.75* | 12.00*',
+      'Total | 3 | 100.00 | 4.25* | 7.75* | 12.00*',
       'S1 Returns as on 31 Oct 2026, weighted by market value over the funds that have each return.',
       'S2 Share of the mutual fund book with a return: 1Y 80.00%, 3Y 80.00%, 5Y 50.00%.',
       'S3 1 of the 3 funds has no 1Y, 3Y or 5Y return in the return data used, so it is left out of the weighted returns.',
-      `S4 ${RISK_SENTENCE}`, `S6 ${P_SENTENCE}`, 'S7 Family.',
+      `S4 ${RISK_SENTENCE}`, `S6 ${PART_SENTENCE}`, 'S7 Family.',
       'R Flexi Cap Fund, 1Y: 80.00% of value covered.', 'R Flexi Cap Fund, 3Y: 80.00% of value covered.', 'R Flexi Cap Fund, 5Y: 50.00% of value covered.',
       'R Total, 1Y: 80.00% of value covered.', 'R Total, 3Y: 80.00% of value covered.', 'R Total, 5Y: 50.00% of value covered.',
     ]);
@@ -146,7 +146,7 @@ describe('C-20a: the view-model, book by book (hand-worked first)', () => {
     for (const label of [`Client: ${C1}`, `Adviser: ${ADV}`]) {
       const v = L.byLabel(label);
       assert.ok(v.present, label);
-      assert.deepEqual(v.tiles.map((t) => cellText(t.display)), ['2', '10.00%p', '12.00%p'], label);
+      assert.deepEqual(v.tiles.map((t) => cellText(t.display)), ['2', '10.00%*', '12.00%*'], label);
       assert.equal(S(v, 'S2'), 'Share of the mutual fund book with a return: 1Y 71.43%, 3Y 71.43%, 5Y 71.43%.');
       assert.equal(S(v, 'S3'), '1 of the 2 funds has no 1Y, 3Y or 5Y return in the return data used, so it is left out of the weighted returns.');
       assert.equal(S(v, 'S7'), `${label}.`);
@@ -196,12 +196,12 @@ describe('C-20a: the view-model, book by book (hand-worked first)', () => {
     const fam = L.vm('family');
     dump('W5 family', fam);
     assert.ok(fam.present);
-    assert.deepEqual(fam.rows.map((r) => r.cells.map(cellText).join(' ')), ['2 100.00 6.90p — —', '2 100.00 6.90p — —']);
+    assert.deepEqual(fam.rows.map((r) => r.cells.map(cellText).join(' ')), ['2 100.00 6.90* — —', '2 100.00 6.90* — —']);
     assert.equal(S(fam, 'S1'), 'Returns as on 31 Oct 2026, weighted by market value over the funds that have each return.');
     assert.equal(S(fam, 'S2'), 'Share of the mutual fund book with a return: 1Y 40.00%; no fund has a 3Y or 5Y return.');
     assert.equal(S(fam, 'S3'), '1 of the 2 funds has no 1Y, 3Y or 5Y return in the return data used, so it is left out of the weighted returns.');
     assert.equal(S(fam, 'S5'), DASH_SENTENCE);
-    assert.equal(S(fam, 'S6'), P_SENTENCE);
+    assert.equal(S(fam, 'S6'), PART_SENTENCE);
     const one = L.byLabel(`Client: ${C1}`);
     assert.deepEqual(one, { present: false, scopeKey: one.scopeKey, scopeLabel: `Client: ${C1}`, reason: R_NO_RETURN });
   });
@@ -236,7 +236,7 @@ describe('C-20a: the view-model, book by book (hand-worked first)', () => {
     dump('G family', v);
     assert.ok(v.present);
     assert.equal(v.quants.rows[0]!.category, CATEGORY_NOT_KNOWN, 'the engine keeps first-seen order');
-    assert.deepEqual(v.rows.map((r) => [r.name, ...r.cells.map(cellText)].join(' | ')), ['Liquid Fund | 1 | 50.00 | 6.90 | — | —', `${CATEGORY_NOT_KNOWN} | 1 | 50.00 | — | — | —`, 'Total | 2 | 100.00 | 6.90p | — | —']);
+    assert.deepEqual(v.rows.map((r) => [r.name, ...r.cells.map(cellText)].join(' | ')), ['Liquid Fund | 1 | 50.00 | 6.90 | — | —', `${CATEGORY_NOT_KNOWN} | 1 | 50.00 | — | — | —`, 'Total | 2 | 100.00 | 6.90* | — | —']);
     assert.ok(v.reasons.includes(`${CATEGORY_NOT_KNOWN}, Orion Invented Midcap Fund-Reg(G): no category label on the fund's holdings.`), v.reasons.join('\n'));
   });
 });

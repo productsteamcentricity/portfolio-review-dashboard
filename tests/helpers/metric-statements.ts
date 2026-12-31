@@ -53,8 +53,8 @@ type Keyed = { key: string; value: string; place: string };
 const dp2 = (s: string | undefined): string => { const x = Number((s ?? '').replace(/%$/, '')); return s && Number.isFinite(x) ? x.toFixed(2) : 'NA'; };
 
 /** The XIRR of each scope and of each asset class of a client, from the client sheets and slides' Grand Total and asset rows, the
- * Fund IRR sheet and the Analytics screen: 'NA' when none is printed. An average by market value, marked (w) (CR-0085), is not this figure and
- * reads 'NA' too: the current dashboard's cell says "9.46% (w)", the new one's sheet has the mark in its Marker column. */
+ * Fund IRR sheet and the Analytics screen: 'NA' when none is printed. An average by market value (CR-0085) is not this figure and
+ * reads 'NA' too: the current dashboard's cell says "9.46% (w)", the new one's sheet says so in words in its Note column (CR-0086). */
 export function totalsStated(lines: readonly Line[]): Keyed[] {
   const out: Keyed[] = [];
   let client = '';
@@ -73,7 +73,7 @@ export function totalsStated(lines: readonly Line[]): Keyed[] {
     const sheet = /^sheet (Sample Client \w)$/.exec(place);
     if (!sheet) continue;
     // the new sheet: "Asset class | Equity | ..." and "Grand Total | Grand Total | ...", its XIRR in the 14th column; the live one its 8th
-    if (c[0] === 'Asset class' || (c[0] === 'Grand Total' && c[1] === 'Grand Total')) out.push({ key: c[0] === 'Asset class' ? `${sheet[1]}, ${c[1]}` : sheet[1]!, value: /\((?:XIRR: )?w\)/.test(c[2]!) ? 'NA' : dp2(c[13]), place });
+    if (c[0] === 'Asset class' || (c[0] === 'Grand Total' && c[1] === 'Grand Total')) out.push({ key: c[0] === 'Asset class' ? `${sheet[1]}, ${c[1]}` : sheet[1]!, value: /(?:^|; )(?:Average|XIRR is an average) weighted/.test(c[2]!) ? 'NA' : dp2(c[13]), place });
     else if (/^(?:Equity|Debt|Hybrid|Grand Total)$/.test(c[0]!) && c[1] === '' && c.length <= 9) out.push({ key: c[0] === 'Grand Total' ? sheet[1]! : `${sheet[1]}, ${c[0]}`, value: dp2(c[7]), place });
   }
   return out;

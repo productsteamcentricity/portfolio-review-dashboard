@@ -28,11 +28,11 @@ function screen(book: Parameters<typeof debtScope>[0], over?: (s: ScopeLookthrou
 }
 
 describe('W-33 part 1 a: the yield and the duration say the value they rest on, and are partial when a fund is left out of the look-through', () => {
-  test('Delta + Epsilon: 6.80%p on 3.00 Crore, 1.00 of it outside the debt look-through (66.67% looked through)', () => {
+  test('Delta + Epsilon: 6.80%* on 3.00 Crore, 1.00 of it outside the debt look-through (66.67% looked through)', () => {
     const { vm, r } = screen([DELTA, EPSILON]);
-    assert.equal(r.byId.get('lt-debt-ytm'), '6.80%p');
+    assert.equal(r.byId.get('lt-debt-ytm'), '6.80%*');
     assert.equal(vm.ytm.base.display.text, '3.00');
-    assert.match(r.byId.get('lt-debt-ytm-basis')!, /It rests on 3\.00 Crore of market value of those funds, not on the debt looked through\. Of that 3\.00 Crore, 1\.00 Crore is in funds the debt look-through leaves out \(Epsilon Gilt Fund-Reg\(G\)\): 66\.67% of that 3\.00 Crore is looked through, so the figure is partial \(p\)\.$/);
+    assert.match(r.byId.get('lt-debt-ytm-basis')!, /It rests on 3\.00 Crore of market value of those funds, not on the debt looked through\. Of that 3\.00 Crore, 1\.00 Crore is in funds the debt look-through leaves out \(Epsilon Gilt Fund-Reg\(G\)\): 66\.67% of that 3\.00 Crore is looked through, so the figure is partial\.$/);
     assert.ok(r.byId.has('note-status-partial-coverage'));
   });
   test('Delta alone: 7.20% on 2.00 Crore, whole, no p', () => {

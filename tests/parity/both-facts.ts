@@ -133,7 +133,7 @@ const TITLES: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 export const titleOf = (s: Slide): string => (s.shapes.find((x) => x.kind === 'shape' && x.text.trim())?.text ?? '').replace(/\s*[—–]\s*/g, ': ').trim();
 const subjectOf = (title: string): string => TITLES.find(([re]) => re.test(title.toUpperCase()))?.[1] ?? 'other';
-const TILE = /^[-−+]?(₹|Rs)? ?[-−]?[\d,]+(\.\d+)?%?p?( (Cr|L|Lakh|Crore|bps|yrs))?$|^—$|^\d+ of \d+$/;
+const TILE = /^[-−+]?(₹|Rs)? ?[-−]?[\d,]+(\.\d+)?%?[p*]?( (Cr|L|Lakh|Crore|bps|yrs))?$|^—$|^\d+ of \d+$/;
 const tileLabel = (s: string): string => canon(s.replace(/\(Cr\.\)|\(Lakhs?\)|\(L\)|\(yrs\)/g, '').replace(/\(on .*$/, '').replace(/\(unclassified .*$/, '').replace(/ · .*$/, '').replace(/^Unrealised Gain\/Loss/, 'Total Gain / Loss').replace(/ \/ /g, '/')).replace(' / ', '/');
 
 /** The cells of a KPI strip (CR-0035: one table of one row, each cell the figure over its label); none for any other table. */
