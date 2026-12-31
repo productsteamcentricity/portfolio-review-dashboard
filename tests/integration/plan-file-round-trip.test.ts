@@ -10,6 +10,7 @@ import type { Store } from '../../app/src/ui/store.ts';
 import type { ScenarioOutcome } from '../../app/src/engine/scenario.ts';
 import { auditNameLeaks } from '../../app/src/services/audit-log.ts';
 import { joinPlan, planReviewOf, readPlanFile, type PlanLoad } from '../../app/src/views/plan-file.ts';
+import { clientKeyOf } from '../../app/src/views/tax-vm.ts';
 import { newAdditionInput, withDestinationAdded, withDestinationShare, withQuantity, withRationale, withWhen, type FundEntry } from '../../app/src/views/worksheet-vm.ts';
 import { NODE_BUILD, nodeWiring, type NodeWiring } from '../helpers/node-wiring.ts';
 import { entry, familyA, planned } from '../helpers/rebalancing-plan.ts';
@@ -47,6 +48,8 @@ function filled(w: NodeWiring): Store {
   store.dispatch({ type: 'plan-row-remove', id: rowsOf(store)[2]!.id }); // so that the ids of the rows have a gap, as after an afternoon's work
   store.dispatch({ type: 'plan-cash', on: true });
   store.dispatch({ type: 'ips-profile', profile: 2 });
+  const [one, two] = store.get().review!.clients.map((c) => clientKeyOf(c.id)) as [string, string];
+  store.dispatch({ type: 'tax-choice', choice: { slab: { [one]: 20 }, used: { [two]: 60_000 }, surcharge: { [one]: 15 } } }); // W-319
   return store;
 }
 
@@ -83,7 +86,7 @@ describe('a plan saved, the page closed, the plan loaded by a new page', async (
     assert.deepEqual([load.total, load.left, load.notes], [3, [], []]);
     after.loadPlan(load);
     assert.deepEqual(bare(after), saved);
-    assert.deepEqual([after.get().scenario.plan.keepUnallocatedAsCash, after.get().ipsProfile], [true, 2]);
+    assert.deepEqual([after.get().scenario.plan.keepUnallocatedAsCash, after.get().ipsProfile, after.get().tax], [true, 2, before.get().tax]);
     const [a, b] = [before.scenarioStatus(), after.scenarioStatus()];
     assert.ok(a.kind === 'outcome' && b.kind === 'outcome' && a.outcome.kind === 'applied' && b.outcome.kind === 'applied', JSON.stringify([a.kind, b.kind]));
     const [was, is] = [changesOf(before, a.outcome), changesOf(after, b.outcome)];

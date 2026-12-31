@@ -24,7 +24,8 @@ reloaded: save it to a file on this computer and load it again later. The file n
 ## The rules
 
 1. **What was typed is saved,** an amount in rupees or a percentage, whichever counts (CR-0070), with the row's action, its holdings, its
-   proposed funds, "When to sell" and its rationale; besides the rows, the risk profile, the tick on the unallocated balance, the
+   proposed funds, "When to sell" and its rationale; besides the rows, the risk profile, the tick on the unallocated balance, the tax
+   entries typed for a client in section 7 (slab rate, exemption already used, surcharge rate), the
    portfolio's date, the time and the version of the page. Money and units are worked again on the review the plan is loaded onto.
 2. **A row finds its holdings by the app's own keys,** never by its place: client, fund, product and distributor, the four labels that make a
    line of the base file one holding; a fund of the lists by its key, and one typed by hand as when it is typed (a name that the lists hold by
@@ -57,6 +58,19 @@ would have to carry a second, hidden copy of the plan. That is no small step, an
 | Under the amount of a holding worked in rupees (a PMS, an AIF, a deposit) | nothing; the reason stood only in the note under the table | "no units on file: worked in rupees", or "a few large units: worked in rupees"; the same at a proposed fund that its client holds already; "in part, ..." where it is so of one of a row's holdings |
 
 Nothing is said before an amount is there, nor for a fund that is new to its client. The slide and the sheet keep "All clients (combined)".
+
+## At the join (W-319, 31 Dec 2026)
+
+The open points of the unfinished review (V-266), each run, and what was mended:
+
+| Point | Result |
+| --- | --- |
+| The tax entries were not in the file, so Cost and Tax Impact read at the defaults after a reload | mended: the slab rate, the exemption already used and the surcharge rate typed for a client go with the plan, by the client's name in the base file. Loading puts them over those on the screen; one that would change another is asked first and named; one of a client that is gone, or that is no rate, is named and left out. On a book with a transactions file the deck is the same to the byte, and of the workbook only the Audit Log differs. Not in the file: the tax regime and the rates of other years or people, typed for a capital gains report; where there are any, the line after "Save plan" says so |
+| A proposed fund that several held, of which one is gone, was loaded with no word | mended: a line says so |
+| A file without a risk profile left the one on the screen with no word | mended: "The saved plan names no risk profile: Growth stays." |
+| Without the fund lists every listed fund read as gone | mended: it says that the lists cannot be read. The page always has them, unless reading them fails |
+| A file changed by hand | an amount below zero and two funds in one row are now left out and named. A holding named twice and 150% stand as rows that the plan refuses in its own words, as typed ones do. 377 files with one value broken each: none stops the page. 10,000 rows load in about six seconds. Anything unforeseen while a file is read says that it could not be read |
+| Escape at the question did nothing | it keeps the plan on the screen, with the focus back at "Load plan" |
 
 ## Not done
 

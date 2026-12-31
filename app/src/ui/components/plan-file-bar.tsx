@@ -23,7 +23,7 @@ const chooseFile = (ev: Event): void => {
 
 export function PlanFileBar({ vm, fns }: { vm: PlanFileVM; fns: PlanFileFns }) {
   return (
-    <div class="ws-file" role="group" aria-label={PF.group}>
+    <div class="ws-file" role="group" aria-label={PF.group} onKeyDown={(e) => { if (e.key === 'Escape' && vm.ask !== null) fns.onKeepPlan(); }}>
       <div class="actions">
         <button type="button" class="btn btn-small" id="ws-save-plan" disabled={!vm.canSave} aria-describedby="ws-file-help" onClick={() => fns.onSavePlan()}>{PF.save}</button>
         <button type="button" class="btn btn-small" id="ws-load-plan" aria-describedby="ws-file-help" onClick={chooseFile}>{PF.load}</button>

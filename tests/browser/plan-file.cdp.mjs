@@ -189,6 +189,10 @@ try {
   s = await state();
   check(first === 'ws-file-replace' && second === 'ws-file-keep' && s.rows === 2 && s.ask === null && s.active === 'ws-load-plan', 'Tab, Tab, Enter: "Keep the plan on the screen" keeps it, the focus back at "Load plan"', { first, second, s });
   await load(got.file);
+  await page.press('Escape');
+  s = await state();
+  check(s.rows === 2 && s.ask === null && s.active === 'ws-load-plan', 'Escape at the question keeps the plan on the screen too (W-319)', s);
+  await load(got.file);
   await page.press('Tab');
   await page.press('Enter');
   s = await state();

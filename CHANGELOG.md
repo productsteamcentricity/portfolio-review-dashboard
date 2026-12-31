@@ -216,7 +216,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ### Added (W-301, CR-0073, new dashboard; in review)
 - **"Save plan" and "Load plan" in Rebalancing.** The page keeps client data in its memory only, so a reload, or a newer version of the page,
   loses the plan. It can now be saved to a small file on the analyst's own computer, on the click, and loaded onto the same family again: every
-  row as it was typed, with "When to sell", the proposed funds and the rationale, the risk profile and the cash tick. A row finds its holdings by
+  row as it was typed, with "When to sell", the proposed funds and the rationale, the risk profile, the cash tick and the tax entries typed
+  for a client (slab rate, exemption already used, surcharge rate). A row finds its holdings by
   client, fund, product and distributor, never by its place; what is no longer there is named, row by row, and left out. A plan on the
   screen is replaced only after a question. The file names clients and holds no folio and no PAN; nothing goes to the browser's storage.
 - The plan's table keeps to a screen of 1280 px with a new addition in it: the list of clients in a row is narrower, and a longer name stands

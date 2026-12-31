@@ -120,7 +120,7 @@ import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
 import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
 import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file for deckInputsOf
 import { isProfile, profileNamed, profileNameOf } from '../views/profile-choice.ts'; // CR-0037: the risk profile selected in section 1
-import { planFileName, planFileText, planReviewOf, type PlanLoad } from '../views/plan-file.ts'; // CR-0073
+import { planFileName, planFileText, planReviewOf, withSavedTax, type PlanLoad } from '../views/plan-file.ts'; // CR-0073
 import { checkDeckName, NO_DECK_NAMES, namesInFile, type DeckNames } from '../views/deck-names.ts'; // CR-0037
 import { categoryProblem, categoryText, CATEGORY_IDS, IPS_KEYS_OF, IPS_PARTICULARS, limitProblem, NO_IPS_OVERRIDES, PROFILE_NAMES, resolveIps, type Band, type CategoryId, type CategoryTarget, type IpsOverrides, type ProfileId } from '../engine/ips-profiles.ts'; // CR-0025
 import { IPS_KEYS } from '../engine/ips-rows.ts'; // W-220
@@ -632,7 +632,7 @@ export type Store = {
    * review, or a wiring that saves none. */
   savePlan(): string | null;
   /** CR-0073: a saved plan, joined to this review (joinPlan), in place of the plan (the caller has asked the analyst first): its rows as
-   * ordinary rows, the cash tick, and the risk profile when it names one. */
+   * ordinary rows, the cash tick, the tax entries saved with it, and the risk profile when it names one. */
   loadPlan(load: PlanLoad): void;
   /** W-178: writes the AI Analyst's draft over the plan as ordinary rows (the caller has asked the analyst first when the plan
    * holds rows) and records it as applied; null without a draft. */
@@ -1958,7 +1958,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       const s = state;
       if (!s.review || s.scenario.plan.rows.length === 0 || !deps.wiring.savePlanFile) return null;
       const review = planReviewOf(s.review), fileName = planFileName(review.asOn);
-      deps.wiring.savePlanFile(planFileText(s.scenario.plan, review, { app: s.review.build.buildId, saved: deps.wiring.now(), profile: profileNameOf(s.ipsProfile) }), fileName);
+      deps.wiring.savePlanFile(planFileText(s.scenario.plan, review, { app: s.review.build.buildId, saved: deps.wiring.now(), profile: profileNameOf(s.ipsProfile), tax: s.tax }), fileName);
       set({ ...state, scenario: planNoted(state.scenario, 'saved', deps.wiring.now) });
       return fileName;
     },
@@ -1969,6 +1969,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       dispatch({ type: 'plan-cash', on: load.cash });
       const profile = profileNamed(load.profile);
       if (profile !== null) dispatch({ type: 'ips-profile', profile });
+      if (load.tax.length > 0) dispatch({ type: 'tax-choice', choice: withSavedTax(state.tax, load.tax) });
     },
     applyAiDraft: () => {
       const P = state.aiAnalyst;

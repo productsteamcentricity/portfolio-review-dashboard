@@ -327,13 +327,13 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   const sayOfFile = (v: PlanFileUi) => setPlanFile({ serial: store.get().reviewSerial, v });
   const joined = (file: PlanFile): { load: PlanLoad; now: PlanOnScreen } | null => {
     const s = store.get();
-    return s.review ? { load: joinPlan(file, planReviewOf(s.review), store.fundList()), now: { rows: s.scenario.plan.rows.length, profile: profileNameOf(s.ipsProfile) } } : null;
+    return s.review ? { load: joinPlan(file, planReviewOf(s.review), store.fundList()), now: { rows: s.scenario.plan.rows.length, profile: profileNameOf(s.ipsProfile), tax: s.tax } } : null;
   };
-  const take = (load: PlanLoad) => {
+  const take = ({ load, now }: { load: PlanLoad; now: PlanOnScreen }) => {
     store.loadPlan(load);
     setUi(NO_UI); // an open form, a picker and refused texts belong to the plan before
     setView(() => NO_PLAN_VIEW);
-    sayOfFile(planLoadedSaid(load));
+    sayOfFile(planLoadedSaid(load, now));
   };
   const offer = (text: string) => {
     const file = readPlanFile(text);
@@ -341,26 +341,26 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     const on = joined(file);
     if (!on) return;
     if (on.load.rows.length === 0) return sayOfFile(planNotLoaded(PF.none, on.load.left));
-    if (!planFileAsks(on.load, on.now)) return take(on.load);
+    if (!planFileAsks(on.load, on.now)) return take(on);
     focusNext.current = 'ws-file-ask';
     sayOfFile({ ...NO_PLAN_FILE, file });
   };
   const fileFns: PlanFileFns = {
     onSavePlan: () => {
       const name = store.savePlan();
-      if (name !== null) sayOfFile(planSavedSaid(name, store.get().scenario.plan.rows.length));
+      if (name !== null) sayOfFile(planSavedSaid(name, store.get().scenario.plan.rows.length, store.get().tax));
     },
     onPlanFile: (input) => {
       const picked = input.files?.[0];
       input.value = '';
       if (!picked) return;
       if (picked.size > PLAN_FILE_MAX_BYTES) return sayOfFile(planNotLoaded(PF.noPlan));
-      picked.text().then(offer, () => sayOfFile(planNotLoaded(PF.unread)));
+      picked.text().then(offer).catch(() => sayOfFile(planNotLoaded(PF.unread)));
     },
     onReplacePlan: () => {
       const on = bar.file ? joined(bar.file) : null;
       focusNext.current = 'ws-load-plan';
-      if (on) take(on.load);
+      if (on) take(on);
     },
     onKeepPlan: () => {
       focusNext.current = 'ws-load-plan';

@@ -16,7 +16,7 @@ import { present } from '../../../app/src/engine/value.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import type { FundListEntry } from '../../../app/src/views/worksheet-fund-list.ts';
 import {
-  joinPlan, PF, PLAN_FILE_KIND, planFileAsks, planFileName, planFileQuestion, planFileText, planLoadedSaid, planNotLoaded, planSavedSaid, readPlanFile,
+  joinPlan, PF, PLAN_FILE_KIND, planFileAsks, planFileName, planFileQuestion, planFileText, planLoadedSaid, planNotLoaded, planSavedSaid, readPlanFile, withSavedTax,
   type PlanFile, type PlanLoad, type PlanReview,
 } from '../../../app/src/views/plan-file.ts';
 
@@ -105,7 +105,7 @@ describe('the file read again', () => {
     const load = joinPlan(fileOf(TEXT), REVIEW, LIST);
     const rows = bare(PLAN.rows);
     (rows[2] as { rationale: string }).rationale = 'Known to [PAN removed]';
-    assert.deepEqual(load, { rows, cash: true, profile: 'Growth', total: 5, left: [], notes: [] });
+    assert.deepEqual(load, { rows, cash: true, profile: 'Growth', noProfile: false, tax: [], total: 5, left: [], notes: [] });
   });
   test('every amount to the paisa and every percentage to two decimals comes back as it was', () => {
     const amounts = [0, 1, 99, 100, 101, 33_333_333, 999_999_999_999, 1_000_000_000_001, 99_999_999_999_999].flatMap((p) => [p, p * 7 + 3]);
@@ -203,6 +203,25 @@ describe('what cannot be joined is left out, row by row, never guessed', () => {
     assert.deepEqual([load.profile, load.rows.length, load.left], [null, 5, ['The risk profile Daring is not one of this page.']]);
     assert.equal(planFileAsks(load, { rows: 0, profile: 'Growth' }), false);
   });
+  test('a proposed fund that several held, of which one is gone: loaded for the rest, and said (W-319)', () => {
+    const both = edited((x) => { x.rows[0]['proposed funds'][0]['held already as'].push({ client: 'Sample Client Alpha', fund: 'Charlie Fund', product: 'Mutual Funds', distributor: 'North' }); });
+    const load = joinPlan(both, REVIEW, LIST);
+    assert.deepEqual((load.rows[0] as { destinations: { fund: object }[] }).destinations[0]!.fund, { kind: 'held', holdingIds: ['h5'] });
+    assert.deepEqual(load.left, ['Row 1, Exit, Alpha Fund: the proposed fund Charlie Fund is loaded without one of its holdings: Sample Client Alpha does not hold it in this review.']);
+  });
+  test('without the fund lists: said as that, not as a fund that is gone (W-319)', () => {
+    assert.deepEqual(joinPlan(fileOf(TEXT), REVIEW, null).left, [
+      'Row 1, Exit, Alpha Fund: the row is loaded without a proposed fund: the fund lists of this page cannot be read, so Echo Gilt Fund(G) is not found.',
+      'Row 5, New Addition, Echo Gilt Fund(G): the fund lists of this page cannot be read, so Echo Gilt Fund(G) is not found.',
+    ]);
+  });
+  test('a figure below zero, and two funds in one row (W-319)', () => {
+    const load = joinPlan(edited((x) => { x.rows[1].percent = -5; x.rows[2]['amount in rupees'] = -0.07; x.rows[0].holdings[1].fund = 'Charlie Fund'; }), REVIEW, LIST);
+    assert.deepEqual(load.left, [
+      'Row 1, Exit, Alpha Fund: the row names more than one fund.', 'Row 2, Partial Rebalance, Bravo Fund: its amount or percentage cannot be read.',
+      'Row 3, Top-Up, Charlie Fund: its amount or percentage cannot be read.',
+    ]);
+  });
   test('another family: nothing is loaded, and every row is named', () => {
     const other = HELD.map((x) => ({ ...x, clientLabel: 'Sample Client Gamma' }));
     const load = joinPlan(fileOf(TEXT), { holdings: other, clients: [{ id: A, label: 'Sample Client Gamma', displayLabel: null }], asOn: AS_ON }, LIST);
@@ -216,8 +235,41 @@ describe('what cannot be joined is left out, row by row, never guessed', () => {
   });
 });
 
+describe('the tax entries of section 7 go with the plan (W-319)', () => {
+  const TYPED = { slab: { 'client:cl_a': 20 }, used: { 'client:cl_a': 50_000, unnamed: 1 }, surcharge: { 'client:cl_b': 0 } };
+  const text = planFileText(PLAN, REVIEW, { ...META, tax: TYPED });
+  test('written by the client\'s name in the base file, only what was typed; none typed, nothing written', () => {
+    assert.deepEqual(JSON.parse(text)['tax entries'], [
+      { client: 'Sample Client Alpha', 'slab rate in percent': 20, 'exemption already used in rupees': 50_000 }, { client: 'Sample Client Beta', 'surcharge rate in percent': 0 }, { client: '', 'exemption already used in rupees': 1 },
+    ]);
+    assert.ok(!('tax entries' in JSON.parse(TEXT)));
+  });
+  test('read back on another reading of the family: the client\'s own; an entry the file does not have stays', () => {
+    const load = joinPlan(fileOf(text), { ...REVIEW, holdings: [], clients: CLIENTS.map((c) => ({ ...c, id: `${c.id}_2` as ClientId, label: c.label.toUpperCase() })) }, LIST);
+    assert.deepEqual(withSavedTax({ slab: { 'client:cl_b_2': 10 }, used: { 'client:cl_a_2': 7 } }, load.tax), {
+      slab: { 'client:cl_b_2': 10, 'client:cl_a_2': 20 }, used: { 'client:cl_a_2': 50_000, unnamed: 1 }, surcharge: { 'client:cl_b_2': 0 },
+    });
+  });
+  test('a client that is gone, a rate that is none, a line that is none: named, never put on another', () => {
+    const x = JSON.parse(text);
+    x['tax entries'] = [{ client: 'Sample Client Gamma', 'slab rate in percent': 20 }, { client: 'Sample Client Beta', 'slab rate in percent': 130, 'surcharge rate in percent': 10 }, { client: 'Sample Client Alpha', 'exemption already used in rupees': '5' }, 7];
+    const load = joinPlan(fileOf(JSON.stringify(x)), REVIEW, LIST);
+    assert.deepEqual([load.tax, load.left], [[{ key: 'client:cl_b', name: 'Sample Client Beta', surcharge: 10 }], [
+      'Tax entries of Sample Client Gamma: not a client of this review.', 'Tax entries of Sample Client Beta: the slab rate in percent cannot be read.',
+      'Tax entries of Sample Client Alpha: the exemption already used in rupees cannot be read.', 'Tax entries: a line cannot be read.',
+    ]]);
+  });
+  test('an entry on the screen that would change: asked first, and named; after it: said', () => {
+    const load = joinPlan(fileOf(text), REVIEW, LIST), now = (tax: object) => ({ rows: 0, profile: 'Growth', tax: { slab: {}, used: {}, ...tax } });
+    assert.deepEqual([now({}), now({ slab: { 'client:cl_a': 20, 'client:cl_b': 5 } }), now({ slab: { 'client:cl_a': 30 } })].map((n) => planFileAsks(load, n)), [false, false, true]);
+    assert.equal(planFileQuestion(load, now({ slab: { 'client:cl_a': 30 } })), 'Load the saved plan (5 rows)? The tax entries of Sample Client Alpha change to the saved ones.');
+    assert.equal(planLoadedSaid(load).said, 'The saved plan is loaded: 5 rows. So are the tax entries saved with it, for Sample Client Alpha, Sample Client Beta and the holdings without a client.');
+    assert.equal(planSavedSaid('A.json', 1, { slab: {}, used: {}, report: { x: {} as never } }).said, `The plan (1 row) went to this browser's downloads as A.json. ${PF.notSaved}`);
+  });
+});
+
 describe('what section 6 says', () => {
-  const load = (rows: number, total: number, o: Partial<PlanLoad> = {}): PlanLoad => ({ rows: Array(rows).fill({}) as never, cash: false, profile: null, total, left: [], notes: [], ...o });
+  const load = (rows: number, total: number, o: Partial<PlanLoad> = {}): PlanLoad => ({ rows: Array(rows).fill({}) as never, cash: false, profile: null, noProfile: false, tax: [], total, left: [], notes: [], ...o });
   test('the question: only where something on the screen would go', () => {
     const none = { rows: 0, profile: null }, three = { rows: 3, profile: 'Balanced' };
     assert.deepEqual([[load(5, 5, { profile: 'Growth' }), none], [load(5, 5), { rows: 0, profile: 'Growth' }], [load(5, 5, { profile: 'Growth' }), { rows: 0, profile: 'Balanced' }], [load(5, 5), three]]
@@ -226,6 +278,13 @@ describe('what section 6 says', () => {
     assert.equal(planFileQuestion(load(4, 5, { profile: 'Growth', left: ['Row 2.'], notes: ['A note.'] }), { ...three, rows: 1 }),
       'A note. Replace the plan on the screen (1 row) with the saved one (4 of its 5 rows)? The risk profile changes from Balanced to Growth. Left out:');
     assert.equal(planFileQuestion(load(1, 1, { profile: 'Growth' }), { rows: 0, profile: 'Balanced' }), 'Load the saved plan (1 row)? The risk profile changes from Balanced to Growth.');
+  });
+  test('a file without a risk profile: the one on the screen stays, and both sentences say so (W-319)', () => {
+    const none = joinPlan(edited((x) => { x['risk profile'] = null; }), REVIEW, LIST);
+    assert.equal(planFileAsks(none, { rows: 0, profile: 'Growth' }), false);
+    assert.equal(planLoadedSaid(none, { rows: 0, profile: 'Growth' }).said, 'The saved plan is loaded: 5 rows. The saved plan names no risk profile: Growth stays.');
+    assert.match(planFileQuestion(none, { rows: 1, profile: 'Growth' }), /names no risk profile: Growth stays\.$/);
+    assert.equal(planLoadedSaid(none).said, 'The saved plan is loaded: 5 rows.');
   });
   test('after it: how many rows, and a line for each thing left out', () => {
     assert.deepEqual(planLoadedSaid(load(5, 5, { notes: ['A note.'] })), { file: null, said: 'The saved plan is loaded: 5 rows. A note.', bad: false, lines: [] });
