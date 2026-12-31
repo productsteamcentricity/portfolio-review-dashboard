@@ -124,9 +124,14 @@ export function adjustedSlideSentence(r: ResolvedIps): string | null {
 export function targetSlideSentence(r: ResolvedIps): string | null {
   const own = r.categories.filter((c) => c.own), group = (c: (typeof own)[number]): string => CATEGORY_ROWS.find((x) => x.id === c.id)!.group;
   if (own.length === 0 || IPS_KEYS_ORDER.some((k) => r.limits[k].own)) return null;
-  const name = (label: string): string => label.replace(/ \(.*\)$/, () => '').replace(/^(Equity|Debt): (.*)$/, (_all, g: string, x: string) => `${x} (${g.toLowerCase()})`);
+  // CR-0068, review V-279: "category target" and "funds", so that no one takes it for the slide's own row "Large Cap"
+  const name = (label: string): string => {
+    const bare = label.replace(/ \(.*\)$/, () => ''), m = /^(Equity|Debt): (.*)$/.exec(bare);
+    if (!m) return bare;
+    return /funds|held directly/.test(m[2]!) ? m[2]! : `${m[2]} funds`;
+  };
   const classes = [...new Set(own.map((c) => (group(c) === 'Other' ? 'other classes' : group(c).toLowerCase())))];
-  const what = own.length === 1 ? `the target for ${name(own[0]!.label)}, now ${categoryText(own[0]!.value)}` : `${own.length} category targets (${classes.join(', ')})`;
+  const what = own.length === 1 ? `the category target for ${name(own[0]!.label)}, now ${categoryText(own[0]!.value)}` : `${own.length} category targets (${classes.join(', ')})`;
   return `Changed by the analyst: ${what}.`;
 }
 

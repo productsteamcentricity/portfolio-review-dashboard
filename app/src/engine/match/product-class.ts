@@ -3,7 +3,8 @@
 // nonMfClass() and productClass() of the legacy engine block (07_engine.js, LP-16b), reading the same table,
 // data/refdata/PRODUCT_CLASS_RULES.json (contract I-40 and its addendum):
 //   1. a rule marked beforePmsAifSif (GIFT City funds, Offshore funds) wins first;
-//   2. then PMS, AIF, SIF anywhere in the product text, in that order;
+//   2. then PMS, AIF, SIF anywhere in the product text, in that order; also written out (KI-599, this dashboard only: the current page
+//      reads such a product as a mutual fund);
 //   3. then any other rule (US-dollar bonds, rupee bonds and NCDs, fixed deposits, REITs and InvITs, unlisted shares,
 //      P2P lending);
 //   4. else a mutual fund.
@@ -108,15 +109,25 @@ export type HoldingClass =
   | { kind: 'fund'; productClass: 'MF' | 'PMS' | 'AIF' | 'SIF' }
   | { kind: 'other'; productClass: ProductClass; label: string };
 
+/** The three kinds written out, in the order they are asked (KI-599). */
+const WRITTEN_OUT: ReadonlyArray<readonly ['PMS' | 'AIF' | 'SIF', RegExp]> = [
+  ['PMS', /\bportfolio[\s-]+management[\s-]+services?\b/gi], ['AIF', /\balternative[\s-]+investment[\s-]+funds?\b/gi], ['SIF', /\bspeciali[sz]ed[\s-]+investment[\s-]+funds?\b/gi],
+];
+/** A product text with "Portfolio Management Services", "Alternative Investment Fund" and "Specialised Investment Fund" as PMS, AIF and SIF: for every reader that asks for the short word. */
+export const withShortKinds = (product: unknown): string => WRITTEN_OUT.reduce((t, [short, long]) => t.replace(long, short), String(product ?? ''));
+/** PMS, AIF or SIF anywhere in a product text, short or written out; else null. */
+export function fundKindIn(product: unknown): 'PMS' | 'AIF' | 'SIF' | null {
+  const p = withShortKinds(product).toUpperCase();
+  return WRITTEN_OUT.find(([short]) => p.includes(short))?.[0] ?? null;
+}
+
 /** The live page's productClass(h): a fund class to match against, or another class with its label (no match). The
  * instrument name feeds LP-16b's nameAny and andAny. */
 export function holdingClass(product: unknown, rules: readonly ProductClassRule[], name: unknown = ''): HoldingClass {
-  const p = String(product ?? '').toUpperCase();
+  const kind = fundKindIn(product);
   const r = nonMfRule(product, rules, name);
   if (r && r.first) return { kind: 'other', productClass: r.productClass, label: r.label };
-  if (p.includes('PMS')) return { kind: 'fund', productClass: 'PMS' };
-  if (p.includes('AIF')) return { kind: 'fund', productClass: 'AIF' };
-  if (p.includes('SIF')) return { kind: 'fund', productClass: 'SIF' };
+  if (kind) return { kind: 'fund', productClass: kind };
   if (r) return { kind: 'other', productClass: r.productClass, label: r.label };
   return { kind: 'fund', productClass: 'MF' };
 }

@@ -110,7 +110,7 @@ No slide is changed here.
 ## 7. Known, and not done
 
 - **Keeping a confirmed name for later reviews** needs the owner's word: his list of names (`data/owner/fund-aliases.json`) is his.
-- A confirmed name lives in the open review. A saved review file does not carry it yet, nor does a capital gains report.
+- A confirmed name lives in the open review. A saved review file does not carry it yet.
 - A slip in the transactions file alone, of a fund the portfolio file spells right, is not asked about; its rows are listed as not joined, as
   before. The names of an uploaded PMS or AIF statement are not respelt.
 - A name the rule takes rightly in spite of a slip is no question, so it keeps its spelling in this review.
@@ -125,3 +125,10 @@ No slide is changed here.
 - `tests/integration/near-names.test.ts`: the click through the store: the slip in both files, in the portfolio file alone and in the
   transactions file alone; two accounts, one click; taken back; what stays; a new file.
 - `tests/unit/views/near-names-screen.test.ts`: the lists and their buttons, and the two blocks beside the downloads.
+
+## 9. At the join (W-319, 31 Dec 2026)
+
+- **The capital gains report takes the confirmed name too** (CR-0069 came into the same branch). Its sales are checked against the transactions by the scheme's name: with the transactions respelt and
+  the report not, one click could part a sale from its own transactions. The report is kept as it was read, and "Take back" gives it back.
+- **Two houses one letter apart:** where the file's AMC column names the house, its spelling is offered first (a follow-up of the unfinished review, V-267). Without the column both are offered, as before.
+- **A saved plan (CR-0073) names a holding as the review does,** so a plan saved after the click is loaded after the click; before it, the row is left out and named.

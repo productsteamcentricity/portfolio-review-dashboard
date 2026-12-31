@@ -19,13 +19,14 @@
 // offered only a name of the Direct list, and where the lists hold the Regular plan alone that is said, not offered.
 //
 // A confirmed name is the file's own name with that word respelt: plan, option and form stay as the file has them. So the review is
-// the one of a file that spells the word right: the name is replaced before every reader (respeller), in the portfolio file and
-// in the transactions file, whose names carry the same slip or do not. Pure: the caller keeps the files as they were read.
+// the one of a file that spells the word right: the name is replaced before every reader (respeller), in the portfolio file, the
+// transactions file and the capital gains report, whose names carry the same slip or do not. Pure: the caller keeps the files as they were read.
 
 import type { Holding } from '../../model/holding.ts';
 import type { HoldingId, ProductClass } from '../../model/ids.ts';
 import type { LoadedBaseFile } from '../../model/review.ts';
 import type { IrrFileImport, Transaction } from '../../model/transactions.ts';
+import type { CgImport } from '../../ingest/capital-gains.ts';
 import { normaliseLabel } from '../ids.ts';
 import { BLOCKS, EXACT_ONLY, PINS } from './name-lists.ts';
 import { bigNumbers, houseWords, indexFamilies, matchInstrumentDetail, type TokenCache } from './instrument.ts';
@@ -175,6 +176,14 @@ export function mendsOf(name: string, route: NearRoute, words: NearWords): Array
 // ---------------------------------------------------------------------------------------------------------------
 // The offers
 
+/** The words of the fund house the file gives a holding (its AMC column). */
+const houseOf = (hs: readonly Holding[]): ReadonlySet<string> => new Set(hs.flatMap((h) => lettersOf(h.amcLabel ?? '').map((w) => w.low)).filter((w) => !SAYS_NOTHING.has(w)));
+/** Two houses can be one letter apart: the mend that spells the house as the file's own AMC column does comes first. */
+const houseFirst = <T extends Mend>(mends: readonly T[], house: ReadonlySet<string>): T[] => {
+  const own = (m: Mend): boolean => lettersOf(m.to).every((w) => house.has(w.low));
+  return [...mends.filter(own), ...mends.filter((m) => !own(m))];
+};
+
 /** The plan a name states, and a word that is a slip for "Direct" read as Direct: such a name is never taken for a Regular one. */
 function planOf(name: string, known: ReadonlySet<string>): 'Direct' | 'Regular' | null {
   const ws = lettersOf(name).map((w) => w.low);
@@ -258,7 +267,7 @@ export function nearNames(report: MatchReport, holdings: readonly Holding[], ctx
     const file = g.own[0]!.instrumentName, offers: NearOffer[] = [];
     let otherPlan: NearName['otherPlan'] = null;
     const plan = planOf(file, ctx.words.known);
-    for (const m of g.mixed || ctx.match.universes[g.route] === undefined ? [] : mendsOf(file, g.route, ctx.words)) {
+    for (const m of g.mixed || ctx.match.universes[g.route] === undefined ? [] : houseFirst(mendsOf(file, g.route, ctx.words), houseOf(g.own))) {
       if (offers.length === MOST_OFFERS) break;
       if (mendsOf(m.name, g.route, ctx.words).some((x) => x.slips > 0)) continue; // a second slip: the name says too little
       // every row and account of the name must be taken, and by one fund: a click matches them all
@@ -328,6 +337,15 @@ export function transactionsRespelt(irr: IrrFileImport, names: ConfirmedNames): 
     : ts.map((t) => (t.instrumentName === null || nameOf(t.instrumentName) === t.instrumentName ? t : { ...t, instrumentName: nameOf(t.instrumentName) })));
   const fund = side(irr.fund), bench = side(irr.bench);
   return fund === irr.fund && bench === irr.bench ? irr : { ...irr, fund, bench };
+}
+
+/** The capital gains report with the confirmed names: its sales join the transactions, and the report before it, by the scheme's name. */
+export function gainsRespelt(cg: CgImport, names: ConfirmedNames): CgImport {
+  if (Object.keys(names).length === 0) return cg;
+  const respell = respeller(names), said = new Map<string, string>();
+  const nameOf = (n: string): string => { const s = said.get(n) ?? respell(n); said.set(n, s); return s; };
+  return cg.lots.every((l) => nameOf(l.schemeLabel) === l.schemeLabel) ? cg
+    : { ...cg, lots: cg.lots.map((l) => (nameOf(l.schemeLabel) === l.schemeLabel ? l : { ...l, schemeLabel: nameOf(l.schemeLabel) })) };
 }
 
 /** The names to ask about without those the analyst confirmed: where a later list spells such a fund another way he takes his name back, and is asked. */

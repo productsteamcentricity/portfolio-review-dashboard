@@ -10,6 +10,7 @@ import type { CgRepeatAnswer, CgReviewContext } from '../ingest/capital-gains.ts
 import type { LoadedCgFile } from '../ingest/load-cg.ts';
 import type { UploadError } from './upload-slot.ts';
 import type { AppState } from './store.ts';
+import { gainsRespelt, type ConfirmedNames } from '../engine/match/near-names.ts';
 import { DEFAULT_FAMILY_LABEL } from '../views/labels.ts';
 import { canAcceptCg } from '../views/cg-slot.ts';
 
@@ -104,7 +105,15 @@ export function cgReduce(s: AppState, a: CgAction, baseAccepted: boolean, reader
   }
 }
 
-/** The report in use: accepted and not failed; else null (every reader of the report goes through here). */
+const respelt = new WeakMap<LoadedCgFile, { names: ConfirmedNames; file: LoadedCgFile }>();
+/** The report in use: accepted and not failed; else null (every reader of the report goes through here). Its schemes under the names the analyst
+ * confirmed in section 1 (CR-0075), as the transactions; the report itself is kept as it was read, so that a name can be taken back. */
 export function acceptedCg(s: AppState): LoadedCgFile | null {
-  return s.cg.stage === 'review' && s.cg.error === null ? s.cg.loaded : null;
+  const read = s.cg.stage === 'review' && s.cg.error === null ? s.cg.loaded : null;
+  if (read === null) return null;
+  const last = respelt.get(read);
+  if (last?.names === s.names) return last.file;
+  const cg = gainsRespelt(read.cg, s.names), file = cg === read.cg ? read : { ...read, cg };
+  respelt.set(read, { names: s.names, file });
+  return file;
 }

@@ -7,6 +7,10 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore, deckSourceCheck, deckSourceOf, workbookSourceCheck, type AppState, type Store } from '../../app/src/ui/store.ts';
+import { acceptedCg } from '../../app/src/ui/cg-state.ts';
+import { capitalGainsOf } from '../../app/src/ui/cg-views.ts';
+import { statementBytes, toLotSpec } from '../fixtures/make-cg-tax-lots.ts';
+import { lotMaker } from '../fixtures/make-cg-sales.ts';
 import { buildImportReport } from '../../app/src/views/import-report.ts';
 import { buildMatchContext, matchLoaded } from '../../app/src/engine/match/resolve-holdings.ts';
 import { nearContext, withNearNames } from '../../app/src/engine/match/near-names.ts';
@@ -136,6 +140,25 @@ describe('the click on a near name', () => {
     store.dispatch({ type: 'irr-accept' });
     const after = reads(store.get()), right = reads(opened(RIGHT, RIGHT).get());
     for (const k of Object.keys(right)) assert.equal(after[k], right[k], k);
+  });
+
+  test('the capital gains report takes the confirmed name too, and gives it back (W-319)', (t) => {
+    if (!inData(t)) return;
+    const withReport = (name: string): Store => {
+      const s = opened(name, name);
+      s.dispatch({ type: 'cg-picked', fileName: 'report.xlsx', bytes: statementBytes([toLotSpec(lotMaker()(name, [2026, 6, 15], 10, [2024, 1, 10], 1500, 2000, { category: 'Flexi Cap Funds', client: A }))], xlsx) });
+      s.dispatch({ type: 'cg-accept' });
+      assert.equal(s.get().cg.error, null);
+      return s;
+    };
+    // a file's id is made of its bytes, slip and all
+    const views = (s: Store): string => JSON.stringify(capitalGainsOf(s.get(), null), (k, v: unknown) => (k === 'sources' ? 'the files' : v));
+    const store = withReport(SLIP), first = acceptedCg(store.get()), before = views(store), right = views(withReport(RIGHT)), id = confirm(store);
+    assert.ok(right.includes(RIGHT) && before.includes(SLIP));
+    assert.equal(views(store), right, 'the realised gains and the check of the sales are those of files that spell it right');
+    store.dispatch({ type: 'fund-name-back', id });
+    assert.equal(views(store), before);
+    assert.equal(acceptedCg(store.get()), first, 'the report as it was read');
   });
 
   test('taken back: the review, the transactions and the question as they were', (t) => {

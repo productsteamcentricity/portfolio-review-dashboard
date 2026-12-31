@@ -8,6 +8,8 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { holdingClass, nonMfRule, parseProductClassRules } from '../../../app/src/engine/match/product-class.ts';
 import { isDirectEquityProduct, companyKey } from '../../../app/src/engine/match/resolve-holdings.ts';
+import { classifyHolding } from '../../../app/src/engine/tax/classify.ts';
+import { soaClassOf } from '../../../app/src/ingest/soa-lookthrough.ts';
 import { refdataBlock } from '../../helpers/legacy-engine.ts';
 
 const RULES = parseProductClassRules(refdataBlock('PRODUCT_CLASS_RULES') as unknown);
@@ -18,6 +20,28 @@ function cls(p: string): string {
   const c = holdingClass(p, RULES);
   return c.kind === 'other' ? c.label : c.productClass;
 }
+
+describe('PMS, AIF and SIF written out (KI-599; this dashboard only, the current page reads each as a mutual fund)', () => {
+  const LONG = {
+    PMS: ['Portfolio Management Service', 'Portfolio Management Services', 'PORTFOLIO  MANAGEMENT SERVICES', 'Discretionary Portfolio-Management Services (Equity)'],
+    AIF: ['Alternative Investment Fund', 'alternative investment funds', 'Alternative Investment Fund - Category III'],
+    SIF: ['Specialised Investment Fund', 'Specialized Investment Funds', 'specialised-investment fund'],
+  } as const;
+  test('each is its kind, never a mutual fund, in the class, the share test, the tax class and the look-through file', () => {
+    for (const [kind, texts] of Object.entries(LONG)) for (const p of texts) {
+      assert.equal(cls(p), kind, p);
+      assert.equal(soaClassOf(p), kind === 'SIF' ? null : kind, p);
+      const h = (product: string) => ({ instrumentName: 'Sample Rising Stars Equity Long Short', product, categoryLabel: '', assetClass: 'Equity', assetLabel: 'Equity', instrument: null }) as never;
+      assert.deepEqual(classifyHolding(h(p)), classifyHolding(h(p.replace(/\b\w+[\s-]+(?:management|investment)[\s-]+(?:services?|funds?)\b/i, kind))), p);
+    }
+    assert.equal(isDirectEquityProduct('Portfolio Management Services - Direct Equity'), false, 'as "PMS - Direct Equity"');
+  });
+  test('the order stays: a GIFT City fund first, PMS before AIF; words that only resemble it stay as they were', () => {
+    assert.equal(cls('GIFT City Alternative Investment Fund'), 'GIFT City funds');
+    assert.equal(cls('Alternative Investment Fund of a Portfolio Management Service'), 'PMS');
+    for (const p of ['Mutual Funds', 'Investment Fund', 'Portfolio Management', 'Alternative Fund']) assert.equal(cls(p), 'MF', p);
+  });
+});
 
 describe('product class (LP-16 known answers)', () => {
   test('1. each non-MF label from its spellings', () => {

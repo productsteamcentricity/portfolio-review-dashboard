@@ -4,13 +4,18 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-319, KI-599, new dashboard; in review)
+- **A product written out is what it says:** "Portfolio Management Services", "Alternative Investment Fund" and "Specialised Investment Fund" (singular or plural, "Specialized" too) are a PMS, an AIF and
+  a SIF. They were looked up among the mutual funds, so such a holding stood without its own returns, look-through and tax class. The current dashboard keeps its rule.
+- IPS Compliance, where one category target alone was changed: the foot says "the category target for large cap funds", so that no one takes it for the row "Large Cap".
+
 ### Added (W-303, CR-0075, new dashboard, section 1 and the Downloads panel; in review)
 - **A fund name the app cannot match:** the import report offers the nearest name of the app's own lists beside it, at most three, with the word
   that differs ("The file says "Stategy", the list "Strategy"."), and a button "Use this fund". Nothing is matched without the click, and it can be
   taken back. Near means one slip in one word: never another plan, index, year, series or theme.
 - **A name whose slip leaves it with another fund of the house** is listed apart, "Matched, but the spelling points to another fund", with the same
   button; the match stays until the click.
-- A confirmed name has the list's spelling everywhere, in the transactions file too: the review is the one of a file that spells the name right. The
+- A confirmed name has the list's spelling everywhere, in the transactions file and the capital gains report too: the review is the one of a file that spells the name right. The
   import report says that the analyst confirmed it.
 - **Beside the downloads** a quiet block names each fund still unmatched, whatever its size, its share of the portfolio and what the deck has nothing
   to show of for it; a second one, only when there is such a fund, a fund whose spelling points to another one than the deck has the figures of. They

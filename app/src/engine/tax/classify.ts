@@ -24,6 +24,7 @@ import type { TaxRuleTable } from './rules.ts';
 import { TAX_RULES_V1 } from './rules.ts';
 import rawI21 from '../../../../data/refdata/TAX_RULES.json' with { type: 'json' };
 import { isShareByWayOfBuying, MF_BOOK_PRODUCT, readMutualFund } from '../classify/mutual-fund.ts';
+import { withShortKinds } from '../match/product-class.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // The I-21 table
@@ -329,7 +330,7 @@ function productAsCategory(p: string): string {
 export function classifyHolding(h: ClassifyHolding, ctx: ClassifyContext = {}): HoldingTaxClass {
   const a = String(h.assetClass ?? h.assetLabel ?? '').toLowerCase();
   // W-165: a SIP of a matched share is taxed as the share it buys
-  const p = isShareByWayOfBuying(h) ? 'direct equity' : String(h.product ?? '').toLowerCase();
+  const p = isShareByWayOfBuying(h) ? 'direct equity' : withShortKinds(h.product).toLowerCase(); // KI-599: PMS, AIF or SIF written out is read as the short word
   // W-165 (D195): whether the holding is a mutual fund is the one reader's answer (readMutualFund), the fund-house book's.
   // A mutual fund the live product test does not know ("Liquid Fund", "ELSS", "Arbitrage Fund") with no category in the
   // file reads its product text as the category (D195 (5)): a liquid fund is never classed as an equity fund. A category

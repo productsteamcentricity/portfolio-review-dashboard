@@ -296,14 +296,14 @@ describe('CR-0025: the deck and the workbook say it', () => {
   test('slide C-12, only category targets changed (V-278): one sentence of the footnote says what; beside a changed band, or with nothing changed, none', async () => {
     const said = (o: Parameters<typeof resolveIps>[1]): string | null => targetSlideSentence(resolveIps(BALANCED, o));
     const at = (target: number, min: number | null = null, max: number | null = null) => ({ target, min, max });
-    assert.equal(said({ limits: {}, categories: { 'equity-large-cap': at(20, 15, 25) } }), 'Changed by the analyst: the target for large cap (equity), now 20% (15% to 25%).');
-    assert.equal(said({ limits: {}, categories: { pms: at(5) } }), 'Changed by the analyst: the target for PMS, now 5%.');
+    assert.equal(said({ limits: {}, categories: { 'equity-large-cap': at(20, 15, 25) } }), 'Changed by the analyst: the category target for large cap funds, now 20% (15% to 25%).');
+    assert.equal(said({ limits: {}, categories: { pms: at(5) } }), 'Changed by the analyst: the category target for PMS, now 5%.');
     assert.equal(said({ limits: {}, categories: { 'equity-large-cap': at(20), 'debt-gilt': at(10), 'equity-fof': at(5), hybrid: at(5) } }), 'Changed by the analyst: 4 category targets (equity, debt, other classes).');
     assert.deepEqual([said({ limits: { snScheme: { min: 0, max: 35 } }, categories: { pms: at(5) } }), said({ limits: {}, categories: {} })], [null, null]);
     const { store } = storeWith();
     store.dispatch({ type: 'ips-category', id: 'equity-large-cap', value: at(20, 15, 25) });
     const { inv } = await deckOf((pptx) => renderC12(pptx, vmOf(store), { logo: null, measure: cambria, previewMarker: null })), text = inv.slides[0]!.shapes.map((x) => x.text ?? '').join('\n');
-    assert.ok(text.includes('ADJUSTED BY THE ANALYST') && text.includes('Changed by the analyst: the target for large cap (equity), now 20% (15% to 25%).'), text);
+    assert.ok(text.includes('ADJUSTED BY THE ANALYST') && text.includes('Changed by the analyst: the category target for large cap funds, now 20% (15% to 25%).'), text);
   });
 
   test('slide C-12: the title says "Balanced profile, adjusted by the analyst" and the footnote names the changed band', async () => {

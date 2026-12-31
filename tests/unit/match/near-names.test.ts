@@ -7,7 +7,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
+import { buildMatchContext, resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
 import {
   confirmedName, MOST_OFFERS, nameId, nearContext, nearNames, respeller, slips, transactionsRespelt, withConfirmedNames, withNearNames, type ConfirmedNames,
 } from '../../../app/src/engine/match/near-names.ts';
@@ -71,6 +71,13 @@ describe('one slip in a name: the fund is offered, and nothing is matched', () =
     assert.equal(o.length, MOST_OFFERS);
     assert.ok(o.every((x) => /^Slver > (Silver|Solver|Salver|Slaver|Sliver): Zeta \1 Fund-Reg\(G\)$/.test(x)), o.join('; '));
   });
+});
+
+test('two houses one letter apart: the house of the file\'s own AMC column is offered first (W-319)', () => {
+  const two = nearContext(buildMatchContext({ MF_PERF: Object.fromEntries(['Kola Contra Fund-Reg(G)', 'Kora Contra Fund-Reg(G)'].map((k) => [k, { r: {} }])), OWNER_FUND_ALIASES: null }), {});
+  const first = (amc: string): string[] => { const h = [held('Kofa Contra Fund - Growth', 'Mutual Fund', amc)]; return nearNames(resolveHoldings(h, two.match).report, h, two)[0]!.offers.map((o) => o.key); };
+  assert.deepEqual([first('Kora Mutual Fund'), first('KOLA MUTUAL FUND')], [['Kora Contra Fund-Reg(G)', 'Kola Contra Fund-Reg(G)'], ['Kola Contra Fund-Reg(G)', 'Kora Contra Fund-Reg(G)']]);
+  assert.equal(first('').length, 2, 'without the column: both, as before');
 });
 
 describe('what is never offered', () => {
