@@ -44,7 +44,7 @@ import { MISSING_MARKER } from '../../app/src/config/formats.ts';
 import { renderC21 } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
-import { buildHoldingsVM, xirrCaption, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM, UNITS_SOLD, xirrCaption, type HoldingsVM } from '../../app/src/views/holdings.ts';
 import { renderC24, C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { buildReturnsVM } from '../../app/src/views/returns.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
@@ -616,7 +616,7 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
       const grand = subs.find((r) => r.level === 'grand')!;
       assert.equal(grand.xirrSource, 'irr');
       const kind = itemIrr === 0 ? 'base' : itemIrr === items.length ? 'all' : 'rows';
-      const want = xirrCaption(kind);
+      const want = `${xirrCaption(kind)} ${UNITS_SOLD}`; // CR-0072: a row of every table here prints a file's own XIRR
       assert.ok(subs.every((r) => r.level === 'grand' || ((r.xirrSource === 'holding') === (r.holdingIds.length === 1) && r.xirrSource !== 'cmv-weighted')));
       assert.equal(c.caption, want);
     }
@@ -648,7 +648,7 @@ test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the s
     // a figure of the portfolio file is not marked: the footnote says in one sentence which lines take it (CR-0039)
     const kinds = new Set<string>();
     for (const r of s.tables.flatMap((t) => t.rows)) {
-      const row = rows.find((x) => x.label === r.cells[0]!.text);
+      const row = rows.find((x) => x.label === r.cells[0]!.text.split('\n')[0]); // CR-0072: a fund on both lists has a reason under its name
       if (!row) continue;
       assert.equal(r.cells[3]!.text, row.xirr.display.text === MISSING_MARKER ? 'NA' : row.xirr.display.text, row.label); // W-186: the fourth column
       kinds.add(row.xirrSource === 'irr' ? 'irr' : 'base');

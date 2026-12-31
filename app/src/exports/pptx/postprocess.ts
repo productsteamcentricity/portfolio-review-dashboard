@@ -89,9 +89,9 @@ export type ScatterChart = {
 
 /** The name ending of a KPI strip (native-chart.ts, blocks): the one table whose cells keep their two paragraphs. */
 export const KPI_STRIP = 'kpi strip';
-/** CR-0043: the tables whose cells keep their lines too: Portfolio Actions (a holding over its product, a proposed fund to a line) and
- * the AI Analyst's (a fund over its plans, a holding over its action). */
-export const LINED_TABLES: readonly string[] = ['C-27 table', 'C-40 table'];
+/** CR-0043: the tables whose cells keep their lines too: Portfolio Actions (a holding over its product, a proposed fund to a line),
+ * the AI Analyst's (a fund over its plans, a holding over its action) and the laggards (a fund over why it is a contributor too, CR-0072). */
+export const LINED_TABLES: readonly string[] = ['C-27 table', 'C-40 table', 'C-24 laggards table'];
 
 export type PostprocessSpec = {
   now: string;

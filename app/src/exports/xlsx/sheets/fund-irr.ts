@@ -74,6 +74,7 @@ export function fundIrrSheet(ctx: BuildContext, vm: ReturnsVM): SheetSpec {
       });
     }
 
+    const basis = s.lists.find((l) => l.id === 'laggards')?.basis === '3Y' ? '3Y' : 'XIRR'; // CR-0072: one for the list
     for (const c of s.lines) {
       const [x, xs] = figureCells(c.xirr, PCT);
       const [al, als] = figureCells(c.allocation, PCT);
@@ -81,7 +82,7 @@ export function fundIrrSheet(ctx: BuildContext, vm: ReturnsVM): SheetSpec {
       push({
         scope, part: strCell('Contribution'), level: strCell('Instrument'), label: strCell(c.label), fund: x, fundStatus: xs, allocation: al,
         allocationStatus: als, contribution: p, contributionStatus: ps,
-        ...(c.against ? { against: figureCells(c.against, PP)[0], againstBasis: strCell(/\((3Y|1Y)\)$/.exec(c.against.display.text)?.[1] ?? 'XIRR') } : {}), role: strCell(c.roleText), note: strCell(s.method),
+        ...(c.against ? { against: figureCells(c.against, PP)[0], againstBasis: strCell(basis) } : {}), role: strCell(c.roleText), note: strCell(c.reason ? `${s.method}. ${c.reason}` : s.method),
       });
     }
 

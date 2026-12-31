@@ -440,5 +440,5 @@ test('protection: Z2 and the two-families IRR fixture give the same deck, workbo
   if (process.env.W144B_PRINT) console.log(JSON.stringify(got));
   assert.deepEqual(got, PINNED);
   const z2 = scopeVM(books.Z2!.get('family')!, 'family');
-  assert.deepEqual(z2.lines.map((l: any) => [l.allocation.display.text, l.xirr.display.text, l.contribution.display.text, l.roleText]), [['75.00%', '12.00%', '9.00 pp', 'Contributor'], ['50.00%', '-5.00%', '-2.50 pp', 'Contributor; laggard; drag']]);
+  assert.deepEqual(z2.lines.map((l: any) => [l.allocation.display.text, l.xirr.display.text, l.contribution.display.text, l.roleText]), [['75.00%', '12.00%', '9.00 pp', 'Contributor'], ['50.00%', '-5.00%', '-2.50 pp', 'Laggard; drag']]); // CR-0072: what takes away is no contributor
 });

@@ -48,7 +48,8 @@ function legacyContrib(bytes: Uint8Array): LegacyLag {
 const close = (a: number, b: number): void => assert.ok(Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b)), `${a} != ${b}`);
 const num = (v: { kind: string; v?: number }): number => (v.kind === 'value' ? v.v! : NaN);
 function sameLaggards(legacy: LegacyLag, ours: Contributions, id: string, keyOf: (n: string) => string): void {
-  assert.deepEqual(ours.laggards.map((x) => [x.key, x.basis]), legacy.laggards.map((x) => [keyOf(x.name), x.basis]), `${id} laggards`);
+  // CR-0072: the new build ranks every line on one basis and says which; here it is the one each line of the live page has
+  assert.deepEqual(ours.laggards.map((x) => [x.key, ours.laggardBasis]), legacy.laggards.map((x) => [keyOf(x.name), x.basis]), `${id} laggards`);
   legacy.laggards.forEach((x, i) => {
     const r = ours.laggards[i]!;
     close(num(r.cmv), x.cmv); close(num(r.allocationPct), x.alloc); close(num(r.againstPp), x.gap);

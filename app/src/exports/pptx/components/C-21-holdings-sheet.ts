@@ -5,7 +5,8 @@
 // nothing here computes, sorts or rounds a value. On the slide only, adjacent instrument rows of one page with the same
 // distributor label share one merged distributor cell (Q-34; never in Excel). The table fills its page (fit.ts); a long one
 // runs over pages with the header row and the Grand Total on every page, "(n/N)" in the title, no page ending with a group
-// header (KI-122) and no row below the footnote line (KI-110).
+// header (KI-122), no fund's folios parted by a page's end where that costs no slide (CR-0072) and no row below the footnote line
+// (KI-110).
 //
 // The helpers below the component (borders, row height, footnote, status sentences, the XML-safe copy) are shared by
 // C-22 and C-24.
@@ -13,7 +14,7 @@
 import type { CellDisplay } from '../../../views/format.ts';
 import { STATUS_PHRASE } from '../../../views/format.ts';
 import type { HoldingsColumnId, HoldingsRowVM, HoldingsVM } from '../../../views/holdings.ts';
-import { AVERAGE_PART_LEAD, CLIENT_NEGATIVE_TOTAL_NOTE, DAGGER, xirrCaption } from '../../../views/holdings.ts';
+import { AVERAGE_PART_LEAD, CLIENT_NEGATIVE_TOTAL_NOTE, DAGGER, UNITS_SOLD, xirrCaption } from '../../../views/holdings.ts';
 import { ZERO_TOTAL_NOTE } from '../../../views/notes.ts';
 import type { MissingStatus } from '../../../model/status.ts';
 import { STATUS } from '../../../model/status.ts';
@@ -339,6 +340,19 @@ export function noteBoxHeight(box: readonly string[], measure: Measure): number 
   return measure.lines(box.join(' '), typeSize('footnote'), false, CHROME.footnote.w) * lineH + C21_LAYOUT.noteBoxGap;
 }
 
+/** CR-0072: a fund of at most this many rows stands on one page; a longer one (a holding listed purchase by purchase) runs on. */
+export const FUND_ROWS_KEPT = 8;
+/** CR-0072: the rows followed by another row of the same fund, which a page does not end on: the page cutter moves them on with it, as it
+ * moves a group's heading (paginateTable). */
+export function rowsBeforeSameFund(rows: readonly HoldingsRowVM[]): ReadonlySet<HoldingsRowVM> {
+  const out = new Set<HoldingsRowVM>();
+  for (let i = 0, j = 0; i < rows.length; i = j) {
+    for (j = i + 1; j < rows.length && rows[i]!.fund !== undefined && rows[j]!.fund === rows[i]!.fund;) j++;
+    if (j - i <= FUND_ROWS_KEPT) for (const r of rows.slice(i, j - 1)) out.add(r);
+  }
+  return out;
+}
+
 /** CR-0037: the title with the name chosen for the review, or without one when none is chosen or it does not fit the title's line. */
 function chosenTitle(name: string | null, pages: number, measure: Measure): string {
   const full = name === null ? C21_TITLE : `${C21_TITLE}: ${deckText(name)}`;
@@ -396,32 +410,42 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       [...pooledRule, ...parts, ...naNote, ...averaged, ...rest], [...pooledRule, ...partRule, ...naNote, ...averaged, ...rest],
     ];
     const date = opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '';
-    const caption = shortCaption(client.caption);
+    // CR-0072: the caption's two sentences are kept or left out each on its own, so the source never goes for want of room for the second; the
+    // second goes only where no shorter form of the notes leaves room for it
+    const hasUnits = client.caption.endsWith(` ${UNITS_SOLD}`);
+    const source = hasUnits ? client.caption.slice(0, -UNITS_SOLD.length - 1) : client.caption;
+    const units = hasUnits ? [UNITS_SOLD] : [];
+    const caption = shortCaption(source);
     const briefRest = rest.map(brief);
     const briefComputed = computed.map(brief);
-    const tries: string[][] = [
-      ...orders.map((own) => [date, ...essential, ...computed, client.caption, ...own, ...reasons]),
-      ...orders.map((own) => [date, ...essential, ...computed, caption, ...own, ...reasons]),
-      [date, ...essential, ...briefComputed, caption, ...pooledRule, ...partRule, ...naNote, ...briefRest, ...reasons],
-      [date, ...essential, ...briefComputed, caption, ...both, ...naNote, ...briefRest, ...reasons],
-      [...essential, ...briefComputed, caption, ...(parts.length > 0 ? [bothParts(pooled.length > 0)] : both), ...naNote, ...briefRest, date, ...reasons],
+    const triesWith = (second: readonly string[]): string[][] => [
+      ...orders.map((own) => [date, ...essential, ...computed, source, ...second, ...own, ...reasons]),
+      ...orders.map((own) => [date, ...essential, ...computed, caption, ...second, ...own, ...reasons]),
+      [date, ...essential, ...briefComputed, caption, ...second, ...pooledRule, ...partRule, ...naNote, ...briefRest, ...reasons],
+      [date, ...essential, ...briefComputed, caption, ...second, ...both, ...naNote, ...briefRest, ...reasons],
+      [...essential, ...briefComputed, caption, ...second, ...(parts.length > 0 ? [bothParts(pooled.length > 0)] : both), ...naNote, ...briefRest, date, ...reasons],
     ];
-    const footnotes = tries.map((x) => clientFootnote(x, measure));
     const has = (f: { kept: string[] }, xs: readonly string[]): boolean => xs.every((x) => f.kept.includes(x));
     const saysPart = (f: { kept: string[] }): boolean => f.kept.some((x) => x.startsWith(AVERAGE_PART_LEAD) || x === bothParts(true) || x === bothParts(false));
-    const says = (f: { kept: string[] }, k: number): boolean => (f.kept.includes(client.caption) || f.kept.includes(caption)) && has(f, essential) && has(f, naNote)
+    const says = (f: { kept: string[] }, k: number): boolean => (f.kept.includes(source) || f.kept.includes(caption)) && has(f, essential) && has(f, naNote)
       && (has(f, computed) || has(f, briefComputed)) && (has(f, rest) || has(f, briefRest)) && (pooled.length === 0 || f.kept.some(isPooled))
       && (parts.length === 0 || (k % 5 === 0 || k % 5 === 3) && k < 10 ? has(f, parts) : saysPart(f));
-    const foot = footnotes.find(says) ?? footnotes[footnotes.length - 1]!;
+    const withUnits = units.length === 0 ? [] : triesWith(units).map((x) => clientFootnote(x, measure));
+    const without = triesWith([]).map((x) => clientFootnote([...x, ...units], measure));
+    const foot = withUnits.find((f, k) => has(f, units) && says(f, k)) ?? without.find(says) ?? without[without.length - 1]!;
     const partMark = saysPart(foot);
     const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept.filter((x) => !x.startsWith(AVERAGE_PART_LEAD) && x !== bothParts(false)), [m]).length > 0));
-    const table = fitTable<HoldingsRowVM>({
+    const kept = rowsBeforeSameFund(client.rows);
+    const fitted = (together: boolean) => fitTable<HoldingsRowVM>({
       // CR-0062: a client's table of two pages stands on one when it fits there at the deck's floor for a table (9 pt, a point above and below a line)
       joined: true, box: CONTENT_AREA, header, rows: client.rows, dense: true, onePage: true, measure,
       shares: cols.map((c) => c.width), wrap: cols.flatMap((c, i) => (c.id === 'name' || c.id === 'distributor' ? [i] : [])),
       cells: (r) => ({ texts: deckTexts(r, cols, marks, partMark), bold: r.level !== 'item', indent: C21_LAYOUT.table.indent[r.level] }),
-      kinds: { isTotal: (r) => r.level === 'grand', isGroupHeader: (r) => r.level === 'asset' || r.level === 'product' },
+      kinds: { isTotal: (r) => r.level === 'grand', isGroupHeader: (r) => r.level === 'asset' || r.level === 'product' || (together && kept.has(r)) },
     });
+    // CR-0072: a fund's rows on one page, unless that takes one slide more
+    let table = fitted(true);
+    if (kept.size > 0 && table.pages.length > 1) { const free = fitted(false); if (free.pages.length < table.pages.length) table = free; }
     const title = opts.name === undefined ? c21Title(client.title, table.pages.length, measure) : chosenTitle(opts.name === null ? null : xmlSafe(opts.name), table.pages.length, measure);
     table.pages.forEach((page, p) => {
       slideNo += 1;

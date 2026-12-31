@@ -47,6 +47,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { writeWorkbook } from '../../app/src/exports/xlsx/writer.ts';
 import { storeZip } from '../../app/src/exports/zip/store-zip.ts';
 import { NUM_FMT_CODES } from '../../app/src/exports/xlsx/styles.ts';
+import { SHEETS } from '../../app/src/exports/xlsx/sheet-names.ts';
+import { AI_ANALYST_SHEET } from '../../app/src/exports/xlsx/sheets/ai-analyst.ts';
+import { REBALANCING_SHEET } from '../../app/src/exports/xlsx/sheets/rebalancing.ts';
+import { REBALANCING_ANALYTICS_SHEET } from '../../app/src/exports/xlsx/sheets/rebalancing-analytics.ts';
 import { evaluateAll, readWorkbookForEval, withEdit, isError, closeTo, type EvalResult } from '../../tests/helpers/formula-eval.ts';
 import { readXlsx, kid, sheetTable, type ReadWorkbook } from '../../tests/helpers/xlsx-read.ts';
 import { unzip } from '../../tests/helpers/unzip.ts';
@@ -80,6 +84,16 @@ export type PptxCase = { id: string; bytes: Uint8Array; inventory: unknown };
 // Evaluator-only checks (also used by --check-file and its test)
 
 export type FileCheck = { name: string; ok: boolean; detail: string[] };
+
+/**
+ * The sheets written without a filter: their rows are of several kinds (a title, a table, its header, a note), so a filter over
+ * them would hide part of a table. They carry neither the filter nor its hidden name; every other sheet carries both.
+ */
+export const WITHOUT_FILTER: ReadonlySet<string> = new Set([
+  SHEETS.cioQuality, SHEETS.cioCost, SHEETS.cioDebt, SHEETS.cioAlternates,
+  SHEETS.cioLookthrough, SHEETS.cioLiquidity, SHEETS.cioPoints, SHEETS.cioMethodology,
+  REBALANCING_SHEET, SHEETS.proposedFunds, AI_ANALYST_SHEET, REBALANCING_ANALYTICS_SHEET,
+]);
 
 /** Structure and values of a workbook without Office: every formula evaluates to its cached value, no error value. */
 export function checkWorkbookBytes(bytes: Uint8Array): { pass: boolean; checks: FileCheck[]; formulas: number } {
@@ -122,9 +136,13 @@ export function checkWorkbookBytes(bytes: Uint8Array): { pass: boolean; checks: 
     const view = kid(kid(s.root, 'sheetViews') ?? s.root, 'sheetView');
     const pane = view ? kid(view, 'pane') : undefined;
     if (!pane || pane.attrs.state !== 'frozen' || Number(pane.attrs.ySplit ?? 0) < 1) structure.push(`${s.name}: header row not frozen`);
-    if (!kid(s.root, 'autoFilter')) structure.push(`${s.name}: no autoFilter`);
-    if (!wb.definedNames.some((d) => d.name === '_xlnm._FilterDatabase' && d.localSheetId === i && d.hidden)) {
-      structure.push(`${s.name}: no hidden _xlnm._FilterDatabase`);
+    const filter = kid(s.root, 'autoFilter') !== undefined;
+    const filterName = wb.definedNames.some((d) => d.name === '_xlnm._FilterDatabase' && d.localSheetId === i && d.hidden);
+    if (WITHOUT_FILTER.has(s.name)) {
+      if (filter || filterName) structure.push(`${s.name}: a filter on a sheet of mixed rows`);
+    } else {
+      if (!filter) structure.push(`${s.name}: no autoFilter`);
+      if (!filterName) structure.push(`${s.name}: no hidden _xlnm._FilterDatabase`);
     }
     if (s.name === '_manifest' && (s.state !== 'hidden' || !kid(s.root, 'sheetProtection'))) structure.push('_manifest is not hidden and protected');
   });

@@ -1,13 +1,15 @@
 // C-24 fund-irr, contributors and laggards (parity row E-61; CR-0039, the owner's brief of 26 Dec 2026, C8): the current
 // dashboard's slide, filled to the page: two tables, the contributors over the laggards, each with its coloured title row and the
 // columns Instrument, Market Value, % Allocation, Fund XIRR (%) and the figure the list is ranked by. The figures, the lists and
-// their order are the view-model's (views/returns.ts), of one scope: the family, a client or a distributor. The "drags" list and
+// their order are the view-model's (views/returns.ts), of one scope: the family, a client or a distributor. A fund is one line across its
+// folios, the laggards are all on one basis, and a laggard that is a contributor too says why under its name (CR-0072). The "drags" list and
 // the notes on holdings without transactions stay on the screen and in the workbook. The tree page (C-24:tree) is not built.
 
 import type { Figure } from '../../../views/overview-vm.ts';
 import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM, ReturnsVM } from '../../../views/returns-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT, REFUSED_JOINS_NOTE, ROWS_NOTE } from '../../../views/returns.ts';
+import { ABSOLUTE_NOTE_DECK } from '../../../views/holdings.ts';
 import { ROWS_MARK } from '../../../engine/returns/rows-xirr.ts';
 import { chromeSlide, colour, type ColourToken, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
@@ -54,34 +56,36 @@ const lastHead = (list: ReturnsList): string => (list.rows.some((r) => against(r
 export const c24Headers = (scope: Pick<ReturnsScopeVM, 'unitHeader'>, list: ReturnsList): string[] =>
   ['Instrument', headText(`Market Value ${scope.unitHeader ?? '(Cr.)'}`), '% Allocation', 'Fund XIRR (%)', lastHead(list)];
 
-/** The figures of a row as the deck prints them: a contribution as a percentage, a difference from a benchmark in bps under 1%. */
+/** The texts of a row as the deck prints them: a contribution as a percentage, a difference from a benchmark in bps under 1%; under the name of a
+ * laggard that is a contributor too, why (CR-0072). */
 export function c24Texts(r: ReturnsContributionRow, list: ReturnsList): string[] {
   const gap = against(r, list);
   const last = gap ?? r.contribution;
-  const shown = last.shown.kind !== 'value' ? figureText(last.display)
-    : gap ? `${deckDifference(last.shown.v)}${/\([^)]*\)$/.exec(last.display.text)?.[0].replace(/^/, () => ' ') ?? ''}` : deckPct(last.shown.v);
-  return [deckText(r.label), figureText(r.cmv?.display), figureText(r.allocation.display), figureText(r.xirr.display), shown];
+  const shown = last.shown.kind !== 'value' ? figureText(last.display) : gap ? deckDifference(last.shown.v) : deckPct(last.shown.v);
+  return [`${deckText(r.label)}${gap && r.reason ? `\n${deckText(r.reason)}` : ''}`, figureText(r.cmv?.display), figureText(r.allocation.display), figureText(r.xirr.display), shown];
 }
 
-/** A return over the last three years or one, by the mark its figure carries (C24_MARKED); every other one is since purchase. */
-const MARK = /\((?:3Y|1Y)\)$/;
 /** The title row of a list: "TOP 5 CONTRIBUTORS (By Weighted Contribution Since Purchase)". CR-0058 (D424): it names the basis, since the
  * Snapshot and the Observations speak of fixed periods and one fund may be ahead on one and behind on the other. */
 export function c24Band(list: ReturnsList): string {
   const word = (LOOK[list.id]?.word ?? list.title).toUpperCase();
-  const own = list.rows.filter((r) => against(r, list)), marked = own.filter((r) => MARK.test(against(r, list)!.display.text)).length;
-  const by = own.length === 0 ? 'By Weighted Contribution Since Purchase' : `By Return${marked === 0 ? ' Since Purchase' : ''} Against Benchmark${marked === 0 ? '' : marked === own.length ? ', Over The Period Marked' : ', Since Purchase Unless Marked'}`;
+  const by = !list.rows.some((r) => against(r, list)) ? 'By Weighted Contribution Since Purchase' : list.basis === '3Y' ? 'By 3Y Return Against Category Benchmark' : 'By Return Since Purchase Against Benchmark';
   return list.rows.length === 0 ? word : `TOP ${list.rows.length} ${list.rows.length === 1 ? word.replace(/S$/, () => '') : word} (${by})`;
 }
 
 /** No laggard: a line with no benchmark XIRR is not compared on it, so the sentence speaks of those that are. */
 export const C24_NO_LAGGARD = 'No line compared with its benchmark since purchase (XIRR) is behind it.';
+export const C24_NO_LAGGARD_3Y = 'No line compared with its category benchmark over 3 years is behind it.';
 /** The sentence for a list with no line, with its basis. */
-export const c24EmptyText = (list: ReturnsList): string => deckText(list.emptyText === NO_CONTRIBUTOR_TEXT ? NO_CONTRIBUTOR_DECK_TEXT : /behind its benchmark/.test(list.emptyText) ? C24_NO_LAGGARD : list.emptyText);
+export const c24EmptyText = (list: ReturnsList): string => deckText(list.emptyText === NO_CONTRIBUTOR_TEXT ? NO_CONTRIBUTOR_DECK_TEXT : /behind its benchmark/.test(list.emptyText) ? (list.basis === '3Y' ? C24_NO_LAGGARD_3Y : C24_NO_LAGGARD) : list.emptyText);
 
 export const C24_METHOD = 'Contribution = % allocation x XIRR: an approximation, not an attribution.';
-/** Where a laggard is ranked by a return of the Performance table, its figure says which. */
-export const C24_MARKED = "(3Y) or (1Y): that return less the category benchmark's.";
+/** CR-0072: the one basis of the laggards, and what a row of a fund with no one XIRR is. */
+export const C24_BASIS: Readonly<Record<NonNullable<ReturnsList['basis']>, string>> = { xirr: 'Every laggard: XIRR less benchmark XIRR, both since purchase.', '3Y': "Every laggard: 3Y return less its category benchmark's." };
+export const C24_FOLIOS = 'Where a row shows several XIRRs, its folios are weighted by market value.';
+/** Where each row has one XIRR and one of them brings a fund's folios together. */
+export const C24_ONE_ROW = 'A fund in several folios is one row.';
+const SEVERAL = /\d% (?:\/|to) -?\d/;
 export const C24_SOURCE_IRR = 'XIRR: computed from the transactions file.';
 export const C24_SOURCE_BASE = 'XIRR: as given in the portfolio file.';
 export const C24_SOURCE_MIXED = 'XIRR: computed from the transactions file; as given in the portfolio file for holdings without transactions.';
@@ -90,7 +94,8 @@ export const C24_SOURCE_MIXED_REFUSED = 'XIRR: computed from the transactions fi
 
 /** CR-0056: what the marks (c) and (a) printed on the slide mean, in the deck's words. */
 function rowsNotes(scope: ReturnsScopeVM, texts: readonly string[]): string[] {
-  return scope.notes.filter((n) => n.id.startsWith(ROWS_NOTE) && texts.some((t) => t.endsWith(`(${n.text[0]})`))).map((n) => deckText(n.text.replaceAll('base file', () => 'portfolio file')));
+  const on = scope.notes.filter((n) => n.id.startsWith(ROWS_NOTE) && texts.some((t) => t.endsWith(`(${n.text[0]})`))).map((n) => deckText(n.text.replaceAll('base file', () => 'portfolio file')));
+  return on.length > 1 ? [on[0]!, ABSOLUTE_NOTE_DECK] : on; // CR-0072: as on C-21, the second mark's note points at the first for the rows and the date
 }
 
 export type C24Options = {
@@ -122,16 +127,25 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     ...(list.rows.length === 0 ? [{ list, kind: 'empty' } as Line] : [...(i === 0 ? [] : [{ list, kind: 'head' } as Line]), ...list.rows.map((row): Line => ({ list, kind: 'row', row }))]),
   ]);
   const blank = ['', '', '', '', ''];
+  // CR-0072: the fit knows one weight for a row. A name and the figure its list is ranked by print bold, so a row is measured bold; the reason under a name prints regular
+  const reasons = new Set(lists.flatMap((l) => l.rows.flatMap((r) => (r.reason ? [deckText(r.reason)] : []))));
+  const asPrinted: Measure = {
+    width: (t, size, bold) => measure.width(t, size, bold && !reasons.has(t)),
+    lines: (t, size, bold, w) => t.split('\n').reduce((all, part) => all + measure.lines(part, size, bold && !reasons.has(part), w), 0),
+  };
   const table = fitTable<Line>({
     joined: true, box: { ...CONTENT_AREA, h: CONTENT_AREA.h - C24_LAYOUT.gap }, header: c24Headers(scope, lists[0] as ReturnsList), rows: lines,
-    cells: (l) => (l.kind === 'row' ? { texts: c24Texts(l.row, l.list) } : l.kind === 'head' ? { texts: c24Headers(scope, l.list), bold: true } : { texts: blank }),
-    wrap: [0], shares: C24_LAYOUT.shares, kinds: { isTotal: () => false, isGroupHeader: (l) => l.kind === 'band' || l.kind === 'head' }, measure,
+    cells: (l) => (l.kind === 'row' ? { texts: c24Texts(l.row, l.list), bold: true } : l.kind === 'head' ? { texts: c24Headers(scope, l.list), bold: true } : { texts: blank }),
+    wrap: [0], shares: C24_LAYOUT.shares, kinds: { isTotal: () => false, isGroupHeader: (l) => l.kind === 'band' || l.kind === 'head' }, measure: asPrinted,
   });
   const rows = lists.flatMap((l) => l.rows);
   const texts = lists.flatMap((l) => l.rows.flatMap((r) => c24Texts(r, l)));
+  const several = texts.some((t) => SEVERAL.test(t));
+  // What a printed figure needs, and the caveat (KI-490), find room whatever the rest; a count, the one row or the source may not
   const footnote = clientFootnote([
     opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : '', scope.kind === 'family' ? '' : `${scope.pickerLabel}.`, ...rowsNotes(scope, texts),
-    scope.notRankedText ?? '', scope.laggardsNotRankedText ?? '', texts.some((t) => MARK.test(t)) ? C24_MARKED : '', lists.some((l) => l.id === 'contributors' && l.rows.length > 0) ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE), texts) : '', texts.includes('NA') ? NA_NOTE : '',
+    ...lists.map((l) => (l.basis && l.rows.length > 0 ? C24_BASIS[l.basis] : '')), several ? C24_FOLIOS : '', lists.some((l) => l.id === 'contributors' && l.rows.length > 0) ? C24_METHOD : '',
+    scope.notRankedText ?? '', scope.laggardsNotRankedText ?? '', !several && rows.some((r) => (r.holdings ?? 1) > 1) ? C24_ONE_ROW : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE), texts) : '', texts.includes('NA') ? NA_NOTE : '',
   ], measure).text;
   const figures: C24Figure[] = [];
   const spanned = (text: string, fill: ColourToken, ink: ColourToken, bold: boolean): PptxTableCell[] => {
@@ -163,7 +177,9 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
           put(c24Texts(l.row, list).map((t, c) => {
             const negative = c === 3 ? l.row.xirr.display.negative : false;
             const cell = fittedCell(table, 'body', t, { name: c === 0, negative });
-            return c === 0 ? { ...cell, options: { ...cell.options, bold: true } }
+            const [name, why] = t.split('\n');
+            // the name alone is bold, by its own run: a run in a bold cell prints bold whatever it says, and the reason is measured in regular
+            return c === 0 ? why === undefined ? { ...cell, options: { ...cell.options, bold: true } } : { ...cell, text: [{ text: name!, options: { bold: true, breakLine: true } }, { text: why, options: { color: colour('noteGrey') } }] }
               : c === 4 ? { ...cell, options: { ...cell.options, bold: true, color: colour(look.figure) } } : cell;
           }), h);
           const at = cells.length - 1;

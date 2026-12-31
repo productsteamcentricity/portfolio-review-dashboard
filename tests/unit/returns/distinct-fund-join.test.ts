@@ -4,8 +4,8 @@
 // keeps its base-file XIRR (marked "b", listed in the D11 note), never another fund's. Every name is invented.
 // Known answers (closed form, 365-day year): flows A -1,00,000 on day 0 and +1,12,000 on day 365 give 12.00%; flows B
 // -1,00,000 and +95,000 give -5.00%. Base-file XIRRs: A 11.11, B 22.22, so every figure says where it came from.
-// Plan pair (A 2 Cr, B 1 Cr, both with flows): contributions 2/3 x 12 = 8.00 pp and 1/3 x -5 = -1.67 pp; the client's
-// holdings Grand Total from both instruments' flows: -2,00,000 on day 0, +2,07,000 on day 365 = 3.50%.
+// Plan pair (A 2 Cr, B 1 Cr, both with flows): the tree has each plan, 12.00% and -5.00%; the lists have one line for the scheme (CR-0072) at the
+// XIRR of both plans' flows, as the client's holdings Grand Total: -2,00,000 on day 0, +2,07,000 on day 365 = 3.50%, so 100% x 3.50% = 3.50 pp.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,6 +17,7 @@ import { fundIrrSheet } from '../../../app/src/exports/xlsx/sheets/fund-irr.ts';
 import { C24_NAMES, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { normaliseLabel } from '../../../app/src/engine/ids.ts';
+import { schemeName } from '../../../app/src/engine/match/scheme-key.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
@@ -76,6 +77,9 @@ function placement(s: (typeof PLACEMENTS)[number], A: string, B: string) {
   const famVM: Any = vm.scopes.find((x: Any) => x.kind === 'family');
   const line = (n: string) => r2(fam.contributions.rows.find((x: Any) => x.label === n)?.xirr);
   const source = (n: string) => { for (const l of famVM.lists) { const r = l.rows.find((x: Any) => x.label === n); if (r) return r.xirrSource; } return null; };
+  // CR-0072: two plans or options of one scheme are one line of the lists: at the XIRR of both flows together, 3.50%, or where B has none with both figures
+  const at = (id: string): Any => fam.contributions.rows.find((x: Any) => x.holdingIds.includes(id)), one = at('hA') === at('hB');
+  const node = (id: string): number | null => r2(fam.tree.find((x: Any) => x.level === 'instrument' && x.holdingIds.includes(id))?.fund.xirr);
   const withoutFlows = s.endsWith('without-flows');
   const own = new Set([A, B, respell(A), respell(B)].map(normaliseLabel));
   const heldAndRedeemed = fam.reconciliation.redeemed.filter((r: Any) => own.has(normaliseLabel(r.instrumentName)));
@@ -83,23 +87,27 @@ function placement(s: (typeof PLACEMENTS)[number], A: string, B: string) {
   const ref = computeScopeReturns(FAMILY, irrOf(fund), holdings, { join: exactNameJoin(holdings) });
   const headlineSame = r2(fam.fund) === r2(ref.fund) && rr.scopes.every((x: Any) =>
     r2(x.result.fund) === r2(computeScopeReturns(x.scope, irrOf(fund), holdings, { join: exactNameJoin(holdings) }).fund));
-  const right = line(A) === 12 && line(B) === (withoutFlows ? 22.22 : -5) && source(A) === 'irr' && source(B) === (withoutFlows ? 'base' : 'irr')
+  const right = node('hA') === 12 && node('hB') === (withoutFlows ? null : -5)
+    && (one ? (withoutFlows ? at('hA').xirrText === '12.00% / 22.22%' && source(at('hA').label) === 'mixed' : r2(at('hA').xirr) === 3.5 && source(at('hA').label) === 'irr')
+      : line(A) === 12 && line(B) === (withoutFlows ? 22.22 : -5) && source(A) === 'irr' && source(B) === (withoutFlows ? 'base' : 'irr'))
     && fam.reconciliation.holdingsWithoutFlows.includes('hB') === withoutFlows && heldAndRedeemed.length === 0;
-  return { right, headlineSame, detail: `A ${line(A)} ${source(A)}, B ${line(B)} ${source(B)}, redeemed ${heldAndRedeemed.length}` };
+  return { right, headlineSame, one, detail: `A ${node('hA')} ${line(A)} ${source(A)}, B ${node('hB')} ${line(B)} ${source(B)}, one line ${one} ${at('hA')?.xirrText ?? r2(at('hA')?.xirr)}, redeemed ${heldAndRedeemed.length}` };
 }
 
 describe('W-143 (a): T-24\'s 44 pairs in all 6 placements through returnsForReview and buildReturnsVM', () => {
-  test('264 of 264 placements right: A 12.00% from its flows, B -5.00% from its own or its base 22.22% marked base', (t) => {
-    const wrong: string[] = []; let headlineChanged = 0;
+  test('264 of 264 placements right: A 12.00% from its flows, B -5.00% from its own or its base 22.22% marked base; plans and options of one scheme on one line', (t) => {
+    const wrong: string[] = [], pooled = new Set<string>(); let headlineChanged = 0;
     for (const p of PAIRS) for (const s of PLACEMENTS) {
       const r = placement(s, p.ab[0], p.ab[1]);
       if (!r.right) wrong.push(`${p.kind} ${p.L} ${s}: ${r.detail}`);
       if (!r.headlineSame) headlineChanged++;
+      if (r.one) pooled.add(p.kind);
     }
     t.diagnostic(`placements right ${PAIRS.length * PLACEMENTS.length - wrong.length} of ${PAIRS.length * PLACEMENTS.length}; headline XIRRs changed by the join ${headlineChanged}`);
     assert.equal(PAIRS.length, 44);
     assert.deepEqual(wrong, []);
     assert.equal(headlineChanged, 0);
+    assert.deepEqual([...pooled], ['plan Direct/Regular', 'option Growth/IDCW', 'IDCW payout/reinvestment', 'Direct Growth/Regular IDCW']); // one scheme each, by the scheme's key (CR-0064)
   });
 });
 
@@ -172,7 +180,12 @@ describe('W-143 (d), (h) to (l): the extra cases through matcherJoin and compute
       const joined = new Set(Object.values(expected).flat());
       const r = computeScopeReturns(FAMILY, irrOf(fund), H);
       assert.deepEqual([...r.reconciliation.holdingsWithoutFlows].sort(), H.map((h) => h.id).filter((id) => !joined.has(id)).sort());
-      for (const h of H) if (!joined.has(h.id)) assert.equal(r2(r.contributions.rows.find((l: Any) => l.holdingIds.includes(h.id))!.xirr), 22.22);
+      // CR-0072: beside a joined plan of its scheme the holding stands on the scheme's one line, which states each holding's XIRR
+      for (const h of H) if (!joined.has(h.id)) {
+        const l = r.contributions.rows.find((x: Any) => x.holdingIds.includes(h.id))!;
+        if (l.holdingIds.length === 1 || l.holdingIds.every((id: Any) => !joined.has(id))) assert.equal(r2(l.xirr), 22.22);
+        else assert.equal(l.xirrText!.split(' / ')[l.holdingIds.indexOf(h.id)], '22.22%');
+      }
     });
   }
 });
@@ -221,26 +234,26 @@ describe('W-143 (e), (f): the plan pair (Direct 2 Cr, Regular 1 Cr) on every out
   const rr = returnsForReview(review, irrOf(both));
   const vm: Any = buildReturnsVM(rr, review);
   const fam = vm.scopes.find((s: Any) => s.kind === 'family');
-  test('screen VM: Direct 12.00% (8.00 pp), Regular -5.00% (-1.67 pp), both from the IRR file', () => {
+  test('screen VM: the tree has Direct 12.00% and Regular -5.00%, both from the IRR file; the lists have the scheme once, at 3.50% (3.50 pp)', () => {
     const rows = fam.lists.flatMap((l: Any) => l.rows);
-    const a = rows.find((r: Any) => r.label === PA), b = rows.find((r: Any) => r.label === PB);
-    assert.equal(a.xirrSource, 'irr'); assert.equal(b.xirrSource, 'irr');
+    assert.deepEqual(rows.map((r: Any) => [r.label, r.xirrSource]), [[schemeName(PA), 'irr']]);
     const res = rr.scopes.find((x: Any) => x.scope.kind === 'family')!.result;
-    const line = (n: string) => res.contributions.rows.find((l: Any) => l.label === n)!;
-    assert.equal(r2(line(PA).xirr), 12); assert.equal(r2(line(PB).xirr), -5);
-    assert.equal(r2(line(PA).contributionPp), 8); assert.equal(r2(line(PB).contributionPp), -1.67);
+    const node = (n: string) => res.tree.find((x: Any) => x.level === 'instrument' && x.label === n)!;
+    assert.equal(r2(node(PA).fund.xirr), 12); assert.equal(r2(node(PB).fund.xirr), -5);
+    const line = res.contributions.rows[0]!;
+    assert.deepEqual([res.contributions.rows.length, [...line.holdingIds].sort(), r2(line.xirr), r2(line.contributionPp)], [1, ['hA', 'hB'], 3.5, 3.5]);
     assert.deepEqual(res.reconciliation.redeemed, []);
   });
-  test('Contributors and laggards slide (renderC24): the Regular row prints -5.00% and -1.67%', async () => {
+  test('Contributors and laggards slide (renderC24): the scheme\'s one row prints 3.50% and 3.50%', async () => {
     const { inv } = await deckOf((p) => renderC24(p, fam, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
     const lines: string[] = [];
     for (const s of inv.slides) for (const id of ['contributors', 'laggards', 'drags'] as const) {
       const tb = s.tables.find((x: Any) => x.name === C24_NAMES.table(id));
       if (tb) for (const r of tb.rows.slice(1)) lines.push(r.cells.map((c: Any) => c.text).join(' | '));
     }
-    const reg = lines.filter((l) => l.startsWith(PB) || l.includes('Regular Plan'));
-    assert.ok(reg.length > 0, lines.join('\n'));
-    for (const l of reg) { assert.match(l, /-5\.00%/); assert.match(l, /-1\.67%/); assert.doesNotMatch(l, /12\.00%/); }
+    const own = lines.filter((l) => l.startsWith(schemeName(PA)));
+    assert.equal(own.length, 1, lines.join('\n'));
+    assert.match(own[0]!, / \| 100\.00% \| 3\.50% \| 3\.50%$/);
   });
   test('Fund IRR sheet: each instrument node has Holdings 1 and nothing is "Redeemed"', () => {
     const sheet: Any = fundIrrSheet({ record() {} } as Any, vm);

@@ -12,7 +12,7 @@ import type { Value } from '../../../app/src/model/value.ts';
 import type { Review } from '../../../app/src/model/review.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
-import { buildHoldingsVM, xirrCaption } from '../../../app/src/views/holdings.ts';
+import { buildHoldingsVM, UNITS_SOLD, xirrCaption } from '../../../app/src/views/holdings.ts';
 import { applyHoldingReturns } from '../../../app/src/engine/returns/holding-returns.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../../app/src/exports/xlsx/overview-workbook.ts';
@@ -38,7 +38,7 @@ describe('buildHoldingsVM on syn-standard', () => {
   test('the CZHOLD columns, Instrument Name locked, money headers in Crore', () => {
     assert.deepEqual(vm.columns.map((c) => c.label), [
       'Instrument Name', 'Purchase Date', 'Distributor', 'Invested Value (Cr.)', 'Current Market Value (Cr.)',
-      'Total Gain/Loss (Cr.)', 'Allocation %', 'XIRR %', 'BMXIRR %', 'Absolute Return %',
+      'Unrealised Gain/Loss (Cr.)', 'Allocation %', 'XIRR %', 'BMXIRR %', 'Absolute Return %', // CR-0072: the gain is of the units still held (OD-18)
     ]);
     assert.deepEqual(vm.columns.filter((c) => c.locked).map((c) => c.id), ['name']);
     assert.equal(vm.empty, null);
@@ -77,7 +77,7 @@ describe('buildHoldingsVM on syn-standard', () => {
   });
 
   test('the XIRR caption per client (KI-121): the base file\'s rows, and the sleeve rule named (CR-0028)', () => {
-    assert.ok(vm.clients.every((c) => c.caption === xirrCaption('base')));
+    assert.ok(vm.clients.every((c) => c.caption === `${xirrCaption('base')} ${UNITS_SOLD}`)); // CR-0072: every holding's figure is the file's own
     assert.match(xirrCaption('base'), /a row of several holdings, the Grand Total included, is their average weighted by market value \(w\)\.$/);
     for (const k of ['all', 'rows'] as const) assert.match(xirrCaption(k), /a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is an average \(w\) below that\.$/);
   });
@@ -134,7 +134,7 @@ describe('CR-0028: syn-standard with the irr-standard transactions file', () => 
     assert.ok(!eq.markers.includes(SECTION) && !eq.markers.includes(DAGGER));
     assert.equal(a!.rows.find((r) => r.level === 'asset' && r.name === 'Debt')!.cells.xirr.text, '9.97%', 'one holding: its own figure');
     assert.ok(a!.rows.find((r) => r.level === 'asset' && r.name === 'Debt')!.markers.includes(SECTION));
-    assert.equal(a!.caption, xirrCaption('rows'));
+    assert.equal(a!.caption, `${xirrCaption('rows')} ${UNITS_SOLD}`);
     assert.deepEqual(a!.notes, [
       W_IRR,
       'Not calculated from transactions for Equity, Equity / Mutual Funds: its holdings with transactions hold 58% of its value, under 90%; Grand Total: its holdings with transactions hold 77% of its value, under 90%; Grand Total (BMXIRR): its holdings with benchmark flows hold 31% of its value, under 90%.',

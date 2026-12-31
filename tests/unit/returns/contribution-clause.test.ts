@@ -20,6 +20,7 @@ import {
 import { fundIrrSheet } from '../../../app/src/exports/xlsx/sheets/fund-irr.ts';
 import { C24_SOURCE_MIXED, C24_SOURCE_BASE, C24_SOURCE_MIXED_REFUSED, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { fundLineKey } from '../../../app/src/engine/match/fund-key.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
@@ -164,7 +165,7 @@ describe('W-154: refused-joins note (G3, G4, G6) and the two notes side by side 
     const n = note('refused-joins');
     assert.equal(n.text, REF_SOME([REF(H, R), REF(V, VR)]));
     assert.equal(n.contribution, 'some');
-    assert.deepEqual(n.lines, [H.toLowerCase()]); assert.deepEqual(n.d11Lines, []);
+    assert.deepEqual(n.lines, [fundLineKey({ product: 'Mutual Funds', instrumentName: H } as Any)]); assert.deepEqual(n.d11Lines, []);
     assert.equal(deckNoteText(n), DECK(REF_SOME([REF(H, R), REF(V, VR)])));
   });
   test('K2: a D11 holding left out (blank XIRR) beside a refused holding that contributes; and the reverse', () => {
@@ -234,22 +235,22 @@ describe('W-154: the Fund IRR sheet prints the screen note (with "(D11)")', () =
 describe('W-154, CR-0039: the Contributors slide (C-24) says its XIRR source in one sentence; the notes stay on the screen', () => {
   const face = (s: Any) => s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
   const lyra = (x: string) => `Invented Lyra ${x} Fund - Direct Plan - Growth`;
-  const flows = (xs: string[]) => [...xs.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
+  const flows = (xs: string[]) => [...xs.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...A(CTRL)]; // 12.00%: a contributor (CR-0072), so its source is on the slide
   const nine = ['Flexi Cap', 'Focused', 'Value', 'Small Cap', 'Multi Asset', 'Dividend Yield', 'Large Cap', 'Mid Cap', 'ELSS'];
   const three = nine.slice(0, 3);
   const DB = 'Invented Orion Dynamic Bond Fund - Direct Plan - Growth';
   const cases: Array<[string, Any[], Any[], string]> = [
-    ['G5: two holdings without flows, one left out', [holding('hG', 'Invented Gilt', 0.2, 7.5), holding('hR', 'Invented Credit', -0.1, 6), holding('hC', 'Invented Ctrl', 0.3, 22.22)], B('Invented Ctrl'), C24_SOURCE_MIXED],
+    ['G5: two holdings without flows, one left out', [holding('hG', 'Invented Gilt', 0.2, 7.5), holding('hR', 'Invented Credit', -0.1, 6), holding('hC', 'Invented Ctrl', 0.3, 22.22)], A('Invented Ctrl'), C24_SOURCE_MIXED],
     ['nine refused, three left out', [...nine.map((x, i) => holding(`h${i}`, lyra(x), i < 6 ? 9 - i : -0.5, 11.11)), holding('hC', CTRL, 1, 22.22)], flows(nine), C24_SOURCE_BASE] /* the five lines printed are refused ones */,
     ['three refused and three without flows', [...three.map((x, i) => holding(`h${i}`, lyra(x), i === 2 ? -1 : 6 - 2 * i, 11.11)), ...['Gilt', 'Liquid', 'Overnight'].map((x, i) => holding(`g${i}`, lyra(x), i === 2 ? -1 : 5 - 2 * i, 7.5)), holding('hC', CTRL, 1, 22.22)], flows(three), C24_SOURCE_MIXED_REFUSED],
-    ['K3: long names', [holding('hD', DB, 0.1, 11.11), holding('hG', GILT, 0.05, 11.11), holding('hR', CREDIT, -0.02, 11.11), holding('hC', CTRL, 0.1, 22.22)], B(CTRL), C24_SOURCE_MIXED],
+    ['K3: long names', [holding('hD', DB, 0.1, 11.11), holding('hG', GILT, 0.05, 11.11), holding('hR', CREDIT, -0.02, 11.11), holding('hC', CTRL, 0.1, 22.22)], A(CTRL), C24_SOURCE_MIXED],
   ];
   /** CR-0036: what the laggards' ranking leaves out, by hand: no holding here has a benchmark's return, and one is a liquid fund. */
   const LEFT: Record<string, string> = {
-    'G5: two holdings without flows, one left out': 'Laggards: 2 lines with no return against a benchmark are not ranked. ',
-    'nine refused, three left out': 'Laggards: 7 lines with no return against a benchmark are not ranked. ',
-    'three refused and three without flows': 'Laggards: 1 liquid or overnight fund and 4 lines with no return against a benchmark are not ranked. ',
-    'K3: long names': 'Laggards: 3 lines with no return against a benchmark are not ranked. ',
+    'G5: two holdings without flows, one left out': 'Laggards: 2 lines with no return since purchase against a benchmark are not ranked. ',
+    'nine refused, three left out': 'Laggards: 7 lines with no return since purchase against a benchmark are not ranked. ',
+    'three refused and three without flows': 'Laggards: 1 liquid or overnight fund and 4 lines with no return since purchase against a benchmark are not ranked. ',
+    'K3: long names': 'Laggards: 3 lines with no return since purchase against a benchmark are not ranked. ',
   };
   for (const [name, holdings, fund, source] of cases) {
     test(name, async () => {
@@ -259,7 +260,7 @@ describe('W-154, CR-0039: the Contributors slide (C-24) says its XIRR source in 
       const s: Any = inv.slides[0];
       // CR-0039 (V-231 M1): the holdings below zero have no contribution, and the slide counts them
       const below = holdings.filter((h) => h.cmv.v < 0).length;
-      assert.equal(face(s), `Portfolio as on 30 Sep 2026. ${below} ${below === 1 ? 'holding' : 'holdings'} without a positive market value ${below === 1 ? 'is' : 'are'} not ranked. ${LEFT[name]}Contribution = % allocation x XIRR: an approximation, not an attribution. ${source}`);
+      assert.equal(face(s), `Portfolio as on 30 Sep 2026. Contribution = % allocation x XIRR: an approximation, not an attribution. ${below} ${below === 1 ? 'holding' : 'holdings'} without a positive market value ${below === 1 ? 'is' : 'are'} not ranked. ${LEFT[name]}${source}`);
       assert.equal(s.notes, '');
       assert.ok(scope().notes.length > 0, 'the screen has the notes');
     });
