@@ -231,7 +231,7 @@ function changeText(s: PlanStages, waits: Cents, gap: string, one: boolean, of: 
  * too, with its amounts where both are known; empty where it adds nothing, or the same both ways. `when`: "on these dates".
  */
 function realisedLiftText(s: PlanStages, when: string): string {
-  const of = (cs: PlanTax['clients']) => cs.flatMap((c) => { const v = realisedLiftOf(c); const over = v === undefined && realisedOverCap(c); return v === undefined && !over ? [] : [{ id: c.clientId, rate: v === undefined || v === null ? c.step!.bandRate : c.step!.rate, v: v ?? null, over }]; });
+  const of = (cs: PlanTax['clients']) => cs.flatMap((c) => { const v = realisedLiftOf(c), over = realisedOverCap(c); return v === undefined && !over ? [] : [{ id: c.clientId, rate: c.overCap ?? c.step!.rate, v: v ?? null, over }]; }); // the band above the cap is that of the gains at the slab rate alone (D549)
   const now = of(s.allNow.clients), then = of(s.years.filter((y) => y.fy === s.fy).flatMap((y) => y.tax.clients));
   if (now.length === then.length && now.every((a) => then.some((b) => b.id === a.id && b.rate === a.rate))) return '';
   const lead = ' The gains already realised this year reach a higher surcharge band too', all = 'if everything is sold now', dated = `if sold ${when}`;
@@ -254,9 +254,9 @@ function waysText(s: PlanStages, dates: readonly Cents[], years: ReadonlyArray<C
   const TAX = `the estimated tax with surcharge${rate.at} and cess`, SLAB = 'taxed at the investor\'s slab rate', both = later.length > 0 ? ', so the two ways are not compared' : '';
   const gains = `${said(f.slab.allNow ?? 0)}${lossesTake([s.allNow]) ? ' after losses' : ''}`;
   if (f.ways === 'unknown') return `The tax of some sales is not known${both}.`;
-  if (f.ways === 'slab') return `Every gain, ${gains}, is ${SLAB}, for which there is no figure here${both}.`;
+  const label = later.length > 0 ? dateLabel(later[0]!) : '', when = one ? label.charAt(0).toLowerCase() + label.slice(1) : 'on these dates';
+  if (f.ways === 'slab') return `Every gain, ${gains}, is ${SLAB}, for which there is no figure here${both}.${later.length > 0 ? realisedLiftText(s, when) : ''}`;
   if (later.length === 0) return `${capital(TAX)} is ${taxSaid(f.allNow as number, p.now, f.slab.allNow)}. Every unit above is sold now: ${orList(['it is long term already', 'it would gain nothing by waiting', ...notAssessed(s).map((x) => `it is ${x}`), ...(s.sales.some((x) => x.when === 'now') ? ['the plan sets it so'] : [])])}.`;
-  const label = dateLabel(later[0]!), when = one ? label.charAt(0).toLowerCase() + label.slice(1) : 'on these dates';
   const parts = s.years.length > 1 && (f.staged ?? 0) >= HALF ? `: ${s.years.map((y, i) => `${noFigure(y) ? 'no figure' : said(y.total as number, years[i] as Cents)} for ${stageYear(y.fy)}`).join(' and ')}` : '';
   const unused = lossesNotCarried(s);
   const loss = `${unused >= HALF ? ` A loss of ${said(unused)} that finds no gain${booked ? ' of the plan' : ''} in ${stageYear(s.fy)} is not carried into ${stageYear(s.fy + 1)} here; carried forward, it could lower that year's tax.` : ''}${realisedLiftText(s, when)}`;

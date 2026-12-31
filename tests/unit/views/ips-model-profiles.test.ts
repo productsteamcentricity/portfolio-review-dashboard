@@ -298,6 +298,9 @@ describe('CR-0025: the deck and the workbook say it', () => {
     const at = (target: number, min: number | null = null, max: number | null = null) => ({ target, min, max });
     assert.equal(said({ limits: {}, categories: { 'equity-large-cap': at(20, 15, 25) } }), 'Changed by the analyst: the category target for large cap funds, now 20% (15% to 25%).');
     assert.equal(said({ limits: {}, categories: { pms: at(5) } }), 'Changed by the analyst: the category target for PMS, now 5%.');
+    // the longest name: in full while the footnote has room for the amounts and the government's line beside it, else without the two words (W-320)
+    assert.equal(said({ limits: {}, categories: { 'debt-short': at(20) } }), 'Changed by the analyst: the category target for low and short duration, floater, corporate bond, banking and PSU, credit risk funds, now 20%.');
+    assert.equal(said({ limits: {}, categories: { 'debt-short': at(12.5, 10.25, 17.75) } }), 'Changed by the analyst: the target for low and short duration, floater, corporate bond, banking and PSU, credit risk, now 12.5% (10.25% to 17.75%).');
     assert.equal(said({ limits: {}, categories: { 'equity-large-cap': at(20), 'debt-gilt': at(10), 'equity-fof': at(5), hybrid: at(5) } }), 'Changed by the analyst: 4 category targets (equity, debt, other classes).');
     assert.deepEqual([said({ limits: { snScheme: { min: 0, max: 35 } }, categories: { pms: at(5) } }), said({ limits: {}, categories: {} })], [null, null]);
     const { store } = storeWith();

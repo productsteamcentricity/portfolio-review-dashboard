@@ -432,7 +432,10 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       && (parts.length === 0 || (k % 5 === 0 || k % 5 === 3) && k < 10 ? has(f, parts) : saysPart(f));
     const withUnits = units.length === 0 ? [] : triesWith(units).map((x) => clientFootnote(x, measure));
     const without = triesWith([]).map((x) => clientFootnote([...x, ...units], measure));
-    const foot = withUnits.find((f, k) => has(f, units) && says(f, k)) ?? without.find(says) ?? without[without.length - 1]!;
+    // V-284: the date goes last of all: a form that says everything with it stands before one that has the caption's second sentence without it
+    const dated = (f: { kept: string[] }): boolean => date === '' || f.kept.includes(date);
+    const second = (f: { kept: string[] }, k: number): boolean => has(f, units) && says(f, k);
+    const foot = withUnits.find((f, k) => dated(f) && second(f, k)) ?? without.find((f, k) => dated(f) && says(f, k)) ?? withUnits.find(second) ?? without.find(says) ?? without[without.length - 1]!;
     const partMark = saysPart(foot);
     const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept.filter((x) => !x.startsWith(AVERAGE_PART_LEAD) && x !== bothParts(false)), [m]).length > 0));
     const kept = rowsBeforeSameFund(client.rows);

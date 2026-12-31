@@ -241,7 +241,7 @@ What the same plan (gains of 10,50,000 after losses) adds to the tax on the gain
 | long term, 39,50,100 | none | 50,00,100: 10% | (39,50,100 - 1,25,000) x 12.5% = 4,78,137.50 | x 10% x 1.04 = 49,726.30 |
 | long term, 95,00,000 | 10% | 1,05,50,000: 15% | (95,00,000 - 1,25,000) x 12.5% = 11,71,875 | x 5% x 1.04 = 60,937.50 |
 | long term, 1,95,00,000 | 15% | 2,05,50,000: 25%, held to 15% on these gains | 24,21,875 | nil: nothing is said |
-| at the slab rate, 1,95,00,000, the rate entered or not | 15% | 2,05,50,000: 25%, which no cap holds on these gains | known or not | not known: said without an amount (D549) |
+| at the slab rate, 1,95,00,000, the rate entered or not | 15% | 15%: the plan's 10,50,000 are capped gains, which the bands above 15% leave out, so 1,95,00,000 count for them before and after | known or not | nil: nothing is said (D549) |
 | at the slab rate, 45,00,000, the rate not entered | none | 55,50,000: 10% | not known | the sentence without an amount |
 | the same, 30% entered | none | 55,50,000: 10% | 13,50,000 | x 10% x 1.04 = 1,40,400 |
 
@@ -252,7 +252,24 @@ On the dates of the plan of CR-0067 (14,00,000 of gains sold now, 13,50,000 of t
 
 - **D548: "Marginal relief is not applied."** stands at the end of the paragraph on the tax of What to Sell, and When wherever a surcharge is in one of its figures, or a higher band on the gains already realised is
   named. Just past a limit the law takes a part of the surcharge back, and the app does not. Where the paragraph follows on Cost and Tax Impact (a deck without the other slide), that slide says it once.
-- **D549: gains at the slab rate past 2 crore.** Where an investor's realised gains alone are at the 15% cap already and a part of them is taxed at the slab rate, the plan can take that part to the
-  25% band, which no cap holds. Before, nothing was said. Now: "The plan can take the gains already realised at the slab rate to a surcharge band above the 15% cap on capital gains: what this adds to their
-  tax is not in this figure." On What to Sell, and When the same is said where the two ways differ in it. No amount, as the other income and the tax regime decide it. No figure changes.
+- **Section 7 and the sheet Tax and Transactions (W-320)** say it too, once each, after the line on the cess, where a surcharge on the gains already realised is in a figure. Without a surcharge rate typed there is none, and nothing is said.
+- **D549: gains at the slab rate past 2 crore.** The 25% and 37% bands are read on income without the gains that the 15% cap holds (`engine/tax/rules.ts`, SURCHARGE_BANDS). So the band above the cap is read at the
+  gains at the slab rate alone: those already realised, after their own set-off, and those the plan's losses leave of its own. Only the plan's own slab-rate gains can move it. Where they do, the slide, the block
+  and the sheet say: "The plan can take the gains already realised at the slab rate to a surcharge band above the 15% cap on capital gains: what this adds to their tax is not in this figure." A plan that sells
+  slab-rate funds only has no tax figure and had no paragraph on the surcharge; it has the sentence now, ending "in no figure here". On What to Sell, and When the same is said where the two ways differ in it.
+  No amount, as the other income and the tax regime decide it. No figure changes, no surcharge and no amount of a lift.
+  - **Mended by W-320 before it was published (V-284):** the band was read on all the gains together, so the sentence stood where a capped gain alone passed 2 crore, and was missing where the plan sold slab-rate funds only.
+  - **By hand,** one investor, no other income, each fund sold whole with a gain of 1,00,00,000 (the equity fund long term, the debt fund at the slab rate):
+
+| Already realised | The plan sells | Gains at the slab rate, without and with the plan | Said | Tax of the plan |
+| --- | --- | --- | --- | --- |
+| equity, long term, 1,50,00,000; debt 5,00,000 | the equity fund | 5,00,000 and 5,00,000 | no | 1,00,00,000 x 12.5% x 1.15 x 1.04 = 14,95,000 |
+| debt 1,95,00,000 | the equity fund | 1,95,00,000 and 1,95,00,000 | no | (1,00,00,000 - 1,25,000) x 12.5% x 1.15 x 1.04 = 14,76,312.50 |
+| debt 1,95,00,000 | the debt fund | 1,95,00,000 and 2,95,00,000: 25% | yes | no figure |
+| debt 1,95,00,000 | both | 1,95,00,000 and 2,95,00,000: 25% | yes | 14,76,312.50 |
+| debt 4,50,00,000 | the equity fund | 4,50,00,000 and 4,50,00,000: 25% both | no | 14,76,312.50 |
+
+  - **Not said, because the gains at the slab rate are not known whole** (nothing is guessed): a question about repeated rows is open; the gain of a row is not known; the transactions file has a sale the report leaves
+    out; a short-term loss already realised can meet gains at the slab rate or others, and waits for the slab rate, which decides it. Nor where a surcharge rate is entered (it is the rate of both) or the slab rate entered is nil.
+  - **Not done:** a plan that sells slab-rate funds only and takes the gains already realised to a band of 10% or 15% is still not told so, as before.
 - The browser test presses the links with the mouse too, at a desktop's and a phone's width.

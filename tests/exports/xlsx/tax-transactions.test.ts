@@ -113,6 +113,12 @@ describe('two investors, rates typed, an investor outside the review', async () 
     assert.ok(rows.some((r) => String(r[0]).startsWith('To check these sales, load and accept the transactions (IRR) file')));
     assert.ok(!rows.some((r) => r[0] === SIDES_NOTE));
   });
+  test('"Marginal relief is not applied" (D548): once, after the cess, where a surcharge is in a figure; not where none is', () => {
+    const NONE = 'Marginal relief is not applied.', cess = 'Cess is 4% of the tax and the surcharge.', first = rows.map((r) => r[0]);
+    assert.deepEqual([first.filter((t) => t === NONE).length, first[first.indexOf(cess) + 1]], [1, NONE]);
+    const none = table(worked).map((r) => r[0]);
+    assert.deepEqual([none.includes(cess), none.includes(NONE)], [true, false], 'no surcharge rate is typed');
+  });
   test('each investor alone, the family under them, the outsider in no total', () => {
     const i = at(rows, 'Gains already realised in the year, in rupees: Tax year 2026-27, to 30 Sep 2026') + 3;
     assert.deepEqual(rows.slice(i, i + 4).map(near), [

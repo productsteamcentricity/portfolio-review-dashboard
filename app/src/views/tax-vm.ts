@@ -26,7 +26,7 @@ import type { I21Leg, I21Row } from '../engine/tax/classify.ts';
 import { SLAB_MAX_PCT_HARVEST, type FamilyHarvest, type HarvestCandidate, type HarvestLocal, type HarvestPool, type RealisedLoss } from '../engine/tax/harvest.ts';
 import type { CgImport } from '../ingest/capital-gains.ts';
 import type { SourceFileId } from '../model/ids.ts';
-import { clientsOfYear, gainsAfterSetOff, hasOpenGain, reportYearOf, taxBySurcharge, type ReportYearPerson } from '../engine/tax/report-year.ts';
+import { clientsOfYear, gainsAfterSetOff, reportYearOf, slabRateGain, taxBySurcharge, type ReportYearPerson } from '../engine/tax/report-year.ts';
 import type { RealisedGain } from '../engine/tax/plan-tax.ts';
 import { checkSales, shortInReport } from '../engine/tax/sales-check.ts';
 import { listText } from './cg-slot.ts';
@@ -249,8 +249,11 @@ export function taxOfReport(review: Review, report: CgImport, irr: IrrFileImport
   }
   const taxedOf = (p: ReportYearPerson, term: 'long' | 'short'): number => p.py.buckets.reduce((a, b) => a + (b.term === term ? paise(b.taxable) : 0), 0);
   const alone = people.filter((p) => p.clients.length === 1 && !twice(p.clients[0]!));
-  // the tax on them, for what a higher band adds to it: only where the report holds the investor's whole year
-  const gains = alone.flatMap((p) => { const g = gainsAfterSetOff(p.py), id = p.clients[0]!; return g !== null && g > 0 ? [{ clientId: id, fy, gain: Math.round(g * 100) / 100, tax: short.has(id) ? null : taxBySurcharge(p.py), ...(hasOpenGain(p.py) ? { open: true as const } : {}) }] : []; });
+  // the tax on them and the part of them at the slab rate, for what a higher band adds: only where the report holds the investor's whole year
+  const gains = alone.flatMap((p) => {
+    const g = gainsAfterSetOff(p.py), id = p.clients[0]!, whole = !short.has(id), open = whole ? slabRateGain(p.py) : null;
+    return g !== null && g > 0 ? [{ clientId: id, fy, gain: Math.round(g * 100) / 100, tax: whole ? taxBySurcharge(p.py) : null, ...(open !== null && open > 0 ? { open: Math.round(open * 100) / 100 } : {}) }] : [];
+  });
   const taxed = alone
     .map((p) => ({ clientId: p.clients[0]!, lt: taxedOf(p, 'long'), st: taxedOf(p, 'short') })).filter((g) => g.lt + g.st > 0);
   const out = { tax, statement: tax.statement.v, exemption, losses, lossesOut: [...lossesOut.values()], taxed, gains };

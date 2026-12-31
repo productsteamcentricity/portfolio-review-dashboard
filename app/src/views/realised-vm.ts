@@ -22,6 +22,7 @@ import { listText, totalsWarning } from './cg-slot.ts';
 import { clientOfScope, investorName, type MissedSales } from './sales-check-vm.ts';
 import type { CgYear } from './cg-year.ts';
 import { ratesOf, type ReportRates, type TaxChoice } from './tax-vm.ts';
+import { NO_MARGINAL_RELIEF } from './plan-tax-vm.ts';
 
 export const REALISED_TITLE = 'Gains already realised in the year';
 export const REALISED_SOURCE = 'From the capital gains report, in rupees: the sale amount of each row less its cost. Losses are set off, the exemption applied and the tax worked out for each investor alone.';
@@ -265,7 +266,7 @@ function linesOf(x: RealisedInput, y: ReportYear, names: ReadonlyMap<string, str
   return out;
 }
 
-function notesOf(y: ReportYear, names: ReadonlyMap<string, string>): string[] {
+function notesOf(y: ReportYear, names: ReadonlyMap<string, string>, rows: readonly RealisedRowVM[]): string[] {
   const own = y.persons.filter((p) => p.inReview);
   const many = own.length > 1;
   const of = (p: ReportYearPerson): string => (many ? `${names.get(p.key)!}: ` : '');
@@ -284,6 +285,7 @@ function notesOf(y: ReportYear, names: ReadonlyMap<string, string>): string[] {
   if (limit?.kind === 'value') out.push(`The exemption is ${rs(limit.v)} for each person in this year, applied after losses are set off. It is shared with listed shares and other units that are not in this report, which may have used part of it.`);
   const cess = cessRateFor(TAX_RULES_V1, y.fy);
   if (cess.status === 'ok') out.push(`Cess is ${Math.round(cess.rate * 1e6) / 1e4}% of the tax and the surcharge.`);
+  if (rows.some((r) => some(r.surcharge.value) !== null)) out.push(NO_MARGINAL_RELIEF); // D548: wherever a surcharge is in a figure
   return [...out, NOT_COUNTED, REALISED_LABEL];
 }
 const signed = (v: number): string => (v < 0 ? `a loss of ${rs(v)}` : rs(v));
@@ -312,6 +314,6 @@ export function buildRealisedVM(x: RealisedInput): RealisedVM {
     lines: y ? linesOf(x, y, names) : [],
     buckets: y && !y.insufficient ? own.flatMap((p) => bucketsOf(p, names.get(p.key)!)) : [],
     confirm: y && !y.insufficient ? confirmLines(y.marks) : [],
-    notes: y ? notesOf(y, names) : [REALISED_LABEL],
+    notes: y ? notesOf(y, names, all) : [REALISED_LABEL],
   };
 }

@@ -7,7 +7,10 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ### Fixed (W-319, KI-599, new dashboard; in review)
 - **A product written out is what it says:** "Portfolio Management Services", "Alternative Investment Fund" and "Specialised Investment Fund" (singular or plural, "Specialized" too) are a PMS, an AIF and
   a SIF. They were looked up among the mutual funds, so such a holding stood without its own returns, look-through and tax class. The current dashboard keeps its rule.
-- IPS Compliance, where one category target alone was changed: the foot says "the category target for large cap funds", so that no one takes it for the row "Large Cap".
+- **An AIF written out is close-ended** in the liquidity of the portfolio, as "AIF" is (W-320); it was counted as open-ended where the file gives no liquidity label.
+- **Loading a saved plan** says when a tax entry on the screen that the plan does not have stays and counts in its tax (W-320, CR-0073).
+- **Portfolio Holdings** keeps the date it is as on in its foot before the sentence on units sold earlier (W-320, CR-0072).
+- IPS Compliance, where one category target alone was changed: the foot says "the category target for large cap funds", so that no one takes it for the row "Large Cap". The longest name with a range drops the word "category" and "funds", so that no amount and no line on government paper is left out (W-320).
 
 ### Added (W-303, CR-0075, new dashboard, section 1 and the Downloads panel; in review)
 - **A fund name the app cannot match:** the import report offers the nearest name of the app's own lists beside it, at most three, with the word
@@ -309,8 +312,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   rate typed for an investor is one entry in section 6, in the harvest table and beside the realised gains.
 - **Workbook:** the sheet Tax and Transactions, and the report in the Source Register, the Read Me and the Audit Log. Without a report no figure changes, in the page, the deck or the workbook.
 - **Words put right, with and without a report:** section 7 says what each entry of the analyst serves (the slab rate and the exemption the harvest and the tax of the plan, the surcharge rate the
-  tax of the plan); What to Sell, and When says that marginal relief is not applied, wherever a surcharge is in its figures; a plan that takes gains already realised at the slab rate past
-  2 crore of income says that their surcharge can rise, without an amount; "Total Gain/Loss" reads "Unrealised Gain/Loss" on the Taxation slide and its tile in section 7; a reason why no exemption is applied is said once, with the names it holds for.
+  tax of the plan); What to Sell, and When says that marginal relief is not applied, wherever a surcharge is in its figures, and so do section 7 and the sheet Tax and Transactions; a plan whose own gains at the slab rate take
+  those already realised past 2 crore says that their surcharge can rise, without an amount; "Total Gain/Loss" reads "Unrealised Gain/Loss" on the Taxation slide and its tile in section 7; a reason why no exemption is applied is said once, with the names it holds for.
   Record: [CR-0069](docs/change-requests/CR-0069-capital-gains-report.md).
 
 ### Fixed (W-282, CR-0056, both dashboards; in review)

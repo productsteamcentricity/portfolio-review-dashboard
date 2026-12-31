@@ -21,9 +21,10 @@ import { deckInputsOf, planTaxOfState, type Store } from '../../app/src/ui/store
 import { capitalGainsOf } from '../../app/src/ui/cg-views.ts';
 import { surchargeBelowOf, withSurcharge } from '../../app/src/views/plan-tax-detail.ts';
 import { clientKeyOf, withRates } from '../../app/src/views/tax-vm.ts';
+import { withWhen } from '../../app/src/views/worksheet-vm.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
-import { tabStore } from '../helpers/tax-tab-book.ts';
-import { COSTS_MORE, FUND, ONE, sellWhole, SOLD, STAGES_BOOK, TAX, TWO } from '../helpers/plan-stages-book.ts';
+import { flow, hold, tabStore } from '../helpers/tax-tab-book.ts';
+import { COSTS_MORE, FUND, ONE, sellWhole, SLAB, SLAB_BOOK, SOLD, STAGES_BOOK, TAX, TWO } from '../helpers/plan-stages-book.ts';
 import { statementBytes, toLotSpec, type KaLot } from '../fixtures/make-cg-tax-lots.ts';
 import { lotMaker, SALE } from '../fixtures/make-cg-sales.ts';
 
@@ -107,13 +108,42 @@ describe('the capital gains report in every figure of the plan\u2019s tax', () =
     assert.ok(!text(same.stages, 'tax').includes('reach a higher surcharge band'), text(same.stages, 'tax'));
     assert.ok(text(same.deck.planTax, 'surcharge').includes('reach a higher surcharge band too: about \u20b90.48 L more tax on them, not in this figure.'), text(same.deck.planTax, 'surcharge'));
   });
-  test('"Marginal relief is not applied" stands with every surcharge and every higher band (D548); the slab-rate part past 2 crore (D549)', () => {
+  test('"Marginal relief is not applied" stands with every surcharge and every higher band (D548)', () => {
     const NONE = 'Marginal relief is not applied.', words = (): string => { const { stages } = seen(s, TWO); return stages.kind === 'stages' ? text(stages, 'tax') : ''; };
     load(s, [sold(3620000)]);
     assert.ok(words().endsWith(`none if sold on these dates. ${NONE}`) && words().split(NONE).length === 2, words());
-    // 1,86,20,000 at the slab rate: with everything sold now 2,00,20,000, the 25% band; on this year's dates 1,99,70,000, the 15% one, as alone
-    load(s, [lot(SALE.BOND, [2026, 7, 8], 1000, [2025, 6, 2], 500, 19120, { client: TWO, asset: 'Debt', category: 'Corporate Bond Funds' })]);
-    assert.ok(words().endsWith(` The gains already realised this year at the slab rate can reach a surcharge band above the 15% cap on capital gains if everything is sold now, and not if sold on these dates: what this adds to their tax is in no figure here. ${NONE}`), words());
+  });
+  test('gains at the slab rate past 2 crore: said where the plan\u2019s own slab-rate gains move them on one of the two ways, never for a gain the cap holds (D549, V-284)', () => {
+    const debt = (g: number) => lot(SALE.BOND, [2026, 7, 8], 1000, [2025, 6, 2], 100000, 100000 + g / 1000, { client: TWO, asset: 'Debt', category: 'Corporate Bond Funds' });
+    const CAN = ' The gains already realised this year at the slab rate can reach a surcharge band above the 15% cap on capital gains', NONE = 'Marginal relief is not applied.';
+    const words = (x: Store): string => { const { stages } = seen(x, TWO); return stages.kind === 'stages' ? text(stages, 'tax') : ''; };
+    // 1,86,20,000 realised at the slab rate; the plan's gains are equity alone (14,00,000 now, 13,50,000 on this year's dates): 2,00,20,000 and 1,99,70,000 in all, but
+    // 1,86,20,000 without the capped gains, both ways
+    load(s, [debt(18620000)]);
+    assert.ok(words(s) !== '' && !words(s).includes('surcharge band'), words(s));
+    // a gold fund, 3,00,000 at the slab rate now and long term from May 2027; 1,98,00,000 realised: 2,01,00,000 now, the 25% band; on the dates 1,98,00,000, as alone
+    const gold = tabStore(SLAB_BOOK);
+    sellWhole([SLAB.gold])(gold); load(gold, [debt(19800000)]);
+    assert.ok(words(gold).endsWith(`${CAN} if everything is sold now, and not if sold from 6 May 2027: what this adds to their tax is in no figure here. ${NONE}`), words(gold));
+    // a debt fund, 2,00,000 at the slab rate on every date, set for the next tax year: 2,00,50,000 now, 1,98,50,000 this year on the dates
+    const bond = tabStore(SLAB_BOOK);
+    sellWhole([SLAB.bond])(bond); load(bond, [debt(19850000)]);
+    assert.ok(!words(bond).includes('surcharge band'), 'sold now, there is one way: Cost and Tax Impact says it');
+    const row = bond.get().scenario.plan.rows[0]!;
+    bond.dispatch({ type: 'plan-row-change', id: row.id, row: withWhen(row, 'later')! });
+    assert.ok(words(bond).endsWith(`, so the two ways are not compared.${CAN} if everything is sold now, and not if sold from 1 Apr 2027: what this adds to their tax is in no figure here. ${NONE}`), words(bond));
+  });
+  test('a higher band below the cap is the same one both ways though all the gains together pass 2 crore on one of them', () => {
+    // 95,00,000 realised at the slab rate, alone in the 10% band. The plan: an equity fund, 60,00,000 long term now and 60,00,000 long term in May 2027. All the gains: 2,15,00,000 now and
+    // 1,55,00,000 on this year's dates; without the capped ones 95,00,000 both ways, so the surcharge on them is 15% both ways: nothing to weigh
+    const NAME = FUND.mid, book = { book: [hold(TWO, NAME, 'Mid Cap Fund', 'Equity', 'Mutual Funds', 200000, 8000000, 20000000), SLAB_BOOK.book[1]!],
+      flows: [flow(TWO, NAME, [2022, 2, 10], 'Purchase', 40, -4000000), flow(TWO, NAME, [2026, 5, 5], 'Purchase', 40, -4000000), SLAB_BOOK.flows[1]!] };
+    const own = tabStore(book);
+    sellWhole([NAME])(own); load(own, [lot(SALE.BOND, [2026, 7, 8], 1000, [2025, 6, 2], 500, 10000, { client: TWO, asset: 'Debt', category: 'Corporate Bond Funds' })]);
+    const { stages, deck } = seen(own, TWO);
+    assert.ok(stages.kind === 'stages' && deck.planTax?.kind === 'tax');
+    assert.ok(!text(stages, 'tax').includes('The gains already realised this year'), text(stages, 'tax'));
+    assert.ok(text(deck.planTax, 'surcharge').includes('With the plan the gains already realised reach a higher surcharge band too: the surcharge this adds to their tax is not in this figure.'), text(deck.planTax, 'surcharge'));
   });
   test('one entry for an investor\u2019s surcharge rate: typed beside the realised gains it is the plan\u2019s too, and the other way round', () => {
     load(s, [sold(200000)]);

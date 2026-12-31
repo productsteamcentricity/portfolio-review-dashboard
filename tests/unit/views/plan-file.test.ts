@@ -250,6 +250,20 @@ describe('the tax entries of section 7 go with the plan (W-319)', () => {
       slab: { 'client:cl_b_2': 10, 'client:cl_a_2': 20 }, used: { 'client:cl_a_2': 50_000, unnamed: 1 }, surcharge: { 'client:cl_b_2': 0 },
     });
   });
+  test('an entry on the screen that the saved plan does not have stays: said in the question and after the loading (V-285)', () => {
+    const STAY = 'Tax entries on the screen that the saved plan does not have stay, and count in its tax.';
+    const none = joinPlan(fileOf(TEXT), REVIEW, LIST), some = joinPlan(fileOf(text), REVIEW, LIST);
+    const on = (rows: number, tax: object) => ({ rows, profile: 'Growth', tax: { slab: {}, used: {}, ...tax } });
+    // a plan saved without a tax entry, and one typed since
+    assert.equal(planFileQuestion(none, on(1, { surcharge: { 'client:cl_a': 37 } })), `Replace the plan on the screen (1 row) with the saved one (5 rows)? ${STAY}`);
+    assert.equal(planLoadedSaid(none, on(1, { used: { unnamed: 125_000 } })).said, `The saved plan is loaded: 5 rows. ${STAY}`);
+    // it has the client's slab rate and not his surcharge rate: the entry counts, not the client
+    assert.equal(planLoadedSaid(some, on(0, { slab: { 'client:cl_a': 30 }, surcharge: { 'client:cl_a': 10 } })).said,
+      `The saved plan is loaded: 5 rows. So are the tax entries saved with it, for Sample Client Alpha, Sample Client Beta and the holdings without a client. ${STAY}`);
+    // a plan on an empty screen is loaded without a question, as before: the entry changes nothing that was there
+    assert.equal(planFileAsks(none, on(0, { surcharge: { 'client:cl_a': 37 } })), false);
+    for (const x of [planFileQuestion(none, on(1, {})), planLoadedSaid(none, on(0, {})).said, planLoadedSaid(none).said]) assert.ok(!x.includes('Tax entries'), x);
+  });
   test('a client that is gone, a rate that is none, a line that is none: named, never put on another', () => {
     const x = JSON.parse(text);
     x['tax entries'] = [{ client: 'Sample Client Gamma', 'slab rate in percent': 20 }, { client: 'Sample Client Beta', 'slab rate in percent': 130, 'surcharge rate in percent': 10 }, { client: 'Sample Client Alpha', 'exemption already used in rupees': '5' }, 7];
@@ -264,6 +278,7 @@ describe('the tax entries of section 7 go with the plan (W-319)', () => {
     assert.deepEqual([now({}), now({ slab: { 'client:cl_a': 20, 'client:cl_b': 5 } }), now({ slab: { 'client:cl_a': 30 } })].map((n) => planFileAsks(load, n)), [false, false, true]);
     assert.equal(planFileQuestion(load, now({ slab: { 'client:cl_a': 30 } })), 'Load the saved plan (5 rows)? The tax entries of Sample Client Alpha change to the saved ones.');
     assert.equal(planLoadedSaid(load).said, 'The saved plan is loaded: 5 rows. So are the tax entries saved with it, for Sample Client Alpha, Sample Client Beta and the holdings without a client.');
+    assert.ok(![planFileQuestion(load, now({})), planLoadedSaid(load, now({ slab: { 'client:cl_a': 20 } })).said].some((x) => x.includes('on the screen')), 'the saved plan has every entry of the screen');
     assert.equal(planSavedSaid('A.json', 1, { slab: {}, used: {}, report: { x: {} as never } }).said, `The plan (1 row) went to this browser's downloads as A.json. ${PF.notSaved}`);
   });
 });

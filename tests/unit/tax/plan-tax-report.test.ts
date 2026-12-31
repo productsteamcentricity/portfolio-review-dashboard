@@ -15,12 +15,12 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { realisedLift, type PlanChange, type PlanTaxClient } from '../../../app/src/engine/tax/plan-tax.ts';
-import { planTaxOfReview, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
+import { planTaxOfReview, realisedLiftOf, realisedOverCap, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
 import { planTaxDetail } from '../../../app/src/views/plan-tax-detail.ts';
 import { clientKeyOf, NO_TAX, type TaxChoice } from '../../../app/src/views/tax-vm.ts';
 import { acceptedCg } from '../../../app/src/ui/cg-state.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
-import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
+import { flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
 import { familyOf, FUND, KNOWN, ONE, PLAN_TAX_BOOK, SALES, TWO } from '../../helpers/plan-tax-book.ts';
 import { statementBytes, toLotSpec, type KaLot } from '../../fixtures/make-cg-tax-lots.ts';
 import { lotMaker, SALE } from '../../fixtures/make-cg-sales.ts';
@@ -161,19 +161,15 @@ describe('the plan\u2019s tax with the capital gains report, by hand', () => {
     assert.deepEqual(real(typed, TWO), [4500000, 0, 140400]);
     assert.ok(text(typed, 'surcharge').includes('about \u20b91.40 L more tax on them, not in this figure.'), text(typed, 'surcharge'));
   });
-  test('past 2 crore: the part at the slab rate is held by no cap, so it is said, without an amount (D549)', () => {
-    // 1,95,00,000 realised with a debt fund, alone in the 15% band; with the plan's 10,50,000 it is 2,05,50,000: the 25% band. The plan's own tax stays at the 15% cap:
-    // the exemption is whole, as nothing long term is realised: (8,75,000 x 12.5% + 10,000) x 1.15 x 1.04 = 1,42,772.50
+  test('past 2 crore: a gain of the plan that the cap holds moves no slab-rate gain to the band above it (D549, V-284)', () => {
+    // 1,95,00,000 realised with a debt fund; the plan's 10,50,000 are equity alone. The bands above 15% are read without the capped gains: 1,95,00,000 before and after. The figures
+    // are as they were: the exemption is whole, as nothing long term is realised: (8,75,000 x 12.5% + 10,000) x 1.15 x 1.04 = 1,42,772.50
     const p = planOf(), key = clientKeyOf(p.idOf(TWO)), bond = [lot(SALE.BOND, [2026, 7, 8], 1000, [2025, 6, 2], 500, 20000, { client: TWO, asset: 'Debt', category: 'Corporate Bond Funds' })];
-    const said = ` The plan can take the gains already realised at the slab rate by ${TWO} to a surcharge band above the 15% cap on capital gains: what this adds to their tax is not in this figure. Cess of 4%`;
     for (const choice of [NO_TAX, { ...NO_TAX, slab: { [key]: 30 } }]) {
       const vm = p.run(bond, choice);
-      assert.deepEqual([real(vm, TWO), of(vm, TWO).step!.bandRate, of(vm, TWO).step!.rate, v(of(vm, TWO).total)], [[19500000, 0.15, null], 0.25, 0.15, 142772.5]);
-      assert.ok(text(vm, 'surcharge').includes(said), text(vm, 'surcharge'));
+      assert.deepEqual([real(vm, TWO), of(vm, TWO).step!.bandRate, of(vm, TWO).step!.rate, v(of(vm, TWO).total), of(vm, TWO).overCap], [[19500000, 0.15, null], 0.25, 0.15, 142772.5, undefined]);
+      assert.ok(!text(vm, 'surcharge').includes('above the 15% cap'), text(vm, 'surcharge'));
     }
-    // a slab rate of nil, a rate typed for the investor, or a gain the cap holds: nothing to say; 2,10,00,000 alone are past 2 crore before the plan
-    const past = [lot(SALE.BOND, [2026, 7, 8], 1000, [2025, 6, 2], 500, 21500, { client: TWO, asset: 'Debt', category: 'Corporate Bond Funds' })];
-    for (const vm of [p.run(bond, { ...NO_TAX, slab: { [key]: 0 } }), p.run(bond, { ...NO_TAX, surcharge: { [key]: 25 } }), p.run([sold(19500000)]), p.run(past)]) assert.ok(!text(vm, 'surcharge').includes('above the 15% cap'), text(vm, 'surcharge'));
   });
   test('the step from band to band, by hand: never half a figure', () => {
     const at = (tax: { capped: number; open: number } | null, alone: number, both: number): number | null => { const x = realisedLift(tax, alone, both, 0.15, 0.04); return x === null ? null : Math.round(x * 100) / 100; };
@@ -222,6 +218,72 @@ describe('the plan\u2019s tax with the capital gains report, by hand', () => {
     // One sells the small cap fund alone: a short-term loss of 3,00,000. Realised: 2,00,000 long term, of which 75,000 is still taxed
     const vm = planOf([[FUND.small, 10000]]).run([sold(200000, { client: ONE })]);
     assert.ok(text(vm, 'outside').endsWith(`Losses of the plan that find no gain here could be set against gains already realised this year, ${REPORT}: the gains still taxed would fall by up to \u20b975,000 for ${ONE}. The tax this would save is in no figure here.`), text(vm, 'outside'));
+  });
+});
+
+/**
+ * D549 by hand (V-284, M1): the 25% and 37% bands are read on income WITHOUT the gains the 15% cap holds. One investor, no other income; each fund sold whole has a gain of
+ * 1,00,00,000: the equity one long term (12.5%, capped), the debt one at the slab rate (no cap). The slab-rate gains, realised + the plan's:
+ *   A1  equity 1,50,00,000 and debt 5,00,000 realised, equity sold:  5,00,000 both ways: no
+ *   A2  debt 1,95,00,000, equity sold:                              1,95,00,000 both ways: no
+ *   A3  debt 1,95,00,000, debt sold:                                1,95,00,000 -> 2,95,00,000: yes, 25%
+ *   A3b the same, both sold:                                        yes, 25%
+ *   A4  debt 4,50,00,000, equity sold:                              4,50,00,000, in the 25% band with or without the plan: no
+ * The tax: A1 the exemption is used: 1,00,00,000 x 12.5% x 1.15 x 1.04 = 14,95,000; A2, A3b, A4: (1,00,00,000 - 1,25,000) x 12.5% x 1.15 x 1.04 = 14,76,312.50; A3: no figure.
+ */
+describe('gains at the slab rate past 2 crore (D549)', () => {
+  const SOLO = 'Sample Investor Solo', MF = 'Mutual Funds', EQ = 'Sample Alpha Flexi Cap Fund - Regular Plan - Growth', DB = 'Sample Gamma Corporate Bond Fund - Regular Plan - Growth';
+  const own = (c: string): TabBook => ({ book: [hold(c, EQ, 'Flexi Cap Fund', 'Equity', MF, 100000, 10000000, 20000000), hold(c, DB, 'Corporate Bond Fund', 'Debt', MF, 100000, 10000000, 20000000)],
+    flows: [flow(c, EQ, [2022, 6, 15], 'Purchase', 100, -10000000), flow(c, DB, [2024, 6, 14], 'Purchase', 100, -10000000)] });
+  const debt = (g: number, client = SOLO, o: Partial<KaLot> = {}): KaLot => lot(SALE.BOND, [2026, 7, 8], 1000, [2025, 6, 2], 100000, 100000 + g / 1000, { client, asset: 'Debt', category: 'Corporate Bond Funds', ...o });
+  const equity = (g: number, short = false): KaLot => sold(g, { client: SOLO, buyNav: 100000, sellNav: 100000 + g / 1000, short });
+  const run = (lots: readonly KaLot[], sells: readonly string[], choice: (key: string) => TaxChoice = () => NO_TAX): On => { const p = planOf(sells.map((n) => [n, 10000] as const), own(SOLO)); return p.run(lots, choice(clientKeyOf(p.idOf(SOLO)))); };
+  const SAYS = 'The plan can take the gains already realised at the slab rate to a surcharge band above the 15% cap on capital gains: what this adds to their tax is';
+  const words = (vm: On): string => vm.paragraphs.find((p) => p.id === 'surcharge')?.text ?? '';
+  const seen = (vm: On): unknown[] => [words(vm).includes('above the 15% cap'), of(vm, SOLO).overCap ?? null, v(of(vm, SOLO).total)];
+  test('the five cases of the review, by hand', () => {
+    assert.deepEqual(seen(run([equity(15000000), debt(500000)], [EQ])), [false, null, 1495000], 'A1');
+    assert.deepEqual(seen(run([debt(19500000)], [EQ])), [false, null, 1476312.5], 'A2');
+    assert.deepEqual(seen(run([debt(19500000)], [DB])), [true, 0.25, null], 'A3');
+    assert.deepEqual(seen(run([debt(19500000)], [EQ, DB])), [true, 0.25, 1476312.5], 'A3b');
+    assert.deepEqual(seen(run([debt(45000000)], [EQ])), [false, null, 1476312.5], 'A4');
+  });
+  test('in words: before the cess where the plan has a tax; in a paragraph of its own where it sells slab-rate funds only', () => {
+    assert.ok(words(run([debt(19500000)], [EQ, DB])).endsWith(` cap on capital gains. ${SAYS} not in this figure. Cess of 4% is added on tax and surcharge. Marginal relief is not applied.`));
+    const only = run([debt(19500000)], [DB]).paragraphs.find((p) => p.id === 'surcharge')!;
+    assert.deepEqual([only.lead, only.text], ['Surcharge.', `${SAYS} in no figure here. Marginal relief is not applied.`]);
+    assert.equal(run([debt(5000000)], [DB]).paragraphs.some((p) => p.id === 'surcharge'), false, 'no paragraph where nothing moves');
+  });
+  test('the edges: above 2 crore, not at it; from 25% to 37%; the slab rate entered or not', () => {
+    assert.deepEqual([seen(run([debt(10000000)], [DB])).slice(0, 2), seen(run([debt(10000100)], [DB])).slice(0, 2)], [[false, null], [true, 0.25]]);
+    assert.deepEqual([seen(run([debt(45000000)], [DB])).slice(0, 2), seen(run([debt(20000100)], [DB])).slice(0, 2)], [[true, 0.37], [false, null]]);
+    assert.deepEqual(seen(run([debt(19500000)], [DB], (k) => ({ ...NO_TAX, slab: { [k]: 30 } }))).slice(0, 2), [true, 0.25]);
+  });
+  test('nothing is said where nothing is added: no slab-rate gain realised, a slab rate of nil, a surcharge rate entered', () => {
+    for (const [name, vm] of Object.entries({
+      capped: run([equity(19500000)], [DB]), nil: run([debt(19500000)], [DB], (k) => ({ ...NO_TAX, slab: { [k]: 0 } })),
+      typed: run([debt(19500000)], [DB], (k) => ({ ...NO_TAX, surcharge: { [k]: 25 } })), typedBoth: run([debt(19500000)], [EQ, DB], (k) => ({ ...NO_TAX, surcharge: { [k]: 25 } })),
+    })) assert.deepEqual(seen(vm).slice(0, 2), [false, null], name);
+  });
+  test('after set-off, and only where the amount is known whole', () => {
+    // 1,05,00,000 less a short-term loss of 10,00,000, set at 30% against the slab-rate gains first: 95,00,000 + 1,00,00,000 = 1,95,00,000: no. Without the loss 2,05,00,000: yes
+    const at30 = (k: string): TaxChoice => ({ ...NO_TAX, slab: { [k]: 30 } });
+    assert.deepEqual([seen(run([debt(10500000), equity(-1000000, true)], [DB], at30))[0], seen(run([debt(10500000)], [DB], at30))[0]], [false, true]);
+    // the slab rate not entered: the loss can meet no other gain, so the same amounts are known
+    assert.deepEqual([seen(run([debt(10500000), equity(-1000000, true)], [DB]))[0], seen(run([debt(19500000), equity(-1000000, true)], [DB]))[0]], [false, true]);
+    // beside a long-term gain of 20,00,000 it can meet either, by the rate that is not known: nothing is guessed. With 30% entered it meets the slab-rate gains: 1,85,00,000 + 1,00,00,000
+    const three = [debt(19500000), equity(2000000), equity(-1000000, true)];
+    assert.deepEqual([seen(run(three, [DB]))[0], seen(run(three, [DB], at30))[0]], [false, true]);
+  });
+  test('a family: the investor whose every sale is at the slab rate is named beside the other one\u2019s tax', () => {
+    const OTHER = 'Sample Investor Duo', a = own(SOLO), b = own(OTHER);
+    const book: TabBook = { book: [a.book[1]!, b.book[0]!], flows: [a.flows[1]!, b.flows[0]!] };
+    const vm = planOf([[EQ, 10000], [DB, 10000]], book).run([debt(19500000)]);
+    assert.ok(words(vm).includes(` The plan can take the gains already realised at the slab rate by ${SOLO} to a surcharge band above the 15% cap on capital gains: what this adds to their tax is not in this figure. Cess of 4%`), words(vm));
+  });
+  test('said once: where the sentence on a higher band stands already, this one does not', () => {
+    const c = (rate: number) => ({ overCap: 0.25, step: { income: 0, bandRate: 0.25, rate: 0.15, cap: 0.15, cessRate: 0.04, entered: null, realised: { gain: 1, rate, lift: null } } });
+    assert.deepEqual([realisedOverCap(c(0.1)), realisedLiftOf(c(0.1)), realisedOverCap(c(0.15)), realisedLiftOf(c(0.15))], [false, null, true, undefined]);
   });
 });
 

@@ -125,11 +125,24 @@ export function taxBySurcharge(py: Pick<RollupPersonYear, 'buckets' | 'estimate'
   return out;
 }
 
-/** Whether a part of the person's gains of the year is taxed at the slab rate, or may be (the rate is not entered): the part no cap on the
- * surcharge holds, so that a band above the cap can reach it (D549). */
-export function hasOpenGain(py: Pick<RollupPersonYear, 'buckets' | 'fy'>, table: TaxRuleTable = TAX_RULES_V1): boolean {
-  return py.buckets.some((b) => surchargeCapFor(table, py.fy, (b.surchargeCategory ?? 'slab') as SurchargeCategory).status === 'not-capped'
-    && (b.tax === null ? b.gain.kind !== 'value' || b.gain.v > (b.loss ?? 0) : b.tax > 0));
+/** A person's gains of the year at the slab rate, rupees, after set-off: those no cap on the surcharge holds, and the only ones the bands above
+ * the cap are read at (rules.ts SURCHARGE_BANDS; D549). 0 where the tax on them is nil (a slab rate of 0 entered: no band adds to it). Null
+ * where they are not known WHOLE: a question about repeated rows, a row the tax leaves out, a loss that can meet other gains too and waits for the slab rate. */
+export function slabRateGain(py: Pick<RollupPersonYear, 'buckets' | 'fy' | 'insufficientEvidence' | 'coverage'>, table: TaxRuleTable = TAX_RULES_V1): number | null {
+  if (py.insufficientEvidence || py.coverage.lotsNotComputed > 0) return null;
+  const capOf = (b: RollupPersonYear['buckets'][number]) => surchargeCapFor(table, py.fy, (b.surchargeCategory ?? 'slab') as SurchargeCategory).status;
+  const gaining = py.buckets.filter((b) => b.gain.kind !== 'value' || b.gain.v > 0);
+  // every gain of the year is at the slab rate: a loss can meet no other, so what it leaves is known without the rate
+  if (gaining.length > 0 && gaining.every((b) => capOf(b) === 'not-capped' && b.tax === null && b.term === 'short')) return gainsAfterSetOff(py);
+  let sum = 0, taxed = false;
+  for (const b of py.buckets) {
+    const cap = capOf(b);
+    if (cap === 'capped') continue;
+    if (cap !== 'not-capped' || b.taxable.kind !== 'value' || b.taxable.coverage !== undefined) return null;
+    sum += b.taxable.v;
+    taxed ||= b.tax === null || b.tax > 0;
+  }
+  return taxed ? sum : 0;
 }
 
 /** The review's investors behind each tax person of the report, over all its rows (as the roll-up joins them, by PAN). */

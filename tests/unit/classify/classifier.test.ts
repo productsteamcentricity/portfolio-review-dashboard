@@ -152,7 +152,7 @@ describe('classifier known answers and parity (E-15 to E-18)', () => {
   });
 
   test('the legacy liquidity rule, as data, agrees with liquidity.ts for every non-undecided product', () => {
-    const probes: [string, string][] = [['AIF', ''], ['Unlisted Shares', ''], ['Pre IPO', ''], ['Mutual Funds', 'Interval Fund'], ['Mutual Funds', 'FMP'], ['Mutual Funds', 'Retirement Plan'], ['Mutual Funds', 'ELSS'], ['PMS', ''], [' ', null as unknown as string]];
+    const probes: [string, string][] = [['AIF', ''], ['Alternative Investment Fund', ''], ['Alternative Investments', ''], ['Unlisted Shares', ''], ['Pre IPO', ''], ['Mutual Funds', 'Interval Fund'], ['Mutual Funds', 'FMP'], ['Mutual Funds', 'Retirement Plan'], ['Mutual Funds', 'ELSS'], ['PMS', ''], [' ', null as unknown as string]];
     for (const [p, k] of probes) assert.equal(readLiquidity(p, k).label, liquidityClass(p, k), `${p}/${k}`);
   });
 });
@@ -168,6 +168,13 @@ describe('direct equity (E-16, N-4, ISIN first)', () => {
     }
     assert.equal(legacyDirectEquity('SIP'), true, 'the live bug the ledger entry PL-1 records');
     assert.equal(readDirectEquity('Stock SIP').directEquity, false);
+  });
+  test('a fund kind written out is no share, as its short word is none (KI-599)', () => {
+    for (const p of ['PMS - Equity Shares', 'Portfolio Management Services - Equity Shares', 'Portfolio Management Service - Direct Equity', 'Alternative Investment Fund - Unlisted Shares']) {
+      assert.deepEqual(readDirectEquity(p), { directEquity: false, how: 'no' }, p);
+      assert.equal(readDirectEquity(p, 'INE009A01021').directEquity, false, `${p} with a share ISIN`);
+    }
+    for (const p of ['Equity Shares', 'Direct Equity', 'Investment Management Services - Equity Shares']) assert.equal(readDirectEquity(p).directEquity, true, p);
   });
   test('an ETF word of any form is not a share, even with a share ISIN', () => {
     assert.equal(readDirectEquity('ETFs', 'INE009A01021').directEquity, false);

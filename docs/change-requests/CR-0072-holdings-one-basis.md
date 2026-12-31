@@ -122,4 +122,4 @@ No other number moves: no value, gain, allocation, XIRR, total or gap. The words
   service and an AIF of one name stay two; a share held under two product labels is one. A line of two plans prints the scheme's name.
 - **The totals are those of [CR-0085](CR-0085-weighted-base-xirr.md):** the average of an asset class, a product or the Grand Total counts the file's rows, whatever the order they stand in.
 - **The foot of Portfolio Holdings** holds both sentences, on units sold and on (w). Where the two lines are full, the notes are said in fewer words first; the sentence on units sold is left
-  out only where no shorter form makes room, and a dagger always has its sentence.
+  out only where no shorter form makes room, and a dagger always has its sentence. The date the portfolio is as on goes last of all: the sentence on units sold is left out before it (V-284, W-320).

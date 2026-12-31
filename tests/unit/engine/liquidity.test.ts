@@ -77,6 +77,27 @@ describe('liquidityClass, the legacy rule ported as it is', () => {
   });
 });
 
+describe('an AIF written out is an AIF (KI-599): the one deliberate difference from the legacy rule', () => {
+  const LONG = ['Alternative Investment Fund', 'Alternative Investment Funds', 'ALTERNATIVE INVESTMENT FUND', 'Alternative-Investment Funds - Category III'];
+  test('written out, singular or plural, it is Close Ended as the short word is; the legacy function calls it Open Ended', () => {
+    const legacy = legacyLiquidityClass();
+    for (const p of LONG) assert.deepEqual([liquidityClass(p, 'Category II'), liquidityClass('AIF', 'Category II'), legacy(p, 'Category II')], ['Close Ended', 'Close Ended', 'Open Ended'], p);
+  });
+  test('words that only resemble it, and the other kinds written out, keep the legacy answer', () => {
+    const legacy = legacyLiquidityClass();
+    for (const p of ['Alternative Investments', 'Alternative Funds', 'Investment Fund', 'Portfolio Management Services', 'Specialised Investment Fund']) assert.deepEqual([liquidityClass(p, null), legacy(p, '')], ['Open Ended', 'Open Ended'], p);
+  });
+  test('the shares of a book: 33 of 173.9 written out is 18.98 % close ended, as with the short word; a label of the file still wins', () => {
+    const [a, b] = holdingsOf('syn-standard') as [Holding, Holding];
+    const share = (product: string, liquidity: string | null = null): unknown => {
+      const hs = [{ ...a, liquidity: null, cmv: { ...a.cmv, v: 1.409 } as Holding['cmv'] }, { ...b, product, liquidity, cmv: { ...b.cmv, v: 0.33 } as Holding['cmv'] }];
+      return computeLiquidity(hs, computeTotals(hs)).lines.map((l) => [l.label, Math.round(v(l.pct)! * 100) / 100]);
+    };
+    for (const p of ['AIF', ...LONG]) assert.deepEqual(share(p), [['Open Ended', 81.02], ['Close Ended', 18.98]], p);
+    assert.deepEqual(share(LONG[0]!, 'Quarterly'), [['Open Ended', 81.02], ['Quarterly', 18.98]]);
+  });
+});
+
 describe('computeLiquidity', () => {
   test('syn-standard: the rule, Open Ended 100 %', () => {
     const l = liqOf('syn-standard');
