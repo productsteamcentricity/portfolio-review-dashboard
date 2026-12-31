@@ -358,6 +358,7 @@ const NOT_ON_A_SLIDE: Readonly<Record<string, string>> = {
   "aggregate/amc.ts: sum of the market values of the scope's holdings outside the mutual-fund book": 'provenance method',
   'aggregate/amc.ts: one fund house the scope has': 'provenance method',
   "aggregate/amc.ts: market value of the scope's mutual-fund book (the funds with no house given in the book and in no house), not of its total value": 'provenance method',
+  'ips-arbitrage.ts: of the scope': 'the words looked for, to print "of the portfolio" in their place (CR-0076)',
   'lookthrough/block.ts: a holding of the scope has no look-through record': 'a thrown program fault, never printed',
   'lookthrough/equity.ts: ${lines.length} ${label} the scope has (fewer than ${n})': 'provenance method',
   'lookthrough/equity.ts: engine: the ${lines.length < n && lines.length > 0 ? `${lines.length} ${label} the scope has (fewer than ${n})` : `${n} largest ${label}`} together, ': 'provenance method',

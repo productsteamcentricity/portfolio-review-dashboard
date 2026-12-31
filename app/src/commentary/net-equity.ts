@@ -117,8 +117,10 @@ export const beforeHedges = (h: Hedge | null | undefined, pct: number): boolean 
  * parts is none of them, since its shares are cash. */
 export function splitHybrids(f: Pick<InsightFinding, 'figures' | 'subjects'>, facts: PortfolioFacts): { n: number; cr: number } {
   const x = f.figures as unknown as E1Figures, all = x.noSplitCr > 0 ? { n: x.hybrids - x.noSplit.length, cr: x.hybridCr - x.noSplitCr } : { n: x.hybrids, cr: x.hybridCr };
-  const cash = expLines(facts).filter((l) => f.subjects.includes(l.key) && (facts as PortfolioFacts & OnShares).asCash?.includes(l.key));
-  return cash.length === 0 ? all : { n: all.n - cash.length, cr: all.cr - cash.reduce((t, l) => t + l.valueCr, 0) };
+  const arbitrage = (facts as PortfolioFacts & OnShares).asCash;
+  if (!arbitrage) return all;
+  const cash = expLines(facts).filter((l) => f.subjects.includes(l.key) && arbitrage.includes(l.key));
+  return { n: all.n - cash.length, cr: all.cr - cash.reduce((t, l) => t + l.valueCr, 0) };
 }
 /** D435: a slide that prints a share counting the hybrid funds says which of them it leaves out. `net`: it prints CIO-E1's share, which
  * leaves out every one with no split; `ranges`: a share set against the profile, which counts a fund labelled Equity whole (an arbitrage
