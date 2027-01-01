@@ -84,7 +84,7 @@ for (const c of book.cases) {
 const nN = m.clients.find((x) => x.name === 'Sample Case Ninety').covNote;
 ok(nN === '* XIRR and BMXIRR of the holdings with transactions only: Equity on 93% of its value; Equity / Mutual Funds on 93% of its value; Grand Total on 93% of its value.', '93%: the note states the share (' + nN + ')');
 const nE = m.clients.find((x) => x.name === 'Sample Case Eighty').covNote;
-const W = '* Total rows: averages weighted by market value, from the XIRR of each holding: its transactions\' where the report has them, else the base file\'s XIRR; a holding whose transactions give none is left out; BMXIRR the same way. Not calculated from transactions for Equity, Equity / Mutual Funds, Grand Total: its holdings with transactions hold ';
+const W = '* Equity, Equity / Mutual Funds, Grand Total: averages weighted by market value, from the XIRR of each holding: its transactions\' where the report has them, else the base file\'s XIRR; a holding whose transactions give none is left out; BMXIRR the same way. Not calculated from transactions for Equity, Equity / Mutual Funds, Grand Total: its holdings with transactions hold ';
 ok(nE === W + '85% of its value, under 90%.', '85%: an average, and why (' + nE + ')');
 const nR = m.clients.find((x) => x.name === 'Sample Case No Rate').covNote;
 ok(/^XIRR\/BMXIRR not available for .*give no rate of return.*, and no holding on it with a market value above zero has an XIRR or a BMXIRR\.$/.test(nR || ''), 'flows of one sign: no holding has a figure, so no total has one, the reason (' + nR + ')');
