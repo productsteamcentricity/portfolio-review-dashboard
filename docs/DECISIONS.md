@@ -1244,3 +1244,6 @@ fix batch 5.
 - What cannot be judged is on the screen and on the sheet, once; the deck claims nothing of it. A missing risk profile alone shows nothing.
 - The block of the workbook is on "Portfolio Rebalancing", with the plan.
 - Built by W-329; for the owner to overturn.
+- Added 1 Jan 2027 (W-332, reviews V-292 F2 and V-292c): a range that the plan crosses from one side to the other (below its lowest limit today, above its highest after the plan, or the other
+  way) is listed whatever the two distances, and is said in those words, not as a breach taken further out. The result of an exposure taken outside reads "Taken outside by the plan".
+  Inside or outside is judged by the function the count uses (`ipsDeviation`). For the owner to overturn.

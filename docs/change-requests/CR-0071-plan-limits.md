@@ -53,6 +53,10 @@ no verdict of its own. A limit the plan mends (outside today, inside after it) i
 A row on "the largest" (company, sector, issuer) names the largest after the plan, with that subject's own share today; where today's largest is
 another one, the entry carries it too.
 
+**Added 1 Jan 2027 (W-332, review V-292 F2).** A range (a lowest and a highest limit) that the plan crosses from one side to the other, for the same class or name, is listed whatever the count's
+verdict: the count, which compares the two distances beyond the range, gives it `worse` or `left` and is unchanged. The one list (section 7) calls it `crossed`: "Below its lowest limit today,
+above its highest after the plan", or the other way round. The sentence counts such exposures apart ("from one side of its range to the other") and says the same words beside the figures.
+
 ## 4. Four rules at the edges
 
 1. **Money waiting in a liquid fund.** With a profile the Single Scheme row counts every scheme, a liquid fund too, so a plan that parks more than the
@@ -113,6 +117,9 @@ same object to the screen, the deck and the workbook.
   counts the rest. It takes no slide more: on Rebalance and Why the type goes down to 9 pt where it must, on the analytics page an earlier paragraph gives way.
 - **The workbook:** the same lines as a block at the foot of the sheet "Portfolio Rebalancing", where the plan, its units and its notes are (the first step had named the sheet
   "Rebalancing Analytics").
+
+**Added 1 Jan 2027 (W-332).** The table and the block hold the crossed ranges too, after what the plan takes outside and before the rest; with one on the panel, the help line adds that such a
+range is listed however far out. The result of an exposure taken outside reads "Taken outside by the plan" (review V-292c). Which side of a limit a share is on is judged by `ipsDeviation`, as the count judges it.
 
 A plan that breaks nothing adds nothing to any of the three. A breach the plan leaves as it is, or reduces, is not listed: the review says it already. A missing risk profile
 alone is no news; it is said beside a broken limit. The ranges of Equity and Debt count a hybrid fund by its parts, which the allocation tables do not: where one is held

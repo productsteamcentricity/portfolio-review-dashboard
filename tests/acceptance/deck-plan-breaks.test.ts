@@ -36,6 +36,9 @@ const fourFunds = (): DeckBook => { const b = fifthInArbitrage(), rows = b.book.
 const HEALTH = 'ICICI Pru Healthcare Fund-(G)';
 const bankHeavy = (): DeckBook => { const b = fourFunds(), at = (n: string) => b.book.find((r) => r.name === n)!, crore = (r: DeckBook['book'][number], cr: number, name = r.name, cat = r.cat) => ({ ...r, name, cat, amc: name.split(' ')[0]!, mv: cr * 1e7, invested: cr * 0.8e7 });
   return { ...b, title: 'a bank fund of a fifth', holdings: 5, book: [crore(at(LARGE), 2, BANKS, 'Sectoral / Thematic'), crore(at(LARGE), 1.5), crore({ ...at(MID), folio: 'SA-901' }, 1.5), crore(at(BONDS), 2.5), crore(at(LIQUID), 2.5)] }; };
+/** Bonds and liquid fund 70% of 10.00 Crore (65% for `over`): the plan puts the bonds into the Large Cap fund, and each range of Equity and Debt is crossed whole. */
+const across = (equity: number): DeckBook => { const b = fourFunds(), at = (n: string, cr: number) => { const r = b.book.find((q) => q.name === n)!; return { ...r, mv: cr * 1e7, invested: cr * 0.8e7 }; };
+  return { ...b, title: `equity of ${equity}%`, holdings: 3, book: [at(LARGE, equity / 10), at(BONDS, 3.5), at(LIQUID, 6.5 - equity / 10)] }; };
 const F = fiveMidCapBook(), G = growthBook(), S = switchBook(), AXIS = held(F, /^Axis Large Cap/), SOLD = [/^Sundaram Mid/, /^Canara Rob Mid/, /^Tata Mid/].map((re) => held(F, re));
 const plans: Readonly<Record<string, [DeckBook, (s: Store) => void]>> = {
   house: [F, (s) => { for (const n of SOLD) exchange(n, AXIS)(s); }],
@@ -45,6 +48,8 @@ const plans: Readonly<Record<string, [DeckBook, (s: Store) => void]>> = {
   shares: [fourFunds(), exchange(BONDS, LARGE)],
   out: [fourFunds(), exitWhole(BONDS)],
   health: [bankHeavy(), exchange(BANKS, HEALTH)],
+  across: [across(30), exchange(BONDS, LARGE)],
+  over: [across(35), exchange(BONDS, LARGE)],
   typed: [F, exchange(held(F, /^SBI Midcap/), 'Made Up Fund', true)],
   // three that break nothing
   quietFive: [F, move(held(F, /^SBI Midcap/), 2000, [[held(F, /^DSP Large/), 10000]])],
@@ -100,7 +105,7 @@ describe('CR-0071: what this plan breaks, one reading for the screen, the slides
     assert.ok(t0.get('Bank')! > 35 && t0.get('Healthcare')! < 35 && t1.get('Healthcare')! > 35);
     assert.match(await said('health'), /^The plan takes \w+ exposures outside their limits: /);
     assert.ok((await said('health')).includes(`the sector Healthcare goes from ${pct2(t0.get('Healthcare')!)} to ${pct2(t1.get('Healthcare')!)} of the equity (limit 35%; the largest today, Bank, is at ${pct2(t0.get('Bank')!)})`), await said('health'));
-    assert.equal(line(h, 'One sector', 'Healthcare').result, 'Broken by the plan');
+    assert.equal(line(h, 'One sector', 'Healthcare').result, 'Taken outside by the plan');
     // money taken out: a share after the plan is one of what stays invested
     assert.match(await said('out'), / of what stays invested \(/);
   });
@@ -113,7 +118,7 @@ describe('CR-0071: each kind of limit after the plan, by hand from the fund reco
   test('a class, a fund house and a scheme: 2.00 Crore of bonds into the Large Cap fund of 2.50, in a portfolio of 7.00', async () => {
     const x = breaksIn(await deck('shares'));
     for (const [l, now, then, limit, result] of [
-      [line(x, 'Asset class', 'Equity'), 400 / 7, 600 / 7, 'Range 40% to 60%', 'Broken by the plan'], [line(x, 'Asset class', 'Debt'), 300 / 7, 100 / 7, 'Range 40% to 60%', 'Broken by the plan'],
+      [line(x, 'Asset class', 'Equity'), 400 / 7, 600 / 7, 'Range 40% to 60%', 'Taken outside by the plan'], [line(x, 'Asset class', 'Debt'), 300 / 7, 100 / 7, 'Range 40% to 60%', 'Taken outside by the plan'],
       [line(x, 'One fund house', 'SBI'), 250 / 7, 450 / 7, 'Limit 20%', 'Already broken, further out'], [line(x, 'One scheme', 'SBI Large Cap'), 250 / 7, 450 / 7, 'Limit 10%', 'Already broken, further out'],
     ] as const) { near(l.now, now, l.what); near(l.then, then, l.what); assert.deepEqual([l.limit, l.result], [limit, result], l.what); }
   });
@@ -125,7 +130,7 @@ describe('CR-0071: each kind of limit after the plan, by hand from the fund reco
     const safe = (r: (typeof debt)[string]): number => ['AAA', 'AAA(SO)', 'A1+', 'Cash & Equivalent'].reduce((t, k) => t + (r.rating[k] ?? 0), 0);
     const issuer = line(x, 'One debt issuer', 'Government of India');
     near(issuer.now, mix(BONDS, goi), 'the issuer today'); near(issuer.then, mix(GILT, goi), 'the issuer after');
-    assert.deepEqual([pct2(issuer.then), issuer.limit, issuer.result], ['65.92%', 'Limit 15%', 'Broken by the plan']);
+    assert.deepEqual([pct2(issuer.then), issuer.limit, issuer.result], ['65.92%', 'Limit 15%', 'Taken outside by the plan']);
     const s = line(x, 'Credit quality', 'Sovereign debt'), a = line(x, 'Credit quality', 'AAA debt and cash');
     near(s.now, mix(BONDS, sov), 'sovereign today'); near(s.then, mix(GILT, sov), 'sovereign after');
     near(a.now, mix(BONDS, safe), 'AAA today'); near(a.then, mix(GILT, safe), 'AAA after');
@@ -139,7 +144,7 @@ describe('CR-0071: each kind of limit after the plan, by hand from the fund reco
     for (const [l, a, b] of [[company, now.companies.get('ICICI Bank Ltd.')!, then.companies.get('ICICI Bank Ltd.')!], [sector, now.sectors.get('Bank')!, then.sectors.get('Bank')!]] as const) {
       // the vendor's size weights of a fund add to 100.0001, its sectors to 100: the two bases differ in the sixth figure
       near(l.now, a, `${l.what} today`, 1e-4); near(l.then, b, `${l.what} after`, 1e-4);
-      assert.match(l.what, /, share of the shares held$/); assert.equal(l.result, 'Broken by the plan');
+      assert.match(l.what, /, share of the shares held$/); assert.equal(l.result, 'Taken outside by the plan');
     }
     // the pair: the smaller weight of every company the two funds both hold
     const of = (n: string) => new Map(equity[n]!.stocks.map(([c, w]) => [c, w] as const)), common = (a: string, b: string): number => { const q = of(b); return [...of(a)].reduce((t, [c, w]) => t + (/^(?:others?|cash|treps|net\b)/i.test(c) ? 0 : Math.min(w, q.get(c) ?? 0)), 0); };
@@ -148,6 +153,27 @@ describe('CR-0071: each kind of limit after the plan, by hand from the fund reco
     assert.deepEqual([pair.now, pair.limit, pair.beside], [null, 'None', `closest pair today: SBI Large Cap and HDFC Mid Cap, ${pct2(common(LARGE, MID))}`]);
     // the arbitrage funds are in no pair, and they are not said to lack a company list
     assert.equal(x!.open, null);
+  });
+});
+
+describe('CR-0071: a range the plan crosses from one side to the other (review V-292, F2)', () => {
+  // by hand: 3.00 (or 3.50) Crore of shares in 10.00, and 3.50 of bonds moved into a share fund
+  for (const [k, today] of [['across', 30], ['over', 35]] as const) test(`${k}: equity from ${today}% to ${today + 35}% of the portfolio is listed as crossed, in the three readers`, async () => {
+    const d = await deck(k), x = breaksIn(d)!, eq = line(x, 'Asset class', 'Equity'), debt = line(x, 'Asset class', 'Debt');
+    for (const [l, now, then, result] of [[eq, today, today + 35, 'Below its lowest limit today, above its highest after the plan'], [debt, 100 - today, 65 - today, 'Above its highest limit today, below its lowest after the plan']] as const) {
+      near(l.now, now, l.what); near(l.then, then, l.what);
+      assert.deepEqual([l.status, l.limit, l.result], ['crossed', 'Range 40% to 60%', result], l.what);
+    }
+    const said = `${x.said!.lead} ${x.said!.text}`;
+    assert.match(said, /^The plan takes (?:.* and )?two (?:exposures )?from one side of their range to the other(?: and .*)?: /, said);
+    assert.ok(said.includes(`Equity goes from ${pct2(today)} to ${pct2(today + 35)} of the portfolio (range 40% to 60%; below its lowest limit today, above its highest after the plan)`), said);
+    assert.ok(said.includes(`Debt goes from ${pct2(100 - today)} to ${pct2(65 - today)} of the portfolio (range 40% to 60%; above its highest limit today, below its lowest after the plan)`), said);
+    assert.doesNotMatch(said, /(?:Equity|Debt)[^)]*already/);
+    const screen = flat((await panel(x)).text), sheet = sheetOf(d);
+    assert.ok(screen.includes(`${PLAN_BREAKS.help} ${PLAN_BREAKS.helpCrossed}`), screen);
+    for (const id of ['C-55', C54_POST_ID]) slidesOf(d, id).forEach((s) => assert.deepEqual(layoutFindings(s, id), [], id));
+    for (const l of [eq, debt]) { assert.ok(screen.includes(l.result), screen); assert.ok(sheet.some((r) => r[1] === l.what && r[5] === l.result)); }
+    for (const id of ['C-55', C54_POST_ID]) assert.equal(flat(words(d, id)).split(flat(said)).length, 2, `${id}: ${words(d, id)}`);
   });
 });
 
@@ -194,12 +220,16 @@ describe('CR-0071: a plan that breaks nothing, and what cannot be judged', () =>
     const sector: PlanLimit = { kind: 'sector', status: 'worse', key: 'snSector', subject: 'Power', band: '0-35%', min: 0, max: 35, now: 12.5, after: 41.25, was: { subject: 'Bank', pct: 36.5 } };
     assert.equal(`${of(sector).said!.lead} ${of(sector).said!.text}`, 'The plan takes one exposure outside its limit: the sector Power goes from 12.50% to 41.25% of the equity (limit 35%; the largest today, Bank, is at 36.50%).');
     assert.equal(of(sector).lines[0]!.beside, 'largest today: Bank, 36.50%');
-    assert.equal(of(sector).lines[0]!.result, 'Broken by the plan', 'Power itself is inside the limit today (V-292b, F1b)');
+    assert.equal(of(sector).lines[0]!.result, 'Taken outside by the plan', 'Power itself is inside the limit today (V-292b, F1b)');
     assert.equal(of({ ...sector, now: null }).said!.lead, 'The plan takes one exposure outside its limit:', 'not held today');
     const own = of({ ...sector, now: 35.9 }, { ...sector, kind: 'company', key: 'snStock', subject: 'HDFC Bank', max: 10, band: '0-10%', now: 4, after: 15, was: { subject: 'ICICI Bank', pct: 11 } });
-    assert.deepEqual(own.lines.map((l) => [l.key, l.result]), [['snStock', 'Broken by the plan'], ['snSector', 'Already broken, further out']]);
+    assert.deepEqual(own.lines.map((l) => [l.key, l.result]), [['snStock', 'Taken outside by the plan'], ['snSector', 'Already broken, further out']]);
     assert.equal(own.said!.lead, 'The plan takes one exposure outside its limit and one already outside still further out:');
     assert.equal(of({ ...sector, now: 36.5, was: undefined } as PlanLimit).said!.lead, 'The plan takes one exposure already outside its limit today still further out:');
+    // inside or outside is judged at four decimals of a point, as the count judges it (engine/ips.ts ipsDeviation; review V-292c)
+    assert.equal(of({ ...sector, now: 35.00000001 }).lines[0]!.status, 'breaks', 'on the limit today');
+    assert.equal(of({ ...sector, now: 35.0001 }).lines[0]!.status, 'worse', 'above it today');
+    assert.equal(of({ ...sector, now: 35.9, was: { subject: 'Bank', pct: 35.00000001 } }).said!.text.includes('the largest today'), false);
     const pair: PlanLimit = { kind: 'pair', status: 'closer', key: 'pair', subject: 'Fund A and Fund D', funds: ['Fund A', 'Fund D'], band: null, min: null, max: null, now: null, after: 60 };
     assert.match(of(pair).said!.text, /60\.00% of their weight in common, and no two funds are compared today\.$/);
     const cls: PlanLimit = { kind: 'class', status: 'breaks', key: 'effEq', subject: 'Equity', band: '40-60%', min: 40, max: 60, now: 55, after: 66 };
