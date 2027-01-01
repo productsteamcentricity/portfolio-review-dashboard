@@ -3262,11 +3262,11 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if(s.f==null&&s.b==null) s.why=s.bwhy=none(s.why,"an XIRR or a BMXIRR"); else if(s.f==null) s.why=none(s.why,"an XIRR"); else if(s.b==null) s.bwhy=none(s.bwhy,"a BMXIRR");
       return s;
     }
-    /* CR-0086: the notes of rows of several holdings. L: {lab: the row's name, s: its totalXirr}; what: the averaged rows in words; on: the client is in
-       the report. The rows shown on part of their value, with the share (CR-0028); the averages, why each is one, and the share it stands on where that
+    /* CR-0086: the notes of rows of several holdings. L: {lab: the row's name, s: its totalXirr}; what: the averaged rows in words, where all are; on: the client is in
+       the report, where some rows are averages and others are not, so the note names them. The rows shown on part of their value, with the share (CR-0028); the averages, why each is one, and the share it stands on where that
        is not the whole (CR-0085); the rows with no figure, with the reason. */
     function totalNotes(L,what,on){
-      var sv=[], n=0, aS=[], W={}, WO=[], N={}, NO=[], X={}, XO=[], B={}, BO=[], out=[];
+      var who=[], sv=[], n=0, aS=[], W={}, WO=[], N={}, NO=[], X={}, XO=[], B={}, BO=[], out=[];
       var add=function(o,O,k,lab){ if(!o[k]){ o[k]=[]; O.push(k); } o[k].push(lab); };
       var pct=function(c){ return c<0.01?"under 1%":Math.min(99,Math.floor(c*100+1e-9))+"%"; };
       L.forEach(function(l){ var lab=l.lab, s=l.s; if(s.one) return;
@@ -3274,12 +3274,12 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         var xp=(s.f!=null&&!s.xavg&&s.cov!=null&&s.cov<1)?sleevePct(s.cov,true):null, bp=(s.b!=null&&!s.bavg&&s.bc!=null&&s.bc<1)?sleevePct(s.bc,true):null;
         if(xp!=null) sv.push(lab+(s.bavg?" XIRR":"")+" on "+xp+" of its value"+((bp!=null&&bp!==xp)?(" (BMXIRR on "+bp+")"):""));
         else if(bp!=null) sv.push(lab+" BMXIRR on "+bp+" of its value");
-        if(s.xavg||s.bavg){ n++; var ax=(s.xavg&&s.cov<1)?pct(s.cov):null, ab=(s.bavg&&s.bc<1)?pct(s.bc):null;
+        if(s.xavg||s.bavg){ n++; var w1=lab+((s.xavg||s.f==null)&&(s.bavg||s.b==null)?"":s.xavg?" (XIRR only)":" (BMXIRR only)"); who.push(w1); var ax=(s.xavg&&s.cov<1)?pct(s.cov):null, ab=(s.bavg&&s.bc<1)?pct(s.bc):null;
           if(ax!=null) aS.push(lab+" on "+ax+((s.bavg&&ab!==ax)?" (BMXIRR on "+(ab||"100%")+")":"")); else if(ab!=null) aS.push(lab+" BMXIRR on "+ab);
-          if(s.awhy) add(W,WO,s.awhy,lab+((s.xavg||s.f==null)&&(s.bavg||s.b==null)?"":s.xavg?" (XIRR only)":" (BMXIRR only)")); }
+          if(s.awhy) add(W,WO,s.awhy,w1); }
         if(s.f==null&&s.b!=null) add(X,XO,s.why,lab); else if(s.f==null) add(N,NO,s.why,lab); else if(s.b==null) add(B,BO,s.bwhy,lab); });
       if(sv.length) out.push("* XIRR and BMXIRR of the holdings with transactions only: "+sv.join("; ")+".");
-      if(n) out.push("* "+what+": "+(on?"averages weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way."+
+      if(n) out.push("* "+(on?who.join(", "):what)+": "+(on?"averages weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way."+
         (WO.length?" Not calculated from transactions for "+WO.map(function(w){ return W[w].join(", ")+": "+w; }).join("; ")+".":""):"XIRR and BMXIRR are averages of the base file's figures, weighted by market value."));
       if(aS.length) out.push("* An average counts only what has a figure: "+aS.join("; ")+" of its value.");
       NO.forEach(function(w){ out.push("XIRR/BMXIRR not available for "+N[w].join(", ")+": "+w+"."); });

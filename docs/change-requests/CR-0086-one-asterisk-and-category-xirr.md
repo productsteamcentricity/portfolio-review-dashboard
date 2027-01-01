@@ -12,7 +12,8 @@
 
 1. The only mark that points to a note is `*`. It stands once, straight after the figure or the name: never `**`, never with a letter or a number.
 2. Each note is a plain sentence that opens with `* ` and says in words which rows, funds or columns it is about ("* Total rows: ...", "* From the IRR
-   file's transactions for this client: every holding but ..."). Where one table has two kinds of notes on names, the notes name the rows.
+   file's transactions for this client: every holding but ..."). Where one table has two kinds of notes on names, the notes name the rows. With a cash flow
+   report some total rows can be averages and others pooled, so the note on averages names its rows on both dashboards (review V-288).
 3. A figure that had a note keeps `*` and its sentence; one that had none gets none. "NA" and "-" stay.
 4. In the workbook the Marker column of a client's sheet is "Note", with the words themselves; a value that is not read says "Not read", with the
    reason in its own row.
@@ -42,7 +43,7 @@ the client's table).
 
 ## C. The current page (W-324)
 
-`tools/patches/2026-12-31-w324-one-asterisk.js`, anchored edits of `index.html`. MD5 CD6D2978117BA28A6298A5DFC640BF38 -> 75B5D05F4F685A8F76D7603AD555D120, 16,026,696 -> 16,031,134 bytes.
+`tools/patches/2026-12-31-w324-one-asterisk.js`, anchored edits of `index.html`. MD5 CD6D2978117BA28A6298A5DFC640BF38 -> 33324B7BF4326593BFC7B7B91CFCF910, 16,026,696 -> 16,031,275 bytes.
 
 - The same one mark, once, after the figure or the name, on the screen, the slides and the workbook. Gone: the dagger, the double dagger, the section sign, (w), (a), (c), `**`
   and `***`. Captions that opened with `*` and explained no mark open without it.
