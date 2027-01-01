@@ -49,7 +49,7 @@ const ENGINE_KEYS = ['palette', 'FONT', 'amcDisplay', 'amcKey', 'normalize', 'ma
   'benchmarkFor', 'bucketDefs', 'parseBaseRows', 'baseAoa', 'rowsXirr', 'rowsXirrTol', 'rowsImpliedDay', 'rowsShort', 'irrNameJoin', 'irrDist', 'irrOwnFlows', 'assetLabel', 'computeReview', 'computeTaxation', 'taxClassOf', 'taxClassify',
   'taxApplyAssumptions', 'taxAssumeFor', 'taxDefaults', 'xirr', 'aiaCompute', 'aiaWeights', 'aiaAmcCap', 'aiaOvBands', 'fmt',
   'riskBenchmarks', 'houseShareText', 'heldDirect', 'riskOnFile', 'activePeers', 'otherThanTrackers', 'holdsTrackers', /* CR-0044 */ 'fundRiskBenchmarks', 'ownIndexOf', 'isIndexFund', 'isIndexHolding',   /* CR-0036 */
-  'debtRules',   /* CR-0040 */
+  'debtRules',   /* CR-0040 */ 'arbitrage',   /* CR-0076 */
   'buildPPTX', 'buildXLSX', 'parsers', 'insights'];   /* insights: CR-0020 (W-206), the shared insight engine */
 const PARSER_KEYS = ['parseEquitySide', 'parseDebtSide', 'parseMonitor', 'parseSIF', 'parsePMS', 'parseIRR', 'fmtDate',
   'parseAdditionalDebt', 'parseSOA'];
