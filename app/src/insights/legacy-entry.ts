@@ -9,10 +9,15 @@ import { legacyDateIso, legacyFactsOf, type LegacyFactsInput } from './legacy-ad
 import type { PortfolioFacts } from './facts.ts';
 import { buildStockIndex } from '../engine/lookthrough/company.ts';
 import {
-  CIO_DECK_DEFAULT, CIO_NO_EQUITY_FUND, CIO_PAGE1_TITLE, CIO_PAGE2_TITLE, CIO_STALE, cioDeckPage1, cioEditOf, cioPage1VM, cioPage2VM,
+  CIO_DECK_DEFAULT, CIO_NO_EQUITY_FUND, CIO_PAGE1_TITLE, CIO_PAGE2_TITLE, CIO_STALE, cioDeckPage1, cioEditOf, cioPage1Shown, cioPage1VM, cioPage2VM, fundsInParts,
   type CioItemVM, type CioPage1VM, type CioPage2VM, type CioState,
 } from '../views/cio-pages-vm.ts';
 import { deck2Plan } from './legacy-deck.ts';
+import { onSharesHeld } from '../commentary/net-equity.ts'; // CR-0076
+import { pageOnShares, sheetOnShares } from '../views/shares-held.ts';
+import { STATUS } from '../model/status.ts';
+import type { MissingValue } from '../model/value.ts';
+import type { ArbitrageParts, ScopeLookthrough } from '../model/lookthrough.ts';
 import { lintText } from '../exports/pptx/text-lint.ts';
 import { evidenceTextLint } from './evidence-labels.ts';
 import { cioPage1Sheet, cioPage2Sheet } from '../exports/xlsx/sheets/cio-pages.ts';
@@ -22,14 +27,33 @@ export const LEGACY_INSIGHTS_VERSION = `${INSIGHTS_VERSION}+legacy@1`;
 
 export type LegacyRun = { run: InsightRun; facts: PortfolioFacts };
 
+/** CR-0076, W-325: what the page's engine says of a scope's arbitrage funds (computeReview equityAnalytics): `arbitrage.funds`, each fund
+ * in its two parts, by its record and its name; `shares`, the equity block on the shares alone, with `why` where none is left. */
+type LegacyArbitrage = {
+  arbitrage?: { funds: ReadonlyArray<{ key: string; name: string } & Omit<ArbitrageParts['funds'][number], 'holdingId'>> };
+  shares?: { hasData: boolean; why?: string };
+};
+/** The adapter's facts with what an arbitrage fund changes, by the new dashboard's own functions (views/cio-pages-vm.ts factsOfScope): a size,
+ * a sector and a company are shares of the shares held, and each such fund counts by its two parts. It is here and not in the page's
+ * glue: the adapter reads a fund whose record lists no share as one nobody looked through, and only the facts can say otherwise. */
+function factsOf(input: LegacyFactsInput): PortfolioFacts {
+  const { arbitrage, shares }: LegacyArbitrage = input.model?.equityAnalytics ?? {};
+  if (!arbitrage?.funds.length || !shares) return legacyFactsOf(input);
+  const facts = legacyFactsOf({ ...input, model: { ...input.model, equityAnalytics: shares } });
+  const funds = facts.holdings.flatMap((h) => arbitrage.funds.filter((f) => f.key === h.fundKey && f.name === h.name).slice(0, 1).map((f) => ({ ...f, holdingId: h.id })));
+  const none: MissingValue | null = shares.hasData ? null : { kind: 'missing', status: STATUS.NOT_APPLICABLE, reason: shares.why ?? '' };
+  const scope = { arbitrage: { funds, sharesAlone: { exposure: none ?? { kind: 'value' } } } } as unknown as ScopeLookthrough;
+  return fundsInParts(none ? { ...facts, equityPositions: none, detail: { ...facts.detail!, equity: none } } : facts, scope, true);
+}
+
 /** The engine on one scope of the current page. */
 export function run(input: LegacyFactsInput): LegacyRun {
-  const facts = legacyFactsOf(input);
-  return { run: runInsights(facts), facts };
+  const facts = factsOf(input), made = runInsights(facts);
+  return { run: onSharesHeld(facts) ? { ...made, text: pageOnShares(facts, made.text) } : made, facts };
 }
 
 /** Page 1's view-model with the analyst's edits and ticks (the same view-model the new dashboard's section 3 draws). */
-export const page1 = (r: LegacyRun, st: CioState): CioPage1VM | null => cioPage1VM(r, st);
+export const page1 = (r: LegacyRun, st: CioState): CioPage1VM | null => (onSharesHeld(r.facts) ? cioPage1Shown(r, st) : cioPage1VM(r, st)); // CR-0076
 /** Page 2's view-model (section 4 of the new dashboard). */
 export const page2 = (r: LegacyRun) => cioPage2VM(r);
 /** The deck's content of page 1: the ticked items as the analyst left them; an edit that is stale or fails the deck's own
@@ -66,5 +90,6 @@ function flat(spec: SheetSpec): LegacySheet {
 /** The new dashboard's two CIO sheets (exports/xlsx/sheets/cio-pages.ts) from the same run and the analyst's edits and ticks. */
 export const sheets = (r: LegacyRun | { why: string } | null, st: CioState, scopeLabel: string): LegacySheet[] => {
   const x = { scopeLabel, run: r as never, state: st };
-  return [flat(cioPage1Sheet(x)), flat(cioPage2Sheet(x))];
+  const say = (t: SheetSpec): SheetSpec => (r && 'facts' in r ? sheetOnShares(r.facts, t) : t); // CR-0076
+  return [flat(say(cioPage1Sheet(x))), flat(say(cioPage2Sheet(x)))];
 };

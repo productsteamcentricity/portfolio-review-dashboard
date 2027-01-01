@@ -164,7 +164,7 @@ function recordInParts(held: ExposureFacts, p: FundParts): ExposureFacts {
  * companies, sectors, issuers and equity net of hedges. A fund the scope splits is given by its two parts, as the scope's own blocks count
  * it, so the pages say what Equity and Debt Analytics say; its value, class, category and dates stay. The adapter reads a fund off its first
  * holding, and so does this. The facts themselves where no fund is split. */
-function fundsInParts(facts: PortfolioFacts, scope: ScopeLookthrough, run: boolean): PortfolioFacts {
+export function fundsInParts(facts: PortfolioFacts, scope: ScopeLookthrough, run: boolean): PortfolioFacts {
   const d = facts.detail, parts = new Map((scope.arbitrage?.funds ?? []).map((p) => [p.holdingId as string, p]));
   if (!d || parts.size === 0) return facts;
   const holdings = { ...d.holdings }, funds = { ...d.funds }, asCash: string[] = [];

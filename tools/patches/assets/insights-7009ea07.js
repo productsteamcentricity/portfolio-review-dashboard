@@ -8349,15 +8349,15 @@ var __CIO_INSIGHTS = (() => {
     var _a3, _b3, _c2, _d;
     const fs = items.map(factsOf);
     const out = /* @__PURE__ */ new Map();
-    const said = /* @__PURE__ */ new Set();
+    const said2 = /* @__PURE__ */ new Set();
     const add2 = (j, i, key, tpl, view) => {
       var _a4, _b4, _c3;
       const id = `${key}|${tpl}`;
-      if (said.has(id)) return;
+      if (said2.has(id)) return;
       const names = [String(view.name), String((_a4 = view.bm) != null ? _a4 : ""), String((_b4 = view.name2) != null ? _b4 : "")].filter((x) => x !== "" && x !== "undefined");
       const r = renderSentence(tpl, view, { items: {}, names });
       if (!r) return;
-      said.add(id);
+      said2.add(id);
       out.set(j, [...(_c3 = out.get(j)) != null ? _c3 : [], { text: r.text, withFinding: items[i].id, names }]);
     };
     for (let j = 0; j < items.length; j++) {
@@ -10986,6 +10986,9 @@ var __CIO_INSIGHTS = (() => {
     return label.toLowerCase().replace(/\s+/g, "");
   }
 
+  // app/src/commentary/net-equity.ts
+  var onSharesHeld = (facts) => facts.asCash !== void 0;
+
   // app/src/ingest/sheet-count.ts
   var KEEP2 = /* @__PURE__ */ new Set(["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/workbook.bin", "xl/_rels/workbook.xml.rels", "xl/_rels/workbook.bin.rels", "docProps/core.xml", "docProps/app.xml"]);
   var KEEP_LOWER = new Set([...KEEP2].map((n3) => n3.toLowerCase()));
@@ -11103,6 +11106,81 @@ var __CIO_INSIGHTS = (() => {
   // app/src/views/worksheet-vm.ts
   var INT = String.raw`(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})`;
   var AMOUNT_RE = new RegExp(String.raw`^(?:(${INT})(?:\.(\d*))?|\.(\d+))$`);
+
+  // app/src/views/profile-choice.ts
+  var OWN_LIMITS = "the framework's own limits";
+  var WORDS2 = [
+    [/\bthe profile's (?=[\d.]+%)/g, "the "],
+    [/\bwhere the profile allows ([\d.]+%) for\b/g, "against a limit of $1 for"],
+    [/, with no profile chosen(?=[,.])/g, ""],
+    [/\bAny reading of risk against the profile starts\b/g, "Any reading of risk starts"],
+    [/, against the profile's limit for one stock\b/g, ""],
+    [/^IPS profile$/, OWN_LIMITS],
+    [/^the profile chosen for this review$/, "a fixed limit, no date"],
+    [/ \(IPS profile\)$/, " (the framework's own)"],
+    [/, a threshold of this page and no limit of the profile$/, ", a threshold of this page and no limit"],
+    [/^no limit of the profile is breached$/, "no stated limit is breached"],
+    [/^no IPS profile row for the modified duration$/, "the client's own limit for the modified duration"],
+    [/^(?:no IPS profile is chosen for this review|the client's IPS profile|the IPS profile table|the IPS profile)$/, "the client's own risk limits"],
+    [/\b([Tt])he profile's (?=(?:own )?(?:limits?|cap)\b)/g, "$1he framework's own "],
+    [/\b([Tt])he profile's (?=(?:cost )?(?:ceiling|bands?)\b)/g, "$1he client's own "]
+  ];
+  var withoutProfile = (text) => /profile/i.test(text) ? WORDS2.reduce((t, [re2, to]) => t.replace(re2, to), text) : text;
+  function overTexts(x, say) {
+    if (typeof x === "string") return say(x);
+    if (Array.isArray(x)) return x.map((y) => overTexts(y, say));
+    if (x !== null && typeof x === "object" && Object.getPrototypeOf(x) === Object.prototype) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, overTexts(v, say)]));
+    return x;
+  }
+  var pageWithoutProfile = (x) => overTexts(x, withoutProfile);
+  var LEFT = /* @__PURE__ */ new Set(["text", "engine", "note", "holdings"]);
+  var overSheet = (t, say) => __spreadProps(__spreadValues({}, t), {
+    rows: t.rows.map((r) => r.map((c2, i) => {
+      var _a3, _b3;
+      return (c2 == null ? void 0 : c2.kind) === "str" && !LEFT.has((_b3 = (_a3 = t.columns[i]) == null ? void 0 : _a3.key) != null ? _b3 : "") ? __spreadProps(__spreadValues({}, c2), { v: say(c2.v) }) : c2;
+    }))
+  });
+
+  // app/src/views/shares-held.ts
+  var WORDS3 = [
+    [/\bof the (Rs [\d.,]+(?: (?:Cr|lakh))?) of equity looked through\b/g, "of the $1 of shares held"],
+    [/% of the equity looked through, held through\b/g, "% of the shares held, through"],
+    [/(\bWith )?([\d.]+)% of the equity looked through\b/g, (all2, coverage, n3) => coverage ? all2 : `${n3}% of the shares held`],
+    [/% of the equity the portfolio holds through its funds and shares\b/g, "% of the shares the portfolio holds, directly and through its funds"],
+    [/% of the listed equity\b/g, "% of the shares held"],
+    [/\bThe equity leans on (.+?): ([\d.]+%) of it\b/g, "The shares held lean on $1: $2 of them"],
+    [/% of the equity is in\b/g, "% of the shares held are in"],
+    [/% of the equity net of hedges\b/g, "% of the shares held, net of hedges"],
+    [/% of the equity (?:book|portfolio)\b/g, "% of the shares held"],
+    [/% of the equity\b(?! (?:fund|holdings|looked)\b)/g, "% of the shares held"],
+    // the evidence panel: a figure's label, its base, and how the test works it out
+    [/^Largest company's share of the equity looked through$/, "Largest company's part of the shares held"],
+    [/^Share of the equity looked through in that sector$/, "Part of the shares held in that sector"],
+    [/ in the equity looked through$/, " in the shares held"],
+    [/^of the equity the holdings lists reach\b/, "of the shares held"],
+    [/\bthe largest sector's share of the equity the holdings lists reach\b/g, "the largest sector's part of the shares held"]
+  ];
+  var said = (words4, text) => words4.reduce((t, [re2, to]) => typeof to === "string" ? t.replace(re2, to) : t.replace(re2, to), text);
+  var onSharesWords = (text) => said(WORDS3, text);
+  function wordsOf3(facts) {
+    var _a3;
+    if (!onSharesHeld(facts)) return null;
+    const equity = (_a3 = facts.detail) == null ? void 0 : _a3.equity;
+    if ((equity == null ? void 0 : equity.kind) !== "missing") return onSharesWords;
+    const why = equity.reason.replace("of the scope", "of the portfolio");
+    return (t) => said(
+      [[/, 0\.0% is looked through to its companies, and Rs [\d.,]+(?: (?:Cr|lakh))? is not, in [\w,]+ lines? with no company list on file\./g, `, none is read company by company: ${why}.`]],
+      onSharesWords(t === equity.reason ? why : t)
+    );
+  }
+  var pageOnShares = (facts, x) => {
+    const say = wordsOf3(facts);
+    return say ? overTexts(x, say) : x;
+  };
+  var sheetOnShares = (facts, t) => {
+    const say = wordsOf3(facts);
+    return say ? overSheet(t, say) : t;
+  };
 
   // app/src/observations/rules/con-01.ts
   var CON_01 = defineRule({
@@ -11849,6 +11927,50 @@ var __CIO_INSIGHTS = (() => {
   };
   var CIO_DECK_DEFAULT = { overall: true, attention: true, right: true, confirm: false, nothing: false };
   var NO_CIO = Object.freeze({ edits: Object.freeze({}), ticks: Object.freeze({}), earlierInDeck: false });
+  var SHARES_AS_CASH = "an arbitrage fund: its shares are counted as cash";
+  function recordInParts(held, p) {
+    if (held.sleeves.kind === "missing") return held;
+    const prov = __spreadProps(__spreadValues({}, held.sleeves.prov), { method: `${held.sleeves.prov.method}, by the parts of ScopeLookthrough.arbitrage` });
+    const have3 = (v) => ({ kind: "value", v, unit: "pct", prov });
+    const gap3 = (status, reason) => ({ kind: "missing", status, reason });
+    const noShares = gap3(STATUS.NOT_APPLICABLE, SHARES_AS_CASH);
+    const noDebt = gap3(STATUS.NOT_APPLICABLE, "an arbitrage fund with no debt beside its cash");
+    const keys = new Map(held.issuers.kind === "value" ? held.issuers.v.map((i) => [i.label, i.key]) : []);
+    const lines = (rows) => rows.map((r) => {
+      var _a3;
+      return { key: (_a3 = keys.get(r.label)) != null ? _a3 : r.label, label: r.label, pct: r.pct };
+    });
+    return {
+      sleeves: have3({ equityPct: 0, debtPct: p.debtPct, hedgedPct: 0 }),
+      sectors: noShares,
+      marketCap: noShares,
+      issuers: p.debt === null ? noDebt : p.debt.issuers.length > 0 ? have3(lines(p.debt.issuers)) : gap3(STATUS.NOT_AVAILABLE, "the debt record lists no issuer"),
+      debtSectors: p.debt === null ? noDebt : have3(lines(p.debt.sectors)),
+      ratings: p.debt === null ? noDebt : have3(lines(p.debt.ratings))
+    };
+  }
+  function fundsInParts(facts, scope, run2) {
+    var _a3, _b3, _c2, _d;
+    const d = facts.detail, parts = new Map(((_b3 = (_a3 = scope.arbitrage) == null ? void 0 : _a3.funds) != null ? _b3 : []).map((p) => [p.holdingId, p]));
+    if (!d || parts.size === 0) return facts;
+    const holdings = __spreadValues({}, d.holdings), funds = __spreadValues({}, d.funds), asCash = [];
+    const none2 = run2 && ((_d = (_c2 = scope.arbitrage) == null ? void 0 : _c2.sharesAlone) == null ? void 0 : _d.exposure.kind) === "missing";
+    for (const [id, p] of parts) {
+      const h = holdings[id];
+      if (h) holdings[id] = __spreadProps(__spreadValues({}, h), { exposure: recordInParts(h.exposure, p) });
+    }
+    const list = facts.funds.map((f) => {
+      const p = parts.get(f.holdingIds[0]), fd = funds[f.key];
+      if (!p || !fd) return f;
+      const exposure = recordInParts(fd.exposure, p);
+      funds[f.key] = __spreadProps(__spreadValues({}, fd), { exposure });
+      asCash.push(f.key);
+      if (none2) return __spreadProps(__spreadValues({}, f), { companies: { kind: "missing", status: STATUS.NOT_APPLICABLE, reason: SHARES_AS_CASH } });
+      return exposure.sleeves.kind === "value" ? __spreadProps(__spreadValues({}, f), { companies: { kind: "value", v: [], unit: "pct", prov: exposure.sleeves.prov } }) : f;
+    });
+    const out = __spreadProps(__spreadValues({}, facts), { funds: list, detail: __spreadProps(__spreadValues({}, d), { holdings, funds }), asCash });
+    return out;
+  }
   var fpOf = (id) => id.slice(id.lastIndexOf(":") + 1);
   var unFp = (id) => id.slice(0, id.lastIndexOf(":"));
   var testOf = (id) => id.slice(0, id.indexOf("@"));
@@ -12186,6 +12308,23 @@ var __CIO_INSIGHTS = (() => {
       fundCells: funds.map((r) => ({ label: fundName(r.label), valueCr: r.valueCr, sharePct: r.shareOfBookPct })),
       ids: { tests, figures: figures.map((f) => f.id) }
     };
+  }
+  var profiled = (f) => {
+    var _a3, _b3;
+    return ((_b3 = (_a3 = f.detail) == null ? void 0 : _a3.profile) == null ? void 0 : _b3.kind) === "value";
+  };
+  var evidenceShown = (f, ev) => {
+    const named2 = pageOnShares(f, ev);
+    return profiled(f) ? named2 : pageWithoutProfile(named2);
+  };
+  function cioPage1Shown(r, st = NO_CIO) {
+    const vm = cioPage1VM(r, st);
+    if (!vm || profiled(r.facts) && !onSharesHeld(r.facts)) return vm;
+    const shown = (it) => {
+      let ev = null;
+      return Object.defineProperty(__spreadProps(__spreadValues({}, it), { evidence: void 0 }), "evidence", { enumerable: true, get: () => ev != null ? ev : ev = evidenceShown(r.facts, it.evidence) });
+    };
+    return __spreadProps(__spreadValues({}, vm), { sections: vm.sections.map((s3) => __spreadProps(__spreadValues({}, s3), { items: s3.items.map(shown) })) });
   }
   var evidenceMemo = /* @__PURE__ */ new WeakMap();
   var testNameOf = (id) => {
@@ -16815,11 +16954,21 @@ var __CIO_INSIGHTS = (() => {
 
   // app/src/insights/legacy-entry.ts
   var LEGACY_INSIGHTS_VERSION = `${INSIGHTS_VERSION}+legacy@1`;
-  function run(input) {
-    const facts = legacyFactsOf(input);
-    return { run: runInsights(facts), facts };
+  function factsOf2(input) {
+    var _a3, _b3, _c2;
+    const { arbitrage, shares } = (_b3 = (_a3 = input.model) == null ? void 0 : _a3.equityAnalytics) != null ? _b3 : {};
+    if (!(arbitrage == null ? void 0 : arbitrage.funds.length) || !shares) return legacyFactsOf(input);
+    const facts = legacyFactsOf(__spreadProps(__spreadValues({}, input), { model: __spreadProps(__spreadValues({}, input.model), { equityAnalytics: shares }) }));
+    const funds = facts.holdings.flatMap((h) => arbitrage.funds.filter((f) => f.key === h.fundKey && f.name === h.name).slice(0, 1).map((f) => __spreadProps(__spreadValues({}, f), { holdingId: h.id })));
+    const none2 = shares.hasData ? null : { kind: "missing", status: STATUS.NOT_APPLICABLE, reason: (_c2 = shares.why) != null ? _c2 : "" };
+    const scope = { arbitrage: { funds, sharesAlone: { exposure: none2 != null ? none2 : { kind: "value" } } } };
+    return fundsInParts(none2 ? __spreadProps(__spreadValues({}, facts), { equityPositions: none2, detail: __spreadProps(__spreadValues({}, facts.detail), { equity: none2 }) }) : facts, scope, true);
   }
-  var page1 = (r, st) => cioPage1VM(r, st);
+  function run(input) {
+    const facts = factsOf2(input), made = runInsights(facts);
+    return { run: onSharesHeld(facts) ? __spreadProps(__spreadValues({}, made), { text: pageOnShares(facts, made.text) }) : made, facts };
+  }
+  var page1 = (r, st) => onSharesHeld(r.facts) ? cioPage1Shown(r, st) : cioPage1VM(r, st);
   var page2 = (r) => cioPage2VM(r);
   var deckPage1 = (vm) => cioDeckPage1(vm, (t) => lintText([{ text: t, context: "text" }]).length === 0);
   var deckPage2 = (vm) => deck2Plan(vm);
@@ -16850,7 +16999,8 @@ var __CIO_INSIGHTS = (() => {
   }
   var sheets = (r, st, scopeLabel) => {
     const x = { scopeLabel, run: r, state: st };
-    return [flat(cioPage1Sheet(x)), flat(cioPage2Sheet(x))];
+    const say = (t) => r && "facts" in r ? sheetOnShares(r.facts, t) : t;
+    return [flat(say(cioPage1Sheet(x))), flat(say(cioPage2Sheet(x)))];
   };
   return __toCommonJS(legacy_entry_exports);
 })();
