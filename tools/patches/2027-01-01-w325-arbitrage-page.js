@@ -369,11 +369,11 @@ const uiEdits = [
   { label: 'Current vs Sample: an arbitrage fund is debt',
     from: R`        var b=_cvsBucket(h);` + '\n',
     to: R`        var b=_cvsBucket(h);` + '\n' + R`        /* CR-0076: all of an arbitrage fund is in the Debt row of its product, whatever class the base file gives it, as on the IPS rows */` + '\n' +
-      R`        if((!b||b[0]<2)&&E.arbitrage.isFund(h)){ arb=true; b=_cvsBucket(Object.assign({},h,{asset:'Debt'})); }` + '\n' },
+      R`        if((!b||b[0]<2)&&window.ENGINE.arbitrage.isFund(h)){ arb=true; b=_cvsBucket(Object.assign({},h,{asset:'Debt'})); }` + '\n' },
   { label: 'Current vs Sample: whether a column has one', from: R`      var unCr=0, unNames=[], unFof=false;` + '\n', to: R`      var unCr=0, unNames=[], unFof=false, arb=false;` + '\n' },
   { label: 'Current vs Sample: the column says so', from: R`      return {pct:acc, total:tot, unPct:unPct, unCr:unCr, unNames:unNames, unFof:unFof};`, to: R`      return {pct:acc, total:tot, unPct:unPct, unCr:unCr, unNames:unNames, unFof:unFof, arb:arb};` },
   { label: 'Current vs Sample: the sentence',
-    from: R`    var _cvsUn={ca:_cvsCur.unPct||0,`, to: R`    var _cvsArb=(_cvsCur.arb||(_cvsProp&&_cvsProp.total>0&&_cvsProp.arb))?E.arbitrage.words.cvs:'';   /* CR-0076 */` + '\n' + R`    var _cvsUn={ca:_cvsCur.unPct||0,` },
+    from: R`    var _cvsUn={ca:_cvsCur.unPct||0,`, to: R`    var _cvsArb=(_cvsCur.arb||(_cvsProp&&_cvsProp.total>0&&_cvsProp.arb))?window.ENGINE.arbitrage.words.cvs:'';   /* CR-0076 */` + '\n' + R`    var _cvsUn={ca:_cvsCur.unPct||0,` },
   { label: 'Current vs Sample: the sentence on the screen',
     from: R`margin:8px 0 0;">'+rbEsc(_cvsUnNote(cvsUnRet))+'</p>';` + '\n',
     to: R`margin:8px 0 0;">'+rbEsc(_cvsUnNote(cvsUnRet))+'</p>';` + '\n' + R`      if(_cvsArb) h+='<p class="cvs-arb" style="font-family:Cambria,serif;font-size:11px;color:#5C3E17;margin:8px 0 0;">'+rbEsc(_cvsArb)+'</p>';` + '\n' },

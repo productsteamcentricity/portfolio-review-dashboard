@@ -32184,7 +32184,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         var cmv=h.cmvCr||0;
         var b=_cvsBucket(h);
         /* CR-0076: all of an arbitrage fund is in the Debt row of its product, whatever class the base file gives it, as on the IPS rows */
-        if((!b||b[0]<2)&&E.arbitrage.isFund(h)){ arb=true; b=_cvsBucket(Object.assign({},h,{asset:'Debt'})); }
+        if((!b||b[0]<2)&&window.ENGINE.arbitrage.isFund(h)){ arb=true; b=_cvsBucket(Object.assign({},h,{asset:'Debt'})); }
         if(b){ acc[b[0]][b[1]]+=cmv; return; }
         /* Hybrid. KI-067: split by the fund's OWN equity sleeve (_cvsEqShare); with no
            sleeve data, or for a Fund-of-Funds, the amount stays Unallocated rather than
@@ -32236,7 +32236,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
        Its allocation is not editable (the Sample side is the plan's rows). Its expected return
        is the analyst's to enter, blank by default (OD-29): while a column's return is blank and
        its Unallocated share is above zero, that column's totals are unknown and show "—". */
-    var _cvsArb=(_cvsCur.arb||(_cvsProp&&_cvsProp.total>0&&_cvsProp.arb))?E.arbitrage.words.cvs:'';   /* CR-0076 */
+    var _cvsArb=(_cvsCur.arb||(_cvsProp&&_cvsProp.total>0&&_cvsProp.arb))?window.ENGINE.arbitrage.words.cvs:'';   /* CR-0076 */
     var _cvsUn={ca:_cvsCur.unPct||0, pa:(_cvsProp&&_cvsProp.total>0)?(_cvsProp.unPct||0):0, names:[], note:'', any:false};
     (_cvsCur.unNames||[]).concat((_cvsProp&&_cvsProp.total>0&&_cvsProp.unNames)||[]).forEach(function(n){ if(_cvsUn.names.indexOf(n)<0) _cvsUn.names.push(n); });
     _cvsUn.any=(_cvsCur.unCr>0)||!!(_cvsProp&&_cvsProp.total>0&&_cvsProp.unCr>0);
