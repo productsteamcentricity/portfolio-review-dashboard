@@ -12,6 +12,11 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **CIO tables on the screen:** a note is printed only where a cell carries its mark, and beside the columns that have it.
 - `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0087](docs/change-requests/CR-0087-true-notes.md), D555.
 
+### Fixed (W-332, CR-0071, D556, new dashboard; in review)
+- **"What this plan breaks": a range the plan crosses whole is listed.** Where a class is below its lowest limit today and above its highest after the plan (or the other way round), the panel, the
+  sentence of the deck and the workbook say that. Before, it was missing or called "Already broken, further out".
+- The result "Broken by the plan" now reads "Taken outside by the plan". A share within 0.00005 points of its limit is judged inside or outside as the count judges it. No figure changes.
+
 ### Added (W-329, CR-0071, D556, new dashboard; in review)
 - **"What this plan breaks", beside the plan in section 6, before the export:** each scheme, fund house, class, company, sector or debt issuer that is inside its limit today and that the plan takes outside, each breach the plan takes further out, and the
   closest pair of funds where the plan brings it closer by five points or more, with the figure today, the figure after the plan and the limit. What cannot be judged is said once, with its

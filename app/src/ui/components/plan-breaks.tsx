@@ -10,7 +10,7 @@ const pct = (v: number | null): string => (v === null ? '\u2014' : `${formatIndi
 export function PlanBreaksBlock({ x }: { x: PlanBreaks }) {
   return (
     <Group id="group-plan-breaks" title={PLAN_BREAKS.title}>
-      <p class="field-help" id="plan-breaks-help">{PLAN_BREAKS.help}</p>
+      <p class="field-help" id="plan-breaks-help">{x.lines.some((l) => l.status === 'crossed') ? `${PLAN_BREAKS.help} ${PLAN_BREAKS.helpCrossed}` : PLAN_BREAKS.help}</p>
       {x.lines.length === 0 ? <p id="plan-breaks-none">{PLAN_BREAKS.none}</p> : (
         <div class="table-scroll" tabIndex={0} role="region" aria-labelledby="plan-breaks-caption">
           <table class="data" id="plan-breaks-table">
