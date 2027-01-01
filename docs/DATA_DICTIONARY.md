@@ -337,7 +337,7 @@ sleeve the holding adds nothing to.
 Every chart and table series built from look-through declares one `dimension` and one `basis` (equity exposure, debt
 exposure, MF book or total CMV) and never mixes two (`03` §9 rule 8; PRD R-AN-9).
 
-**An arbitrage fund counts by two parts (CR-0076, the owner's rule of 30 Dec 2026; the new dashboard only).** Its record keeps
+**An arbitrage fund counts by two parts (CR-0076, the owner's rule of 30 Dec 2026; both dashboards since 1 Jan 2027).** Its record keeps
 the shares as held; the blocks of a scope (`ScopeLookthrough`) read the parts, which `engine/lookthrough/arbitrage.ts` works out
 and nothing else does. Percent of the fund, adding up to 100:
 
@@ -649,12 +649,12 @@ path is a `Value<T>` in the `Review` (rule bank §2; `03` §11, §16).
 | `alloc.liquidity[l].{cmv,pct}` | liquidity lines; lines with a CMV of 0 or less are left out (M1.4). In the overview view-model (`views/overview-vm.ts` `AllocationRow`) a row's `product` and `liquidity` (added in the M1.4 fix round) are the engine's labels as read, the join key of the figure keys, the workbook's product and liquidity keys and the liquidity colours; `label` is the text shown, passed through `plainText`, so two labels that print alike keep their own keys (D-039 point 3) |
 | `distributors[d].{cmv,sharePct,assetMix}`, `clients[c].cmv` | the distributor matrix, and the client CMV (M1.4) |
 | `holdings[i].{gain,cmvPct}` | per holding (`holdingMetrics`; `cmvPct` NOT APPLICABLE for an excluded holding, M1.4) |
-| `alloc.effectiveEquity.gross`, `.netOfHedges` | look-through equity share of the book (E-134, Q-50); on the new dashboard an arbitrage fund adds to neither (CR-0076) |
+| `alloc.effectiveEquity.gross`, `.netOfHedges` | look-through equity share of the book (E-134, Q-50); an arbitrage fund adds to neither (CR-0076) |
 | `alloc.classesPresent[]` | classes at or above `class_present_pct` among equity, debt, gold and commodities, international, alternatives |
 | `holdings[i]` | holding: `id`, `label`, `category` (canonical), `assetClass`, `productClass`, `amcKey`, `clientId`, `distributorId`, `cmvPct`, `xirr`, `bmXirr`, `ageMonths`, `isPassive`, `isFoF`, `liquidity` |
 | `schemes[j]` | holdings merged per scheme across plans and accounts (`cmvPct`, `accounts`, `categories`) |
 | `lookthrough.equity.positions.total`, `.unique`, `.coverage` | stock positions and distinct companies |
-| `lookthrough.equity.mcap.{large,mid,small,others}` | market-cap split of equity; on the new dashboard the shares and cash of arbitrage funds are a line of their own, "Cash & Equivalents" (CR-0076) |
+| `lookthrough.equity.mcap.{large,mid,small,others}` | market-cap split of equity; the shares and cash of arbitrage funds are a line of their own, "Cash & Equivalents" (CR-0076) |
 | `lookthrough.equity.sectors[]`, `.top10Pct`, `.tailUnder1Pct` | sectors, top-10 stock share, count of stocks under 1% |
 | `lookthrough.equity.byFund[f].mcap` | per-fund equity-sleeve market cap |
 | `lookthrough.debt.buckets`, `.detail`, `.ytm`, `.modDur`, `.lowYieldPct`, `.creditRiskPct` | debt look-through |
@@ -706,7 +706,7 @@ Phase 0 (authority column). A change to any of them is a financial change (`CLAU
 | Missing CMV | the holding is excluded and listed | OD-8 |
 | Missing base expense ratio | blank with a footnote; no estimates | OD-9 |
 | Benchmarks | one table; arbitrage to Nifty 50 Arbitrage; BAF, multi-asset, equity savings, gold, silver and global have "no benchmark" until named | OD-7 |
-| Overlap | sum over common stocks of min(weight in A, weight in B); the diagonal is 100; at least 99.5 is shown as 100; arbitrage funds are left out on the new dashboard (CR-0076) | [IE E-40] |
+| Overlap | sum over common stocks of min(weight in A, weight in B); the diagonal is 100; at least 99.5 is shown as 100; arbitrage funds are left out (CR-0076) | [IE E-40] |
 | Index overlap and active share | as overlap, against index constituents from the Screener pack when supplied, else a named index-fund proxy at a named date; active share = 100 minus index overlap | Q-30 |
 | Look-through blocks | each block normalised over its exposure base (equity CMV, debt CMV) and summing to 100.00%; truncated lists get an "Others" remainder that reconciles | [PO §3.3]; `03` §9 |
 | Credit ratings | an explicit mapping table over every label present; three buckets plus "Derivatives and hedges" and "Non-credit holdings" lines beside them; the seven-group detail kept | brief 6.4; Q-46 |
