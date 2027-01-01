@@ -3,6 +3,10 @@
 // figure beside each, every sale with the units sold and the purchase lots those units are taken from, each investor's gains by
 // tax class after the set-off, what is left out with its reason, and how the estimate is made. On the synthetic books of
 // tests/helpers/plan-tax-book.ts (the record CR-0063 works the first by hand). Invented names and figures.
+// CR-0082: where a sale of the plan has a later date, the two ways: the lines as the slides print them, a line a figure, and behind
+// them each sale, what it sells on each date, every purchase sold on that date with its units and its term on that date, and the tax
+// of each year in rupees; a figure the slides do not have is a blank cell with the slide's word, an amount of nothing is 0; without
+// a later date the sheet is as it was (tests/helpers/plan-stages-book.ts, through the store).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,9 +16,15 @@ import type { CellSpec } from '../../../app/src/exports/xlsx/spec.ts';
 import { PLAN_TAX_SHEET, PLAN_TAX_SHEET_HEADS, PLAN_TAX_TABLES, planTaxSheet, planTaxSheetRows } from '../../../app/src/exports/xlsx/sheets/plan-tax.ts';
 import { PLAN_TAX, noPlanTax, planTaxOfReview, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
 import { PLAN_TAX_DETAIL, PLAN_TAX_MONEY, planTaxPrinted } from '../../../app/src/views/plan-tax-detail.ts';
+import type { PlanStagesVM } from '../../../app/src/views/plan-stages-vm.ts';
+import { PLAN_TWO_WAYS, planTwoWays } from '../../../app/src/views/plan-two-ways.ts';
+import { withWhen } from '../../../app/src/views/worksheet-vm.ts';
+import type { SaleWhen } from '../../../app/src/model/scenario.ts';
+import { planStagesOfState, planTaxOfState } from '../../../app/src/ui/store.ts';
 import { NO_TAX } from '../../../app/src/views/tax-vm.ts';
-import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
+import { flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
 import { DUNE, FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, STEP, STEP_BOOK, STEP_SALES, TWO } from '../../helpers/plan-tax-book.ts';
+import { FUND as STAGE_FUND, SLAB, SLAB_BOOK, SOLD, STAGES_BOOK, TAX, sellWhole } from '../../helpers/plan-stages-book.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 const H = PLAN_TAX_SHEET_HEADS, T = PLAN_TAX_TABLES;
@@ -203,9 +213,140 @@ describe('the second book: a holding with no cost, units in lock-in, a purchase 
     const lot = of(KIND.noCost).find((r) => v(r[at('Line')]) === 'Purchase taken')!;
     assert.deepEqual([v(lot[at('Cost a unit (₹)')]), v(lot[at('Cost (₹)')]), v(lot[at('Gain (₹)')]), v(lot[at('Value a unit (₹)')])], [null, null, null, 800]);
   });
-  test('units in lock-in are listed and marked as in no figure; a purchase before 1 Feb 2018 is marked', () => {
-    assert.deepEqual(of(KIND.elss).filter((r) => v(r[at('Line')]) === 'Purchase taken').map((r) => v(r[at('Term')])), ['Long term', 'In lock-in: in no figure']);
+  test('D539, units in lock-in: no part of the sale or of the value redeemed, on lines of their own under the sale and under the investor; a purchase before 1 Feb 2018 is marked', () => {
+    // the tax saver fund: 200 units worth Rs 150 each, all named by the plan; the 100 bought on 15 Jan 2024 are still in their lock-in.
+    // The sale is the other 100 units, Rs 15,000 (before: 200 units and Rs 30,000, with both purchases called taken)
+    const own = of(KIND.elss);
+    assert.deepEqual(own.map((r) => [v(r[at('Line')]), v(r[at('Units')]), v(r[at('Value (₹)')]), v(r[at('Term')])]), [
+      ['Sale', 100, 15000, null], ['Sale: the long-term part', 100, 15000, 'Long term'], ['In lock-in: not sold, in no figure', 100, 15000, null],
+      ['Purchase taken', 100, 15000, 'Long term'], ['Purchase in lock-in', 100, 15000, 'In lock-in: in no figure'],
+    ]);
+    assert.equal(v(own[0]![at('Note')]), PLAN_TAX_DETAIL.onUnits, 'not called the whole holding: half of it stays');
+    assert.deepEqual([fmt(own[2]![at('Units')]), fmt(own[2]![at('Value (₹)')])], ['units', 'money']);
+    // the sales add up to the value redeemed: 19,05,000 of the 19,20,000 the plan names, 19.05 on the slide; the 15,000 stands under
+    // it on a line of its own, in no column of the slide
+    const investor = table(planTaxSheetRows(vm), T.investor).map((r) => [v(r[at('Line')]), v(r[at('Amount (₹)')]), v(r[at('On the slide (₹ Lakh)')])]);
+    assert.deepEqual(investor.slice(0, 3), [[PLAN_TAX_DETAIL.investorLines.redeemed, 1905000, 19.05], ['In lock-in: not sold, in no figure', 15000, null], [PLAN_TAX_DETAIL.investorLines.ltGains, 405000, 4.05]]);
+    near(sales.filter((r) => v(r[at('Line')]) === 'Sale').reduce((a, r) => a + (v(r[at('Value (₹)')]) as number), 0), 1905000, 'the sales are the value redeemed');
+    // a sale with nothing in a lock-in has no such line
+    assert.deepEqual(of(KIND.old).map((r) => v(r[at('Line')])), ['Sale', 'Sale: the long-term part', 'Purchase taken']);
     assert.deepEqual(of(KIND.old).filter((r) => v(r[at('Line')]) === 'Purchase taken').map((r) => v(r[at('Note')])), [PLAN_TAX_DETAIL.old]);
+  });
+});
+
+describe('CR-0082: the two ways on the sheet, where a sale of the plan has a later date', () => {
+  type StagesOn = Extract<PlanStagesVM, { kind: 'stages' }>;
+  /** The plan's tax and its stages as the store reads them, the funds sold whole; `when`: "When to sell" set on the rows of some funds. */
+  const planned = (book: TabBook, funds: readonly string[], when: Readonly<Record<string, SaleWhen>> = {}): { tax: On; stages: StagesOn } => {
+    const s = tabStore(book);
+    sellWhole(funds)(s);
+    const name = new Map(s.get().review!.holdings.map((h) => [h.id as string, h.instrumentName]));
+    for (const r of s.get().scenario.plan.rows) {
+      const word = 'holdingIds' in r ? when[name.get(r.holdingIds[0] as string) ?? ''] : undefined, row = word === undefined ? null : withWhen(r, word);
+      if (row) s.dispatch({ type: 'plan-row-change', id: r.id, row });
+    }
+    const tax = planTaxOfState(s.get()), stages = planStagesOfState(s.get());
+    assert.ok(tax && tax.kind === 'tax' && stages && stages.kind === 'stages');
+    return { tax, stages };
+  };
+  const names = (rows: CellSpec[][]): string[] => rows.map((r) => (r.length === 0 ? '' : v(r[0]) as string));
+  /** The lines of the two ways of one investor: the line, the figure of the slide, the note. */
+  const way = (rows: CellSpec[][], investor: string): unknown[][] => table(rows, T.ways).filter((r) => v(r[at('Investor')]) === investor).map((r) => [v(r[at('Line')]), v(r[at('On the slide (₹ Lakh)')]), v(r[at('Note')])]);
+  const serial = (y: number, m: number, d: number): number => dayToExcelSerial(day(y, m, d));
+  const LATER = 'Tax 2027-28, at today\'s rates';
+  const { tax, stages } = planned(STAGES_BOOK, SOLD), rows = planTaxSheetRows(tax, stages), plain = planTaxSheetRows(tax);
+
+  test('the two tables stand after the sales and the basis after the notes; without them the sheet is as it was, row for row', () => {
+    assert.deepEqual(names(rows).filter((x, i, xs) => x !== xs[i - 1]), [T.investor, '', T.pools, '', T.sales, '', T.ways, '', T.stages, '', T.leftOut, '', T.note]);
+    const basis = planTwoWays(tax, stages)!.notes, first = names(rows).indexOf(T.ways), last = names(rows).lastIndexOf(T.stages);
+    assert.deepEqual([...rows.slice(0, first), ...rows.slice(last + 2, rows.length - basis.length - 1)], plain);
+    assert.deepEqual(rows.slice(-basis.length - 1).map((r) => [v(r[0]), v(r[1])]), [...basis.map((p) => [T.note, `${p.lead} ${p.text}`]), [T.note, PLAN_TWO_WAYS.sheetNote]]);
+    assert.ok(planTaxSheet(tax, stages).rows.every((r) => r.length === 0 || r.length === H.length), 'every row is blank or as wide as the headings');
+    // no later date (every sale set to now), and no stages at all: nothing is added
+    const now = planned(STAGES_BOOK, SOLD, Object.fromEntries(SOLD.map((f) => [f, 'now' as const])));
+    assert.deepEqual(planTaxSheetRows(now.tax, now.stages), planTaxSheetRows(now.tax));
+    assert.deepEqual(planTaxSheetRows(tax, { kind: 'none', reason: 'the transactions file is not loaded' }), plain);
+    assert.deepEqual(planTaxSheetRows(tax, null), plain);
+  });
+  test('the lines as the slides print them, a line a figure: of all investors, then of each investor', () => {
+    const all = way(rows, PLAN_TWO_WAYS.allInvestors);
+    const of = (label: string): unknown[][] => all.filter((r) => String(r[0]).startsWith(`${label}: `)).map((r) => [String(r[0]).slice(label.length + 2), r[1], r[2]]);
+    // by hand (tests/helpers/plan-stages-book.ts): 210.50 sold, 190.00 of it in 2026-27 in stages; tax 10.98 if sold now, 10.57 and 0.14 in stages
+    assert.deepEqual(of('Value sold in 2026-27'), [['all now', 210.5, null], ['in stages', 190, null], ['difference', -20.5, null]]);
+    // what selling everything now sells in the later year is nothing: the slide's mark is "-", the sheet's figure 0
+    assert.deepEqual(of('Value sold in 2027-28'), [['all now', 0, null], ['in stages', 20.5, null], ['difference', 20.5, null]]);
+    assert.deepEqual(of('Tax 2026-27'), [['all now', 10.98, null], ['in stages', 10.57, null], ['difference', -0.41, null]]);
+    assert.deepEqual(of(LATER), [['all now', 0, null], ['in stages', 0.14, null], ['difference', 0.14, null]]);
+    assert.deepEqual(of('Tax with surcharge and cess'), [['all now', 10.98, null], ['in stages', 10.71, null], ['difference', -0.27, null]]);
+    // a side that has no figure of its kind has no line: of the surcharge alone, the difference only (7,500 x 10% x 1.04 = 780)
+    assert.deepEqual(of('Of the difference, surcharge alone'), [['difference', -0.01, null]]);
+    // each investor: his tax if sold now (Cost and Tax Impact), his tax of each year in stages (What to Sell, and When), under the
+    // names the lines of all investors have; their total is the line of all investors and is not said twice
+    const own = ['Tax with surcharge and cess: all now', 'Tax 2026-27: in stages', `${LATER}: in stages`];
+    assert.deepEqual([ONE, TWO, 'Total'].map((who) => way(rows, who)), [...[[9.28, 8.98, 0.08], [1.7, 1.59, 0.06]].map((three) => three.map((f, i) => [own[i], f, null])), []]);
+    for (const name of own) assert.ok(all.some((r) => r[0] === name), `${name} is a line of all investors too`);
+    for (const r of table(rows, T.ways)) assert.equal(fmt(r[at('On the slide (₹ Lakh)')]), 'money');
+  });
+  test('behind them: each sale, what it sells on each date, every purchase with its units and its term on that date, the tax of each year', () => {
+    const own = (fund: string): unknown[][] => table(rows, T.stages).filter((r) => v(r[at('Fund')]) === fund).map((r) => [v(r[at('Line')]), v(r[at('Bought on')]), v(r[at('Units')]), v(r[at('Cost a unit (₹)')]), v(r[at('Value a unit (₹)')]),
+      v(r[at('Cost (₹)')]), v(r[at('Value (₹)')]), v(r[at('Gain (₹)')]), v(r[at('Term')]), v(r[at('Note')])]);
+    // the flexi cap fund, 2,70,000 units worth Rs 50 each: 2,00,000 long term today, 40,000 long term by March, 30,000 only in May 2027.
+    // Each purchase is long term ON THE DATE it is sold, though the last two are short term today
+    assert.deepEqual(own(STAGE_FUND.flexi).slice(0, 7), [
+      ['Sale, in stages', null, 270000, null, 50, null, 13500000, 6260000, null, null],
+      ['Sold now, 30 Sep 2026', null, 200000, null, null, null, 10000000, 6000000, null, null],
+      ['Purchase sold now, 30 Sep 2026', serial(2021, 6, 15), 200000, 20, 50, 4000000, 10000000, 6000000, 'Long term', null],
+      ['Sold about 25 Mar 2027', null, 40000, null, null, null, 2000000, 200000, null, 'The units that waited for this date are long term from 11 Mar 2027'],
+      ['Purchase sold about 25 Mar 2027', serial(2026, 3, 10), 40000, 45, 50, 1800000, 2000000, 200000, 'Long term', null],
+      ['Sold from 6 May 2027', null, 30000, null, null, null, 1500000, 60000, null, 'The units that waited for this date are long term from 6 May 2027'],
+      ['Purchase sold from 6 May 2027', serial(2026, 5, 5), 30000, 48, 50, 1440000, 1500000, 60000, 'Long term', null],
+    ]);
+    assert.deepEqual(own(STAGE_FUND.flexi).slice(7).map((r) => r[0]), ['Tax 2026-27', LATER]);
+    // the recent units of the small cap fund stand at a loss and do not wait: sold now, short term on that date
+    assert.deepEqual(own(STAGE_FUND.small).map((r) => [r[0], r[1], r[2], r[8], r[9]]), [
+      ['Sale, in stages', null, 15000, null, 'Its units at a loss do not wait'], ['Sold now, 30 Sep 2026', null, 15000, null, null],
+      ['Purchase sold now, 30 Sep 2026', serial(2025, 2, 3), 10000, 'Long term', null], ['Purchase sold now, 30 Sep 2026', serial(2026, 7, 20), 5000, 'Short term', null],
+      ['Tax 2026-27', null, null, null, null],
+    ]);
+    // a sale in no figure: no gain, no purchase under it and no tax line; the sale's line says why, in the slide's words
+    assert.deepEqual(own(STAGE_FUND.focused), [
+      ['Sale, in stages', null, 10000, null, 70, null, 700000, null, null, 'Purchases not on file, so no gain or tax'],
+      ['Sold now, 30 Sep 2026', null, 10000, null, null, null, 700000, null, null, null],
+    ]);
+    // units on every purchase line, as units; the tax that falls to the sales adds up to the tax of each year, in rupees
+    const lots = table(rows, T.stages).filter((r) => String(v(r[at('Line')])).startsWith('Purchase '));
+    assert.equal(lots.length, 10, 'three of the flexi cap fund, two of the small cap and of the mid cap fund, one each of the bond, value and tax saver funds');
+    for (const r of lots) assert.deepEqual([typeof v(r[at('Units')]), fmt(r[at('Units')]), fmt(r[at('Bought on')])], ['number', 'units', 'date']);
+    const fell = (label: string): number => table(rows, T.stages).filter((r) => v(r[at('Line')]) === label).reduce((a, r) => a + (v(r[at('Amount (₹)')]) as number), 0);
+    assert.ok(Math.abs(fell('Tax 2026-27') - (TAX.one.thisYear + TAX.two.thisYear)) < 0.05 && Math.abs(fell(LATER) - (TAX.one.later + TAX.two.later)) < 0.05, `${fell('Tax 2026-27')} and ${fell(LATER)}`);
+    // gains at the slab rate are in no tax figure: the line has no amount, the slide's word, and how much they are (V-290)
+    const bond = table(rows, T.stages).find((r) => v(r[at('Fund')]) === STAGE_FUND.bond && v(r[at('Line')]) === 'Tax 2026-27')!;
+    assert.deepEqual([v(bond[at('Amount (₹)')]), v(bond[at('Note')])], [null, 'On the slide: Slab rate; Gains at the slab rate before losses, in no tax figure: ₹2,50,000.00']);
+  });
+  test('a figure the slides do not have is a blank cell with the slide\'s word, an amount of nothing is 0: "NA" is never "Nil"', () => {
+    // invented: Two sells a bond fund whose gain of 2,00,000 is at the slab rate, set for the next year, and a fund at a loss; One a fund at a loss
+    const book: TabBook = { book: [...SLAB_BOOK.book, hold(ONE, STAGE_FUND.value, 'Value Fund', 'Equity', 'Mutual Funds', 20000, 1000000, 900000)], flows: [...SLAB_BOOK.flows, flow(ONE, STAGE_FUND.value, [2026, 1, 12], 'Purchase', 50, -1000000)] };
+    const p = planned(book, [SLAB.bond, SLAB.loss, STAGE_FUND.value], { [SLAB.bond]: 'later' }), own = planTaxSheetRows(p.tax, p.stages);
+    const NA = PLAN_TWO_WAYS.printedAs('NA'), RATE = PLAN_TWO_WAYS.printedAs('Slab rate'), three = (label: string, ...cells: Array<[number | null, string | null]>): unknown[][] => cells.map(([f, n], i) => [`${label}: ${PLAN_TWO_WAYS.way[i]}`, f, n]);
+    assert.deepEqual(way(own, PLAN_TWO_WAYS.allInvestors).filter((r) => String(r[0]).startsWith('Tax')), [
+      ...three('Tax 2026-27', [0, null], [0, null], [0, null]), ...three(LATER, [0, null], [null, NA], [null, NA]), ...three('Tax with surcharge and cess', [0, null], [null, NA], [null, NA]),
+    ]);
+    // One's tax is nil both ways and he sells nothing in the later year; Two's gains are all at the slab rate: no figure if sold now
+    // ("NA"), nil in 2026-27 (a loss alone), "Slab rate" in the later year
+    const lines = ['Tax with surcharge and cess: all now', 'Tax 2026-27: in stages', `${LATER}: in stages`];
+    assert.deepEqual([ONE, TWO].map((who) => way(own, who)), [
+      [[lines[0], 0, null], [lines[1], 0, null], [lines[2], 0, null]],
+      [[lines[0], null, NA], [lines[1], 0, null], [lines[2], null, RATE]],
+    ]);
+    // the sale set for the next year says so on its line; the date it is sold on names the lines under it
+    const bond = table(own, T.stages).filter((r) => v(r[at('Fund')]) === SLAB.bond).map((r) => [v(r[at('Line')]), v(r[at('Units')]), v(r[at('Term')]), v(r[at('Amount (₹)')]), v(r[at('Note')])]);
+    assert.deepEqual(bond, [
+      ['Sale, in stages', 50000, null, null, 'When to sell: Next financial year; date set in the plan; still short term on 31 Mar 2028'],
+      ['Sold from 1 Apr 2027', 50000, null, null, null],
+      ['Purchase sold from 1 Apr 2027', 50000, 'Short term', null, null],
+      [LATER, null, null, null, 'On the slide: Slab rate; Gains at the slab rate before losses, in no tax figure: ₹2,00,000.00'],
+    ]);
+    assert.ok(table(own, T.note).some((r) => v(r[1]) === `When to sell, as set in the plan. Next financial year: ${SLAB.bond}.`), 'the basis names the sale whose date the adviser has set');
   });
 });
 

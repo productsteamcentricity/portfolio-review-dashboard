@@ -245,6 +245,23 @@ describe('the second book: what is in no figure is shown as such', () => {
     near(s.outside, 15_000, 'the value in lock-in'); near(s.ltGain, 5_000, 'the free lot');
     assert.deepEqual(s.parts.map((p) => [p.term, Math.round(p.gain as number)]), [['long', 5_000]], 'the units in lock-in are in no part');
   });
+  test('D539: a sale is what can be sold: the units still in a lock-in are no part of it, of the value redeemed or of a column of the slide', () => {
+    // the tax saver fund: 200 units worth Rs 150 each, the plan names all of them; the 100 bought on 15 Jan 2024 cannot be sold yet
+    const s = sale(KIND.elss);
+    near(s.units, 100, 'the units sold'); near(s.value, 15_000, 'what is sold'); near(s.unitValue, 150, 'the value of a unit');
+    assert.equal(s.whole, false, 'not the whole holding: half of it stays');
+    near(s.locked!.units, 100, 'the units in lock-in'); near(s.locked!.value, 15_000, 'their value');
+    near(s.parts.reduce((a, p) => a + (p.units as number), 0), s.units as number, 'the parts of the sale are the units sold');
+    // the investor: 19,20,000 named by the plan, 19,05,000 sold; the 15,000 on a line of its own, straight under the value redeemed
+    const lines = d.investors[0]!.lines;
+    assert.deepEqual(lines.slice(0, 2).map((l) => [l.id, l.label, l.printed]), [['redeemed', PLAN_TAX_DETAIL.investorLines.redeemed, 19.05], ['locked', 'In lock-in: not sold, in no figure', null]]);
+    near(lines[0]!.amount, 1_905_000, 'the value redeemed'); near(lines[1]!.amount, 15_000, 'in lock-in');
+    near(d.sales.reduce((a, x) => a + x.value, 0), 1_905_000, 'the sales add up to the value redeemed');
+    // a sale with nothing in a lock-in is as it was, and so are an investor's lines
+    assert.deepEqual([sale(KIND.old).locked, sale(KIND.old).whole, sale(KIND.noLots).locked], [null, true, null]);
+    const first = planTaxDetail(plan().run());
+    assert.ok(first.sales.every((x) => x.locked === null) && !first.investors.some((x) => x.lines.some((l) => l.id === 'locked')), 'no such line where no unit is in a lock-in');
+  });
   test('one purchase with no cost on file: the part has its value and no gain', () => {
     assert.deepEqual(sale(KIND.noCost).parts.map((p) => [p.term, p.value, p.gain]), [['long', 800_000, null]]);
   });

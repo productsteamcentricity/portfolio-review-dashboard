@@ -17,7 +17,10 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deckInputsOf, planTaxOfState, type Store } from '../../app/src/ui/store.ts';
+import { deckInputsOf, planStagesOfState, planTaxOfState, type Store } from '../../app/src/ui/store.ts';
+import { planTaxSheetRows } from '../../app/src/exports/xlsx/sheets/plan-tax.ts';
+import { planTwoWays, planTwoWaysSales } from '../../app/src/views/plan-two-ways.ts';
+import { planTaxDetail } from '../../app/src/views/plan-tax-detail.ts';
 import { capitalGainsOf } from '../../app/src/ui/cg-views.ts';
 import { surchargeBelowOf, withSurcharge } from '../../app/src/views/plan-tax-detail.ts';
 import { clientKeyOf, withRates } from '../../app/src/views/tax-vm.ts';
@@ -90,6 +93,33 @@ describe('the capital gains report in every figure of the plan\u2019s tax', () =
     s.dispatch({ type: 'cg-remove' });
     assert.deepEqual(surchargeBelowOf(planTaxOfState(s.get())), {});
     s.dispatch({ type: 'tax-choice', choice: withSurcharge(s.get().tax, key, null) });
+  });
+  test('the two ways of section 6 and of the sheet read the same report: 60,00,000 already realised, by hand on the units (CR-0082, W-322)', () => {
+    // Two, from the units. Now: 40,000 mid cap units x (55 - 25) = 12,00,000 and 5,000 tax saver units x (90 - 60) = 1,50,000 long term, 10,000 mid cap units x (55 - 50) = 50,000 short term;
+    // on the dates the 13,50,000 this tax year, the 50,000 in the next. Tax 2,04,490; 1,93,050 and 6,500 (the head of this file). One: 9,28,213; 8,97,325 and 7,800 (TAX).
+    // Together 11,32,703: 11.33, of which 9.28 and 2.05 (9.28213 and 2.0449: Two is nearer to rounding up). This year 10,90,375 and next 14,300, 11,04,675 in all: 11.05 = 10.91 + 0.14,
+    // of which 8.98 + 1.93 and 0.08 + 0.06. The difference 28,028: 0.28. Surcharge alone: One's 7,500 and Two's 6,250 x 10% x 1.04 = 780 + 650 = 1,430: 0.01
+    load(s, [sold(6000000)]);
+    const tax = planTaxOfState(s.get()), stages = planStagesOfState(s.get()), two = planTwoWays(tax, stages)!;
+    assert.ok(tax?.kind === 'tax' && stages?.kind === 'stages');
+    assert.deepEqual(two.investors!.rows.map((r) => r.cells), [[ONE, '9.28', '8.98', '0.08'], [TWO, '2.05', '1.93', '0.06'], ['Total', '11.33', '10.91', '0.14']]);
+    assert.deepEqual(two.lines.slice(-4).map((l) => l.cells), [['Tax 2026-27', '11.33', '10.91', '-0.42'], ['Tax 2027-28, at today\'s rates', '-', '0.14', '0.14'], ['Tax with surcharge and cess', '11.33', '11.05', '-0.28'], ['Of the difference, surcharge alone', '', '', '-0.01']]);
+    // behind them, sale by sale: Two's units on each date, and his tax of each year shared over them
+    const own = planTwoWaysSales(tax, stages).filter((x) => x.investor === TWO), of = (fy: string): number => Math.round(own.flatMap((x) => x.taxes).filter((t) => t.label.startsWith(`Tax ${fy}`)).reduce((a, t) => a + (t.tax ?? 0), 0));
+    assert.deepEqual(own.find((x) => x.name === FUND.mid)!.parts.map((p) => [p.units, p.gain]), [[40000, 1200000], [10000, 50000]]);
+    assert.deepEqual([of('2026-27'), of('2027-28')], [193050, 6500]);
+    // D548: once in the block and once on the sheet, though the paragraph of the other slide follows
+    const NONE = 'Marginal relief is not applied.', times = (x: unknown): number => JSON.stringify(x).split(NONE).length - 1;
+    assert.deepEqual([times([tax.paragraphs, two.notes]), times(planTaxSheetRows(tax, stages)), times(two.notes)], [1, 1, 0]);
+  });
+  test('among an investor\u2019s lines the units in a lock-in and the losses of the report stand side by side', () => {
+    load(s, [sold(-200000)]);
+    const tax = planTaxOfState(s.get());
+    assert.ok(tax?.kind === 'tax');
+    // 42,60,000 in the plan, of which 4,000 tax saver units x 90 are locked: 39,00,000 sold
+    const lines = planTaxDetail(tax).investors.find((x) => x.label === TWO)!.lines, at = (id: string) => lines.find((l) => l.id === id)?.amount;
+    assert.deepEqual([at('redeemed'), at('locked'), at('lossUsed'), at('realisedUsed')], [3900000, 360000, 200000, 200000]);
+    assert.deepEqual(lines.slice(0, 6).map((l) => l.id), ['redeemed', 'locked', 'ltGains', 'stGains', 'lossUsed', 'realisedUsed']);
   });
   test('what a higher band adds to the tax on the gains already realised: beside the two ways only where they differ in it, with its amount', () => {
     // 36,20,000 realised, alone in no band. With everything sold now (14,00,000) 50,20,000: 10%; on this year's dates (13,50,000) 49,70,000: none. Their own tax

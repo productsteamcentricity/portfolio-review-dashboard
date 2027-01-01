@@ -267,7 +267,9 @@ describe('V-256, the delta: a holding worked on value is named under its true re
 describe('V-256: what the estimate leaves out and has to say, on the second book', () => {
   test('the row by hand; every thing left out is named under Portfolio Actions and has its sentence on the slide', async () => {
     const d = await KINDS_WITH(), s = slidesOf(d, 'C-39')[0]!, vm = planTaxOf(d) as On;
-    assert.deepEqual(s.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [[AMBER, '19.20', '4.05', '0.20', '-', '1.25', '0.20', '0.35', '0.01', '0.36']]);
+    // D539: the plan names 19,20,000; the tax saver fund's units still in their lock-in, 15,000, cannot be sold and are no part of the
+    // value redeemed: 19,05,000 (before: 19.20, beside a first paragraph that says they are in no figure)
+    assert.deepEqual(s.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [[AMBER, '19.05', '4.05', '0.20', '-', '1.25', '0.20', '0.35', '0.01', '0.36']]);
     const foot = footOf(d, 'C-27'), text = s.shapes.find((o) => o.name === 'C-39 text')!.text;
     assert.ok(foot.includes('Estimated tax on the sales, on units, oldest first: ₹0.36 L with surcharge and cess, excluding 1 holding not assessed, 1 holding with no cost on file, units in lock-in and gains at the slab rate. Exit load: not assessed.'), foot);
     assert.equal(vm.leftOut.length, 4);

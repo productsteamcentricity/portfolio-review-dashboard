@@ -901,6 +901,8 @@ table.data.mfa caption { text-align: left; }
 #group-rebalancing .rb-plain { font-weight: normal; }
 /* CR-0066: "Tax of this plan" under the plan's table (ui/components/plan-tax-block.tsx): the number heads wrap, as the sheet below */
 #plan-tax-table thead th.num, #plan-tax-sales-table thead th.num { white-space: normal; }
+/* CR-0082: the two ways stand apart from the surcharge help above them */
+#plan-tax-ways { margin-top: 0.75rem; }
 /* D519: the line under a surcharge box (here and in section 7) wraps, so that its column keeps its width */
 #plan-tax-table td.num > .field-error, .tax-assume td.num > .field-error { white-space: normal; max-width: 16rem; margin-left: auto; }
 /* nine columns: the number heads wrap, the instrument keeps room, so the sheet fits without a sideways scroll */

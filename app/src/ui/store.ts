@@ -83,7 +83,7 @@ import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type Mar
 import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type AifTable, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
 import { planTaxOfReview, type PlanTaxVM } from '../views/plan-tax-vm.ts'; // CR-0063
 import type { PlanTaxSheetInput } from '../exports/xlsx/sheets/plan-tax.ts'; // CR-0066
-import { planStagesOfReview } from '../views/plan-stages-vm.ts'; // CR-0067
+import { planStagesOfReview, type PlanStagesVM } from '../views/plan-stages-vm.ts'; // CR-0067, CR-0082
 import { planBreaks, type PlanBreaks } from '../views/plan-breaks.ts'; // CR-0071
 import { weightedBeforeAfter } from '../views/weighted-analytics.ts'; // CR-0065
 import { c54Empty } from '../exports/pptx/components/C-54-weighted-analytics.ts';
@@ -742,6 +742,15 @@ export function planTaxOfState(s: AppState): PlanTaxVM | null {
 export const planBreaksOfState = (s: AppState): PlanBreaks | null =>
   (s.review ? planBreaks({ review: s.review, lookthrough: s.lookthrough.result, ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides }, s.afterPlan ?? null) : null);
 
+/** CR-0082: the same sales in stages as the state has them, for section 6's block: on the transactions file, the day and the entries of
+ * the plan's tax (planTaxOfState), as the files read them; null while no plan is worked. The last result is kept (views/plan-stages-vm.ts). */
+export function planStagesOfState(s: AppState): PlanStagesVM | null {
+  const after = s.afterPlan ?? null, planTax = after ? planTaxOfState(s) : null;
+  if (!after || !planTax) return null;
+  const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
+  return planStagesOfReview(planTax, s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, s.scenario.plan.rows, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null); // CR-0069
+}
+
 /** W-132: the plan as a file holds it: in the With Rebalancing mode only; null in Review Only (AC-03). */
 function scenarioOfFile(s: AppState): DeckScenario | null {
   if (s.observations.mode !== 'RB') return null;
@@ -750,9 +759,9 @@ function scenarioOfFile(s: AppState): DeckScenario | null {
   const after = failing.length === 0 ? s.afterPlan ?? null : null;
   // CR-0063: the tax of the plan's sales (planTaxOfState)
   const planTax = after ? planTaxOfState(s) : null;
-  // CR-0067: the same sales in stages, each unit once it is long term, on the same transactions file, day and entries
-  const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  const planStages = after && planTax ? planStagesOfReview(planTax, s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, s.scenario.plan.rows, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null) : null; // CR-0069
+  // CR-0067: the same sales in stages, each unit once it is long term, on the same transactions file, day and entries (CR-0082: the
+  // reading section 6 shows, planStagesOfState)
+  const planStages = after ? planStagesOfState(s) : null;
   // CR-0065: after a plan into a fund typed in by name nothing of Portfolio Analytics may be known: the picker then leaves that slide out
   const analyticsNone = !!after && !!s.review && c54Empty(weightedBeforeAfter({ review: s.review, performance: s.performance, lookthrough: s.lookthrough.result, indexProxies: pageIndexProxies(), mfa: mfaSources(mfaAsOn(s.review)), fundScores: s.fundScores ?? null }, after).after!);
   const breaks = after ? planBreaksOfState(s) : null; // CR-0071
@@ -1110,7 +1119,7 @@ function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingShe
     const pf = proposed.empty === null ? { proposedFunds: { proposed, unit: book.review.displayUnit } } : {};
     const ra = book.rebalancingAnalytics ? { rebalancingAnalytics: { x: book.rebalancingAnalytics, unit: book.review.displayUnit, asOnText: book.vm.meta.asOnText } } : {}; // CR-0052
     // CR-0066: the sheet "Tax of the plan", when the plan sells something (with no figure: no sheet, and the Read Me says why)
-    const pt = sc.planTax && (sc.planTax.kind === 'tax' || sc.planTax.sells) ? { planTax: { vm: sc.planTax } } : {};
+    const pt = sc.planTax && (sc.planTax.kind === 'tax' || sc.planTax.sells) ? { planTax: { vm: sc.planTax, stages: sc.planStages ?? null } } : {}; // CR-0082: with the same sales in stages
     return { ...ai, ...pf, ...ra, ...pt, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText, ...(sc.planBreaks ? { breaks: sc.planBreaks } : {}) } };
   }
   return { ...ai, rebalancing: { kind: 'not-in-file', why: sc.failing.map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ') } };
