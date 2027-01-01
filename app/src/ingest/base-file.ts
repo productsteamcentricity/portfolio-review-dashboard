@@ -39,6 +39,8 @@
 //     removes it, and counted in an Information result; no account name, result or skipped-row label holds it (the
 //     file's own bytes stay in memory for a re-read, as for every upload). The legacy reads no such column, so
 //     nothing is compared in the ledger;
+//   - the Client Name and Instrument Name cells are cut by the same rule (cutPan; CR-0078), as the transactions file's are,
+//     so that the two files still join, and counted in one Information result;
 //   - "Valuation Date" (W-95, the owner's rulings of 8 and 10 Dec 2026, "Latest Valuation Date (Recommended)"): read ONLY to
 //     date a PMS/AIF client statement the analyst uploads without a date. The latest readable date of the column over the
 //     holding rows is `latestValuationDate`; a cell is read with the Purchase Date's strictness (an Excel date or day, month,
@@ -77,7 +79,7 @@ import { readAssetLabel } from '../engine/classify/asset.ts';
 import { mergedDateAndDays, mergedXirr, sumAll } from './merge-folios.ts';
 import { defaultOwnership, ownershipFromColumns, parseHoldingMode } from '../engine/ownership.ts';
 import { MONEY_COLUMN_RULE } from '../config/money-columns.ts';
-import { scrubText } from './capital-gains.ts';
+import { cutPan, PAN_REPLACEMENT, scrubText } from './capital-gains.ts';
 
 export const BASE_FILE_PARSER_VERSION = 'base-file@1';
 /** Rows searched for the header on each sheet (KI-074; the audit's fix asks for about 20, the legacy read 5). */
@@ -399,17 +401,12 @@ function accountNamesOfMembers(members: ReadonlyArray<{ accountName: string | nu
   return found.length > 0 ? { accountNames: found } : {};
 }
 
-/** The Account Name cell with every "[PAN: ...]" tag and PAN-shaped token removed (the capital-gains reader's rule,
+/** An Account Name or client cell with every "[PAN: ...]" tag and PAN-shaped token removed (the capital-gains reader's rule,
  * scrubText: the platform writes such a tag in the Account Name of its capital-gains statement); `pans` counts the
  * cells that held one. Null when nothing is left. */
-function accountNameOf(row: Cell[], col: number | undefined, pans: { cells: number }): string | null {
+function cutCellOf(row: Cell[], col: number | undefined, pans: { cells: number }): string | null {
   const t = textOrNull(row, col);
-  if (t === null) return null;
-  const s = scrubText(t);
-  if (s.tags + s.tokens === 0) return t;
-  pans.cells++;
-  const out = s.text.replace(/\s+/g, ' ').trim();
-  return out === '' ? null : out;
+  return t === null ? null : cutPan(t, pans);
 }
 
 function textOrNull(row: Cell[], col: number | undefined): string | null {
@@ -807,6 +804,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
   // 3. Read every holding row.
   const invalid: InvalidTally = new Map();
   const accountPans = { cells: 0 };
+  const namePans = { cells: 0 };
   const records: RowRecord[] = scan.holdingRows.map((r) => {
     const row = sheet.rows[r] ?? [];
     const pdCol = cols.pdate;
@@ -833,8 +831,9 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
     return {
       r,
       at: at(r),
-      clientLabel: textOrNull(row, cols.client),
-      name: cellText(row[cols.name!]),
+      clientLabel: cutCellOf(row, cols.client, namePans),
+      // A holding row has a name; one that was nothing but a PAN tag keeps the mark of the removal.
+      name: cutPan(cellText(row[cols.name!]), namePans) ?? PAN_REPLACEMENT,
       categoryLabel: textOrNull(row, cols.cat),
       assetLabel: textOrNull(row, cols.asset),
       folio: textOrNull(row, cols.folio),
@@ -843,7 +842,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
       distributorLabel: textOrNull(row, cols.dist),
       liquidity: textOrNull(row, cols.liq),
       isin: isinOrNull(row, cols.isin),
-      accountName: accountNameOf(row, cols.accountName, accountPans),
+      accountName: cutCellOf(row, cols.accountName, accountPans),
       purchaseDate,
       units: readPlainNumber(row, cols.units, header('units'), 'units', 'Units', prov, invalid),
       invested: money.invested.value,
@@ -1158,6 +1157,12 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
     const label = scrub === null ? null : scrub.text.replace(/\s+/g, ' ').trim().slice(0, 60);
     return { at: at(s.r), reason: s.reason, label: label === '' ? null : label, hasMoney: s.hasMoney };
   });
+  if (namePans.cells > 0) {
+    const n = namePans.cells;
+    issues.add('base-file.name-pan-removed', 'Information', { kind: 'sheet', sourceId, sheet: sheetName },
+      `${plural(n, 'client or instrument name cell', 'client or instrument name cells')} held a PAN or text shaped like one, which was removed from what was read.`,
+      { count: n, resolution: 'auto-resolved', status: 'resolved' });
+  }
   if (accountPans.cells > 0) {
     const n = accountPans.cells;
     issues.add('base-file.account-pan-removed', 'Information', { kind: 'sheet', sourceId, sheet: sheetName },

@@ -12,6 +12,11 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - Section 7, three slides and the workbook's "Tax of the plan" say in one sentence where it was done, and that the transactions file is taken as complete. All of them read the same lots.
 - Every other book: no figure moves. `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0074](docs/change-requests/CR-0074-units-of-a-purchase-without-a-price.md), D482; KI-601 filed.
 
+### Fixed (W-335, CR-0078, new dashboard; in review: only a book with a PAN beside a name in a cell changes)
+- **A PAN beside a client, account or scheme name is removed when the transactions file is read,** and beside a client or instrument name when the base file is read, by the rule of
+  the capital gains report; each file's result says how many cells were cut. Names with a "[PAN: ...]" tag in one file only now join.
+- A book without one: nothing moves. `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0078](docs/change-requests/CR-0078-pan-in-name-cells.md).
+
 ### Fixed (W-328, CR-0087, new dashboard; in review: words, marks and notes, no figure moves)
 - **Transactions that no holdings row carries are said once under the client's table,** on the screen, the Holdings slide and the client's sheet, in the current page's words with its
   amounts: a fund wholly sold, or a distributor sold out of a fund still held. No slide is added for it.

@@ -183,6 +183,18 @@ export function scrubText(text: string): { text: string; tags: number; tokens: n
   return { text: out, tags, tokens };
 }
 
+/**
+ * A name cell of the base or the transactions file with every PAN tag and PAN-shaped token removed (scrubText), so that
+ * the two files' names are cut by one rule and still join. A cell without one is returned exactly as given; one with one
+ * is counted in `pans`, its spacing closed up. Null when nothing is left.
+ */
+export function cutPan(text: string, pans: { cells: number }): string | null {
+  const s = scrubText(text);
+  if (s.tags + s.tokens === 0) return text;
+  pans.cells++;
+  return s.text.replace(/\s+/g, ' ').trim() || null;
+}
+
 /** The name of a client's file as the app keeps, shows and writes it: such names often carry the investor's PAN, which is
  * removed (design §3). Used by the loaders and by the page's state for every file of a client. */
 export const cleanFileName = (name: string): string => scrubText(name).text;
