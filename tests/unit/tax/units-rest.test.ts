@@ -80,16 +80,16 @@ describe('the book worked by hand', () => {
       near(x!.lt.gain, lt, 'long'); near(x!.st.value === 0 ? 0 : x!.st.gain, st, 'short');
       near(t.kind === 'value' ? t.v : null, tax, 'tax with cess');
       const how = vm.paragraphs.find((p) => p.id === 'how')!.text;
-      assert.ok(how.includes(` One purchase of 1 holding sold has no price on file, so its units are worked out as the rest of the units on file: ${F} (`), how);
+      assert.ok(how.includes(` One purchase of 1 holding sold has no price on file, so its units are worked out as the rest of the units on file, taking the transactions file as complete: ${F} (`), how);
       assert.ok(!how.includes('worked on value') && !how.includes('approximate'), how);
-      assert.equal(planTaxDetail(vm).sales[0]!.wayText, 'Worked on units; one purchase has no price on file: its units are worked out as the rest of the units on file');
+      assert.equal(planTaxDetail(vm).sales[0]!.wayText, 'Worked on units; one purchase has no price on file: its units are worked out as the rest of the units on file, taking the transactions file as complete');
     }
   });
   const tab = (b: TabBook): Extract<TaxVM, { kind: 'tax' }> => { const s = tabStore(b).get(), vm = buildTaxVM(s.review!, s.irr.loaded!.irr, null, NO_TAX, 'family'); assert.ok(vm.kind === 'tax'); return vm; };
   test('the tax tab and the slide of its holdings say it once; the unit columns are filled', () => {
     const vm = tab(REST_BOOK);
-    assert.deepEqual(vm.notes.filter((n) => /rest of the units on file/.test(n)), [`One purchase of 1 holding carries no price in the IRR sheet (${F}), so its units were worked out as the rest of the units on file: the units in the base file, plus the units sold since, less the units of the other purchases.`]);
-    assert.ok(vm.deck.detailFoot.includes('One purchase of 1 holding has no price on file: its units are worked out as the rest of the units on file.'));
+    assert.deepEqual(vm.notes.filter((n) => /rest of the units on file/.test(n)), [`One purchase of 1 holding carries no price in the IRR sheet (${F}), so its units were worked out as the rest of the units on file: the units in the base file, plus all units sold, less the units of the other purchases. This takes the IRR sheet as complete: units it does not show, such as a bonus, would be counted in this purchase.`]);
+    assert.ok(vm.deck.detailFoot.includes('One purchase of 1 holding has no price on file: its units are worked out as the rest of the units on file, taking the transactions file as complete.'));
     assert.equal(vm.deck.viaNoPrice, '');
     assert.ok(vm.holdings[0]!.units !== '\u2014' && vm.holdings[0]!.lotRows.every((l) => l.units !== '\u2014'));
   });
@@ -184,6 +184,18 @@ describe('where the units cannot be known the value ledger stays', () => {
   test('a bonus or a split that is not in the file: the price is out of reason', () => {
     // one for one: 4,000 units on file, the rest 3,000 u at 50, below 100 / 1.25
     assert.equal(only({ book: [fund(4000, 250000, 320000)], flows: [FIRST, IN] }).restWhy, 'price');
+  });
+  test('a fund held for long: the price is compared with the rows nearest in date, not with the lowest of all years', () => {
+    // 10,000 u at 50 in 2016, one for one in 2019 that is not in the file, 10,000 u switched in at 250 in 2026, worth 260 now: 30,000 u on
+    // file, the rest 20,000 u at 125. That is above 50 / 1.25 and the cost agrees, but half a year before a unit is worth 260.
+    const long: Ymd = [2016, 3, 1], r = only({ book: [fund(30000, 3000000, 7800000)], flows: [buy(long, 50, 500000), buy([2026, 3, 1], null, 2500000, 'Switch In')] });
+    assert.deepEqual([r.ledger, r.unitsRest, r.restWhy], ['rupees', undefined, 'price']);
+    // the same fund with no bonus: 20,000 u on file, the rest 10,000 u at 250
+    const ok = only({ book: [fund(20000, 3000000, 5200000)], flows: [buy(long, 50, 500000), buy([2026, 3, 1], null, 2500000, 'Switch In')] });
+    near(ok.unitsRest?.price, 250, 'price'); near(ok.lt.gain, 2100000, 'long'); near(ok.st.gain, 100000, 'short');
+    // the switch-in is the old purchase, 10,000 u at 50, and the only other price is 250: below 250 / 1.25, so it stays on value as before.
+    // It is a complete book refused, on purpose: without the floor many more incomplete ones pass (CR-0074).
+    assert.equal(only({ book: [fund(20000, 3000000, 5200000)], flows: [buy(long, null, 500000, 'Switch In'), buy([2026, 3, 1], 250, 2500000)] }).restWhy, 'price');
   });
   test('a row of a type that is not known, such as a dividend reinvestment; a bonus row in the file', () => {
     stays({ book: [fund(2010, 250000, 321600)], flows: [FIRST, IN, buy([2026, 4, 1], 150, 1500, 'Dividend Reinvest')] }, 'incomplete', 'reinvestment');

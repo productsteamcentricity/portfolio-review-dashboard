@@ -19,7 +19,7 @@ only approximate, and the unit columns were empty.
 
 Where exactly **one** purchase of a fund has no price, its units are the rest:
 
-    units on file + units sold since - units of the other purchases
+    units on file + all units sold - units of the other purchases
 
 and the cost of its unit is its amount over those units (stamp duty included, as in any other row). The holding is then on units like every other: first in, first
 out, each purchase at its own cost and its own holding period.
@@ -34,6 +34,9 @@ holding stays on value, as before, unless all of this is true:
 4. **the price is within reason:** at least the lowest price of the fund's other purchases and sales divided by 1.25, and at most 1.25 times the highest of them and
    of today's value of a unit. Units that are missing (a bonus, a split) only ever make the price too low, and they lower today's value too, so today's value
    is a ceiling and never the floor. With no other row there is nothing to compare: every unit on file is this purchase's, and test 5 decides;
+   **And it agrees with the rows nearest in date** (added 2 Jan 2027, review V-293): with the one before and the one after the purchase, and after the last of them with today's value of a unit, within
+   1.25 times for the same day, widened by 1.4 times for each year between. Example: 10,000 units at ₹50 in 2016, a bonus of one for one in 2019 that is not in the file, a switch-in of 10,000 units at
+   ₹250 in March 2026, now ₹260. The rest would be 20,000 units at ₹125: above 50 / 1.25, and the cost agrees, but seven months later a unit is worth ₹260. Refused: the holding stays on value;
 5. no sale takes more units than were held, and **the cost of the lots still open is the invested value within 1%** (the band the ledgers use). A purchase that is
    missing from the file fails here: its cost is in the invested value and not in the file;
 6. it is not a company's share: a bonus or a split of a share is common and often not in the file.
@@ -78,8 +81,14 @@ time was hidden and the units compared with the true ones.
 | A bonus of one for two missing | 430 | 23 | 0 |
 | A bonus of one for ten missing | 430 | 228 | 0 |
 
-A missing purchase is caught; a small missing bonus is not (KI-601), which is why shares are left out. With a band of 1.5 in place of 1.25, 28 more complete holdings would be on units, one of them
+A missing purchase is caught; a missing bonus is not always (KI-601), which is why shares are left out. With a band of 1.5 in place of 1.25, 28 more complete holdings would be on units, one of them
 wrongly (its file sells more than it holds), and twice as many of the one-for-two bonuses would pass.
+
+The review's 1,100 random books (V-293), before and after the test of the nearest dates: of 100 complete books the rule is used in 82, all right, both times. Incomplete books it still
+accepts: a bonus of one for ten 55, now 45; one for five 39, now 30; one for two 12, now 5; one for one 11, now 6; reinvested units without cost 33, now 20; an old purchase of 0.95% of the cost 57, now 55.
+With the test of the nearest dates alone all 100 complete books would be used, but also 28 of the one for two and 19 of the one for one: both tests stay, and a complete book that is refused stays on
+value as before (an old switch-in of a fund that has risen many times since, for one). In the incomplete books that pass, the new tax is nearer the truth than the old one far more often than not; but where a sale is in the file the old way gave no figure, and the new one can be wrong. So every place says
+that the file is taken as complete.
 
 ## What is said
 
@@ -94,7 +103,7 @@ Books without such a purchase: every lot record of six books (41 holdings) is th
 
 ## Limits
 
-- **KI-601:** a small bonus, or a purchase of under 1% of the cost, that is not in the file passes the tests, and its units are given to this purchase.
+- **KI-601:** a bonus (mostly a small one, or one with no other row near in date), reinvested units without cost, or a purchase of under 1% of the cost, that is not in the file can pass the tests, and its units are given to this purchase.
 - **Realised gains worked from the transactions file** (E-141) keep their own ledger: a sale that reaches such a purchase is still "not computed". Nothing is taken from there into the open lots.
 - **The current dashboard** keeps the value ledger.
 

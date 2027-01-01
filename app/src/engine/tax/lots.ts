@@ -823,7 +823,7 @@ export function computeTaxLots(holdings: readonly Holding[], fund: readonly Tran
     const units = whole ? total(own.map(unitsOf)) : null;
     const invested = whole ? total(own.map(investedOf)) : null;
     const value = total(own.map((g) => (g.cmv.kind === 'value' ? g.cmv.v * RUPEES_PER.crore : null)));
-    const got = unitsRestOf(src.trades.filter((t) => t.day <= asOn), { units, invested, value, partial: src.partial, shares });
+    const got = unitsRestOf(src.trades.filter((t) => t.day <= asOn), { asOn, units, invested, value, partial: src.partial, shares });
     if ('why' in got) return (src.rest = got);
     const ledger = runLedgerOf(src.trades, asOn, merger, got.rest);
     // A sale beyond the units held then, or a cost that is not the invested value's: purchases are missing from the file,

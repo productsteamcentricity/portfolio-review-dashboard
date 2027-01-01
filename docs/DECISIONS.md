@@ -1251,8 +1251,10 @@ fix batch 5.
 ## D482 — The units of a purchase without a price are the rest of the units on file (1 Jan 2027, the Moderator; CR-0074)
 
 - Under the owner's rule of 30 Dec 2026 ("Tax calculation and rebalancing should always be done on number of units"). New dashboard. The number was reserved on 30 Dec 2026.
-- Where exactly one purchase of a fund has no price: units on file, plus the units sold since, less the units of the other purchases. The price of the other scheme of a switch is never used.
+- Where exactly one purchase of a fund has no price: units on file, plus all units sold, less the units of the other purchases. The price of the other scheme of a switch is never used.
 - Only where the history looks complete: every sale priced, no row of unknown type, units and invested value on file, the cost of the open lots within 1% of the invested value, and the price not
   more than a quarter below the lowest or above the highest of the fund's other prices (today's value of a unit counts for the ceiling alone). Not for a company's shares.
+- Added 2 Jan 2027 (review V-293, follow-up 1): the price also agrees with the rows nearest in date, before and after (after the last: today's value of a unit), within 1.25 times, widened by 1.4 times for each
+  year between. The lowest price of ten years is no test of this year's purchase. Every place that gives the units says that the transactions file is taken as complete.
 - Otherwise the holding stays on value, and the screen says why.
 - Built by W-331. The tests of "complete" and "within reason" are the worker's choice, for the financial review and the owner to overturn.

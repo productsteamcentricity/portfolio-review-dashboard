@@ -93,7 +93,7 @@ export const PLAN_TAX = {
   onValue: `worked on value: ${VALUE_WHY['no-units']}`,
   onValueNoPrice: `worked on value: ${VALUE_WHY['no-price']}`,
   /** CR-0074: a holding sold, worked on units, of which one purchase has no price (engine/tax/units-rest.ts). */
-  unitsRest: 'its units are worked out as the rest of the units on file',
+  unitsRest: 'its units are worked out as the rest of the units on file, taking the transactions file as complete',
   /** D487: what trades on an exchange is sold in whole units; said where the plan sells such a holding on units. */
   wholeUnit: ', or whole unit for what trades on an exchange',
   /** Where the purchases are kept in rupees, each is taken at the holding's average gain. `onValueSplitSome`: the same where another

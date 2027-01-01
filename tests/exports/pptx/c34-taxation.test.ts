@@ -166,7 +166,7 @@ describe('CR-0074: one purchase without a price, its units the rest of the units
     assert.equal(out.kind, 'deck');
     const slides = (await slideInventory((out as { bytes: Uint8Array }).bytes, lib.JSZip)).slides, own = slides.find((x) => x.tables.some((t) => t.name.startsWith('C-36 ')))!;
     const said = own.shapes.flatMap((o) => o.text.split(/(?<=\.)\s+|\n/)).filter((x) => /rest of the units on file/.test(x));
-    assert.deepEqual(said, ['One purchase of 1 holding has no price on file: its units are worked out as the rest of the units on file.']);
+    assert.deepEqual(said, ['One purchase of 1 holding has no price on file: its units are worked out as the rest of the units on file, taking the transactions file as complete.']);
     // by hand (tests/helpers/plan-tax-book.ts): 10,000 units long term and 10,000 short term; columns Units, LTCG units, STCG units
     const row = tablesOf(slides, 'C-36').flatMap(body).find((r) => r[0] === REST_FUND)!;
     assert.deepEqual([row[2], row[5], row[8]], ['20,000', '10,000', '10,000']);
