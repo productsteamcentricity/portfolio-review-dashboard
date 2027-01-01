@@ -22845,8 +22845,8 @@ var __CIO_INSIGHTS = (() => {
       var s = picSlide("light", d);
       return s;
     }
-    function foot(s, txt){
-      s.addText(txt,{x:0.18,y:6.92,w:W-0.4,h:0.26,fontFace:F,fontSize:8,italic:true,color:"6B6B6B",align:"left"});
+    function foot(s, txt, size){
+      s.addText(txt,{x:0.18,y:6.92,w:W-0.4,h:0.26,fontFace:F,fontSize:size||8,italic:true,color:"6B6B6B",align:"left"});
     }
     function cell(t,o){ o=o||{}; o.fontFace=F; if(o.fontSize==null)o.fontSize=9; return {text:t,options:o}; }
     function insight(s, txt, x, y, w, h){
@@ -23304,7 +23304,7 @@ var __CIO_INSIGHTS = (() => {
       });
       s.addTable(th,{x:6.75,y:1.05,w:6.4,colW:[5.3,1.1],rowH:0.255,fontFace:F,fontSize:8.5,valign:"middle",border:{type:"solid",color:"D9D9D9",pt:0.5}});
       if(insightTxt) insight(s, insightTxt, 0.2, 6.55, 12.95, 0.3);
-      var _arbW=ENGINE.arbitrage.said(ea); foot(s, (_arbW?_arbW+" ":"")+note);
+      var _arbW=ENGINE.arbitrage.said(ea); foot(s, (_arbW?_arbW+" ":"")+note, _arbW?7.5:8);
       return s;
     }
 
@@ -23326,7 +23326,7 @@ var __CIO_INSIGHTS = (() => {
 
     if (SHOW('analytics') && ENGINE.arbitrage.sharesOf(model.equityAnalytics).hasData){   /* CR-0076: that cash alone is no equity to show */
       analyticsEquitySlide(model.equityAnalytics, "Portfolio Analytics — Equity",
-        "Analytics as on "+model.meta.dataDates.analytics+". Equity sleeve weighted by holding CMV; block sums to 100.00%. "+model.equityAnalytics.uniqueStockNote,
+        "Analytics as on "+model.meta.dataDates.analytics+". Equity sleeve weighted by holding CMV; block sums to 100.00%. "+ENGINE.arbitrage.sharesOf(model.equityAnalytics).uniqueStockNote,
         INS.equity);
     }
 

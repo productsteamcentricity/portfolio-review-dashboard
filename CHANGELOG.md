@@ -9,7 +9,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   100% of the equity analytics; their debt papers alone are in the debt analytics; they are in no overlap; Current vs Sample counts them as debt. What is judged on a size, a sector or a
   company (Observations, SWOT, the IPS rows, the CIO pages) is measured on the shares held, and says so. Same split, figures and sentences as the new dashboard.
 - A book without an arbitrage fund: no figure and no slide moves. `data/` is untouched. The insights bundle is rebuilt (`insights-7009ea07.js`); the new dashboard does not use it.
-- `index.html` MD5 33324B7BF4326593BFC7B7B91CFCF910 -> D29C0969162A17DAB4FA6367AD9FE633, 16,031,275 -> 16,057,663 bytes. Record: [CR-0076](docs/change-requests/CR-0076-arbitrage-as-cash.md).
+- `index.html` MD5 33324B7BF4326593BFC7B7B91CFCF910 -> 2B239024D4F0EF95BD60DD9F8C8787CF, 16,031,275 -> 16,057,715 bytes. Record: [CR-0076](docs/change-requests/CR-0076-arbitrage-as-cash.md).
 
 ### Changed (W-324, CR-0086, current page; in review)
 - **One symbol for notes, the asterisk (the owner, 31 Dec 2026), on the current page too:** its screens, slides and sheets lose the daggers, the section sign, (w), (a), (c) and the doubled
