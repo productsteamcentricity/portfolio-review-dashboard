@@ -115,7 +115,11 @@ eq([cats(M, Q), client(M, Q).byCategory.notes], [[['Equity', 'Mid Cap Fund', 3, 
   eq(t[3], ['Debt', 7, 5.75, 'xb', 75, null], 'P Debt, 75% covered');
   eq(t[5], ['Grand Total', 20.05, 13.5, 'xb', 95, 90], 'P Grand Total, 85% covered: (180 + 10.5) / 9.5; (110 + 9 + 2.5) / 9');
   const note = client(m, P).covNote;
-  ok(note.indexOf("* Total rows: averages weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way. Not calculated from transactions for Equity: its holdings with transactions hold 87% of its value, under 90%;") === 0, 'the note says why it is an average: ' + note);
+  ok(note.indexOf("* Equity, Equity / Mutual Funds, Debt, Debt / Mutual Funds, Grand Total: averages weighted by market value, from the XIRR of each holding: its transactions' where the report has them, else the base file's XIRR; a holding whose transactions give none is left out; BMXIRR the same way. Not calculated from transactions for Equity: its holdings with transactions hold 87% of its value, under 90%;") === 0, 'the note says why it is an average: ' + note);
+  /* V-288 M1: some rows averaged, others pooled: the note names the averaged ones alone, never "Total rows" */
+  const r1 = read(book(none('b'))), m1 = review(r1.rows, r1.irr), c1 = client(m1, P), t1 = totals(m1, P);
+  eq(t1.map((x) => [x[0], x[3]]), [['Equity', 'xb'], ['Mutual Funds', 'xb'], ['PMS', ''], ['Debt', ''], ['Mutual Funds', ''], ['Grand Total', '']], 'P with one holding outside the report: Equity averaged, Debt and the Grand Total pooled');
+  ok(c1.covNote.indexOf('* XIRR and BMXIRR of the holdings with transactions only: Grand Total on 90% of its value. * Equity, Equity / Mutual Funds: averages weighted by market value, from') === 0 && c1.covNote.indexOf('Total rows:') < 0, 'the note on averages names the averaged rows alone: ' + c1.covNote);
   const again = review(r.rows);
   eq([totals(again, P), totals(again, Q)], [totals(M, P), totals(M, Q)], 'the report removed: the averages of the base file');
 }
