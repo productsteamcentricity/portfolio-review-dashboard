@@ -32,7 +32,7 @@ import type { FundFact, PortfolioFacts } from '../insights/facts.ts';
 import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
 import { displayRounded } from '../views/format.ts';
 import type { KindId } from './kinds.ts';
-import { CASH_LINE, classShares, closestPair, NEW_MONEY_MOST, newMoneyFor, noCushion, nothingStays, positionsText, readAgainst, type Scene, type Tenor } from './observations.ts';
+import { CASH_LINE, classShares, closestPair, NEW_MONEY_MOST, newMoneyFor, noCushion, nothingStays, positionsText, readAgainst, rowsShare, type Scene, type Tenor } from './observations.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
 import { classAfter, classIsCut, companyTarget, everyPlan, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, movesOf, NOT_ADDED_TO, partOf, shareFalls, shareGrows, shareTargets, type Agrees, type CompanyAfter, type PlanOnDeck, type Target } from './plan.ts';
 import { beforeHedges, equityBase, hedges, splitHybrids } from './net-equity.ts';
@@ -631,12 +631,12 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
   'CIO-C3': (f, s) => {
     const { said, facts } = s, x = figures<C3Figures>(f);
     if (facts.funds.find((q) => q.key === x.line.key)?.passive === true || x.holdings.length === 0) return null;
-    const one = x.holdings.length === 1 ? x.holdings[0]! : null, direct = String(x.line.key).startsWith('holding:');
+    const one = x.holdings.length === 1 ? x.holdings[0]! : null, rows = rowsShare(facts, x), direct = String(x.line.key).startsWith('holding:');
     const name = direct ? said.company(x.line.label) : said.fund(x.line.label);
     return {
       kind: f.testId as KindId, figure: one ? said.pct(one.xirr, 'fund return') : said.gap(x.minGapBp / 100, 'fund return'), ...(one ? { versus: `vs ${said.pct(one.bmXirr, 'fund return')}` } : {}),
-      caption: one ? 'a year, and its benchmark' : 'a year behind, at least', headline: 'A large holding that trails',
-      sentences: [`${upper(name)} is ${said.pct(x.line.pct, 'line share')} of the portfolio (${said.money(x.line.valueCr, 'line value')}).`, one ? 'It is behind its benchmark since purchase (XIRR).' : 'It is behind its benchmark on every purchase.'],
+      caption: one ? 'a year, and its benchmark' : rows === 'one' ? 'a year behind its benchmark' : 'a year behind, at least', headline: 'A large holding that trails',
+      sentences: [`${upper(name)} is ${said.pct(x.line.pct, 'line share')} of the portfolio (${said.money(x.line.valueCr, 'line value')}).`, one || rows !== null ? 'It is behind its benchmark since purchase (XIRR).' : 'It is behind its benchmark on every purchase.'],
       issue: 'one of its large holdings has not kept up', why: 'A large holding that trails costs more than several small ones.', step: 'Review its case before adding money', later: 'Check its result again after the plan', next: `review the case for ${name}`, agrees: LEFT_ALONE, ...out((t) => lines(t, [x.line.key]), s, HOLDINGS),
     };
   },

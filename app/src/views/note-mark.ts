@@ -28,6 +28,7 @@ const OPENS: Readonly<Record<string, RegExp>> = {
   'irr-file': /^\* From the (?:IRR file's transactions|transactions file)/,
   annual: /^\* XIRR \(annualised\) computed/,
   absolute: /^\* Absolute return/,
+  shared: /^\* XIRR and (?:BMXIRR|benchmark XIRR) of the whole (?:fund|instrument)/,
   'since-inception': /^\* Since inception/,
   'direct-only': /^\* (?:Only a Direct plan|In the Direct plan|A single plan|Direct plans: )/,
   'direct-held': /^\* (?:Held in the Direct plan|Direct plan held|Direct plans: )/,

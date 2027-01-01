@@ -11,7 +11,7 @@ import { consolidate, deckOfBook, exchange, exitWhole, keepOne, rebalancingDeck,
 import { checkSlide } from '../helpers/deck-checks.ts';
 import { analyticsFaults, analyticsTexts } from '../helpers/commentary-checks.ts';
 import { layoutFindings, pagesOf, totalFindings, type Deck } from './deck-acceptance-checks.ts';
-import { deckInputsOf } from '../../app/src/ui/store.ts';
+import { deckInputsOf, planBreaksOfState } from '../../app/src/ui/store.ts';
 import { averagePair, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
 import { cioFactsOf, equityNet } from '../../app/src/views/cio-pages-vm.ts';
 import { equityKnownOf, netEquity } from '../../app/src/commentary/net-equity.ts';
@@ -189,6 +189,9 @@ test('the tints are the plan\'s: the exits of the analytics are the holdings Por
   }
 });
 
+/** CR-0071: the paragraph on what the plan breaks, which comes last on its two slides. */
+const onLimits = (x: D, l: { text: string }): boolean => { const said = x.plan ? planBreaksOfState(x.d.store.get())?.said : null; return !!said && l.text.startsWith(said.lead); };
+
 describe('the sentences', () => {
   test('every figure of a paragraph is a figure of the slides, and no line claims what an average cannot show', async () => {
     const f2 = (v: number): string => v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -206,7 +209,11 @@ describe('the sentences', () => {
       }
       const texts = analyticsTexts(x.d);
       assert.ok(texts.length >= (x.plan ? 6 : 2), `${x.name}: ${texts.length} paragraphs`);
-      assert.deepEqual(analyticsFaults(texts, x.d, more), [], x.name);
+      // CR-0071: what the plan breaks has limits and shares that no table of these slides prints: its own lines' figures, for that paragraph alone
+      // (deck-plan-breaks.test.ts works them out by hand)
+      const limits = texts.filter((l) => onLimits(x, l)), its = limits.length === 0 ? [] : planBreaksOfState(x.d.store.get())!.lines.flatMap((l) => [...(l.now === null ? [] : [f2(l.now)]), f2(l.then), ...[l.limit, l.beside ?? ''].flatMap((q) => q.match(/\d+(?:\.\d+)?(?=%)/g) ?? [])]);
+      assert.deepEqual(analyticsFaults(texts.filter((l) => !onLimits(x, l)), x.d, more), [], x.name);
+      assert.deepEqual(analyticsFaults(limits, x.d, [...more, ...its]), [], x.name);
       // seeded: another figure, and a claim about the record
       const at = texts.findIndex((l) => /\d\.\d\d%/.test(l.text));
       assert.equal(analyticsFaults([{ ...texts[at]!, text: texts[at]!.text.replace(/\d+\.\d\d%/, '987.65%') }], x.d, more).length, 1);
@@ -233,7 +240,7 @@ describe('the sentences', () => {
       const [a, b] = own(x), claim = /so more of the value moves with the equity market/.test(risk);
       return [...(claim !== (known && Number(b.toFixed(2)) > Number(a.toFixed(2))) ? [`${x.name}: ${f2(a)} to ${f2(b)}: ${risk}`] : []), ...(claim && !(risk.includes(f2(a)) && risk.includes(f2(b))) ? [`${x.name}: not ${f2(a)} and ${f2(b)}: ${risk}`] : []), ...(!known && /hybrid funds counted/.test(risk) ? [`${x.name}: a share that is not known: ${risk}`] : [])];
     };
-    const riskOf = (x: D): string => analyticsTexts(x.d).filter((l) => l.at === 'C-54:post').map((l) => l.text).at(-1)!;
+    const riskOf = (x: D): string => analyticsTexts(x.d).filter((l) => l.at === 'C-54:post' && !onLimits(x, l)).map((l) => l.text).at(-1)!;
     const plan = (await ALL()).find((y) => y.name === 'rebalancing')!;
     // new money into a fund of shares: the share really rises
     const more = await deckOfBook(largeBook(), { channel: 'release', rebalance: topUp(largeBook().book.find((r) => r.asset === 'Equity' && r.product === 'Mutual Funds')!.name, 20) });

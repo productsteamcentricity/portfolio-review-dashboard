@@ -259,6 +259,8 @@ export type NextDetailInput = NextFactsInput & {
   fundManagers?: Readonly<Record<string, unknown>> | null; fundManagersAsOf?: string; noManagersWhy?: string;
   /** The scope's returns from the IRR file (engine/returns/scope.ts computeScopeReturns). */
   scopeReturns?: ScopeReturns | null; noScopeReturnsWhy?: string;
+  /** CR-0087: the holdings that have their transactions in common with another (engine/returns/sleeve-xirr.ts sharedFlowHoldings). */
+  sharedReturns?: ReadonlySet<string>;
   /** The IPS profile chosen (index of IPS_PROFILES); absent: no profile. */
   ipsProfile?: number | null; noProfileWhy?: string;
   /** W-241 (CR-0025): the analyst's own values over the profile, as section 2 and slide C-12 read them; absent: none. */
@@ -429,6 +431,7 @@ export function nextFactsWithDetail(input: NextDetailInput): PortfolioFacts {
         xirr: h.xirr, bmXirr: h.bmXirr, investedCr: h.invested,
         purchaseDate: h.purchaseDate.kind === 'value' ? have(dayToIso(h.purchaseDate.v), 'date', prov) : h.purchaseDate,
         holdingDays: h.holdingDays, benchmarkName: benchmarkOf(h, hf.fundKey !== null ? fundOf.get(hf.fundKey) : undefined, input),
+        ...(input.sharedReturns?.has(hf.id) ? { shared: true as const } : {}),
       },
     };
   }

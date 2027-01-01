@@ -108,7 +108,7 @@ import { lintText } from './text-lint.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
 import { C56_ID } from './components/C-56-logo-page.ts'; // CR-0062
-import { changeParagraphs, currentParagraphs } from '../../commentary/rebalancing-analytics.ts';
+import { changeParagraphs, currentParagraphs, type Paragraph } from '../../commentary/rebalancing-analytics.ts';
 import { equityKnownOf, fundBookKnown, fundBookKnownOf } from '../../commentary/net-equity.ts';
 import { switchesOf, switchMarks, type SchemeSwitch } from '../../commentary/scheme-switch.ts';
 import { equityLooked, rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
@@ -390,6 +390,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   const taxPlace = (): PlanTaxPlace => (taxPlaced !== undefined ? taxPlaced : (taxPlaced = deckTaxPlace(inp, ids)));
   // D459: where the deck prints the figure, Rebalance and Why says where, never "not assessed"
   const whyTax = () => { const p = taxPlace(), said = planTaxSaid(inp.scenario?.planTax), where = p === 'slide' || p === 'actions' ? p : ids.includes('C-32') && inp.scenario?.planStages?.kind === 'stages' ? 'stages' as const : null; return said && where ? { where, part: said.part } : null; }; // CR-0067: 'stages'
+  /** CR-0071: the sentence on what the plan breaks, the last of Rebalance and Why and of the page after the plan; none where it breaks nothing. */
+  const breaksSaid = (): Paragraph[] => { const said = inp.scenario?.planBreaks?.said; return said ? [said] : []; };
   const planAnalytics = () => rebalancingAnalytics(inp, inp.scenario?.after ?? null, inp.review.displayUnit, whyTax());
   // CR-0043: this deck shows the adviser's plan, so the slides beside it speak of it
   const showsPlan = !!inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id));
@@ -413,7 +415,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (!side) throw new Error(`${slide.id}: there is no plan`);
       const of = (id: string, own: AnalyticsSide, post: boolean): C54Input => ({
         id, side: own, before: post ? x.before : null, unit: inp.review.displayUnit, asOnText, extra: [post ? outsideCash() : null, uploadSentence(cioUpload(), ['holding', 'holdings'])],
-        paragraphs: post ? changeParagraphs(x.before, own, inp.review.displayUnit, equityNet(inp.cio?.run, inp.cio?.refs, inp.scenario?.after), inp.scenario?.after ? switchMarks(inp.review.holdings, inp.scenario.after.outcome) : null) : currentParagraphs(own, inp.review.displayUnit),
+        paragraphs: post ? [...changeParagraphs(x.before, own, inp.review.displayUnit, equityNet(inp.cio?.run, inp.cio?.refs, inp.scenario?.after), inp.scenario?.after ? switchMarks(inp.review.holdings, inp.scenario.after.outcome) : null), ...breaksSaid()] : currentParagraphs(own, inp.review.displayUnit),
       });
       // the two slides of a plan have one arrangement: each is drawn knowing the other
       const pair = after ? of(C54_PRE_ID, x.before, false) : slide.id === C54_PRE_ID && x.after ? of(C54_POST_ID, x.after, true) : null;
@@ -422,7 +424,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-55': (pptx, slide, ctx) => {
       const x = planAnalytics();
       if (!x) throw new Error('C-55: there is no plan that moves money');
-      return c55Renderer({ rows: x.composition, paragraphs: x.why, unit: inp.review.displayUnit, asOnText, extra: [outsideCash(), uploadSentence(cioUpload(), ['holding', 'holdings'])] }, cambria)(pptx, slide, ctx);
+      return c55Renderer({ rows: x.composition, paragraphs: [...x.why, ...breaksSaid()], unit: inp.review.displayUnit, asOnText, extra: [outsideCash(), uploadSentence(cioUpload(), ['holding', 'holdings'])] }, cambria)(pptx, slide, ctx);
     },
     'C-27': (pptx, slide, ctx) => {
       const place = taxPlace();

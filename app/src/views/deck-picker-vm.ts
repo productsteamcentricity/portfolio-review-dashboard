@@ -38,6 +38,7 @@ import type { DayNumber, Value } from '../model/value.ts';
 import type { TaxVM } from './tax-vm.ts'; // W-176
 import type { PlanTaxVM } from './plan-tax-vm.ts'; // CR-0063
 import type { PlanStagesVM } from './plan-stages-vm.ts'; // CR-0067
+import type { PlanBreaks } from './plan-breaks.ts'; // CR-0071
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { OverviewVM } from './overview-vm.ts';
 import type { ReturnsVM } from './returns-vm.ts';
@@ -223,6 +224,8 @@ export type DeckScenario = {
   planTax?: PlanTaxVM;
   /** CR-0067: the same sales in stages (store.ts scenarioOfFile), or why there are none. */
   planStages?: PlanStagesVM;
+  /** CR-0071: what the plan breaks (store.ts planBreaksOfState); left out: nothing, and nothing is said. */
+  planBreaks?: PlanBreaks;
   /** CR-0065: nothing of Post-Rebalancing Portfolio Analytics is known after the plan (store.ts scenarioOfFile: C-54's c54Empty of the
    * side after it). Left out: it is not so. Worked there and not here: the current dashboard's bundle reads this file. */
   analyticsNone?: boolean;

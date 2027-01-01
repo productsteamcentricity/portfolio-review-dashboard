@@ -84,6 +84,7 @@ import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type AifTable, type TaxChoi
 import { planTaxOfReview, type PlanTaxVM } from '../views/plan-tax-vm.ts'; // CR-0063
 import type { PlanTaxSheetInput } from '../exports/xlsx/sheets/plan-tax.ts'; // CR-0066
 import { planStagesOfReview } from '../views/plan-stages-vm.ts'; // CR-0067
+import { planBreaks, type PlanBreaks } from '../views/plan-breaks.ts'; // CR-0071
 import { weightedBeforeAfter } from '../views/weighted-analytics.ts'; // CR-0065
 import { c54Empty } from '../exports/pptx/components/C-54-weighted-analytics.ts';
 import type { Value } from '../model/value.ts';
@@ -736,6 +737,11 @@ export function planTaxOfState(s: AppState): PlanTaxVM | null {
   return planTaxOfReview(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null); // CR-0069
 }
 
+/** CR-0071: what the plan breaks, as the state has it, for section 6's panel and for the files: one reading; null while no plan is worked, and
+ * where it breaks nothing. */
+export const planBreaksOfState = (s: AppState): PlanBreaks | null =>
+  (s.review ? planBreaks({ review: s.review, lookthrough: s.lookthrough.result, ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides }, s.afterPlan ?? null) : null);
+
 /** W-132: the plan as a file holds it: in the With Rebalancing mode only; null in Review Only (AC-03). */
 function scenarioOfFile(s: AppState): DeckScenario | null {
   if (s.observations.mode !== 'RB') return null;
@@ -749,7 +755,8 @@ function scenarioOfFile(s: AppState): DeckScenario | null {
   const planStages = after && planTax ? planStagesOfReview(planTax, s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, s.scenario.plan.rows, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null) : null; // CR-0069
   // CR-0065: after a plan into a fund typed in by name nothing of Portfolio Analytics may be known: the picker then leaves that slide out
   const analyticsNone = !!after && !!s.review && c54Empty(weightedBeforeAfter({ review: s.review, performance: s.performance, lookthrough: s.lookthrough.result, indexProxies: pageIndexProxies(), mfa: mfaSources(mfaAsOn(s.review)), fundScores: s.fundScores ?? null }, after).after!);
-  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}), ...(planStages ? { planStages } : {}), ...(analyticsNone ? { analyticsNone } : {}) };
+  const breaks = after ? planBreaksOfState(s) : null; // CR-0071
+  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(breaks ? { planBreaks: breaks } : {}), ...(planTax ? { planTax } : {}), ...(planStages ? { planStages } : {}), ...(analyticsNone ? { analyticsNone } : {}) };
 }
 
 /**
@@ -980,7 +987,7 @@ const auditContent = (audit: readonly AuditEntry[]): unknown => audit.map(({ at:
 const planTaxIdentity = (t: DeckScenario['planTax']): unknown => (!t ? null : t.kind !== 'tax' ? t.line
   : [t.rows, t.paragraphs, t.foot, t.actionsAlone, t.engine.sales.map((s) => [s.holdingId, s.value, s.units, s.leftOut, s.lots.length]),
     t.engine.clients.map((c) => [c.step, c.setOff?.pools.map((p) => [p.cls, p.term, p.gross, p.left, p.rate]) ?? null])]);
-const SCENARIO_IDENTITY = (sc: DeckScenario | null): unknown => (sc ? [sc.plan, sc.fingerprint, sc.failing, planTaxIdentity(sc.planTax)] : null);
+const SCENARIO_IDENTITY = (sc: DeckScenario | null): unknown => (sc ? [sc.plan, sc.fingerprint, sc.failing, planTaxIdentity(sc.planTax), sc.planBreaks ?? null] : null);
 /** The picker's deck input. The review's audit is left out: no deck reader reads it (exports/pptx, views), and it holds the
  * analyst's acknowledgements and every export, which change no slide. The overlap choice's chips are not read either. */
 const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
@@ -1104,7 +1111,7 @@ function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingShe
     const ra = book.rebalancingAnalytics ? { rebalancingAnalytics: { x: book.rebalancingAnalytics, unit: book.review.displayUnit, asOnText: book.vm.meta.asOnText } } : {}; // CR-0052
     // CR-0066: the sheet "Tax of the plan", when the plan sells something (with no figure: no sheet, and the Read Me says why)
     const pt = sc.planTax && (sc.planTax.kind === 'tax' || sc.planTax.sells) ? { planTax: { vm: sc.planTax } } : {};
-    return { ...ai, ...pf, ...ra, ...pt, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
+    return { ...ai, ...pf, ...ra, ...pt, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText, ...(sc.planBreaks ? { breaks: sc.planBreaks } : {}) } };
   }
   return { ...ai, rebalancing: { kind: 'not-in-file', why: sc.failing.map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ') } };
 }

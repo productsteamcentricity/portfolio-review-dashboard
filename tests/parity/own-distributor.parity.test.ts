@@ -180,6 +180,11 @@ describe('CR-0080: the invented book, to every output of both dashboards', () =>
     const shown = (r: Any): string[] => [r.cells.xirr.text, r.cells.bmXirr.text].map((t: string) => t.replace('%', ''));
     assert.deepEqual(c.rows.filter((r) => r.level === 'item' && r.name.startsWith(MID)).map(shown), want, 'the screen');
     assert.deepEqual(c.rows.filter((r) => r.level !== 'item').map(shown), [total, total, total], 'asset class, product and entity');
+    /* CR-0087: the transactions of the distributor sold out, which no row carries: one sentence, word for word the page's, with its amounts */
+    const left = c.notes.filter((n) => n.startsWith('Transaction-based'));
+    assert.equal(left.length, 1);
+    assert.match(left[0]!, /: the transactions of 1 distributor of a held fund that no row carries are in no row \(₹0\.20 Cr invested, ₹0\.24 Cr redeemed or closing value\)\.$/);
+    assert.ok(Object.values(live.html as Record<string, string>).some((h) => h.includes(left[0]!)), 'the page says the same');
     /* the client's slide */
     const deck = (await deckLines(next.clientDecks[0]!.deck)).map((x) => x.text).filter((t) => t.includes(MID));
     for (const [x, b] of want) assert.ok(deck.some((t) => t.includes(x!) && t.includes(b!)), `the slide: ${x} against ${b}: ${deck.join(' / ')}`);

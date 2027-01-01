@@ -201,7 +201,9 @@ export function swotOf(b: SwotBook): SwotResult {
     out.strengths.push(fact('S3', `Open-ended / readily liquid structures make up ${pct2(openEndedPct)} of the portfolio, providing adequate liquidity for short- and medium-term requirements.`));
   }
   if (eq && eq.mcap.filter((m) => /large|mid|small/i.test(m.k) && m.pct >= 5).length >= 3) {
-    out.strengths.push(fact('S4', `The equity sleeve spans Large, Mid and Small caps (${mcapStr}), spreading market-cap risk rather than concentrating in one segment.`));
+    /* CR-0087: no risk is spread where one size is above half of the shares held (`eq`: without an arbitrage fund's cash) */
+    const spread = eq.mcap.every((m) => m.pct <= 50);
+    out.strengths.push(fact('S4', `The equity sleeve spans Large, Mid and Small caps (${mcapStr})${spread ? ', spreading market-cap risk rather than concentrating in one segment' : ''}.`));
   }
   const mf = rows.filter((h) => h.src === 'MF');
   const mfCmv = sumCmv(mf);

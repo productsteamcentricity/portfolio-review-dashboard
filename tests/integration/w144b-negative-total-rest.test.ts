@@ -433,10 +433,12 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // (Overlap sheet) loses "or arbitrage" (D495). With the old sentence put back every digest of before stood, in both zones, so nothing else moved.
 // W-323 (CR-0086): the deck and workbook digests below that moved are re-taken once from this head, in both zones. Compared part by part with d7161b45 on 14 books and
 // settings with the marks and notes set aside: the mark of a note is "*" alone, the notes say in words what they are about, a client's sheet has "XIRR by category". No figure moved.
+// W-328 (CR-0087): the deck and workbook digests below that moved are re-taken once from this head, in both zones. With three things put back in memory alone (the SWOT's clause on
+// market-cap risk, the sentence on transactions in no row, the mark of rows that share a figure) every digest of before stood, so nothing else moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
   Z2: { deck: '94279ed25877ab861f1151a51a234a41772851b18e0763987a53df38e12c304b', book: 'c3909b27a842f872a8de01d02775dac215e65e0299faa25b579926c213381646', vm: '53aaa96dfa23f1407b7d1382cafa9ffe8a015052081f3650962b675fe2e493ef' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '8143ca78228b2b45cad1cc7535b03a1618ce3bbae284e9ca6d53329526483ef5', book: '747c344b96e1d240899a03c3e2a34b870407c79d510faa52ae67fdd760f86918', vm: 'f9f83c5286311ae95174225f6da4b6fd1b6936b1a764d6400ff290588d975e4e' },
+  ZULU: { deck: '49315bb4c6b0a656b79744fb631fd597aa291e4cc66fdd6aa401a940a8ff041a', book: '972d6143c6be2d791906358389491fda00dcdbb64f93d397395d5db625d8beb6', vm: 'f9f83c5286311ae95174225f6da4b6fd1b6936b1a764d6400ff290588d975e4e' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
