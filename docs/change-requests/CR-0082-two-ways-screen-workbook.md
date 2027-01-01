@@ -66,7 +66,7 @@
      units; a sale worked on value (no units on file, a purchase without a price) has none, as in the sales above it;
    - a line for each financial year with the tax that falls to the sale, in rupees (the investor's tax shared over his sales by
      their taxed gain, as the slide's footnote says); gains at the slab rate, which are in no tax figure, are named with their
-     amount.
+     amount. Where the slide says "Slab rate" for the sale in that year, the amount is a blank cell with that word, never 0 (V-290).
 8. **The sheet keeps its columns.** The new lines stand in the 17 columns of the sheet, after the sales and before "Not
    included"; the basis follows the notes. A sheet of a plan without a later date is therefore as it was.
 

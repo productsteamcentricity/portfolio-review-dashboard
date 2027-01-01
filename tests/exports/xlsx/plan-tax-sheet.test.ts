@@ -319,9 +319,9 @@ describe('CR-0082: the two ways on the sheet, where a sale of the plan has a lat
     for (const r of lots) assert.deepEqual([typeof v(r[at('Units')]), fmt(r[at('Units')]), fmt(r[at('Bought on')])], ['number', 'units', 'date']);
     const fell = (label: string): number => table(rows, T.stages).filter((r) => v(r[at('Line')]) === label).reduce((a, r) => a + (v(r[at('Amount (₹)')]) as number), 0);
     assert.ok(Math.abs(fell('Tax 2026-27') - (TAX.one.thisYear + TAX.two.thisYear)) < 0.05 && Math.abs(fell(LATER) - (TAX.one.later + TAX.two.later)) < 0.05, `${fell('Tax 2026-27')} and ${fell(LATER)}`);
-    // gains at the slab rate are in no tax figure: the line has the tax of nothing, and says how much they are
+    // gains at the slab rate are in no tax figure: the line has no amount, the slide's word, and how much they are (V-290)
     const bond = table(rows, T.stages).find((r) => v(r[at('Fund')]) === STAGE_FUND.bond && v(r[at('Line')]) === 'Tax 2026-27')!;
-    assert.deepEqual([v(bond[at('Amount (₹)')]), v(bond[at('Note')])], [0, 'Gains at the slab rate before losses, in no tax figure: ₹2,50,000.00']);
+    assert.deepEqual([v(bond[at('Amount (₹)')]), v(bond[at('Note')])], [null, 'On the slide: Slab rate; Gains at the slab rate before losses, in no tax figure: ₹2,50,000.00']);
   });
   test('a figure the slides do not have is a blank cell with the slide\'s word, an amount of nothing is 0: "NA" is never "Nil"', () => {
     // invented: Two sells a bond fund whose gain of 2,00,000 is at the slab rate, set for the next year, and a fund at a loss; One a fund at a loss
@@ -344,7 +344,7 @@ describe('CR-0082: the two ways on the sheet, where a sale of the plan has a lat
       ['Sale, in stages', 50000, null, null, 'When to sell: Next financial year; date set in the plan; still short term on 31 Mar 2028'],
       ['Sold from 1 Apr 2027', 50000, null, null, null],
       ['Purchase sold from 1 Apr 2027', 50000, 'Short term', null, null],
-      [LATER, null, null, 0, 'Gains at the slab rate before losses, in no tax figure: ₹2,00,000.00'],
+      [LATER, null, null, null, 'On the slide: Slab rate; Gains at the slab rate before losses, in no tax figure: ₹2,00,000.00'],
     ]);
     assert.ok(table(own, T.note).some((r) => v(r[1]) === `When to sell, as set in the plan. Next financial year: ${SLAB.bond}.`), 'the basis names the sale whose date the adviser has set');
   });

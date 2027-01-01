@@ -169,7 +169,7 @@ describe('a family through the store: two investors, three dates, two years', ()
       assert.ok(Math.abs(fell - (y.total as number)) < 0.5, `${label}: ${fell} of ${y.total}`);
     }
     // gains at the slab rate have no tax figure, and the line says how much they are; a sale in no figure has no purchase and no tax
-    assert.deepEqual(of(FUND.bond).taxes, [{ label: 'Tax 2026-27', tax: 0, note: 'Gains at the slab rate before losses, in no tax figure: ₹2,50,000.00' }]);
+    assert.deepEqual(of(FUND.bond).taxes, [{ label: 'Tax 2026-27', tax: null, note: 'On the slide: Slab rate; Gains at the slab rate before losses, in no tax figure: ₹2,50,000.00' }]);
     assert.deepEqual([of(FUND.focused).parts.map((p) => [p.sold, p.units, p.gain, p.lots.length]), of(FUND.focused).taxes], [[['Sold now, 30 Sep 2026', 10000, null, 0]], []]);
   });
 });

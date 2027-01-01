@@ -181,7 +181,7 @@ export type TwoWaysSale = {
   note: string;
   /** In the order of their dates; none for a sale wholly in its lock-in. */
   parts: TwoWaysPart[];
-  /** The tax that falls to it in each financial year in which units of it are sold, rupees (null: not known). */
+  /** The tax that falls to it in each financial year in which units of it are sold, rupees (null: not known, or its gains are at the slab rate). */
   taxes: Array<{ label: string; tax: number | null; note: string }>;
 };
 
@@ -199,10 +199,15 @@ export function planTwoWaysSales(tax: TaxOn, s: StagesOn): TwoWaysSale[] {
         note: p.longFrom === null ? '' : `The units that waited for this date are long term from ${formatDay(p.longFrom)}`,
         lots: p.lots.map((l): TwoWaysLot => ({ boughtOn: l.day, units: x.inUnits ? l.units : null, unitCost: l.unitCost, unitValue: l.unitValue, cost: l.cost, value: l.value, gain: l.gain, termText: PLAN_TAX_DETAIL.term[l.term], cls: l.cls, old: l.grandfathered })),
       })),
-      taxes: x.taxes.map((t) => ({
-        label: s.years.find((y) => y.fy === t.fy)?.label ?? String(t.fy), tax: t.tax,
-        note: [t.tax === null ? PLAN_TWO_WAYS.printedAs(PLAN_TAX_WORDS.unknown) : '', t.slabGain > 0 ? `Gains at the slab rate before losses, in no tax figure: ₹${formatIndian(t.slabGain)}` : ''].filter((n) => n !== '').join('; '),
-      })),
+      taxes: x.taxes.map((t) => {
+        const j = s.years.findIndex((y) => y.fy === t.fy);
+        // V-290: where the slide says "Slab rate" for the sale in that year, its tax is not known: no figure, never a zero
+        const slab = r.tax[j] === 'slab';
+        return {
+          label: s.years[j]?.label ?? String(t.fy), tax: slab ? null : t.tax,
+          note: [slab ? PLAN_TWO_WAYS.printedAs(PLAN_TWO_WAYS.slab) : t.tax === null ? PLAN_TWO_WAYS.printedAs(PLAN_TAX_WORDS.unknown) : '', t.slabGain > 0 ? `Gains at the slab rate before losses, in no tax figure: ₹${formatIndian(t.slabGain)}` : ''].filter((n) => n !== '').join('; '),
+        };
+      }),
     }];
   });
 }
