@@ -16,6 +16,7 @@ import { xmlSafe } from '../postprocess.ts';
 import type { TableRowKind } from '../table-style.ts';
 import { formatIndian, displayRounded } from '../../../views/format.ts';
 import type { CompositionRow, Paragraph } from '../../../commentary/rebalancing-analytics.ts';
+import { BREAKS_ID } from '../../../views/plan-breaks.ts'; // CR-0071
 import { C54_LAYOUT, FUNDS_NOT_KNOWN, drawParagraphs, goldHeading, textNeed } from './C-54-weighted-analytics.ts';
 
 export const C55_ID = 'C-55';
@@ -51,12 +52,15 @@ export function renderC55(pptx: PptxPresentation, inp: C55Input, opts: { logo: L
   const foot = deckFootnote([
     inp.asOnText ? `Portfolio as on ${inp.asOnText}; the plan applied at the same values.` : null, 'Funds: mutual fund schemes, each once; "-": none held.', rows.some((r) => r.cells[4] === DECK_EMPTY.unknown) ? FUNDS_NOT_KNOWN : null, 'Change in share: share of the total portfolio after less before; bps: hundredths of 1%.', ...(inp.extra ?? []),
   ], measure);
-  const need = textNeed(inp.paragraphs, w, 12, measure) + L.heading + 4 + L.gap;
   const last = rows[rows.length - 1]!;
-  const t = fitTable<C55Line>({
+  const fit = (ps: readonly Paragraph[], size: number) => { const need = textNeed(ps, w, size, measure) + L.heading + 4 + L.gap; return fitTable<C55Line>({
     box: { x: CONTENT_AREA.x, y: 0, w, h: CONTENT_AREA.h - L.under - head }, header, rows, cells: (r) => ({ texts: r.cells, bold: r.kind !== 'body' }), wrap: [0], shares: [2.6, 1, 1.2, 1, 1, 1.2, 1, 1.2, 1.3], dense: true, onePage: true, rowMax: 30,
     kinds: { isTotal: (r) => r.kind === 'grandTotal', isGroupHeader: (r) => r.kind === 'sleeve', totalOnce: true }, measure, reserve: (own) => (own.includes(last) ? need : 0),
-  });
+  }); };
+  // CR-0071: the sentence on what the plan breaks takes no slide more: where it would, the paragraphs are set in the next type down
+  const least = inp.paragraphs.some((p) => p.id === BREAKS_ID) ? fit(inp.paragraphs.filter((p) => p.id !== BREAKS_ID), 12).pages.length : Infinity;
+  let t = fit(inp.paragraphs, 12);
+  for (const size of L.textSizes.filter((z) => z < 12)) { if (t.pages.length <= least) break; t = fit(inp.paragraphs, size); }
   t.pages.forEach((page, p) => {
     const s = chromeSlide(pptx, { title: C55_TITLE, page: p + 1, pages: t.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     goldHeading(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w, h: L.heading }, C55_HEADS.table, `${C55_ID} table heading`);

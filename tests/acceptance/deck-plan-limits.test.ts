@@ -100,7 +100,7 @@ describe('CR-0071: the plan against the review\'s own limits', () => {
     assert.equal(pair.subject, `${name(/^Axis Nifty 50 Index/)} and ${INDEX}`);
     // two funds on one index hold the same shares: all of it in common. The second is new, so the pair has no figure today
     assert.deepEqual([pair.now, pair.after], [null, 100]);
-    assert.deepEqual(pair.was, { subject: `${AXIS} and ${name(/^Axis Nifty 50 Index/)}`, pct: 62.1 });
+    assert.deepEqual(pair.was, { subject: `${AXIS} and ${name(/^Axis Nifty 50 Index/)}`, pct: 62.1, funds: [AXIS, name(/^Axis Nifty 50 Index/)] });
     assert.ok(pair.after - pair.was!.pct >= CLOSER_POINTS);
   });
 
@@ -146,16 +146,10 @@ describe('CR-0071: the plan against the review\'s own limits', () => {
       const b = scope[block] as never as Record<string, { lines: unknown[] }>;
       return { ...after, postScope: { ...scope, [block]: { ...b, [series]: { ...b[series], lines: [line(label), ...b[series]!.lines] } } } } as never;
     };
-    for (const [block, series, label, key, kind, subject] of [
-      ['equity', 'sectors', 'Cash & Equivalents', 'snSector', 'sector', 'Single Sector exposure ( in Equity allocation )'],
-      ['equity', 'sectors', 'Others', 'snSector', 'sector', 'Single Sector exposure ( in Equity allocation )'],
-      ['equity', 'companies', 'Cash & Equivalents', 'snStock', 'company', 'Single Stock exposure (across the equity portfolio)'],
-      ['debt', 'issuers', 'Clearing Corporation of India Ltd.', 'snIssuer', 'issuer', 'Single Issuer (in debt)'],
-    ] as const) {
-      const x = planLimits(i, topped(block, series, label))!;
-      assert.deepEqual(said(x, key), { key, subject, why: `the largest line after the plan is ${label}, which is no ${kind}` }, label);
-      assert.ok(!x.limits.some((l) => l.key === key), `${label}: no ${kind} is said to be above a limit`);
-    }
+    // it is passed over, and the largest line that names something is judged: the count is the plan's own, as without the line
+    for (const [block, series, label] of [
+      ['equity', 'sectors', 'Cash & Equivalents'], ['equity', 'sectors', 'Others'], ['equity', 'companies', 'Cash & Equivalents'], ['debt', 'issuers', 'Clearing Corporation of India Ltd.'],
+    ] as const) assert.deepEqual(planLimits(i, topped(block, series, label)), planLimits(i, after), label);
     // the same line with a sector's name is the sector above the limit: not held today, and today's largest sector beside it
     const named = planLimits(i, topped('equity', 'sectors', 'Made-up Sector'))!.limits.find((l) => l.key === 'snSector')!;
     assert.deepEqual([named.status, named.kind, named.subject, named.now, named.after, named.was?.subject], ['breaks', 'sector', 'Made-up Sector', null, 60, 'Bank']);
@@ -184,7 +178,7 @@ describe('CR-0071: the closest pair of funds, on overlaps written by hand', () =
   const bought = (common: number, hybrid: readonly number[] = []) => overlap(['Fund A', 'Fund B', 'Fund C', 'Fund D'], [[0, 1, 41.5], [0, 2, 22], [1, 2, 9], [0, 3, common], [1, 3, 30], [2, 3, 12]], hybrid);
 
   test('five points or more above the closest pair of today: the pair, its figure, and the closest pair of today', () => {
-    assert.deepEqual(pairLimit(today, bought(46.5)), { kind: 'pair', status: 'closer', key: 'pair', subject: 'Fund A and Fund D', band: null, min: null, max: null, now: null, after: 46.5, was: { subject: 'Fund A and Fund B', pct: 41.5 } });
+    assert.deepEqual(pairLimit(today, bought(46.5)), { kind: 'pair', status: 'closer', key: 'pair', subject: 'Fund A and Fund D', funds: ['Fund A', 'Fund D'], band: null, min: null, max: null, now: null, after: 46.5, was: { subject: 'Fund A and Fund B', pct: 41.5, funds: ['Fund A', 'Fund B'] } });
     assert.equal(pairLimit(today, bought(46.49)), null);
     // the closest pair of today is still the closest: nothing is said
     assert.equal(pairLimit(today, bought(35)), null);
@@ -193,20 +187,25 @@ describe('CR-0071: the closest pair of funds, on overlaps written by hand', () =
 
   test('a pair of two funds held today has its figure of today', () => {
     const now = overlap(['Fund A', 'Fund B', 'Fund C'], [[0, 1, 20], [0, 2, 18], [1, 2, 9]]), then = overlap(['Fund A', 'Fund B', 'Fund C'], [[0, 1, 20], [0, 2, 30], [1, 2, 9]]);
-    assert.deepEqual(pairLimit(now, then), { kind: 'pair', status: 'closer', key: 'pair', subject: 'Fund A and Fund C', band: null, min: null, max: null, now: 18, after: 30, was: { subject: 'Fund A and Fund B', pct: 20 } });
+    assert.deepEqual(pairLimit(now, then), { kind: 'pair', status: 'closer', key: 'pair', subject: 'Fund A and Fund C', funds: ['Fund A', 'Fund C'], band: null, min: null, max: null, now: 18, after: 30, was: { subject: 'Fund A and Fund B', pct: 20, funds: ['Fund A', 'Fund B'] } });
+  });
+
+  test('two plans of one scheme are one fund: a switch of plan brings no two funds closer', () => {
+    const then = overlap(['Fund A', 'Fund B', 'Made Flexi Cap Fund-Reg(G)', 'Made Flexi Cap Fund(G)-Direct Plan'], [[0, 1, 41.5], [0, 2, 22], [1, 2, 9], [0, 3, 22], [1, 3, 9], [2, 3, 100]]);
+    assert.equal(pairLimit(today, then), null);
   });
 
   test('a hybrid fund is in no pair that is compared, as in the review', () => {
     // Fund D is hybrid: its 90.00% with Fund A is not the closest pair
     assert.equal(pairLimit(today, bought(90, [3])), null);
     const x = pairLimit(overlap(['Fund A', 'Fund B', 'Fund H'], [[0, 1, 12], [0, 2, 80], [1, 2, 70]], [2]), overlap(['Fund A', 'Fund B', 'Fund H', 'Fund D'], [[0, 1, 12], [0, 2, 80], [1, 2, 70], [0, 3, 17], [1, 3, 8], [2, 3, 60]], [2]));
-    assert.deepEqual([x?.subject, x?.after, x?.was], ['Fund A and Fund D', 17, { subject: 'Fund A and Fund B', pct: 12 }]);
+    assert.deepEqual([x?.subject, x?.after, x?.was], ['Fund A and Fund D', 17, { subject: 'Fund A and Fund B', pct: 12, funds: ['Fund A', 'Fund B'] }]);
   });
 
   test('where no pair is compared today, a pair is given from the review\'s own band for a high overlap, and it has no pair of today', () => {
     const one = overlap(['Fund A'], []), high = D030.pairHighPct;
     assert.equal(high, 35);
-    assert.deepEqual(pairLimit(one, overlap(['Fund A', 'Fund D'], [[0, 1, high]])), { kind: 'pair', status: 'closer', key: 'pair', subject: 'Fund A and Fund D', band: null, min: null, max: null, now: null, after: 35 });
+    assert.deepEqual(pairLimit(one, overlap(['Fund A', 'Fund D'], [[0, 1, high]])), { kind: 'pair', status: 'closer', key: 'pair', subject: 'Fund A and Fund D', funds: ['Fund A', 'Fund D'], band: null, min: null, max: null, now: null, after: 35 });
     assert.equal(pairLimit(one, overlap(['Fund A', 'Fund D'], [[0, 1, high - 0.01]])), null);
     assert.equal(pairLimit(null, overlap(['Fund A', 'Fund D'], [[0, 1, 60]]))?.after, 60);
     // no pair after the plan: nothing

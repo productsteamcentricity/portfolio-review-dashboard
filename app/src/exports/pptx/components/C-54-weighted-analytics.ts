@@ -32,6 +32,7 @@ import { drawBullets, fitBullets, type RichBullet } from './C-44-portfolio-obser
 import { SAME_FUND, type Paragraph } from '../../../commentary/rebalancing-analytics.ts';
 import { BROAD_INDEX, RETURN_LABEL, SHARPE_LABEL, type AnalyticsFund, type AnalyticsRow, type AnalyticsSide, type FundMove, type WeightedFigure, type WeightedMetric } from '../../../views/weighted-analytics.ts';
 import { noted, withMark } from '../../../views/note-mark.ts';
+import { BREAKS_ID } from '../../../views/plan-breaks.ts'; // CR-0071
 
 export const C54_ID = 'C-54';
 export const C54_PRE_ID = 'C-54:pre';
@@ -343,10 +344,60 @@ function sizing(inp: C54Input, measure: Measure) {
   return { when, score, catHeads, fundHeads, funds, tiles, stripNeed: (w: number): number => kpiStripNeed(tiles, w, measure), onOne, onPages, across, columnsLeast, colW, inColumns, pagesLeast } as const;
 }
 
-export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: Logo | null; previewMarker: string | null; measure: Measure }): C54Result {
+type Sizing = ReturnType<typeof sizing>;
+/** The strip of tiles: its usual height across the slide; over the categories alone the height its lines need there, on both slides of a plan. A side without a tile has none. */
+const stripHeight = (x: Arrangement, own: Sizing, pair: Sizing | null, side: Sizing): number => (side.tiles.length === 0 ? 0 : x.kind === 'tall' ? Math.max(own.stripNeed(x.left), pair?.stripNeed(x.left) ?? 0) : KPI_STRIP_LAYOUT.hSub);
+type Choice = { kind: 'one'; x: Arrangement; t: { c: Fit; f: Fit } } | { kind: 'more'; x: Arrangement; mine: Laid; total: number } | { kind: 'apart'; c: Fit; columns: number; fundPages: number };
+/** How a side is laid out, with the other side of its plan; no drawing. */
+function choose(own: Sizing, pair: Sizing | null): Choice {
+  const xs = arrangements(own.score);
+  // 1. one slide each: the first arrangement that holds this side and the other side of the plan
+  for (const x of xs) {
+    const t = own.onOne(x, stripHeight(x, own, pair, own));
+    if (t === null || (pair && pair.onOne(x, stripHeight(x, own, pair, pair)) === null)) continue;
+    return { kind: 'one', x, t };
+  }
+  // 2. CR-0065: a side has more funds than its slide holds. The arrangement with the fewest slides over the two sides, the first of
+  // them in the order of preference; each side then has its first slide so, with as many funds as fit, and only the rows left after it.
+  let best: { kind: 'more'; x: Arrangement; mine: Laid; total: number } | null = null;
+  const seen = new Set<string>();
+  for (const x of xs) {
+    const key = `${x.kind}|${x.left}`;
+    if (x.kind === 'beside' || seen.has(key)) continue;
+    const mine = own.onPages(x, stripHeight(x, own, pair, own)), other = pair ? pair.onPages(x, stripHeight(x, own, pair, pair)) : null;
+    if (mine === null || (pair && other === null)) continue;
+    seen.add(key); // the paragraphs' first type that allows it: the slides of funds are the same in every type
+    const total = mine.pages + (other?.pages ?? 0);
+    if (best === null || total < best.total) best = { kind: 'more', x, mine, total };
+  }
+  if (best !== null) return best;
+  // 3. many categories: they stand across the slide with the paragraphs under them, then the funds in columns on slides of their own
+  const columns = Math.max(own.columnsLeast(own.funds, 2), pair?.columnsLeast(pair.funds, 2) ?? 0);
+  return { kind: 'apart', c: own.across(), columns, fundPages: Math.min(own.funds.length, own.pagesLeast(own.funds, columns)) };
+}
+/** The slides of a choice: of the two sides, but where the tables stand apart, each side for itself. */
+const slidesOf = (c: Choice, sides: number): number => (c.kind === 'one' ? sides : c.kind === 'more' ? c.total : 1000 + c.c.pages.length + c.fundPages);
+/**
+ * CR-0071: the sentence on what the plan breaks takes no slide more. Where the two slides of the plan would take more with it than without it,
+ * the first paragraph gives its place (the number of funds, which the tiles print with the number before), then the others, never the sentence.
+ */
+function laidOut(inp: C54Input, measure: Measure): { inp: C54Input; own: Sizing; pair: Sizing | null; choice: Choice } {
+  const sides = inp.pair ? 2 : 1, has = (x: C54Input | null | undefined): boolean => !!x && x.paragraphs.some((p) => p.id === BREAKS_ID);
+  const made = (x: C54Input) => { const own = sizing(x, measure), pair = x.pair ? sizing(x.pair, measure) : null; return { inp: x, own, pair, choice: choose(own, pair) }; };
+  const full = made(inp);
+  if ((!has(inp) && !has(inp.pair)) || full.choice.kind === 'one') return full;
+  const change = (f: (ps: readonly Paragraph[]) => readonly Paragraph[]): C54Input => { const of = (x: C54Input): C54Input => (has(x) ? { ...x, paragraphs: f(x.paragraphs) } : x); return { ...of(inp), ...(inp.pair ? { pair: of(inp.pair) } : {}) }; };
+  const least = slidesOf(made(change((ps) => ps.filter((p) => p.id !== BREAKS_ID))).choice, sides);
+  const others = (has(inp) ? inp : inp.pair!).paragraphs.length - 1;
+  let out = full;
+  for (let n = 1; n <= others && slidesOf(out.choice, sides) > least; n++) out = made(change((ps) => ps.slice(n)));
+  return out;
+}
+
+export function renderC54(pptx: PptxPresentation, asked: C54Input, opts: { logo: Logo | null; previewMarker: string | null; measure: Measure }): C54Result {
   const { measure } = opts;
   const L = C54_LAYOUT, width = CONTENT_AREA.w;
-  const own = sizing(inp, measure), pair = inp.pair ? sizing(inp.pair, measure) : null;
+  const { inp, own, pair, choice } = laidOut(asked, measure);
   const { catHeads, fundHeads } = own;
   const foot = deckFootnote(c54Footnote(inp.side, inp.before, inp.asOnText, inp.extra, inp.paragraphs.some((p) => p.text.includes(SAME_FUND))), measure);
   const heading = own.when === 'post' ? C54_HEADS.after : C54_HEADS.now;
@@ -358,11 +409,9 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
   const slideOf = (page: number, pages: number): PptxSlide => chromeSlide(pptx, { title: C54_TITLES[inp.id]!, page, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
   const text = (s: PptxSlide, y: number, w: number): number => drawParagraphs(s, inp.paragraphs, { x: CONTENT_AREA.x, y, w, h: BOTTOM - y }, heading, inp.id, 14, measure);
   const result = (layout: C54Result['layout'], pages: number, c: number, f: number, size: number): C54Result => ({ pages, layout, footnote: foot.text, sizes: { categories: c, funds: f, text: size }, charts: [] });
-  /** The strip of tiles: its usual height across the slide; over the categories alone the height its lines need there, on both slides of a plan. A side without a tile has none. */
-  const stripOf = (x: Arrangement, side: { tiles: readonly KpiStripItem[] } = own): number => (side.tiles.length === 0 ? 0 : x.kind === 'tall' ? Math.max(own.stripNeed(x.left), pair?.stripNeed(x.left) ?? 0) : KPI_STRIP_LAYOUT.hSub);
   /** The first slide: the tiles, the two tables under their headings, the paragraphs; `more`: its fund table goes on. Returns the type of the paragraphs. */
   const first = (x: Arrangement, t: { c: Fit; f: Fit }, pages: number, more?: { shown: number; all: number }): number => {
-    const strip = stripOf(x), g = frame(x, strip), s = slideOf(1, pages);
+    const strip = stripHeight(x, own, pair, own), g = frame(x, strip), s = slideOf(1, pages);
     // over the categories alone a label may wrap: the figures of the tiles then stand level (addKpiStrip)
     if (strip > 0) addKpiStrip(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: g.stripW, h: strip }, own.tiles, inp.id, true, x.kind === 'tall');
     goldHeading(s, { x: CONTENT_AREA.x, y: g.top, w: x.left, h: L.heading }, C54_HEADS.categories, `${inp.id} categories heading`);
@@ -397,35 +446,13 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
     return size;
   };
 
-  const xs = arrangements(own.score);
-  // 1. one slide each: the first arrangement that holds this side and the other side of the plan
-  for (const x of xs) {
-    const strip = stripOf(x), t = own.onOne(x, strip);
-    if (t === null || (pair && pair.onOne(x, stripOf(x, pair)) === null)) continue;
-    return result(x.kind, 1, t.c.size, t.f.size, first(x, t, 1));
-  }
-  // 2. CR-0065: a side has more funds than its slide holds. The arrangement with the fewest slides over the two sides, the first of
-  // them in the order of preference; each side then has its first slide so, with as many funds as fit, and only the rows left after it.
-  let best: { x: Arrangement; mine: Laid; total: number } | null = null;
-  const seen = new Set<string>();
-  for (const x of xs) {
-    const key = `${x.kind}|${x.left}`;
-    if (x.kind === 'beside' || seen.has(key)) continue;
-    const strip = stripOf(x), mine = own.onPages(x, strip), other = pair ? pair.onPages(x, stripOf(x, pair)) : null;
-    if (mine === null || (pair && other === null)) continue;
-    seen.add(key); // the paragraphs' first type that allows it: the slides of funds are the same in every type
-    const total = mine.pages + (other?.pages ?? 0);
-    if (best === null || total < best.total) best = { x, mine, total };
-  }
-  if (best !== null) {
-    const { x, mine } = best, textSize = first(x, mine, mine.pages, mine.rest.length > 0 ? { shown: mine.f.pages[0]!.rows.length, all: own.funds.length - 1 } : undefined);
+  if (choice.kind === 'one') return result(choice.x.kind, 1, choice.t.c.size, choice.t.f.size, first(choice.x, choice.t, 1));
+  if (choice.kind === 'more') {
+    const { x, mine } = choice, textSize = first(x, mine, mine.pages, mine.rest.length > 0 ? { shown: mine.f.pages[0]!.rows.length, all: own.funds.length - 1 } : undefined);
     const rest = mine.rest.length === 0 ? mine.f.size : fundSlides(mine.rest, mine.pages - 1, mine.columns, 2, mine.pages, (rows) => c54FundHeading(rows, own.when));
     return result(x.kind, mine.pages, mine.c.size, Math.min(mine.f.size, rest), textSize);
   }
-  // 3. many categories: they stand across the slide with the paragraphs under them, then the funds in columns on slides of their own
-  const c = own.across();
-  const columns = Math.max(own.columnsLeast(own.funds, 2), pair?.columnsLeast(pair.funds, 2) ?? 0);
-  const fundPages = Math.min(own.funds.length, own.pagesLeast(own.funds, columns));
+  const { c, columns, fundPages } = choice;
   const pages = c.pages.length + fundPages;
   let textSize = 0;
   c.pages.forEach((page, i) => {

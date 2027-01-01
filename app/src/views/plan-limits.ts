@@ -5,11 +5,14 @@
 //     (insights/next-adapter.ts);
 //   - one fund house: every house of the Fund Houses table (views/rebalancing-analytics-vm.ts housesSide) against the limit the
 //     review's finding on fund houses reads (insights/tests/cio-b4.ts): the profile's Single AMC row, else the table's cap;
-//   - one scheme: every line of the Single Scheme row (engine/ips.ts ipsSchemeLines) against that row's limit;
+//   - one scheme: every line of the Single Scheme row (engine/ips.ts ipsSchemeLines) against that row's limit, the lines of one scheme
+//     under two spellings or plans added together by the one scheme key (CR-0064);
 //   - the closest pair of funds: the highest common weight among the pairs of the funds compared (engine/overlap.ts comparedFunds).
 // With no risk profile chosen the review still tests four limits of its own (CR-0037, D302): one fund house, one scheme, one sector and
 // one issuer (insights/defaults.ts, as its findings read them). They are tested here too; the ranges of the classes, the credit
 // quality and one company have no limit then, and are not judged.
+// CR-0076: where an arbitrage fund is held, the sizes, the sectors and the companies are those of the shares held (engine/ips-arbitrage.ts
+// ipsActualsOf, lookthrough/block.ts sharesOf), and such a fund is in no overlap.
 // It states and never advises: the plan is the adviser's. A limit whose figure after the plan is not known is not judged: it is listed
 // with its reason, and nothing is claimed of it. No figure is calculated a second time here.
 
@@ -19,15 +22,19 @@ import type { HoldingLookthrough, LookthroughSeries, ScopeLookthrough } from '..
 import type { AfterPlan } from './rebalancing-after.ts';
 import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
 import { computeTotals } from '../engine/aggregate/totals.ts';
-import { IPS_ROWS, ipsActuals, ipsDeviation, ipsSchemeLines, type IpsActual } from '../engine/ips.ts';
+import { IPS_ROWS, ipsDeviation, ipsSchemeLines, type IpsActual } from '../engine/ips.ts';
+import { ipsActualsOf } from '../engine/ips-arbitrage.ts';
+import { sharesOf } from '../engine/lookthrough/block.ts';
+import { schemeKey, schemeKeyOfName } from '../engine/match/scheme-key.ts';
 import type { IpsKey } from '../engine/ips-rows.ts';
 import { NO_IPS_OVERRIDES, resolveIps, type IpsOverrides } from '../engine/ips-profiles.ts';
-import { comparedFunds } from '../engine/overlap.ts';
+import { comparedFunds, withoutCompanyList } from '../engine/overlap.ts';
 import { D030, PART2_DEFAULTS } from '../insights/defaults.ts';
 import { nonIssuerOf } from '../insights/exposure.ts';
 import { isRankableSector } from '../insights/stage3/lookthrough.ts';
 import { isLiquidLine } from '../insights/tests/cio-b5.ts';
-import { equityKnownOf, fundBookKnownOf } from '../commentary/net-equity.ts';
+import { equityKnownOf, fundBookKnownOf, hybridHeld } from '../commentary/net-equity.ts';
+import { leavesLess } from '../commentary/plan.ts';
 import { housesSide } from './rebalancing-analytics-vm.ts';
 
 export type LimitKind = 'class' | 'house' | 'scheme' | 'company' | 'sector' | 'issuer' | 'credit' | 'pair';
@@ -53,7 +60,9 @@ export type PlanLimit = {
   after: number;
   /** Today's largest company, sector or issuer where it is another one, and today's closest pair: the figure the limit read today.
    * A pair without it: no pair of funds is compared today. */
-  was?: { subject: string; pct: number };
+  was?: { subject: string; pct: number; funds?: readonly [string, string] };
+  /** The two funds of the pair, as held. */
+  funds?: readonly [string, string];
 };
 export type PlanLimits = {
   /** What the plan breaks, then what it makes worse, then the pair it brings closer, then what it leaves outside its limit. */
@@ -61,6 +70,10 @@ export type PlanLimits = {
   count: Readonly<Record<LimitStatus, number>>;
   /** Limits with no verdict after the plan, each with its reason. Nothing is claimed of them. */
   notJudged: Array<{ key: string; subject: string; why: string }>;
+  /** What the shares are of. `takenOut`: the portfolio is worth less after the plan, so a share after it is one of what stays invested
+   * (D443); `sharesHeld`: an arbitrage fund is held, now or after it, so a sector or a company is a share of the shares held (CR-0076);
+   * `hybrid`: a hybrid fund is held, now or after it, which the ranges of Equity and Debt count by its parts, unlike the asset class. */
+  base: { takenOut: boolean; sharesHeld: boolean; hybrid: boolean };
 };
 export type LimitsInput = {
   /** The review's holdings and their look-through records today. */
@@ -87,21 +100,24 @@ const ROWS: ReadonlyArray<readonly [IpsKey, LimitKind]> = [
 ];
 /** The series a row on "the largest" reads (engine/ips.ts ipsActuals). */
 const SERIES: Partial<Record<IpsKey, (s: ScopeLookthrough) => LookthroughSeries | undefined>> = {
-  snStock: (s) => s.equity?.companies, snSector: (s) => s.equity?.sectors, snIssuer: (s) => s.debt?.issuers,
+  snStock: (s) => sharesOf(s).companies, snSector: (s) => sharesOf(s).sectors, snIssuer: (s) => s.debt?.issuers,
 };
 /** A line of cash in a table of sectors or companies is no sector and no company (the ruling of 30 Dec 2026 on arbitrage funds). */
 const CASH = /\bcash\b/i;
-/** Whether the largest line of a table names no company, sector or issuer, by the rules the review's own findings have: cash; a
- * catch-all sector (insights/stage3/lookthrough.ts); a line of the issuer list that is no issuer (insights/exposure.ts). */
+/** Whether a line names no company, sector or issuer, by the rules the review's own findings have: cash; a catch-all sector
+ * (insights/stage3/lookthrough.ts); a line of the issuer list that is no issuer (insights/exposure.ts). Such a line is passed over, as
+ * those findings pass it over, and the largest that names something is judged. */
 const NAMES_NONE: Partial<Record<LimitKind, (label: string) => boolean>> = {
   company: (l) => CASH.test(l), sector: (l) => CASH.test(l) || !isRankableSector(l), issuer: (l) => nonIssuerOf(l) !== null,
 };
+/** The rows that read the debt; the others read the equity, where the class is no row of its own. */
+const DEBT_ROWS: ReadonlySet<LimitKind> = new Set(['issuer', 'credit']);
 const two = (v: number): number => Math.round(v * 100) / 100;
 
-/** The line a row on "the largest" reads, with its name: the largest that names something (engine/ips.ts topShare). */
-function topLine(s: LookthroughSeries | undefined): { label: string; pct: number } | null {
+/** The line a row on "the largest" reads, with its name (engine/ips.ts topShare), but a line that names nothing. */
+function topLine(s: LookthroughSeries | undefined, none: (label: string) => boolean): { label: string; pct: number } | null {
   let best: { label: string; pct: number } | null = null;
-  for (const l of s?.lines ?? []) if (l.kind === 'component' && l.pct.kind === 'value' && (best === null || l.pct.v > best.pct)) best = { label: l.label, pct: l.pct.v };
+  for (const l of s?.lines ?? []) if (l.kind === 'component' && l.pct.kind === 'value' && !none(l.label) && (best === null || l.pct.v > best.pct)) best = { label: l.label, pct: l.pct.v };
   return best;
 }
 const shareOf = (s: LookthroughSeries | undefined, label: string): number | null => {
@@ -134,7 +150,7 @@ function statusOf(now: { dev: number } | null, after: { dev: number }): Exclude<
 /** The IPS table's own actuals of one side, with the value its shares are of. The cost row is not read here. */
 function actualsOf(holdings: readonly Holding[], scope: ScopeLookthrough | null, records: readonly HoldingLookthrough[] | null): { actuals: Record<IpsKey, IpsActual>; total: number } {
   const totals = computeTotals(holdings);
-  const actuals = ipsActuals({
+  const actuals = ipsActualsOf({
     holdings, totals, assets: computeAssetAllocation(holdings, totals), liquidity: computeLiquidity(holdings, totals), family: scope,
     lookthroughs: records ? new Map(records.map((x) => [x.holdingId, x])) : null, cost: null,
   });
@@ -156,7 +172,8 @@ function closestPair(o: Overlap): Pair | null {
   let best: Pair | null = null;
   for (const p of o.pairs) {
     const [a, b] = [fund(p.a), fund(p.b)];
-    if (!a || !b || !own.has(p.a) || !own.has(p.b) || p.pct.kind !== 'value' || (best !== null && p.pct.v <= best.pct)) continue;
+    // two plans of one scheme are one fund (CR-0064): a switch of plan brings no two funds closer
+    if (!a || !b || schemeKeyOfName(a.label) === schemeKeyOfName(b.label) || !own.has(p.a) || !own.has(p.b) || p.pct.kind !== 'value' || (best !== null && p.pct.v <= best.pct)) continue;
     best = { a: a.label, b: b.label, keys: [a.sourceKey, b.sourceKey], pct: p.pct.v };
   }
   return best;
@@ -175,13 +192,13 @@ function pairOf(o: Overlap, keys: readonly [string, string]): number | null {
 export function pairLimit(now: Overlap, then: Overlap): PlanLimit | null {
   const p0 = closestPair(now), p1 = closestPair(then);
   if (p1 === null) return null;
-  const pair = { kind: 'pair' as const, status: 'closer' as const, key: 'pair', subject: `${p1.a} and ${p1.b}`, band: null, min: null, max: null, after: p1.pct };
+  const pair = { kind: 'pair' as const, status: 'closer' as const, key: 'pair', subject: `${p1.a} and ${p1.b}`, funds: [p1.a, p1.b] as const, band: null, min: null, max: null, after: p1.pct };
   if (p0 === null) return p1.pct >= D030.pairHighPct ? { ...pair, now: null } : null;
-  return two(p1.pct - p0.pct) >= CLOSER_POINTS ? { ...pair, now: pairOf(now, p1.keys), was: { subject: `${p0.a} and ${p0.b}`, pct: p0.pct } } : null;
+  return two(p1.pct - p0.pct) >= CLOSER_POINTS ? { ...pair, now: pairOf(now, p1.keys), was: { subject: `${p0.a} and ${p0.b}`, pct: p0.pct, funds: [p0.a, p0.b] } } : null;
 }
 
 /** The limits the adviser's plan breaks, makes worse or leaves broken, and the pair of funds it brings closer; null without a plan that
- * moves money. The family's, as the plan is. */
+ * moves money, and where nothing stays invested after it. The family's, as the plan is. */
 export function planLimits(inp: LimitsInput, after: AfterPlan | null): PlanLimits | null {
   if (!after || after.outcome.changes.every((c) => c.before === c.after)) return null;
   const limits: PlanLimit[] = [], notJudged: PlanLimits['notJudged'] = [];
@@ -190,6 +207,7 @@ export function planLimits(inp: LimitsInput, after: AfterPlan | null): PlanLimit
   const noLook = then === null ? (after.ltError ?? 'the look-through of the portfolio after the plan is not available') : null;
   const bandOf = bandsOf(inp.profile, inp.overrides ?? NO_IPS_OVERRIDES), limitOf = (b: Band) => ({ band: b.band, min: b.min, max: b.max });
   const a0 = actualsOf(inp.holdings, now, inp.records), a1 = actualsOf(held, then, after.postHoldings);
+  if (a1.total <= 0) return null;
   const nameOf = (k: IpsKey): string => IPS_ROWS.find((r) => r[4] === k)![2];
   if (inp.profile === null) notJudged.push({ key: 'profile', subject: 'The ranges of the classes, the credit quality and one company', why: 'no risk profile is chosen, and the review has no limit of its own for them' });
   const classesKnown = equityKnownOf(inp.holdings, inp.records) && equityKnownOf(held, after.postHoldings);
@@ -199,18 +217,23 @@ export function planLimits(inp: LimitsInput, after: AfterPlan | null): PlanLimit
     if (kind === 'class' && !classesKnown) { notJudged.push({ key, subject: name, why: 'the asset class or the equity content of a holding is not known, today or after the plan' }); continue; }
     const x0 = judge(a0.actuals[key], lim.band), x1 = judge(a1.actuals[key], lim.band);
     if (x1.actual === null) {
-      // not computed after the plan: said only of a row the review computes today
-      if (x0.actual !== null) notJudged.push({ key, subject: name, why: x1.why });
+      // not computed after the plan: said only of a row the review computes today, and not where the plan leaves none of the class it reads
+      const left = a1.actuals[DEBT_ROWS.has(kind) ? 'effDebt' : 'effEq'].v;
+      if (x0.actual !== null && left !== 0) notJudged.push({ key, subject: name, why: x1.why });
       continue;
     }
-    const status = statusOf(x0.actual === null ? null : x0, x1), series = SERIES[key];
-    if (status === null) continue;
-    if (!series) { limits.push({ kind, status, key, subject: name, ...limitOf(lim), now: x0.actual, after: x1.actual }); continue; }
+    const series = SERIES[key];
+    if (!series) {
+      const status = statusOf(x0.actual === null ? null : x0, x1);
+      if (status !== null) limits.push({ kind, status, key, subject: name, ...limitOf(lim), now: x0.actual, after: x1.actual });
+      continue;
+    }
     // a row on the largest line: the subject is the largest after the plan, with its own share today
-    const top = then ? topLine(series(then)) : null, was = now ? topLine(series(now)) : null;
-    if (top === null) continue;
-    if (NAMES_NONE[kind]?.(top.label)) { notJudged.push({ key, subject: name, why: `the largest line after the plan is ${top.label}, which is no ${kind}` }); continue; }
-    limits.push({ kind, status, key, subject: top.label, ...limitOf(lim), now: now ? shareOf(series(now), top.label) : null, after: x1.actual, ...(was && was.label !== top.label ? { was: { subject: was.label, pct: was.pct } } : {}) });
+    const none = NAMES_NONE[kind]!, top = then ? topLine(series(then), none) : null, was = now ? topLine(series(now), none) : null;
+    const devOf = (l: { pct: number } | null): { dev: number } | null => { const dev = l === null ? null : ipsDeviation(l.pct / 100, lim.band, 'pct'); return dev === null ? null : { dev }; };
+    const d1 = devOf(top), status = d1 === null ? null : statusOf(devOf(was), d1);
+    if (top === null || status === null) continue;
+    limits.push({ kind, status, key, subject: top.label, ...limitOf(lim), now: now ? shareOf(series(now), top.label) : null, after: top.pct, ...(was && was.label !== top.label ? { was: { subject: was.label, pct: was.pct } } : {}) });
   }
   // one scheme: every line of the Single Scheme row, each against that row's limit. With no profile chosen the limit is the one of the
   // review's finding on the largest line, which leaves money waiting in a liquid fund out (insights/tests/cio-b5.ts): so does this
@@ -220,7 +243,15 @@ export function planLimits(inp: LimitsInput, after: AfterPlan | null): PlanLimit
   if (scheme === null) { /* no limit for a scheme */ }
   else if (!known.funds) notJudged.push({ key: 'snScheme', subject: nameOf('snScheme'), why: 'the kind of a holding after the plan is not on record' });
   else {
-    const share = (hs: readonly Holding[], total: number) => new Map(ipsSchemeLines(hs).map((l) => [l.key, { name: l.name, first: l.holdings[0]?.id, v: total > 0 ? l.cmv / total : null }]));
+    const share = (hs: readonly Holding[], total: number) => {
+      const held = new Map(hs.map((h) => [h.id, h])), by = new Map<string, { name: string; first: Holding['id'] | undefined; v: number | null; top: number }>();
+      for (const l of ipsSchemeLines(hs)) {
+        const first = l.holdings[0]?.id, h = first === undefined ? undefined : held.get(first), k = h ? schemeKey(h) : l.key, v = total > 0 ? l.cmv / total : null, own = by.get(k);
+        if (!own) by.set(k, { name: l.name, first, v, top: l.cmv });
+        else { if (l.cmv > own.top) { own.top = l.cmv; own.name = l.name; } own.v = own.v === null || v === null ? null : own.v + v; }
+      }
+      return by;
+    };
     const s0 = share(inp.holdings, a0.total);
     for (const [k, l] of share(held, a1.total)) {
       if (waits(l.name, l.first)) continue;
@@ -244,14 +275,20 @@ export function planLimits(inp: LimitsInput, after: AfterPlan | null): PlanLimit
       if (status !== null) limits.push({ kind: 'house', status, key: `house:${r.name}`, subject: r.name, ...limitOf(cap), now: d0 === null ? null : b!.pct, after: r.pct! });
     }
   }
-  // the closest pair of funds. A fund the plan buys that has no company list is in no pair: that is said, never read as nothing in common
-  const pair = pairLimit(now?.overlap, then?.overlap), today = new Set(inp.holdings.map((h) => h.id));
+  // the closest pair of funds. A fund the plan buys that has no company list is in no pair: that is said, never read as nothing in common.
+  // Not of one that no count of pairs compares whatever its record: an arbitrage fund (CR-0076), a hybrid fund, a PMS or an AIF
+  const pair = pairLimit(now?.overlap, then?.overlap), today = new Set(inp.holdings.map(schemeKey)), by = new Map(held.map((h) => [h.id, h]));
+  const hybrids = new Set((after.postHoldings ?? []).filter((x) => x.expected.includes('equity') && x.expected.includes('debt')).map((x) => x.holdingId));
+  const open = withoutCompanyList(then?.overlap.notCovered ?? []).some((x) => {
+    const h = by.get(x.holdingId);
+    return !h || (!today.has(schemeKey(h)) && !hybrids.has(h.id) && !/^(?:PMS|AIF)$/.test(h.instrument?.productClass ?? h.productLabel ?? ''));
+  });
   if (noLook !== null) { if (closestPair(now?.overlap) !== null) notJudged.push({ key: 'pair', subject: PAIR, why: noLook }); }
   else {
     if (pair !== null) limits.push(pair);
-    if (then?.overlap.notCovered.some((x) => !today.has(x.holdingId))) notJudged.push({ key: 'pair', subject: PAIR, why: 'a fund the plan buys has no company list on record, so what it has in common with the other funds is not known' });
+    if (open) notJudged.push({ key: 'pair', subject: PAIR, why: 'a fund the plan buys has no company list on record, so what it has in common with the other funds is not known' });
   }
   limits.sort((x, y) => STATUSES.indexOf(x.status) - STATUSES.indexOf(y.status) || KINDS.indexOf(x.kind) - KINDS.indexOf(y.kind) || y.after - x.after || (x.subject < y.subject ? -1 : x.subject > y.subject ? 1 : 0));
   const count = Object.fromEntries(STATUSES.map((s) => [s, limits.filter((l) => l.status === s).length])) as Record<LimitStatus, number>;
-  return { limits, count, notJudged };
+  return { limits, count, notJudged, base: { takenOut: leavesLess(a0.total, a1.total), sharesHeld: !!(now?.arbitrage?.sharesAlone || then?.arbitrage?.sharesAlone), hybrid: hybridHeld([...inp.holdings, ...held]) } };
 }

@@ -3,9 +3,9 @@
 - **Asked (the Moderator, 30 Dec 2026, D476):** a plan can take a fund house or a scheme over the review's own limit, or bring two funds closer than any
   pair is today, and no page says so: only the findings that exist before the plan are tested again after it. The analyst must see it before he exports;
   the deck must say it; the screen, the deck and the workbook must read one count.
-- **This record covers the first step of part A: the count.** The screen beside the plan, the deck's sentences, the Snapshot's strip and the workbook read
-  it in the steps that follow (section 7). Parts B, C and D of the change request are not started.
-- **Decision:** D476 (the rule).
+- **This record covers part A.** First step (W-299): the count. Second step (W-329, 1 Jan 2027): the panel beside the plan, the sentence of the deck and the block of
+  the workbook, and the count brought up to what went live since (CR-0076, CR-0059, CR-0064). The Snapshot's strip and parts B, C and D are not done (section 8).
+- **Decisions:** D476 (the rule), D556 (how the three readers say it).
 - **New dashboard only.** No engine calculation changes: every figure here is one the review already computes, on the portfolio after the plan.
 
 ## 1. The rule (D476)
@@ -23,10 +23,10 @@ claimed.
 |---|---|
 | The ranges of the classes: Equity, Debt, REITs and InvITs, Commodities | the rows of IPS Profile Compliance, `engine/ips.ts ipsActuals`, judged by `ipsDeviation` against the resolved profile |
 | The credit quality: the six rating rows | the same |
-| One company, one sector of the equity; one issuer of the debt | the same: each row reads the largest line of the look-through |
-| One scheme | every line of the Single Scheme row (`engine/ips.ts ipsSchemeLines`), each against that row's limit |
+| One company, one sector of the equity; one issuer of the debt | the same: each row reads the largest line of the look-through that names something; a company and a sector are shares of the shares held, without the cash of arbitrage funds (CR-0076, `engine/ips-arbitrage.ts ipsActualsOf`) |
+| One scheme | every line of the Single Scheme row (`engine/ips.ts ipsSchemeLines`), each against that row's limit; a scheme held in two plans is one line (CR-0064) |
 | One fund house | every house of the Fund Houses table (`views/rebalancing-analytics-vm.ts housesSide`), against the limit the review's finding on fund houses reads: the profile's Single AMC row, which is the one cap of the table unless the analyst set his own value |
-| The closest pair of funds | the highest common weight among the pairs of the funds compared (`engine/overlap.ts comparedFunds`: no hybrid fund, no PMS or AIF strategy) |
+| The closest pair of funds | the highest common weight among the pairs of the funds compared (`engine/overlap.ts comparedFunds`: no hybrid fund, no arbitrage fund, no PMS or AIF strategy); two plans of one scheme are no pair |
 
 Today's side is the review's own: a test holds each of the thirteen rows read whole to the IPS row of the review's facts, figure and verdict. A scheme
 and a fund house are read line by line, not only the largest, because a plan can take a second one over the limit.
@@ -58,8 +58,8 @@ another one, the entry carries it too.
 1. **Money waiting in a liquid fund.** With a profile the Single Scheme row counts every scheme, a liquid fund too, so a plan that parks more than the
    limit in one is listed. With no profile the scheme limit is the one of the review's finding on the largest line, which leaves a liquid, overnight or
    money market fund out (`insights/tests/cio-b5.ts`): the count leaves it out as well.
-2. **A largest line that names nothing.** Where the largest line after the plan is cash, a catch-all sector ("Others", not classified) or a line of the
-   issuer list that is no issuer, no company, sector or issuer is said to be above a limit: the row is listed as not judged, with the line's name.
+2. **A line that names nothing** (cash, a catch-all sector such as "Others", a line of the issuer list that is no issuer) is passed over, and the largest line that
+   names something is judged. Until W-329 such a line on top left the whole row not judged.
 3. **No pair today.** Where no pair of funds is compared today there is no pair to be closer than. The closest pair after the plan is then given where
    it has as much in common as the review calls a high overlap (`insights/defaults.ts D030.pairHighPct`, 35%), without a pair of today.
 4. **A pair is compared only between funds with a company list.** A fund the plan buys that has none is in no pair; that is listed as not judged, and
@@ -74,8 +74,8 @@ Each of these is listed with its reason (`notJudged`), and nothing is claimed of
 - the fund houses, where the house of a fund held after the plan is not on record (CR-0059, D442);
 - the schemes, where the kind of a holding after the plan is not on record;
 - a row the review computes today and cannot compute after the plan (no debt is left, for the rating rows);
-- one company, one sector or one issuer, where the largest line after the plan names none (section 4, rule 2);
-- the closest pair, where a fund the plan buys has no company list (section 4, rule 4);
+- the closest pair, where a fund the plan buys has no company list (section 4, rule 4): an arbitrage fund, a hybrid fund, a PMS or an AIF is in no pair in any case, so
+  it is not listed for it, nor is a scheme held today;
 - what the look-through tests, where the portfolio after the plan has no look-through.
 
 ## 6. Worked figures
@@ -102,13 +102,26 @@ The closest pair on overlaps written by hand: today's closest pair has 41.50% in
 points above it and is given; with 46.49% it is not. A hybrid fund is in no pair. With one fund today, a pair of 35.00% is given and one of 34.99% is
 not.
 
-## 7. What is NOT done
+## 7. The three readers (W-329, D556)
 
-- **The screen beside the plan** ("What this plan breaks"): section 6's worksheet (`views/worksheet-vm.ts` and its screen) is held by another piece. To
-  wire there: one call of `planLimits` with the store's `afterPlan`, the entries under their four verdicts, `notJudged` under them.
-- **The deck:** one sentence on Rebalance and Why and on the after-plan analytics page; the Snapshot's strip gives a broken limit or a closer pair a
-  place before the other measures; with a plan in the deck, a sentence that is true of today only says "today" or gives way.
-- **The workbook:** the same entries on the sheet "Rebalancing analytics".
+One function makes the lines and the sentence, `app/src/views/plan-breaks.ts breaksOf`; the store reads it once for a plan (`ui/store.ts planBreaksOfState`) and gives the
+same object to the screen, the deck and the workbook.
+
+- **The screen:** "What this plan breaks", in section 6 under the plan, in both modes: a table of what is broken, what is taken further out and the pair brought closer, with
+  the figure today, after the plan, the limit and the result. Under it, once, what could not be judged and why. It states and never advises, and it holds no export back.
+- **The deck:** one sentence, the last paragraph of Rebalance and Why and of Post-Rebalancing Portfolio Analytics. It names up to three limits, those broken by the plan first, and
+  counts the rest. It takes no slide more: on Rebalance and Why the type goes down to 9 pt where it must, on the analytics page an earlier paragraph gives way.
+- **The workbook:** the same lines as a block at the foot of the sheet "Portfolio Rebalancing", where the plan, its units and its notes are (the first step had named the sheet
+  "Rebalancing Analytics").
+
+A plan that breaks nothing adds nothing to any of the three. A breach the plan leaves as it is, or reduces, is not listed: the review says it already. A missing risk profile
+alone is no news; it is said beside a broken limit. The ranges of Equity and Debt count a hybrid fund by its parts, which the allocation tables do not: where one is held
+the line and the sentence say so. Where the plan takes money out, a share of the portfolio after it is a share of what stays invested, and is called that.
+
+## 8. What is NOT done
+
+- **The Snapshot's strip:** a broken limit or a closer pair in place of another measure; its files are another piece's. With a plan in the deck, a sentence that is true of
+  today only says "today" or gives way: the same.
 - **The other rows of the IPS table** (market caps, listed and unlisted equity, international equity, duration, closed-ended funds, real estate, cash,
   cost): D476 does not name them. One line of `ROWS` adds a share row; the cost needs the fee of every fund the plan buys.
 - **A second company, sector or issuer above its limit:** the rows on "the largest" read the largest line only, as the IPS table does.
@@ -116,18 +129,19 @@ not.
   points of D476, whatever the level.
 - **With no profile, a share or a bond held directly:** the review's finding on the largest line reads every holding; the count reads schemes.
 - **A count of the limits a plan mends.**
-- A fund the plan buys from the app's lists has no fund house on record until the piece on the houses of bought funds lands, so the fund houses are
-  not judged beside such a plan.
 - Parts B (one count of the funds of the plan), C (true plan words) and D (the strip's measures) of the change request, and the card on the mix.
 
-## 8. Tests
+## 9. Tests
 
 `tests/acceptance/deck-plan-limits.test.ts`: eight tests on four decks of the invented book (today's side against the review's facts; the four plans of
 section 6, with the house's and the scheme's shares worked out a second way and the houses listed held to the Fund Houses table's own marks; the same
 plans with no profile; no plan; the edges of sections 4 and 5), and four tests of the closest pair on overlaps written by hand.
 
 The edges are tested on the look-through after the second plan with one thing changed by hand: a line of 60.00% put at the top of the sectors (named
-cash, then "Others"), of the companies (cash) and of the issuers (the clearing house of tri-party repo) is listed as not judged and no sector, company
-or issuer is said to be above a limit, while the same line with a sector's name is a sector above its limit; a bought fund without a company list is
-listed for the closest pair; without a look-through after the plan the twelve rows the look-through gives today, the fund houses and the closest pair
-are listed with the reason, and nothing of them is judged.
+cash, then "Others"), of the companies (cash) and of the issuers (the clearing house of tri-party repo) changes nothing in the count, while the same line
+with a sector's name is a sector above its limit; a bought fund without a company list is listed for the closest pair; without a look-through after the
+plan the rows it gives today, the fund houses and the closest pair are listed with the reason, and nothing of them is judged.
+
+`tests/acceptance/deck-plan-breaks.test.ts` ties the panel, the two slides and the sheet to each other on four plans, line by line and figure by figure, and works out each kind of
+limit after the plan by hand from the fund records: a class, a fund house, a scheme, the issuer, two ratings, a company and a sector of the shares held beside arbitrage funds,
+and the pair. Three books with a plan that breaks nothing print nothing; the sentence takes no slide more on 8 to 90 funds and on up to 24 more rows of the allocation.
