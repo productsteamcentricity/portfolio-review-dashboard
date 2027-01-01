@@ -83,11 +83,11 @@ describe('CR-0071: what this plan breaks, one reading for the screen, the slides
 
   test('the words printed', async () => {
     const said = async (k: string): Promise<string> => { const s = breaksIn(await deck(k))!.said!; return `${s.lead} ${s.text}`; };
-    assert.equal(await said('house'), 'After the plan two limits that hold today are broken: the fund house Axis goes from 15.97% to 42.72% of the mutual fund book (limit 20%) and Axis Large Cap goes from 8.46% to 35.21% of the portfolio (limit 10%).');
+    assert.equal(await said('house'), 'The plan takes two exposures outside their limits: the fund house Axis goes from 15.97% to 42.72% of the mutual fund book (limit 20%) and Axis Large Cap goes from 8.46% to 35.21% of the portfolio (limit 10%).');
     assert.equal(await said('closer'), 'The plan brings two funds closer together: Axis Nifty 50 Index and 360 ONE ELSS Tax Saver Nifty 50 Index have 100.00% of their weight in common, against 62.10% for the closest pair today.');
-    assert.match(await said('banks'), /^After the plan three limits that hold today are broken: HDFC Banking & Financial Services comes to 15\.00% of the portfolio \(limit 10%\), ICICI Bank goes from .* of the shares held \(limit 10%\) and the sector Bank goes from .* of the shares held \(limit 35%\); /);
+    assert.match(await said('banks'), /^The plan takes three exposures outside their limits: HDFC Banking & Financial Services comes to 15\.00% of the portfolio \(limit 10%\), ICICI Bank goes from .* of the shares held \(limit 10%\) and the sector Bank goes from .* of the shares held \(limit 35%\); /);
     // more than three: three are named and the others counted, those that held today first
-    assert.match(await said('gilt'), /^After the plan four limits that hold today are broken and one already broken is broken by more: .*, sovereign debt goes from 8\.61% to 66\.74% of the debt \(limit 65%\) and two more\.$/);
+    assert.match(await said('gilt'), /^The plan takes four exposures outside their limits and one that is already outside further out: .*, sovereign debt goes from 8\.61% to 66\.74% of the debt \(limit 65%\) and two more\.$/);
     // money taken out: a share after the plan is one of what stays invested
     assert.match(await said('out'), / of what stays invested \(/);
   });
@@ -147,7 +147,7 @@ describe('CR-0071: a plan that breaks nothing, and what cannot be judged', () =>
     // Rebalance and Why has the paragraphs of its own rules and no more
     const why = rebalancingAnalytics(inp, inp.scenario!.after, inp.review.displayUnit)!.why;
     assert.equal(slidesOf(d, 'C-55').flatMap((q) => shapeText(q, 'C-55 text').split('\n')).filter((t) => t.trim() !== '').length, why.length);
-    for (const id of ['C-55', C54_POST_ID]) assert.ok(!/limits? that holds? today|already broken|closer together/.test(words(d, id)), id);
+    for (const id of ['C-55', C54_POST_ID]) assert.ok(!/exposures? (?:already )?outside|further out|closer together/.test(words(d, id)), id);
   });
 
   test('without a plan, and in a Review Only file, there is nothing', async () => {
@@ -179,7 +179,7 @@ describe('CR-0071: a plan that breaks nothing, and what cannot be judged', () =>
     const base: PlanLimits['base'] = { takenOut: false, sharesHeld: false, hybrid: true };
     const of = (...limits: PlanLimit[]): PlanBreaks => breaksOf({ limits, count: { breaks: 0, worse: 0, closer: 0, left: 0 }, notJudged: [], base }, 'crore')!;
     const sector: PlanLimit = { kind: 'sector', status: 'worse', key: 'snSector', subject: 'Power', band: '0-35%', min: 0, max: 35, now: 12.5, after: 41.25, was: { subject: 'Bank', pct: 36.5 } };
-    assert.equal(`${of(sector).said!.lead} ${of(sector).said!.text}`, 'After the plan one limit already broken today is broken by more: the sector Power goes from 12.50% to 41.25% of the equity (limit 35%; the largest today, Bank, is at 36.50%).');
+    assert.equal(`${of(sector).said!.lead} ${of(sector).said!.text}`, 'The plan takes one exposure already outside its limit today further out: the sector Power goes from 12.50% to 41.25% of the equity (limit 35%; the largest today, Bank, is at 36.50%).');
     assert.equal(of(sector).lines[0]!.beside, 'largest today: Bank, 36.50%');
     const pair: PlanLimit = { kind: 'pair', status: 'closer', key: 'pair', subject: 'Fund A and Fund D', funds: ['Fund A', 'Fund D'], band: null, min: null, max: null, now: null, after: 60 };
     assert.match(of(pair).said!.text, /60\.00% of their weight in common, and no two funds are compared today\.$/);

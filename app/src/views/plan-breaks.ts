@@ -17,7 +17,7 @@ import { planLimits, type LimitKind, type PlanLimit, type PlanLimits } from './p
 
 export const PLAN_BREAKS = {
   title: 'What this plan breaks',
-  help: 'The limits this review tests, tested again on the portfolio after the plan. The export is not stopped.',
+  help: 'The limits this review tests, tested again on the portfolio after the plan. A limit already broken today that the plan takes no further is not listed. The export is not stopped.',
   heads: ['Limit on', 'What', 'Today', 'After the plan', 'Limit', 'Result'],
   none: 'No limit that could be judged is broken by this plan.',
   notJudged: 'Not judged after the plan:',
@@ -81,10 +81,11 @@ function lineOf(l: Named, b: PlanLimits['base']): BreakLine {
 function sentence(ls: readonly Named[], b: PlanLimits['base'], unit: DisplayUnit): Paragraph | null {
   const s = new Said(unit), limits = ls.filter((l) => l.status !== 'closer'), pair = ls.find((l) => l.status === 'closer');
   const broken = limits.filter((l) => l.status === 'breaks').length, worse = limits.length - broken;
-  const many = (n: number): string => `${s.count(n, 'limits')} ${n === 1 ? 'limit' : 'limits'}`;
-  const first = broken > 0 ? `${many(broken)} that ${broken === 1 ? 'holds' : 'hold'} today ${broken === 1 ? 'is' : 'are'} broken` : '';
-  const second = worse > 0 ? `${broken > 0 ? `${s.count(worse, 'limits')} already broken ${worse === 1 ? 'is' : 'are'}` : `${many(worse)} already broken today ${worse === 1 ? 'is' : 'are'}`} broken by more` : '';
-  const lead = limits.length > 0 ? `After the plan ${[first, second].filter((t) => t !== '').join(' and ')}:` : 'The plan brings two funds closer together:';
+  // Of each exposure, never of the limit: another scheme or fund house may be outside the same limit today (review V-292, F1).
+  const many = (n: number): string => `${s.count(n, 'limits')} ${n === 1 ? 'exposure' : 'exposures'}`;
+  const first = broken > 0 ? `${many(broken)} outside ${broken === 1 ? 'its limit' : 'their limits'}` : '';
+  const second = worse > 0 ? `${broken > 0 ? `${s.count(worse, 'limits')} that ${worse === 1 ? 'is' : 'are'} already outside` : `${many(worse)} already outside ${worse === 1 ? 'its limit' : 'their limits'} today`} further out` : '';
+  const lead = limits.length > 0 ? `The plan takes ${[first, second].filter((t) => t !== '').join(' and ')}:` : 'The plan brings two funds closer together:';
   const noun = (l: Named): string => { const n = nameOf(l); return l.kind === 'house' ? `the fund house ${s.name(n)}` : l.kind === 'scheme' ? s.fund(n) : l.kind === 'sector' ? `the sector ${s.name(n)}` : l.kind === 'issuer' ? `the debt issuer ${s.name(n)}` : s.name(n.replace(/^(?:Sovereign|Unrated|Debt rated)/, (w) => w.toLowerCase())); };
   const clause = (l: Named): string => {
     const limit = limitWords(l, (v) => s.limit(v, 'limit')), from = l.now === null ? 'comes to' : `goes from ${s.pct(l.now, 'share')} to`;

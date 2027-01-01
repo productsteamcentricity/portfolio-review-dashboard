@@ -571,9 +571,9 @@ const RULES: Readonly<Record<string, Rule>> = {
     const { said, facts } = s;
     const x = figures<C3Figures>(f);
     if (facts.funds.find((q) => q.key === x.line.key)?.passive === true || x.holdings.length === 0) return null;
-    const one = x.holdings.length === 1 ? x.holdings[0]! : null, rows = rowsShare(facts, x), gap = said.gap(x.minGapBp / 100, 'fund return');
+    const one = x.holdings.length === 1 ? x.holdings[0]! : null, rows = rowsShare(facts, x), gap = (): string => said.gap(x.minGapBp / 100, 'fund return');
     const name = String(x.line.key).startsWith('holding:') ? said.company(x.line.label) : said.fund(x.line.label);
-    return `${upper(name)} has not justified its allocation. It is ${said.pct(x.line.pct, 'line share')} of the portfolio (${said.money(x.line.valueCr, 'line value')}) and ${one ? `has earned ${said.pct(one.xirr, 'fund return')} a year since purchase (XIRR), against ${said.pct(one.bmXirr, 'fund return')} for its benchmark` : rows === 'one' ? `is behind its benchmark by ${gap} a year since purchase (XIRR)` : `is behind its benchmark by at least ${gap} a year ${rows === null ? 'on every purchase' : 'since purchase (XIRR)'}`}. ${orPlan(s, 'We recommend reviewing whether the rationale for holding it still applies; if not, tax, exit load and the remaining holding period determine when to exit.', LEFT_ALONE, lines(s, [x.line.key]))}`;
+    return `${upper(name)} has not justified its allocation. It is ${said.pct(x.line.pct, 'line share')} of the portfolio (${said.money(x.line.valueCr, 'line value')}) and ${one ? `has earned ${said.pct(one.xirr, 'fund return')} a year since purchase (XIRR), against ${said.pct(one.bmXirr, 'fund return')} for its benchmark` : rows === 'one' ? `is behind its benchmark by ${gap()} a year since purchase (XIRR)` : `is behind its benchmark by at least ${gap()} a year ${rows === null ? 'on every purchase' : 'since purchase (XIRR)'}`}. ${orPlan(s, 'We recommend reviewing whether the rationale for holding it still applies; if not, tax, exit load and the remaining holding period determine when to exit.', LEFT_ALONE, lines(s, [x.line.key]))}`;
   },
   'CIO-D1': (f, _all, s) => {
     const x = figures<D1Figures>(f);
