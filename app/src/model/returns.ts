@@ -110,6 +110,9 @@ export type IrrReconciliation = {
   irrOnlyClients: Array<{ clientLabel: string; flows: number }>;
   /** Redeemed instruments kept in the since-inception totals with a footnote (OD-4; OD-36 for client sheets). */
   redeemed: Array<{ clientId: ClientId; instrumentName: string; flows: number }>;
+  /** CR-0080: the distributors that a fund still held has flows under and no holding of it is with, where each holding has the flows of its own: they stay
+   *  in the fund's line and in the totals of the tree, and are in no holding's figure. Absent when there is none. */
+  otherDistributors?: Array<{ clientId: ClientId; instrumentName: string; distributorLabel: string; flows: number }>;
   /** Instruments whose benchmark flows are invalid, excluded from both sides with a footnote (OD-4). */
   invalidBenchmark: Array<{ clientId: ClientId; instrumentName: string; reason: string }>;
   /** Included holdings of the scope with no fund flow in the IRR file. */

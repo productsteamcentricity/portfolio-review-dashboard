@@ -4,6 +4,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-326, CR-0080, new dashboard; in review: figures on screen, deck and workbook change where a client holds one fund through two distributors and a cash flow report is loaded)
+- **A fund held through two distributors: each row shows the XIRR and BMXIRR of its own distributor's transactions,** by the rule of the current page. Before, both rows showed
+  the fund's. Rows whose transactions cannot be told apart (no distributor in the report, a change of distributor, units that do not add up) keep the fund's figure.
+- **The totals by product, category, asset class and entity count each transaction once,** as before; the transactions of a distributor that no row carries are no longer in them, as on
+  the current page. The Fund IRR section keeps the fund's figure over all its distributors and names such a distributor in a note.
+- Every other book: no figure moves. `index.html`, `data/` and the insight bundle are untouched. Record: [CR-0080](docs/change-requests/CR-0080-irr-join.md); KI-594 closed, KI-600 filed.
+
 ### Changed (W-325, CR-0076, current page; in review: figures on screen, deck and workbook change where an arbitrage fund is held)
 - **Arbitrage funds count as cash and debt on the current page too (the owner, 1 Jan 2027: "Yes, both pages").** Their hedged shares and their cash are one line, "Cash & Equivalents", inside the
   100% of the equity analytics; their debt papers alone are in the debt analytics; they are in no overlap; Current vs Sample counts them as debt. What is judged on a size, a sector or a

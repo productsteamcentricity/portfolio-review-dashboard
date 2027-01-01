@@ -28,7 +28,7 @@ import type { DayNumber } from '../../model/value.ts';
 import type { ClientId, SourceFileId } from '../../model/ids.ts';
 import { computeScopeReturns } from './scope.ts';
 import type { ScopeReturnsOptions } from './scope.ts';
-import { holdingFlowIndexOf } from './holding-returns.ts';
+import { holdingFlowIndexOf, rowsOnOf } from './holding-returns.ts';
 import type { HoldingFlowIndex } from './sleeve-xirr.ts';
 import { BLANK_LABEL } from './irr-tree.ts';
 import { scopeKeyOf, scopeLabelOf } from '../scope.ts';
@@ -86,7 +86,7 @@ export type ReviewReturns = {
 };
 
 /** The parts of a review the returns read. */
-export type ReturnsReviewInput = Pick<Review, 'clients' | 'distributors' | 'holdings' | 'asOn'>;
+export type ReturnsReviewInput = Pick<Review, 'clients' | 'distributors' | 'holdings' | 'asOn'> & Partial<Pick<Review, 'rowsOn' | 'rowsShort'>>;
 
 const instrumentKey = (clientId: ClientId | null, name: string | null): string => keyOf([clientId, normaliseLabel(name)]);
 
@@ -147,7 +147,8 @@ export function baseClientsWithoutRowsOf(clients: ReturnsReviewInput['clients'],
 
 /** The returns of every scope of the review over the accepted IRR file. Pure. */
 export function returnsForReview(review: ReturnsReviewInput, irr: IrrFileImport, opts: Partial<Pick<ScopeReturnsOptions, 'excess' | 'indexFunds'>> = {}): ReviewReturns {
-  const flows = holdingFlowIndexOf(review.holdings, irr);
+  const rowsOn = rowsOnOf(review);
+  const flows = holdingFlowIndexOf(review.holdings, irr, undefined, rowsOn.day);
   const display = new Map<ClientId, string>();
   for (const c of review.clients) if (c.displayLabel !== null) display.set(c.id, c.displayLabel);
   const clientLabel = (id: ClientId, asWritten: string): string => display.get(id) ?? asWritten;
@@ -158,7 +159,7 @@ export function returnsForReview(review: ReturnsReviewInput, irr: IrrFileImport,
   return {
     sourceId: irr.sourceId,
     scopes: scopes.map((scope) => {
-      const result = computeScopeReturns(scope, irr, review.holdings, { clientLabel, flows, ...opts });
+      const result = computeScopeReturns(scope, irr, review.holdings, { clientLabel, flows, rowsOn, ...opts });
       return { scope, key: scopeKeyOf(scope), label: scopeLabelOf(scope, entities), result, benchCoverage: benchCoverageOf(result, irr) };
     }),
     advisorScopes: irr.hasDistributor ? 'listed' : 'no-distributor-column',

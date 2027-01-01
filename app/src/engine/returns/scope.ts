@@ -47,9 +47,10 @@ import type { TokenCache } from '../match/instrument.ts';
 import { normalize } from '../match/normalize.ts';
 import { wordsOf } from '../match/owner-aliases.ts';
 import { missing, present } from '../value.ts';
-import { asLoadedReturns, holdingBenchXirr, holdingFlowIndexOf, holdingFundXirr } from './holding-returns.ts';
+import { asLoadedReturns, holdingBenchXirr, holdingFlowIndexOf, holdingFlowsOf, holdingFundXirr, partKey } from './holding-returns.ts';
 import { isIndexHolding } from './index-holding.ts';
 import { isTrackerFundOfFunds } from './own-index.ts';
+import { distributorKey } from './own-distributor.ts';
 import type { RowsOn } from './rows-xirr.ts';
 import { sleeveCover, sleeveXirr, type HoldingFlowIndex } from './sleeve-xirr.ts';
 
@@ -258,7 +259,8 @@ export type ScopeReturnsOptions = {
   indexFunds?: ReadonlySet<HoldingId>;
   /** CR-0036: the review's holding flow index, for a line of several holdings (built here when not given). */
   flows?: HoldingFlowIndex;
-  /** CR-0056: the day an XIRR computed from the base file's rows runs to (rowsOnOf); used when there is no IRR file. */
+  /** CR-0056: the day an XIRR computed from the base file's rows runs to (rowsOnOf), used when there is no IRR file; and the day the base file is
+   *  valued on, for the flows of a holding's own distributor (CR-0080). */
   rowsOn?: RowsOn;
   /** No rule is defined yet (D13): without one every scope counts as reconciled. */
   reconcile?: ReconcileRule;
@@ -361,7 +363,8 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   // A holding's own flows are those of its instrument across the whole family (base-file clients), before the
   // invalid-benchmark exclusion and whatever the distributors (financial review of 058a94c, finding 1): an instrument
   // left out of the scope's aggregates for its benchmark, or held through another distributor, still has the holding's
-  // transaction XIRR, and the holding is not "without flows".
+  // transaction XIRR, and the holding is not "without flows". CR-0080: a fund held through several distributors is one line of the
+  // contributors, with the fund's own figure over all of them, as its line of the tree; a view of one distributor shows the holding's own.
   const flowsOfHolding = new Map<HoldingId, Transaction[]>();
   const benchOfHolding = new Map<HoldingId, Transaction[]>();
   for (const ts of familyByInstr.values()) {
@@ -377,19 +380,27 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   const refusedJoins = inScope.filter((h) => refused.has(h.id) && !flowsOfHolding.has(h.id))
     .map((h) => ({ holdingId: h.id, clientId: h.clientId as ClientId, irrNames: refused.get(h.id)! }));
 
+  let ownIndex: HoldingFlowIndex | undefined;
+  const flowIndex = (): HoldingFlowIndex => opts.flows ?? (ownIndex ??= holdingFlowIndexOf(holdings, irr, join, opts.rowsOn?.day ?? null));
+  // CR-0080: the flows of a fund still held under a distributor that none of its holdings is with: in the fund's line and the totals, in no holding's figure.
+  const wholeOf = flowIndex().wholeOf ?? {};
+  const byDistributor = new Set(Object.values(wholeOf));
+  const ofAHolding = new Set(Object.values(flowIndex().byHolding).flat());
+  const otherDistributors = [...scopeKeys].filter((k) => byDistributor.has(k) && keepKey(k))
+    .flatMap((k) => [...groupByKey(familyByInstr.get(k)!, (t) => distributorKey(t.distributorLabel))].filter(([d]) => !ofAHolding.has(partKey(k, d)))
+      .map(([, ts]) => ({ clientId: ts[0]!.clientId, instrumentName: ts[0]!.instrumentName ?? BLANK_LABEL, distributorLabel: ts[0]!.distributorLabel!, flows: ts.length })));
+
   // 5. Reconciliation: the split instruments of an advisor scope (step 2), then the injected rule (D13; none defined).
   const reasons = [...splitReasons, ...(opts.reconcile ? opts.reconcile({ scope, fund, holdings: inScope }) : [])];
   const reconciliation: IrrReconciliation = {
     reconciled: reasons.length === 0, reasons, irrOnlyClients: [...irrOnly.values()], redeemed,
     invalidBenchmark: [...invalid].filter(([k]) => scopeKeys.has(k)).map(([, x]) => x), holdingsWithoutFlows,
-    refusedJoins, notMatched,
+    refusedJoins, notMatched, ...(otherDistributors.length > 0 ? { otherDistributors } : {}),
   };
   const guard = (r: XirrResult, flows: readonly Transaction[]): XirrResult => (reconciliation.reconciled ? r : xirrGap('not-reconciled', flowsOf(flows)));
   // CR-0036 (item 8): a total (portfolio, client, asset, product) of a node whose holdings have transactions for under 90% of
   // their market value has no XIRR, as the client sheet's rows. Its holdings: those its instruments join, and those with no
   // transactions that the base file files under the same label; the root's are the scope's.
-  let ownIndex: HoldingFlowIndex | undefined;
-  const flowIndex = (): HoldingFlowIndex => opts.flows ?? (ownIndex ??= holdingFlowIndexOf(holdings, irr, join));
   const counted = inScope.filter((h) => h.inclusion.status === 'included');
   const withNode = new Map(tree.map((n) => [n.key, n]));
   const membersOf = (n: IrrNode): Holding[] => {
@@ -443,13 +454,15 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   // 6. Contributions (D11; KI-100): the transaction XIRR of the holding's own instrument flows (family-wide, above),
   // blank when they give no rate, never the base-file figure in its place; a holding with no flows keeps its base XIRR. A scope that
   // does not reconcile blanks its own totals, not its holdings' figures, which are the same on every screen (D220).
+  const ownFlows = scope.kind === 'advisor' ? holdingFlowsOf(holdings, irr, join, opts.rowsOn?.day ?? null) : null; // CR-0080
   const contributions = computeContributions(inScope.map((h) => {
-    const own = flowsOfHolding.get(h.id);
+    const own = ownFlows ? ownFlows.get(h.id)?.fund : flowsOfHolding.get(h.id);
     if (!own) return contributionInput(h, asLoadedReturns(h), opts);
-    return contributionInput(h, { xirr: holdingFundXirr(own, irr.sourceId), bmXirr: holdingBenchXirr(benchOfHolding.get(h.id) ?? [], irr.sourceId) }, opts, true); // W-186: the holding's own figure, one rule (holding-returns.ts)
+    const bench = (ownFlows ? ownFlows.get(h.id)?.bench : benchOfHolding.get(h.id)) ?? [];
+    return contributionInput(h, { xirr: holdingFundXirr(own, irr.sourceId), bmXirr: holdingBenchXirr(bench, irr.sourceId) }, opts, true); // W-186: the holding's own figure, one rule (holding-returns.ts)
   }), [irr.sourceId], (ids) => {
     const at = new Map(inScope.map((h) => [h.id, h]));
-    return sleeveXirr(ids.map((id) => at.get(id)!), flowIndex());
+    return sleeveXirr(ids.map((id) => at.get(id)!), flowIndex(), { whole: scope.kind !== 'advisor' });
   });
 
   return {

@@ -35,6 +35,9 @@ export type HoldingFlowIndex = {
   byHolding: Readonly<Record<string, readonly string[]>>;
   fund: Readonly<Record<string, readonly CashFlow[]>>;
   bench: Readonly<Record<string, readonly CashFlow[]>>;
+  /** CR-0080: where the holdings of a fund each have the flows of their own distributor (own-distributor.ts), a key of `byHolding` is the instrument's
+   *  part under one distributor: the instrument of each part, a sold-out distributor's too. Its whole flows are under its own key. */
+  wholeOf?: Readonly<Record<string, string>>;
 };
 
 export type SleeveXirr = {
@@ -71,7 +74,7 @@ export function sleeveShareOk(coveredPaisa: number, totalPaisa: number): boolean
 }
 
 /** The sleeve rule over the members (included holdings of the row); `flows` null when no IRR file is loaded. */
-export function sleeveXirr(members: readonly Holding[], flows: HoldingFlowIndex | null | undefined, opts: { deck?: boolean; /** one holding is measured as several are (sleeveCover) */ evenOne?: boolean } = {}): SleeveXirr {
+export function sleeveXirr(members: readonly Holding[], flows: HoldingFlowIndex | null | undefined, opts: { deck?: boolean; /** one holding is measured as several are (sleeveCover) */ evenOne?: boolean; /** CR-0080: a fund's own line: its flows over every distributor */ whole?: boolean } = {}): SleeveXirr {
   const irrFile = opts.deck === true ? 'the transactions file' : 'the IRR file';
   if (members.length === 1 && !opts.evenOne) {
     const h = members[0]!;
@@ -105,7 +108,7 @@ export function sleeveXirr(members: readonly Holding[], flows: HoldingFlowIndex 
     let covered = 0; let withFlows = 0; let noRate = 0;
     const keys: string[] = []; const seen = new Set<string>();
     for (const h of members) {
-      const ks = flows ? (flows.byHolding[h.id as string] ?? []).filter((k) => (flows[s][k] ?? []).length > 0) : [];
+      const ks = flows ? (flows.byHolding[h.id as string] ?? []).map((k) => (opts.whole ? flows.wholeOf?.[k] ?? k : k)).filter((k) => (flows[s][k] ?? []).length > 0) : [];
       if (ks.length === 0) continue;
       withFlows++;
       if (!gives(s, ks)) { noRate++; continue; }

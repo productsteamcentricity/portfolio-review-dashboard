@@ -17,7 +17,7 @@
 //     is checked against it), else the review's as-on date (holding-returns.ts rowsOnOf). For this computation only.
 // Pure: no globals, no clock.
 
-import type { FolioLine } from '../../model/holding.ts';
+import type { FolioLine, Holding } from '../../model/holding.ts';
 import type { CashFlow } from '../../model/returns.ts';
 import type { Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
@@ -55,14 +55,17 @@ export type RowsXirr = { xirr: Value<number>; bmXirr: Value<number>; kind: RowsK
 const num = (v: Value<number>): number | null => (v.kind === 'value' ? v.v : null);
 type Amounts = Pick<FolioLine, 'cmv' | 'invested' | 'rupees'>;
 /** The rupee columns where the file has them: the Crore ones may be rounded. */
-const paidOf = (l: Amounts): number => l.rupees?.invested ?? (num(l.invested) ?? 0) * 1e7;
-const worthOf = (l: Amounts): number => l.rupees?.cmv ?? (num(l.cmv) ?? 0) * 1e7;
+export const paidOf = (l: Amounts): number => l.rupees?.invested ?? (num(l.invested) ?? 0) * 1e7;
+export const worthOf = (l: Amounts): number => l.rupees?.cmv ?? (num(l.cmv) ?? 0) * 1e7;
 
 type Dated = Pick<FolioLine, 'cmv' | 'invested' | 'rupees' | 'purchaseDate' | 'xirr'>;
 const near = (own: number | null, stated: number): boolean => own !== null && Math.abs(own - stated) <= ROWS_XIRR_TOL + 1e-9;
 
+/** The base file's rows of a holding, with the figures as loaded (never the transactions'): its several rows where they state different XIRRs, else itself. */
+export const baseLinesOf = (h: Holding): readonly FolioLine[] => h.folioLines ?? [{ ...h, ...(h.returnsAsLoaded ?? {}) }];
+
 /** Does the figure `stated` fit the row's XIRR (`year`), its absolute return under a year (`whole`)? */
-function fitOf(day: number, paid: number, worth: number, stated: number, on: number): { year: boolean; whole: boolean } {
+export function fitOf(day: number, paid: number, worth: number, stated: number, on: number): { year: boolean; whole: boolean } {
   return {
     year: near(num(xirr([{ day, amount: -paid }, { day: on, amount: worth }]).xirr), stated),
     whole: on - day < DAYS_PER_YEAR && near((worth / paid - 1) * 100, stated),

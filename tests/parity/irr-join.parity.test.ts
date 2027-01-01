@@ -102,7 +102,7 @@ const input = (id: string, b: Any = T.book(), o: Any = undefined): BookInput => 
 const items = (m: Any): string[] => (m.clients as Any[]).flatMap((c) => (c.rows as Any[]).filter((r) => r.level === 'item').map((r) => [c.name, r.label, r.dist, r2(r.xirr), r2(r.bmxirr)].join('|')));
 
 describe('CR-0080: the invented book', () => {
-  test('both dashboards: every holding on one row shows the XIRR of its own option, plan and transactions', () => {
+  test('both dashboards: every holding shows the XIRR of its own option, plan, distributor and transactions', () => {
     const b = input('irr-join'), w = nodeWiring();
     const wb = host.XLSX.read(b.base, { type: 'array', cellDates: true, cellNF: true }), iw = host.XLSX.read(b.irr, { type: 'array', cellDates: true });
     const irr = host.E.parsers.parseIRR(iw.SheetNames, (n: string) => host.XLSX.utils.sheet_to_json(iw.Sheets[n], { header: 1, raw: true }));
@@ -112,11 +112,11 @@ describe('CR-0080: the invented book', () => {
     const val = (v: { kind: string; v?: number }): number | null => r2(v.kind === 'value' ? v.v : null);
     const review = applyHoldingReturns(reviewOf(w, { id: b.id, bytes: b.base }, { asOn: b.asOn.day } as never).review, l.irr);
     const next = review.holdings.map((h) => [h.clientLabel, h.instrumentName, h.distributorLabel, val(h.xirr), val(h.bmXirr)].join('|'));
-    const own = (rows: string[]): string[] => rows.filter((r) => !r.includes(`|${FUND.mid}|`)).sort();
-    assert.deepEqual(own(live), [
+    assert.deepEqual(live.sort(), [
+      `${P}|${FUND.mid}|${DIST.alpha![0]}|18|12`, `${P}|${FUND.mid}|${DIST.beta![0]}|6|9`,
       `${P}|${FUND.flexi}|${DIST.alpha![0]}|14|11`, `${P}|${FUND.liquidDirect}|${DIST.alpha![0]}|6.5|6`, `${P}|${FUND.debt}|${DIST.beta![0]}|8|7`,
       `${Q}|${FUND.flexiIdcw}|${DIST.beta![0]}|10|11.5`, `${Q}|${FUND.liquid}|${DIST.beta![0]}|6|6.2`].sort());
-    assert.deepEqual(own(next), own(live));
+    assert.deepEqual(next.sort(), live);
     assert.equal(review.holdings.filter((h) => holdingReturnsSource(h) === 'irr-file').length, 6, 'the Direct plan keeps the base file\'s figure');
   });
 
