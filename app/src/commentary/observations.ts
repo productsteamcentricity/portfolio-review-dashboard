@@ -322,6 +322,13 @@ export function foldedText(f: InsightFinding, s: Scene, main = ''): string | nul
   return null;
 }
 
+/** CR-0087: whether rows of a line that trails have their transactions in common, so that nothing is known of each purchase: 'one' where all its rows
+ * show one figure, 'some' where not all do; null: each row has its own. */
+export function rowsShare(facts: PortfolioFacts, x: C3Figures): 'one' | 'some' | null {
+  if (!x.holdings.some((h) => facts.detail?.holdings[h.id]?.returns.shared)) return null;
+  return x.holdings.every((h) => h.xirr === x.holdings[0]!.xirr && h.bmXirr === x.holdings[0]!.bmXirr) ? 'one' : 'some';
+}
+
 /** A holding's share of the portfolio's gain over cost, when every holding's cost is known and the portfolio is in gain. */
 function gainShare(facts: PortfolioFacts, label: string): number | null {
   let total = 0, own = 0;
@@ -564,9 +571,9 @@ const RULES: Readonly<Record<string, Rule>> = {
     const { said, facts } = s;
     const x = figures<C3Figures>(f);
     if (facts.funds.find((q) => q.key === x.line.key)?.passive === true || x.holdings.length === 0) return null;
-    const one = x.holdings.length === 1 ? x.holdings[0]! : null;
+    const one = x.holdings.length === 1 ? x.holdings[0]! : null, rows = rowsShare(facts, x), gap = said.gap(x.minGapBp / 100, 'fund return');
     const name = String(x.line.key).startsWith('holding:') ? said.company(x.line.label) : said.fund(x.line.label);
-    return `${upper(name)} has not justified its allocation. It is ${said.pct(x.line.pct, 'line share')} of the portfolio (${said.money(x.line.valueCr, 'line value')}) and ${one ? `has earned ${said.pct(one.xirr, 'fund return')} a year since purchase (XIRR), against ${said.pct(one.bmXirr, 'fund return')} for its benchmark` : `is behind its benchmark by at least ${said.gap(x.minGapBp / 100, 'fund return')} a year on every purchase`}. ${orPlan(s, 'We recommend reviewing whether the rationale for holding it still applies; if not, tax, exit load and the remaining holding period determine when to exit.', LEFT_ALONE, lines(s, [x.line.key]))}`;
+    return `${upper(name)} has not justified its allocation. It is ${said.pct(x.line.pct, 'line share')} of the portfolio (${said.money(x.line.valueCr, 'line value')}) and ${one ? `has earned ${said.pct(one.xirr, 'fund return')} a year since purchase (XIRR), against ${said.pct(one.bmXirr, 'fund return')} for its benchmark` : rows === 'one' ? `is behind its benchmark by ${gap} a year since purchase (XIRR)` : `is behind its benchmark by at least ${gap} a year ${rows === null ? 'on every purchase' : 'since purchase (XIRR)'}`}. ${orPlan(s, 'We recommend reviewing whether the rationale for holding it still applies; if not, tax, exit load and the remaining holding period determine when to exit.', LEFT_ALONE, lines(s, [x.line.key]))}`;
   },
   'CIO-D1': (f, _all, s) => {
     const x = figures<D1Figures>(f);

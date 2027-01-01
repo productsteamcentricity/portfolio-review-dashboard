@@ -54,6 +54,9 @@ function Table({ t, page, cols, caption }: { t: S2TableVM; page: string; cols: n
 export function S2Table({ t, page }: { t: S2TableVM; page: string }) {
   const shown = Array.from({ length: t.visible }, (_, i) => i);
   const rest = t.head.map((_, i) => i).filter((i) => i >= t.visible);
+  // CR-0087: a reason with no mark in the table shown stands with the columns that have it, in "More columns"
+  const under = t.notes.filter((n) => t.rows.some((r) => r.cells.slice(0, t.visible).some((c) => c.code === n.code))), inMore = t.notes.filter((n) => !under.includes(n));
+  const reasons = (notes: S2TableVM['notes']) => (notes.length > 0 ? <ul class="note-list s2-notes" aria-label="Not read, by reason">{notes.map((n) => <li key={n.code}>{reasonNote(notes.length === 1 ? { ...n, who: n.who.replace('the other marked cells', 'the marked cells') } : n)}</li>)}</ul> : null);
   return (
     <div class="s2-table-block" id={`cio-${page}-${t.id.replace(/\./g, '-')}-block`}>
       <Table t={t} page={page} cols={shown} caption={t.title} />
@@ -61,9 +64,10 @@ export function S2Table({ t, page }: { t: S2TableVM; page: string }) {
         <details class="cio-more s2-more-cols">
           <summary>{`More columns (${rest.length})`}</summary>
           <Table t={t} page={page} cols={[0, ...rest]} caption={`${t.title}: more columns`} />
+          {reasons(inMore)}
         </details>
       ) : null}
-      {t.notes.length > 0 ? <ul class="note-list s2-notes" aria-label="Not read, by reason">{t.notes.map((n) => <li key={n.code}>{reasonNote(n)}</li>)}</ul> : null}
+      {reasons(under)}
       <p class="field-help">{t.bases}</p>
       {t.link ? <p class="field-help s2-link"><a href={t.link.href}>{t.link.text}</a></p> : null}
     </div>

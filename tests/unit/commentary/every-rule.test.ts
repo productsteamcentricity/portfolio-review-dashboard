@@ -116,6 +116,10 @@ const buy = (xirr: number) => ({ id: 'h', xirr, bmXirr: 13.4, gapBp: 210, days: 
 const c3 = (o: F = {}) => find('CIO-C3', 'attention', { line: { key: 'A', label: 'Sample A Fund', valueCr: 5, pct: 7.2 }, holdings: [buy(9.1)], minGapBp: 210, ...o });
 add('C3 one purchase', c3(), /has earned 9\.10% a year since purchase \(XIRR\), against 13\.40%/);
 add('C3 several purchases', c3({ holdings: [buy(9.1), buy(8)] }), /by at least 2\.10% a year on every purchase/);
+/* CR-0087: rows with their transactions in common: nothing is known of each purchase */
+const common = (): { facts: PortfolioFacts } => { const f = factsOf(); for (const h of Object.values(f.detail!.holdings)) (h.returns as { shared?: true }).shared = true; return { facts: f }; };
+add('C3 rows that share one figure', c3({ holdings: [buy(9.1), buy(9.1)].map((b) => ({ ...b, id: 'hA' })) }), /and is behind its benchmark by 2\.10% a year since purchase \(XIRR\)\. /, common());
+add('C3 rows of which some share', c3({ holdings: [buy(9.1), buy(8)].map((b) => ({ ...b, id: 'hA' })) }), /and is behind its benchmark by at least 2\.10% a year since purchase \(XIRR\)\. /, common());
 add('C3 a share', c3({ line: { key: 'holding:1', label: 'Sample Mills Ltd.', valueCr: 5, pct: 7.2 } }), /^Sample Mills has not justified its allocation\./);
 const lag = (fund: string, o: F = {}) => ({ fund, benchmark: 'NIFTY 100 TRI', lagging: ['1Y', '3Y'], gapsBps: { '1Y': 210, '3Y': 45 }, ...o });
 const d1 = (...laggards: F[]) => find('CIO-D1', 'attention', { sleeve: 'Equity', shareOfBook: 0.14, laggards });
