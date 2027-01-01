@@ -142,10 +142,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // (Overlap sheet) loses "or arbitrage" (D495). With the old sentence put back every digest of before stood, in both zones, so nothing else moved.
 // W-323 (CR-0086): the deck and workbook digests below that moved are re-taken once from this head, in both zones. Compared part by part with d7161b45 on 14 books and
 // settings with the marks and notes set aside: the mark of a note is "*" alone, the notes say in words what they are about, a client's sheet has "XIRR by category". No figure moved.
-const BEFORE_DECKS = '597a2aeede176bf440033a3f08f62aa77330ff5c3738f0dcec5731dd8c3e9bc2';
+// W-328 (CR-0087): the deck and workbook digests below that moved are re-taken once from this head, in both zones. With three things put back in memory alone (the SWOT's clause on
+// market-cap risk, the sentence on transactions in no row, the mark of rows that share a figure) every digest of before stood, so nothing else moved.
+const BEFORE_DECKS = '9376dd58aaf7fec9378a43cdaa101081c96446f3c74c9545380b7d4c7613233d';
 const BEFORE_TWO = [
-  'pptx 8143ca78228b2b45cad1cc7535b03a1618ce3bbae284e9ca6d53329526483ef5 xlsx 5a12df24c9bb5e632cfc6f786e1b8313fcbd6e9de2ff230a639e26be0b5062a5',
-  'pptx 6b6ccc7f93eea619e7861580abd2522e3844340852734441b245e63122efd993 xlsx a58a045c07e9ad11cfc21986e5db1b1d9a310fffeb3d001479b4e1d96a33f934',
+  'pptx 49315bb4c6b0a656b79744fb631fd597aa291e4cc66fdd6aa401a940a8ff041a xlsx c778a27df16e0990b4788d9533506894b2e421067ef77b4736b4256d3abb5c00',
+  'pptx e90f6a15c924305a9c7aa6e2b9e891d1d35ad0891d21156fa2ffc7092e563632 xlsx f6aec75151f61b78449b4273c8aa41853dd92f26f541c6012064ff1a4705a938',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

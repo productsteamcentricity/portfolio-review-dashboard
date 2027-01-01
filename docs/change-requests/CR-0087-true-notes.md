@@ -34,3 +34,5 @@
 - `tests/parity/own-distributor.parity.test.ts`: the sentence of point 1 is letter for letter the current page's.
 - `tests/unit/commentary/every-rule.test.ts`: point 2, both forms. `tests/unit/observations/swot.test.ts`: point 4 at 50%, above it and beside an arbitrage fund.
 - The screen, deck and workbook of invented books before and after: only the lines above differ.
+- Digests: the decks and workbooks that moved are re-taken once, in both zones. With the words of points 1, 3 and 4 put back in memory alone every digest of before
+  stood (46 tests), so nothing else moved; no section 4 (vm) digest moved.
