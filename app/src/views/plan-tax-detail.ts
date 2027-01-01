@@ -34,6 +34,8 @@ export const PLAN_TAX_DETAIL = {
   locked: 'In lock-in: not sold, in no figure',
   lotLocked: 'Purchase in lock-in',
   onUnits: 'Worked on units',
+  /** CR-0074: the same where the units of one purchase are the rest of the units on file. */
+  onUnitsRest: `Worked on units; one purchase has no price on file: ${PLAN_TAX.unitsRest}`,
   /** A sale on units whose amount comes to no unit. */
   noUnit: 'Worked on units: the amount comes to no unit, so nothing is sold',
   /** With the reason of the sale (PLAN_TAX.valueWhy), as the slide gives it. */
@@ -293,7 +295,7 @@ function saleLine(s: PlanSale, i: number, investor: string): PlanTaxSaleLine {
   return {
     key: `s${i}`, clientId: s.clientId, investor, name: s.name, units: s.units === null || locked === null ? s.units : tidyUnits(s.units - lockedUnits), unitValue: s.perUnit,
     value: planSaleSold(s), whole: s.whole && locked === null, locked, way,
-    wayText: s.leftOut !== null ? `${PLAN_TAX_DETAIL.leftOut}: ${planLeftOutWhy(s)}` : planSaleNoUnit(s) ? PLAN_TAX_DETAIL.noUnit : s.inUnits ? PLAN_TAX_DETAIL.onUnits
+    wayText: s.leftOut !== null ? `${PLAN_TAX_DETAIL.leftOut}: ${planLeftOutWhy(s)}` : planSaleNoUnit(s) ? PLAN_TAX_DETAIL.noUnit : s.inUnits ? (s.unitsRest ? PLAN_TAX_DETAIL.onUnitsRest : PLAN_TAX_DETAIL.onUnits)
       : s.valueWhy === null ? PLAN_TAX_DETAIL.onValue : `${PLAN_TAX_DETAIL.onValue}: ${PLAN_TAX.valueWhy[s.valueWhy]}`,
     ltGain: lt, stGain: st, gain: lt === null || st === null ? null : lt + st, outside: s.other.value,
     parts: s.leftOut !== null ? [] : partsOf(s),

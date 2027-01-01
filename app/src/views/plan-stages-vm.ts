@@ -20,7 +20,7 @@ import { planStages, stageDays, type PlanStages, type StageCompare, type StageDa
 import type { PlanLeftOutKind, PlanTax } from '../engine/tax/plan-tax.ts';
 import { TAX_RULES_V1 } from '../engine/tax/rules.ts';
 import { displayRounded, formatIndian } from './format.ts';
-import { NO_MARGINAL_RELIEF, planTaxContextOf, realisedLiftOf, realisedOverCap, type PlanTaxVM } from './plan-tax-vm.ts';
+import { NO_MARGINAL_RELIEF, PLAN_TAX, planTaxContextOf, realisedLiftOf, realisedOverCap, type PlanTaxVM } from './plan-tax-vm.ts';
 import { planTaxColumn } from './plan-tax-detail.ts';
 import { spread } from './printed-sums.ts';
 import { taxAsOnOf, taxOfReport, taxOfReview, type AifTable, type FromReport, type TaxChoice } from './tax-vm.ts';
@@ -416,6 +416,7 @@ export function planStagesVMOf(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 't
     id: 'dates', lead: 'How the dates are set.',
     text: `Each unit is sold ${s.dates.length > 1 ? 'on the first of these dates on which it is' : 'once it is'} long term, the oldest units first. Units ${orList(['at a loss', `short term ${s.dates.length > 1 ? 'on every date' : 'even then'}`, ...notAssessed(s)])}, do not wait.${s.sales.some((x) => x.when !== null) ? ` Where the plan sets a date, that date stands${s.sales.some(pastMarch) ? '; of a sale set for March, units still short term then wait' : ''}.` : ''}`,
   });
+  const rest = s.sales.filter((x) => x.unitsRest).length;
   return {
     kind: 'stages', asOnText, oneUnit, rows, paragraphs, engine: s, compare: stageCompare(s, byDate),
     onlyTicked: later || march ? null : s.sales.every((x) => x.when === 'now') ? PLAN_STAGES.atOnce.set : PLAN_STAGES.atOnce.none,
@@ -425,6 +426,7 @@ export function planStagesVMOf(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 't
       march ? `${dateLabel(march)}: a few days before the financial year ends; confirm the dealing day.` : null,
       assumed ? `${stageYear(assumed.fy)}: its rules are not confirmed; this year's rates are used and no exemption is assumed for that year.` : null,
       nextOwn ? `${stageYear(nextOwn.fy)}: by its own rules, with that year's exemption taken as unused.` : null,
+      rest > 0 ? `One purchase of ${rest === 1 ? '1 holding' : `each of ${rest} holdings`} sold has no price on file, so ${PLAN_TAX.unitsRest}.` : null, // CR-0074
       'Tax: with surcharge and cess, shared over the funds by their taxed gain.',
       'Exit load: not assessed. Planning estimates, not tax advice.',
     ].filter((t): t is string => t !== null),

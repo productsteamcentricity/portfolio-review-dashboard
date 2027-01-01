@@ -540,13 +540,22 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
 
   // ---- the notes (the live tab's, in its order)
   const notes: string[] = [];
+  // CR-0074: the holdings of which one purchase has no price and its units are the rest of the units on file
+  const rested = [...new Map(S.positions.filter((r) => r.unitsRest).map((r) => [r.holdingId as string, r])).values()];
+  const restNames = [...new Set(rested.map(nameOf))];
+  const restN = rested.length === 1 ? '1 holding' : `each of ${rested.length} holdings`;
+  if (rested.length) notes.push(`One purchase of ${restN} carries no price in the IRR sheet (${restNames.slice(0, 5).join('; ')}${restNames.length > 5 ? ` and ${restNames.length - 5} more` : ''}), so its units were worked out as the rest of the units on file: the units in the base file, plus the units sold since, less the units of the other purchases.`);
   const viaSwitch = S.positions.filter((r) => r.viaSwitchIn && !r.splitPart).length;
   const viaNo = S.positions.filter((r) => r.pxGap && !r.splitPart).length;
+  // CR-0074 (D482): why a holding stays on value: its units cannot be told apart, or the file may not show every unit
+  const stays = S.positions.filter((r) => r.restWhy !== undefined && !r.splitPart);
+  const apart = stays.some((r) => r.restWhy === 'several' || r.restWhy === 'sale'), unsure = stays.some((r) => r.restWhy !== 'several' && r.restWhy !== 'sale');
+  const restWhy = stays.length === 0 ? '' : ` (${[apart ? 'more than one purchase, or a sale, has no price, so the units of each cannot be told apart' : null, unsure ? 'the IRR sheet may not show every purchase, bonus or split of the holding' : null].filter((x) => x !== null).join('; or ')})`;
   let viaNoPrice = '';
   if (viaNo) {
     notes.push(viaSwitch
-      ? `A switch-in carries no price in the IRR sheet, so units cannot be derived from it. ${viaSwitch} holding${viaSwitch === 1 ? '' : 's'} acquired by switching in ${viaSwitch === 1 ? 'is' : 'are'} therefore matched on invested value rather than units, and show — in the unit columns. The switch-in is read as the purchase: its date starts the holding period, exactly as a purchase would.`
-      : `${viaNo} holding${viaNo === 1 ? '' : 's'} had a purchase with no price in the IRR sheet, so ${viaNo === 1 ? 'it is' : 'they are'} matched on invested value rather than units.`);
+      ? `A switch-in carries no price in the IRR sheet, and its units could not be worked out as the rest of the units on file${restWhy}. ${viaSwitch} holding${viaSwitch === 1 ? '' : 's'} acquired by switching in ${viaSwitch === 1 ? 'is' : 'are'} therefore matched on invested value rather than units, and show — in the unit columns. The switch-in is read as the purchase: its date starts the holding period, exactly as a purchase would.`
+      : `${viaNo} holding${viaNo === 1 ? '' : 's'} had a purchase with no price in the IRR sheet, and its units could not be worked out as the rest of the units on file${restWhy}, so ${viaNo === 1 ? 'it is' : 'they are'} matched on invested value rather than units.`);
     viaNoPrice = `${viaSwitch ? `A switch-in carries no price in the IRR sheet, so ${viaSwitch} holding${viaSwitch === 1 ? '' : 's'} acquired that way ${viaSwitch === 1 ? 'is' : 'are'}` : `A purchase with no price means ${viaNo} holding${viaNo === 1 ? '' : 's'} ${viaNo === 1 ? 'is' : 'are'}`} matched on invested value instead of units; the switch date is the purchase date and sets the holding period.`;
   }
   const locked = S.positions.filter((r) => (r.locked?.cmv ?? 0) > 1e-9);
@@ -627,6 +636,7 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
     + (S.unmapped.length ? ` ${S.unmapped.length}${S.unmapped.length === 1 ? ' holding has no tax class and is unclassified.' : ' holdings have no tax class and are unclassified.'}` : '')
     + (t.locked.cmv > 1e-12 ? ` ELSS units still in lock-in (${m('d.lock', t.locked.cmv).display.text}) are unclassified and not harvested.` : '') + nsFoot;
   const detailFoot = '“Amt. available for Rebalancing” is the holding’s CMV apportioned across the lots open at each treatment; “Lots” is how many separate purchases remain unsold. Holdings matched on invested value show no units; PMS and AIF rows read Not split or Fund level. '
+    + (rested.length ? `One purchase of ${restN} has no price on file: its units are worked out as the rest of the units on file. ` : '')
     + (viaNoPrice ? `${viaNoPrice} ` : '') + 'Class and grand totals cover the money and lot columns only: units of different schemes are not additive, and a class total covers the whole class even where its holdings continue on another page.'
     + (S.unreconciled.length ? ` ${S.unreconciled.length}${S.unreconciled.length === 1 ? ' unreconciled holding is unclassified and not listed here.' : ' unreconciled holdings are unclassified and not listed here.'}` : '')
     + (t.locked.cmv > 1e-12 ? ' ELSS units in lock-in are in neither “Amt. avail.” column.' : '');

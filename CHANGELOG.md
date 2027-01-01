@@ -4,6 +4,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-331, CR-0074, new dashboard; in review: the split between long and short term, and the tax, change where one purchase of a fund has no price)
+- **A switch-in without a price is counted in units (the owner, 30 Dec 2026: the tax is always worked on units).** Where exactly one purchase of a fund has no price in the transactions file,
+  its units are the rest of the units on file: the units held, plus the units sold, less the units of the other purchases. Before, the whole holding was worked on value at its average gain.
+- **Only where the file looks complete:** the cost agrees with the invested value within 1% and the price is within a quarter of the fund's other prices. Two such purchases, a sale without a price,
+  a row of unknown type or a company's share: on value as before, and section 7 says why.
+- Section 7, three slides and the workbook's "Tax of the plan" say in one sentence where it was done. All of them read the same lots.
+- Every other book: no figure moves. `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0074](docs/change-requests/CR-0074-units-of-a-purchase-without-a-price.md), D482; KI-601 filed.
+
 ### Fixed (W-328, CR-0087, new dashboard; in review: words, marks and notes, no figure moves)
 - **Transactions that no holdings row carries are said once under the client's table,** on the screen, the Holdings slide and the client's sheet, in the current page's words with its
   amounts: a fund wholly sold, or a distributor sold out of a fund still held. No slide is added for it.

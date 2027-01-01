@@ -103,7 +103,8 @@ export const KINDS_RELEASED = 1_920_000;
  *   noUnits: no units in the portfolio file; purchases of Rs 1,00,000 on 1 Jul 2020 and Rs 3,00,000 on 1 Jun 2026, no price; worth
  *            Rs 6,00,000, so each rupee of cost is worth Rs 1.50. Half sold: the first purchase whole (long term, gain 50,000), then
  *            a third of the second (short term, gain 50,000);
- *   switched: 5,000 units in the portfolio file; switched in on 1 Mar 2024 for Rs 10,00,000, no price; worth Rs 15,00,000 (Rs 300 a
+ *   switched: 5,000 units in the portfolio file; switched in on 1 Mar 2024 from two schemes, Rs 6,00,000 and Rs 4,00,000, no price
+ *            on either (so the units of each cannot be told apart, CR-0074); worth Rs 15,00,000 (Rs 300 a
  *            unit). Half sold: 2,500 units, Rs 7,50,000 on Rs 5,00,000 of cost, long term, gain 2,50,000;
  *   units:   1,000 units bought at Rs 500 on 1 Feb 2022, worth Rs 900 a unit. Sold whole: long term, gain 4,00,000.
  * Tax by hand (long term at 12.5% above the yearly Rs 1,25,000, short term at 20%, no surcharge, cess 4%):
@@ -126,7 +127,7 @@ export const VALUE_BOOK: TabBook = {
   ],
   flows: [
     flow(CEDAR, VALUE.noUnits, [2020, 7, 1], 'Purchase', null, -100000), flow(CEDAR, VALUE.noUnits, [2026, 6, 1], 'Purchase', null, -300000),
-    flow(CEDAR, VALUE.switched, [2024, 3, 1], 'Switch In', null, -1000000),
+    flow(CEDAR, VALUE.switched, [2024, 3, 1], 'Switch In', null, -600000), flow(CEDAR, VALUE.switched, [2024, 3, 1], 'Switch In', null, -400000),
     flow(CEDAR, VALUE.units, [2022, 2, 1], 'Purchase', 500, -500000),
   ],
 };
@@ -134,7 +135,7 @@ export const VALUE_BOOK: TabBook = {
  * left out, a lot bought before 1 Feb 2018, holdings worked on value). Long-term gains 4,05,000 + 50,000 + 2,50,000, short-term 50,000. */
 export const KINDS_VALUE_BOOK: TabBook = {
   book: [...KINDS_BOOK.book, hold(AMBER, VALUE.noUnits, 'Large Cap Fund', 'Equity', MF, null, 400000, 600000), hold(AMBER, VALUE.switched, 'Mid Cap Fund', 'Equity', MF, 5000, 1000000, 1500000)],
-  flows: [...KINDS_BOOK.flows, flow(AMBER, VALUE.noUnits, [2020, 7, 1], 'Purchase', null, -100000), flow(AMBER, VALUE.noUnits, [2026, 6, 1], 'Purchase', null, -300000), flow(AMBER, VALUE.switched, [2024, 3, 1], 'Switch In', null, -1000000)],
+  flows: [...KINDS_BOOK.flows, flow(AMBER, VALUE.noUnits, [2020, 7, 1], 'Purchase', null, -100000), flow(AMBER, VALUE.noUnits, [2026, 6, 1], 'Purchase', null, -300000), flow(AMBER, VALUE.switched, [2024, 3, 1], 'Switch In', null, -600000), flow(AMBER, VALUE.switched, [2024, 3, 1], 'Switch In', null, -400000)],
 };
 export const KINDS_VALUE_SALES: ReadonlyArray<readonly [name: string, part: number]> = [...KINDS_SALES, [VALUE.noUnits, 5000], [VALUE.switched, 5000]];
 /** A book of one investor, held alike by `n` invented investors (Sample Investor P01, P02, ...): a family, for the room of a slide. */
@@ -144,6 +145,24 @@ export function familyOf(b: TabBook, one: string, n: number): TabBook {
 }
 /** The sales of the third book: half of the two holdings on value, the holding on units whole. */
 export const VALUE_SALES = { noUnits: [VALUE.noUnits, 5000], switched: [VALUE.switched, 5000], units: [VALUE.units, 10000] } as const satisfies Record<string, readonly [string, number]>;
+
+/**
+ * CR-0074 (D482), one invented investor: one purchase without a price, whose units are the rest of the units on file. As on 30 Sep 2026:
+ *   10 Jan 2024: a purchase of Rs 10,00,000 at Rs 100: 10,000 units. 1 Mar 2026: a switch-in of Rs 15,00,000, no price.
+ *   On file: 20,000 units, invested Rs 25,00,000, worth Rs 32,00,000 (Rs 160 a unit).
+ *   The switch-in: 20,000 + 0 sold - 10,000 = 10,000 units, so Rs 150 a unit: between 100 / 1.25 = 80 and 160 x 1.25 = 200; the cost of the lots,
+ *   10,00,000 + 15,00,000, is the invested value.
+ *   Long term (10 Jan 2024, over 12 months): 10,000 x 160 = 16,00,000 less 10,00,000 = 6,00,000. Short term (1 Mar 2026): 16,00,000 less
+ *   15,00,000 = 1,00,000. On value, as before CR-0074: Rs 1.28 to each rupee of cost: long 12,80,000 (gain 2,80,000), short 19,20,000 (4,20,000).
+ * Tax, sold whole: (6,00,000 - 1,25,000) x 12.5% = 59,375, + 1,00,000 x 20% = 20,000: 79,375; with cess 82,550 (on value it was 1,03,375; 1,07,510).
+ * Half sold, 10,000 units: the whole first purchase, all long term: 59,375; with cess 61,750 (on value: 19,375 + 70,000 x 20% = 33,375; 34,710).
+ */
+export const FIR = 'Sample Investor Fir';
+export const REST_FUND = 'Sample Omega Mid Cap Fund - Regular Plan - Growth';
+export const REST_BOOK: TabBook = {
+  book: [hold(FIR, REST_FUND, 'Mid Cap Fund', 'Equity', MF, 20000, 2500000, 3200000)],
+  flows: [flow(FIR, REST_FUND, [2024, 1, 10], 'Purchase', 100, -1000000), flow(FIR, REST_FUND, [2026, 3, 1], 'Switch In', null, -1500000)],
+};
 
 /** The plan: each fund sold whole, or `part` of it (hundredths of a percent); the money is kept as cash. */
 export const SALES: ReadonlyArray<readonly [name: string, part: number]> = [[FUND.flexi, 7500], [FUND.small, 10000], [FUND.bond, 10000], [FUND.mid, 10000], [FUND.value, 10000], [FUND.focused, 10000]];

@@ -11,7 +11,7 @@
 //     untyped or unrecognised row moves no lot and is counted and named;
 //   - two FIFO ledgers from one pass: rupees always (the amount), units when the flow carries a price (units = |amount| /
 //     price); sales take the oldest lots first; a buy with no price (a switch-in, as a rule) moves the holding to the
-//     rupee ledger when the unit ledger does not reconcile;
+//     rupee ledger when the unit ledger does not reconcile, unless its units can be worked out (next paragraph);
 //   - per holding with a market value: the class (classify.ts, I-21); unmapped without one; a Category III AIF
 //     (fund level) and a Category I or II AIF (pass-through) are not split (D-040 d); a merge gap in units is never
 //     reconciled by amount (`Holding.mergeGaps`, BF-18, KI-140); no lots, or a unit (or rupee) count more than 1% away
@@ -46,6 +46,11 @@
 // distributors) and the flows carry no folio that tells them apart, the instrument's lots are apportioned by units (by
 // invested value on the rupee ledger) across those holdings and labelled `apportioned`; the live gives every such
 // holding all the lots, so none reconciles. With folios that tell the holdings apart, the flows are split by folio.
+// CR-0074 (D482; the owner, 30 Dec 2026: the tax is always worked on units): where exactly one purchase has no price, its
+// units are the rest of the units on file (units-rest.ts): the units in the base file, plus the units sold, less the
+// units of the other purchases; the holding then stands on the unit ledger like any other. Only where the history looks
+// complete and the price this gives is believable (`unitsRestOf`, and below: no oversell, and the cost of the open lots
+// within 1% of the invested value); otherwise the rupee ledger as before, with the reason (`restWhy`).
 // Money: the base file's Crore figures are carried in rupees (x 1e7), unrounded. Days are day numbers. Pure.
 
 import type { Holding } from '../../model/holding.ts';
@@ -63,10 +68,12 @@ import { RUPEES_PER } from '../units.ts';
 import { amountTolerance } from '../../ingest/capital-gains.ts';
 import { anniversaryOf } from './rules.ts';
 import {
-  GRANDFATHER_BEFORE, GRANDFATHER_CLASSES, TAX_RULES_I21, classifyHolding, i21ByInst, i21Day, i21DeemedShort, i21PeriodsMissing,
+  GRANDFATHER_BEFORE, GRANDFATHER_CLASSES, INST, TAX_RULES_I21, classifyHolding, i21ByInst, i21Day, i21DeemedShort, i21PeriodsMissing,
   isListedEtf,
 } from './classify.ts';
 import type { ClassifyContext, HoldingTaxClass, I21Row } from './classify.ts';
+import { REST_COST_BAND, unitsRestOf } from './units-rest.ts';
+import type { UnitsRest, UnitsRestWhy } from './units-rest.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Types
@@ -148,6 +155,10 @@ export type TaxPositionRecord = Omit<TaxPosition, 'gain' | 'lt' | 'st' | 'unclas
   /** A buy without a price moved the holding to the rupee ledger (and whether it was a switch-in). */
   pxGap: boolean;
   viaSwitchIn: boolean;
+  /** CR-0074: the one purchase without a price whose units are the rest of the units on file; absent where the rule was not used. */
+  unitsRest?: UnitsRest;
+  /** CR-0074: on the rupee ledger through a purchase without a price: why its units could not be worked out. */
+  restWhy?: UnitsRestWhy;
   /**
    * The history (to the as-on date) holds a transfer out, consumed oldest first (FIFO, the usual convention, s.45(2A)):
    * which units it moved is assumed, not in the IRR file. Named in the reason (delta review N-2).
@@ -577,7 +588,9 @@ function meetInTheMiddle(left: ReadonlyArray<readonly [string, number]>, target:
 }
 
 /** One pass over trades sorted by day (file order within a day): both FIFO ledgers. */
-function runLedgerOf(trades: readonly Transaction[], asOn: DayNumber, merger: MergerCandidates): Ledger {
+function runLedgerOf(trades: readonly Transaction[], asOn: DayNumber, merger: MergerCandidates, rest: UnitsRest | null = null): Ledger {
+  // CR-0074: the purchase whose units are the rest of the units on file is read at the price that gives them.
+  const priceOf = (t: Transaction): number | null => (rest !== null && t === rest.row ? rest.price : tradePriceOf(t));
   const L: Ledger = { units: [], rupees: [], noPxBuy: false, swIn: false, noPxSell: false, later: 0, transferRow: false, bonusRow: false, zeroSell: false, oversold: 0, transferOut: false, mergerIn: false };
   /** Units after the trades so far, from the rows; null once a row's units are not known (as realised-irr.ts). */
   let held: number | null = 0;
@@ -669,7 +682,11 @@ const REASON = {
 // The computation
 
 /** A holding's source of lots: its own ledger, or a share of a ledger it shares with other holdings (OD-15). */
-type LotSource = { ledger: Ledger; group: readonly Holding[] | null };
+type LotSource = {
+  ledger: Ledger; group: readonly Holding[] | null;
+  /** CR-0074: the trades behind the ledger, whether the instruments hold what the ledger cannot place, and the rule's answer once asked. */
+  trades: readonly Transaction[]; partial: boolean; rest?: { rest: UnitsRest; ledger: Ledger } | { why: UnitsRestWhy };
+};
 
 /** FIFO tax lots of the holdings to the as-on date. `fund` are the IRR fund flows (any order; file order breaks ties). */
 export function computeTaxLots(holdings: readonly Holding[], fund: readonly Transaction[], opts: TaxLotsOptions): TaxLotsResult {
@@ -757,6 +774,10 @@ export function computeTaxLots(holdings: readonly Holding[], fund: readonly Tran
     l.push(h);
     membersOfRoot.set(r, l);
   }
+  // CR-0074: instruments with a row whose type is not known (to the as-on date), and roots with a holding left out of the
+  // shares: the units of such a history cannot be added up, so no purchase takes the rest of them.
+  const unplaced = new Set(sorted.filter((t) => (t.kind === 'untyped' || t.kind === 'unrecognised') && t.day <= asOn).map((t) => instrumentKey(t.clientId, t.instrumentName)));
+  const leftOutRoots = new Set(holdings.filter((h) => !valued(h)).map((h) => find(h.id)));
   const sourceOf = new Map<HoldingId, LotSource>();
   const order = new Map(sorted.map((t, i) => [t, i]));
   // Round 2c: the merger candidates among every trade to the as-on date (whether or not a holding joins them).
@@ -767,7 +788,8 @@ export function computeTaxLots(holdings: readonly Holding[], fund: readonly Tran
     if (!members) continue;
     const trades = keys.flatMap((k) => tradesOf.get(k)!);
     trades.sort((a, b) => order.get(a)! - order.get(b)!);
-    if (members.length === 1) { sourceOf.set(members[0]!.id, { ledger: runLedger(trades, asOn), group: null }); continue; }
+    const partial = leftOutRoots.has(r) || keys.some((k) => unplaced.has(k));
+    if (members.length === 1) { sourceOf.set(members[0]!.id, { ledger: runLedger(trades, asOn), group: null, trades, partial }); continue; }
     // Folios that tell the holdings apart: every trade's folio belongs to exactly one member.
     const ownerOf = (t: Transaction): Holding | null => {
       const f = folioKey(t.folio);
@@ -777,10 +799,14 @@ export function computeTaxLots(holdings: readonly Holding[], fund: readonly Tran
     };
     const owners = trades.map(ownerOf);
     if (owners.every((o) => o !== null)) {
-      for (const h of members) sourceOf.set(h.id, { ledger: runLedger(trades.filter((_, i) => owners[i] === h), asOn), group: null });
+      for (const h of members) {
+        const own = trades.filter((_, i) => owners[i] === h);
+        sourceOf.set(h.id, { ledger: runLedger(own, asOn), group: null, trades: own, partial });
+      }
     } else {
-      const ledger = runLedger(trades, asOn);
-      for (const h of members) sourceOf.set(h.id, { ledger, group: members });
+      // One source for the group, so the rule's answer (CR-0074) is one answer for all its holdings.
+      const shared: LotSource = { ledger: runLedger(trades, asOn), group: members, trades, partial };
+      for (const h of members) sourceOf.set(h.id, shared);
     }
   }
 
@@ -788,6 +814,24 @@ export function computeTaxLots(holdings: readonly Holding[], fund: readonly Tran
   const out: TaxLotsResult = { asOn, positions: [], unreconciled: [], unmapped: [], counts };
   const unitsOf = (h: Holding): number | null => (h.units.kind === 'value' && Number.isFinite(h.units.v) ? h.units.v : null);
   const investedOf = (h: Holding): number | null => (h.invested.kind === 'value' && Number.isFinite(h.invested.v) ? h.invested.v * RUPEES_PER.crore : null);
+  /** CR-0074: the rule for a source, asked once: its purchase without a price and the ledger with it, or why not. */
+  const restOf = (src: LotSource, h: Holding, shares: boolean): { rest: UnitsRest; ledger: Ledger } | { why: UnitsRestWhy } => {
+    if (src.rest) return src.rest;
+    const own = src.group ?? [h];
+    const total = (xs: Array<number | null>): number | null => (xs.every((x) => x !== null && x > 0) ? (xs as number[]).reduce((a, x) => a + x, 0) : null);
+    const whole = own.every((g) => !g.mergeGaps.includes('units') && !g.mergeGaps.includes('invested'));
+    const units = whole ? total(own.map(unitsOf)) : null;
+    const invested = whole ? total(own.map(investedOf)) : null;
+    const value = total(own.map((g) => (g.cmv.kind === 'value' ? g.cmv.v * RUPEES_PER.crore : null)));
+    const got = unitsRestOf(src.trades.filter((t) => t.day <= asOn), { units, invested, value, partial: src.partial, shares });
+    if ('why' in got) return (src.rest = got);
+    const ledger = runLedgerOf(src.trades, asOn, merger, got.rest);
+    // A sale beyond the units held then, or a cost that is not the invested value's: purchases are missing from the file,
+    // and their units would wrongly be given to this one.
+    const open = ledger.units.reduce((a, x) => ({ u: a.u + x.u, cost: a.cost + x.u * x.px }), { u: 0, cost: 0 });
+    const agrees = ledger.oversold === 0 && Math.abs(open.cost - invested!) <= REST_COST_BAND * invested!;
+    return (src.rest = agrees ? { rest: got.rest, ledger } : { why: 'incomplete' });
+  };
   for (const h of holdings) {
     const cmvCr = h.cmv.kind === 'value' ? h.cmv.v : null;
     if (cmvCr === null || !(cmvCr > 0)) { counts.holdingsWithoutValue++; continue; }
@@ -799,7 +843,11 @@ export function computeTaxLots(holdings: readonly Holding[], fund: readonly Tran
     const unitBase = unitsOf(h);
     const unitsGap = h.mergeGaps.includes('units');
     const src = sourceOf.get(h.id) ?? null;
-    const ledger = src?.ledger ?? null;
+    const split = rule !== null && !rule.fundLevel && !rule.passThrough && !rule.perSecurity;
+    // CR-0074 (D482): a purchase without a price takes the rest of the units on file, where that can be told.
+    const rest = src?.ledger.noPxBuy && split && !(src.ledger.transferRow || src.ledger.bonusRow || src.ledger.mergerIn) ? restOf(src, h, cls.inst === INST.listedShares || cls.inst === INST.unlistedShares) : null;
+    const used = rest !== null && 'rest' in rest ? rest : null;
+    const ledger = used?.ledger ?? src?.ledger ?? null;
     let amtMode = !(unitBase !== null && unitBase > 0) && !unitsGap;
     let pxGap = false;
     let apportionFailed = false;
@@ -845,6 +893,7 @@ export function computeTaxLots(holdings: readonly Holding[], fund: readonly Tran
       oversoldUnits: !amtMode && ledger && ledger.oversold > 0 ? ledger.oversold * share : null, transferOutFifo: !!ledger?.transferOut, gfLots: 0,
       oldest: null, newest: null, lotDetail: [],
       counts: { laterTrades: later, noPrice: noPriceOf.get(h.id) ?? 0, untyped: untypedOf.get(h.id) ?? 0 },
+      ...(used ? { unitsRest: used.rest } : pxGap && rest !== null && 'why' in rest ? { restWhy: rest.why } : {}),
     };
     /** Gate B of aa67a45: an oversell on the unit ledger is named in the reason, never silent. */
     // Delta review N-2: a transfer out consumed by FIFO is named the same way.

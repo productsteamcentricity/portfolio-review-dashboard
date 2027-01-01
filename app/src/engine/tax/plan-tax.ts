@@ -90,6 +90,8 @@ export type PlanSale = {
   whole: boolean;
   /** The gains are worked on the number of units sold; false: on value (valueWhy says why; where the lots are kept in rupees their units are rupees of cost). */
   inUnits: boolean;
+  /** CR-0074: the units of one purchase of the holding are the rest of the units on file (units-rest.ts); absent where they are not. */
+  unitsRest?: true;
   /** The units the sale stands for (to 0.001, or whole units: unitStep; every unit on file when whole) and the value of one unit in rupees; null where the holding has no units on file or the plan keeps it in rupees (a large unit). */
   units: number | null;
   perUnit: number | null;
@@ -441,7 +443,7 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
     const of = (b: LotBucket): PlanSoldLot[] => taken.filter((l) => l.term === b);
     const other = taken.filter((l) => l.term !== 'long' && l.term !== 'short');
     sales.push({
-      ...base, leftOut: null, lots: taken, unitStep: inUnits && held ? unitStep(held) : null,
+      ...base, ...(first?.unitsRest && inUnits ? { unitsRest: true as const } : {}), leftOut: null, lots: taken, unitStep: inUnits && held ? unitStep(held) : null,
       // Lots kept in rupees: the file gives the holding no units, or it does and a purchase carries no price. Lots kept in units and no
       // units for the sale: the plan keeps the holding in rupees, as 0.001 of its unit is worth too much (D487, rupeesWhy 'large-unit');
       // its purchases are then taken by their own values, each at its own gain.

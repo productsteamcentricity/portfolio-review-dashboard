@@ -92,6 +92,8 @@ export const PLAN_TAX = {
   valueWhy: VALUE_WHY,
   onValue: `worked on value: ${VALUE_WHY['no-units']}`,
   onValueNoPrice: `worked on value: ${VALUE_WHY['no-price']}`,
+  /** CR-0074: a holding sold, worked on units, of which one purchase has no price (engine/tax/units-rest.ts). */
+  unitsRest: 'its units are worked out as the rest of the units on file',
   /** D487: what trades on an exchange is sold in whole units; said where the plan sells such a holding on units. */
   wholeUnit: ', or whole unit for what trades on an exchange',
   /** Where the purchases are kept in rupees, each is taken at the holding's average gain. `onValueSplitSome`: the same where another
@@ -399,6 +401,9 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice, from:
   // approximate only where the purchases are kept in rupees: a holding with a large unit has them in units, each taken at its own gain
   const inRupees = onValue.filter((s) => s.valueWhy !== 'large-unit').length;
   const approx = inRupees === 0 ? '' : ` ${inRupees === onValue.length ? PLAN_TAX.onValueSplit : PLAN_TAX.onValueSplitSome}`;
+  // CR-0074: one sentence where the units of a purchase without a price are the rest of the units on file
+  const rest = worked.filter((s) => s.unitsRest);
+  const restSaid = rest.length === 0 ? '' : ` One purchase of ${rest.length === 1 ? '1 holding' : `each of ${rest.length} holdings`} sold has no price on file, so ${PLAN_TAX.unitsRest}: ${salesNamed(t, labelOf, rest)}.`;
   const wholeToo = worked.some((s) => s.unitStep === 1) ? PLAN_TAX.wholeUnit : '';
   // the slide's foot: "no units on file" only where that is the reason of every sale; else the paragraph gives each reason
   const way = anyUnits ? PLAN_TAX.onUnits : `worked on value, oldest purchase first${whys.every((g) => g.why === 'no-units') ? ' (no units on file)' : ''}`;
@@ -406,7 +411,7 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice, from:
   const byValue = `The amount of the plan is taken from the oldest purchases first, at the values of ${asOnText}, as if the whole plan were carried out on that day.`;
   const oneReason = whys.length === 1 ? `worked on value: ${PLAN_TAX.valueWhy[whys[0]!.why]}` : null;
   const first = anyUnits
-    ? `Each sale is worked on the number of units sold: the amount of the plan at the value of one unit on ${asOnText}, to the nearest 0.001 unit${wholeToo}, taken from the oldest units first, as if the whole plan were carried out on that day.${reasons}${approx}`
+    ? `Each sale is worked on the number of units sold: the amount of the plan at the value of one unit on ${asOnText}, to the nearest 0.001 unit${wholeToo}, taken from the oldest units first, as if the whole plan were carried out on that day.${restSaid}${reasons}${approx}`
     : oneReason !== null ? `Each sale is ${oneReason}. ${byValue}${approx}`
     : `${reasons.trim()} ${byValue}${approx}`;
   paragraphs.push({

@@ -23,7 +23,7 @@ import type { SaleWhen } from '../../../app/src/model/scenario.ts';
 import { planStagesOfState, planTaxOfState } from '../../../app/src/ui/store.ts';
 import { NO_TAX } from '../../../app/src/views/tax-vm.ts';
 import { flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
-import { DUNE, FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, STEP, STEP_BOOK, STEP_SALES, TWO } from '../../helpers/plan-tax-book.ts';
+import { DUNE, FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, REST_BOOK, REST_FUND, SALES, STEP, STEP_BOOK, STEP_SALES, TWO } from '../../helpers/plan-tax-book.ts';
 import { FUND as STAGE_FUND, SLAB, SLAB_BOOK, SOLD, STAGES_BOOK, TAX, sellWhole } from '../../helpers/plan-stages-book.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
@@ -357,5 +357,15 @@ describe('where there is no figure', () => {
     assert.equal(noPlanTax('file').why, 'the transactions file is not loaded');
     // each cause reads on after "Tax of the plan: " and is the one its sentence under Portfolio Actions gives
     for (const k of ['file', 'date', 'lots', 'rules', 'rulesMissing'] as const) assert.equal(noPlanTax(k).line, `Tax on the sales: not assessed, as ${noPlanTax(k).why}.`, k);
+  });
+});
+
+describe('CR-0074: one purchase without a price, its units the rest of the units on file', () => {
+  test('the sale has units on every line, says how they were worked out, and so does the note', () => {
+    const rows = planTaxSheetRows(vmOf(REST_BOOK, [[REST_FUND, 10000]]) as On), own = table(rows, T.sales).filter((r) => v(r[at('Fund')]) === REST_FUND);
+    assert.equal(v(own[0]![at('Note')]), `${PLAN_TAX_DETAIL.onUnitsRest}. ${PLAN_TAX_DETAIL.whole}`);
+    // by hand (tests/helpers/plan-tax-book.ts): 10,000 units at 100 and 10,000 at 150, worth 160 a unit
+    assert.deepEqual(own.filter((r) => v(r[at('Line')]) === 'Purchase taken').map((r) => ['Units', 'Cost a unit (\u20b9)', 'Gain (\u20b9)', 'Term'].map((h) => v(r[at(h as typeof H[number])]))), [[10000, 100, 600000, 'Long term'], [10000, 150, 100000, 'Short term']]);
+    assert.ok(table(rows, T.note).some((r) => r.some((c) => /One purchase of 1 holding sold has no price on file, so its units are worked out as the rest of the units on file/.test(String(v(c))))));
   });
 });
