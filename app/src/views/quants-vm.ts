@@ -24,6 +24,7 @@ import { coverageNote, coveragePct, portfolioQuants } from '../engine/returns/qu
 import { formatDay } from '../engine/dates.ts';
 import { displayCount, displayNumber, displayPct, displayRounded, plainText, type CellDisplay } from './format.ts';
 import { PARTIAL_MARKER } from '../config/formats.ts';
+import { withMark } from './note-mark.ts';
 import { RETURNS_NOT_COMPUTED, scopeHoldingsOf } from './observations-vm.ts';
 import { R_LT_NONE, R_LT_SCOPE } from './deck-picker-vm.ts';
 import { R_BOOK_TOTAL, R_NO_MF } from '../exports/pptx/deck-reasons.ts';
@@ -45,7 +46,8 @@ export const DASH_SENTENCE = 'A dash marks a return that no fund of the row has.
 export const DASH_VALUED_SENTENCE = 'A dash marks a return that no fund of the row with a market value has.';
 /** D135 (4) (amendment 6): a dash of a category whose funds have no market value (the engine's NOT APPLICABLE). */
 export const DASH_NO_VALUE_SENTENCE = 'A dash also marks a category whose funds have no market value.';
-/** S6, D134 (Q3): only where a p prints. */
+export const PART_SENTENCE = '* A marked return is weighted over a part of its row only: funds without that return are left out.';
+/** Prints nowhere (CR-0086: S6 is PART_SENTENCE): a part of the current dashboard's insights bundle, whose bytes stay. */
 export const P_SENTENCE = `A figure marked ${PARTIAL_MARKER} is weighted over part of its row only: funds without that return are left out.`;
 /** The engine's label of the row of funds with no category (quants.ts), moved last here (amendment 8). */
 export const CATEGORY_NOT_KNOWN = 'Category not known';
@@ -210,13 +212,13 @@ export function buildQuantsVM(inp: QuantsInput): QuantsVM {
   sentences.push({ id: 'S4', text: RISK_SENTENCE });
   if (dashNoFund) sentences.push({ id: 'S5', text: zeroValueReturn ? DASH_VALUED_SENTENCE : DASH_SENTENCE });
   if (dashNoValue) sentences.push({ id: 'S5-no-value', text: DASH_NO_VALUE_SENTENCE });
-  if (partial) sentences.push({ id: 'S6', text: P_SENTENCE });
+  if (partial) sentences.push({ id: 'S6', text: PART_SENTENCE });
   sentences.push({ id: 'S7', text: `${scopeLabel}.` });
 
   return { present: true, scopeKey, scopeLabel, tiles, cols: TABLE_COLS, rows, sentences, reasons, quants: q };
 }
 
-/** The text a cell prints, with its mark ("6.12" or "7.75p"), for the slide and the tests. */
-export const cellText = (d: CellDisplay): string => `${d.text}${d.marker ?? ''}`;
+/** The text a cell prints, with the mark of its note ("6.12" or "7.75*"), for the slide and the tests. */
+export const cellText = (d: CellDisplay): string => withMark(d.text, d.marker);
 /** A value's printed text through displayPct with its mark, as section 5's weighted table prints it. */
 export const pctText = (v: Value<number>): string => cellText(displayPct(v));

@@ -27,6 +27,7 @@ import { neverRankedLead, NO_COMPANY_LISTED, ONLY_ARBITRAGE_LOOKED_THROUGH, ONLY
 import { FUND_WEIGHT_REASON } from '../engine/overlap.ts';
 import { displayCount, displayMoney, displayNumber, displayPct, displayRounded, plainText, plural, scaleMoney, STATUS_PHRASE, unitName } from './format.ts';
 import { statusNoteId } from './notes.ts';
+import { noted, PARTIAL_NOTE, STALE_NOTE } from './note-mark.ts';
 
 export type LookthroughViewOptions = {
   unit: DisplayUnit;
@@ -224,8 +225,8 @@ function whyNote(ctx: Ctx, reason: string): string {
 }
 
 function statusText(status: MissingStatus): string {
-  if (status === STATUS.PARTIAL) return 'p marks a figure with partial coverage.';
-  if (status === STATUS.STALE) return 's marks a figure from stale data.';
+  if (status === STATUS.PARTIAL) return PARTIAL_NOTE;
+  if (status === STATUS.STALE) return STALE_NOTE;
   return `A dash marks a figure that is missing: ${STATUS_PHRASE[status]}.`;
 }
 
@@ -505,7 +506,7 @@ function mixText(c: LtCoverage, cov: number | null, deck = false, cash = false):
   const how = c.by === 'holdings' ? `${c.text} by number of holdings (a holding has a negative value)` : `${c.text} by market value`;
   if (cov !== null && cov >= 1) return `Shares of the gross equity looked through${and}; every holding that belongs to the equity look-through is in it: coverage ${how}.`;
   /* W-163 (D189 U8): on a client slide "portfolio" for "scope" */
-  return `Shares of the gross equity that could be looked through${and}, not of the ${deck ? 'portfolio' : 'scope'}'s whole equity: coverage ${how}. p marks these shares.`;
+  return noted(`Shares of the gross equity that could be looked through${and}, not of the ${deck ? 'portfolio' : 'scope'}'s whole equity: coverage ${how}.`);
 }
 
 /** W-42 (item 2): what each kind of line left out of the ranking is, and its standing: the owner's ruling of 4 Dec 2026 ("Never
@@ -714,14 +715,14 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
     const verb = n === 1 ? 'has' : 'have';
     const weights = hybrids > 0 ? 'the market value of those pure debt funds and the debt share of those hybrid funds' : 'the market value of those funds';
     const part = a.value.kind === 'value' && own !== undefined && own < 1
-      ? `; ${n === 1 ? 'it holds' : 'they hold'} ${fig(ctx, `lt.debt.${id}.coverage`, { kind: 'value', v: own, unit: 'ratio', prov: a.value.prov }, 'ratio').display.text} of ${weights}, so the figure is partial (p)` : '';
+      ? `; ${n === 1 ? 'it holds' : 'they hold'} ${fig(ctx, `lt.debt.${id}.coverage`, { kind: 'value', v: own, unit: 'ratio', prov: a.value.prov }, 'ratio').display.text} of ${weights}, so the figure is partial` : '';
     const baseFig = fig(ctx, `lt.debt.${id}.base`, a.base, 'money');
     const rest = a.base.kind !== 'value' ? '' : hybrids > 0 ? ` It rests on ${baseFig.display.text} ${unitName(ctx.unit)}: ${weights}.`
       : ` It rests on ${baseFig.display.text} ${unitName(ctx.unit)} of market value of those funds, not on the debt looked through.`;
     const baseWords = a.base.kind === 'value' ? `that ${baseFig.display.text} ${unitName(ctx.unit)}` : weights;
     const out = ltPart
       /* W-37 (review V-28 F5): "of it" named, so that it cannot be read as the yield */
-      ? ` Of ${baseWords}, ${fig(ctx, `lt.debt.${id}.outside`, a.outside.cr, 'money').display.text} ${unitName(ctx.unit)} is in funds the debt look-through leaves out (${a.outside.holdingIds.map((h) => ctx.label(h, null)).join('; ')}): ${fig(ctx, `lt.debt.${id}.lookedThrough`, lt, 'ratio').display.text} of ${baseWords} is looked through, so the figure is partial (p).`
+      ? ` Of ${baseWords}, ${fig(ctx, `lt.debt.${id}.outside`, a.outside.cr, 'money').display.text} ${unitName(ctx.unit)} is in funds the debt look-through leaves out (${a.outside.holdingIds.map((h) => ctx.label(h, null)).join('; ')}): ${fig(ctx, `lt.debt.${id}.lookedThrough`, lt, 'ratio').display.text} of ${baseWords} is looked through, so the figure is partial.`
       : '';
     return { figure, label: debtAverageLabel(id === 'ytm' ? 'Yield to maturity' : 'Modified duration', a.hybridIncluded > 0), text, base: baseFig, basis: `${ctx.deck ? LT_DEBT_AVERAGE_BASIS_DECK : LT_DEBT_AVERAGE_BASIS} ${text} ${verb} the figure${part}.${rest}${out}${arbitrage?.note && a.hybridIncluded > 0 ? ` ${LT_ARBITRAGE.average}` : ''}` };
   };

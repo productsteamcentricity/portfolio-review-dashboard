@@ -32,6 +32,7 @@ import { checkSales, shortInReport } from '../engine/tax/sales-check.ts';
 import { listText } from './cg-slot.ts';
 import type { Figure } from './overview-vm.ts';
 import { displayMoney, unitHeader } from './format.ts';
+import { NOTE_MARK, noted, withMark } from './note-mark.ts';
 
 /** The analyst's harvest assumptions by client key (the scope is the review's own, state.scopeKey). */
 export type TaxChoice = {
@@ -619,13 +620,13 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
   if (asOn.source === 'irr') dt.push('the IRR sheet’s latest date, as no valuation date was given');
   else if (asOn.irr !== null && asOn.irr < asOn.day) dt.push(`IRR sheet to ${formatDay(asOn.irr)}`);
   if (lots.counts.later) dt.push(`${lots.counts.later} later IRR transaction${lots.counts.later === 1 ? '' : 's'} left out`);
-  const classFoot = `*Holding periods measured to ${asOnText}${dt.length ? ` (${dt.join('; ')})` : ''} from each lot’s own purchase date, FIFO over ${txn} transactions. LTCG + STCG (and ELSS in lock-in) add back to each split holding’s Gain/Loss. Rates stated as words depend on the assessee or the fund’s own filing.`
+  const classFoot = `Holding periods measured to ${asOnText}${dt.length ? ` (${dt.join('; ')})` : ''} from each lot’s own purchase date, FIFO over ${txn} transactions. LTCG + STCG (and ELSS in lock-in) add back to each split holding’s Gain/Loss. Rates stated as words depend on the assessee or the fund’s own filing.`
     + (preSpec ? ' Units bought before 1 Apr 2023 have their own class (general rule).' : '')
     + (gf.length ? ' Lots bought before 1 Feb 2018 are at actual cost (no 31 Jan 2018 step-up).' : '')
     + (S.unreconciled.length ? ` ${S.unreconciled.length}${S.unreconciled.length === 1 ? ' holding could not be reconciled to the base file and is unclassified.' : ' holdings could not be reconciled to the base file and are unclassified.'}` : '')
     + (S.unmapped.length ? ` ${S.unmapped.length}${S.unmapped.length === 1 ? ' holding has no tax class and is unclassified.' : ' holdings have no tax class and are unclassified.'}` : '')
     + (t.locked.cmv > 1e-12 ? ` ELSS units still in lock-in (${m('d.lock', t.locked.cmv).display.text}) are unclassified and not harvested.` : '') + nsFoot;
-  const detailFoot = '*“Amt. available for Rebalancing” is the holding’s CMV apportioned across the lots open at each treatment; “Lots” is how many separate purchases remain unsold. Holdings matched on invested value show no units; PMS and AIF rows read Not split or Fund level. '
+  const detailFoot = '“Amt. available for Rebalancing” is the holding’s CMV apportioned across the lots open at each treatment; “Lots” is how many separate purchases remain unsold. Holdings matched on invested value show no units; PMS and AIF rows read Not split or Fund level. '
     + (viaNoPrice ? `${viaNoPrice} ` : '') + 'Class and grand totals cover the money and lot columns only: units of different schemes are not additive, and a class total covers the whole class even where its holdings continue on another page.'
     + (S.unreconciled.length ? ` ${S.unreconciled.length}${S.unreconciled.length === 1 ? ' unreconciled holding is unclassified and not listed here.' : ' unreconciled holdings are unclassified and not listed here.'}` : '')
     + (t.locked.cmv > 1e-12 ? ' ELSS units in lock-in are in neither “Amt. avail.” column.' : '');
@@ -731,7 +732,7 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
       const used = p.left === null ? null : p.gross - p.left;
       pools.push({
         key: k, client: multi ? labelOf(x.clientId) : null, cls: p.cls, term: p.term === 'LT' ? 'Long term' : 'Short term',
-        rate: p.rate !== null ? `${ratePct(p.rate)}${p.s198 ? '*' : ''}` : (p.label || '—'),
+        rate: p.rate !== null ? withMark(ratePct(p.rate), p.s198) : (p.label || '—'),
         gross: m(`${k}.gross`, p.gross),
         used: used === null ? { figure: m(`${k}.used`, null, x.afterSetOffDash ?? p.rateMissing ?? 'not known') } : used > 1e-9 ? { figure: m(`${k}.used`, -used) } : { text: '—' },
         left: m(`${k}.left`, p.left, x.afterSetOffDash ?? p.rateMissing ?? 'not known'),
@@ -751,7 +752,7 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
   const deckPools: TaxPoolRow[] = [...merged.values()].sort((a, b) => b.gross - a.gross).map((q, i) => {
     const k = `dp${i}`; const p = q.p; const used = q.left === null ? null : q.gross - q.left; const why = q.dash ?? 'not known';
     return {
-      key: k, client: null, cls: p.cls, term: p.term === 'LT' ? 'Long term' : 'Short term', rate: p.rate !== null ? `${ratePct(p.rate)}${p.s198 ? '*' : ''}` : (p.label || '\u2014'),
+      key: k, client: null, cls: p.cls, term: p.term === 'LT' ? 'Long term' : 'Short term', rate: p.rate !== null ? withMark(ratePct(p.rate), p.s198) : (p.label || '\u2014'),
       gross: m(`${k}.gross`, q.gross), used: used === null ? { figure: m(`${k}.used`, null, why) } : used > 1e-9 ? { figure: m(`${k}.used`, -used) } : { text: '\u2014' },
       left: m(`${k}.left`, q.left, why), tax: p.rate !== null ? { figure: m(`${k}.tax`, q.left === null ? null : q.left * p.rate, why) } : { text: p.label || '\u2014' },
     };
@@ -782,9 +783,14 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
     const lu = F.ltUnused ?? 0; const tu = lu + (F.stUnused ?? 0);
     warnings.push(`${m('h.un', tu).display.text} of losses ${noGain}${multi ? `: ${un.map((x) => `${labelOf(x.clientId)} ${m('h.unc', (x.figures.ltUnused ?? 0) + (x.figures.stUnused ?? 0)).display.text}${(x.figures.ltUnused ?? 0) > 1e-9 ? ` (${m('h.unlc', x.figures.ltUnused).display.text} long term)` : ''}`).join('; ')}` : (lu > 1e-9 ? ` (${m('h.unl', lu).display.text} long term)` : '')}. ${booked !== null ? `${atEnd}${multi ? ', each in that person’s own return,' : ''}` : multi ? 'Each can be carried forward in that person’s own return' : 'It can be carried forward'} for up to eight tax years, provided the return is filed by the due date. A short-term loss can then be set off against any capital gain; a long-term loss only against long-term gains.`);
   }
+  const kpis = { before: vFig('h.before', h.taxBefore, unit), after: vFig('h.after', h.taxAfter, unit), saving: vFig('h.saving', h.saving, unit) };
+  /** The note on the estimated tax and the saving, where they carry the mark: a pool at the slab rate, else holdings whose gain is not split. */
+  const part = Object.values(kpis).some((k) => k.display.marker !== null);
+  const floorNote = (text: string): string => (part ? noted(`Estimated tax and saving: ${text}`) : text);
+  const splitNote = part && !F.unquantifiedPools ? [noted('Estimated tax and saving: holdings whose gain is not split into long and short term are left out.')] : [];
   if (F.unquantifiedPools) {
     const n = F.unquantifiedPools;
-    warnings.push(`${n} gain pool${n === 1 ? '' : 's'} totalling ${m('h.uq', F.unquantifiedGain).display.text} ${n === 1 ? 'is' : 'are'} taxed at the slab rate, so no tax figure is computed for ${n === 1 ? 'it' : 'them'}${F.slabSheltered !== null && F.slabSheltered > 1e-9 ? `; losses set off against ${n === 1 ? 'it' : 'them'} (${m('h.ss', F.slabSheltered).display.text}) save tax at the client’s slab rate, which is not in the saving above` : ''}. The tax and saving above are therefore a floor, not the whole book.`);
+    warnings.push(floorNote(`${n} gain pool${n === 1 ? '' : 's'} totalling ${m('h.uq', F.unquantifiedGain).display.text} ${n === 1 ? 'is' : 'are'} taxed at the slab rate, so no tax figure is computed for ${n === 1 ? 'it' : 'them'}${F.slabSheltered !== null && F.slabSheltered > 1e-9 ? `; losses set off against ${n === 1 ? 'it' : 'them'} (${m('h.ss', F.slabSheltered).display.text}) save tax at the client’s slab rate, which is not in the saving above` : ''}. The tax and saving above are therefore a floor, not the whole book.`));
   }
   if ((F.noSetOffGain ?? 0) > 1e-9 || (F.noSetOffLoss ?? 0) > 1e-9) {
     warnings.push(`Crypto gains and losses are kept out of set-off, as the reckoner is silent on them (confirm with the tax adviser): no loss is set against a crypto gain${(F.noSetOffGain ?? 0) > 1e-9 ? ` (${m('h.nsg', F.noSetOffGain).display.text}, taxed in full before and after)` : ''}, and a crypto loss${(F.noSetOffLoss ?? 0) > 1e-9 ? ` (${m('h.nsl', F.noSetOffLoss).display.text})` : ''} reduces no other gain, is not carried forward and is not listed as a holding to sell.`);
@@ -798,7 +804,7 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
   const dashes = byReason((x) => (x.afterSetOffDash ? `the figures after set-off are a dash: ${noCodes(x.afterSetOffDash)}.` : null));
   const noExemption = (x: HarvestLocal, why: string): string | null => (x.exemptionApplied !== 'applied' && (x.figures.s198Gains ?? 0) > 1e-9 ? `exemption not applied: ${why}.` : null);
   const whyNot = (x: HarvestLocal): string => noCodes(exWhyOf(x) ?? 'the amount already used this tax year is not known');
-  warnings.push(...dashes, ...byReason((x) => noExemption(x, whyNot(x))));
+  warnings.push(...splitNote, ...dashes, ...byReason((x) => noExemption(x, whyNot(x))));
   /** The same for the slide: a client reads it, so it never tells the analyst what to do. */
   const deckWarn = [...dashes, ...byReason((x) => noExemption(x, fromOf(x)?.why ? NOT_KNOWN_ON_SLIDE : whyNot(x)))];
   const sentences: string[] = [];
@@ -832,21 +838,22 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
     ...(exemptionLine ? [exemptionLine] : []),
     // the live deck's own sentences (08_exporters.js), which never point to the screen ("above", "enter")
     ...(un.length ? [`${m('d.un', (F.ltUnused ?? 0) + (F.stUnused ?? 0)).display.text} ${booked === null ? 'cannot be set off this year' : 'of losses find no gain among the holdings'}${multi ? ` (${un.map((x) => `${labelOf(x.clientId)} ${m('d.unc', (x.figures.ltUnused ?? 0) + (x.figures.stUnused ?? 0)).display.text}`).join('; ')})` : ''}. ${booked === null ? 'It can be carried forward' : atEnd} for up to eight tax years${multi ? ' in that person\u2019s own return' : ''}, provided the return is filed by the due date; a short-term loss can then be set off against any capital gain, a long-term loss only against long-term gains.`] : []),
-    ...(F.unquantifiedPools ? [`${F.unquantifiedPools} pool(s) totalling ${m('d.uq', F.unquantifiedGain).display.text} are at the slab rate, so the tax shown is a floor${F.slabSheltered !== null && F.slabSheltered > 1e-9 ? `; losses set against them (${m('d.ss', F.slabSheltered).display.text}) save tax at the slab rate, not counted in the saving` : ''}.`] : []),
+    ...(F.unquantifiedPools ? [floorNote(`${F.unquantifiedPools} pool(s) totalling ${m('d.uq', F.unquantifiedGain).display.text} are at the slab rate, so the tax shown is a floor${F.slabSheltered !== null && F.slabSheltered > 1e-9 ? `; losses set against them (${m('d.ss', F.slabSheltered).display.text}) save tax at the slab rate, not counted in the saving` : ''}.`)] : []),
     ...((F.noSetOffGain ?? 0) > 1e-9 || (F.noSetOffLoss ?? 0) > 1e-9 ? [`Crypto gains and losses are kept out of set-off, as the tax reckoner is silent on them (confirm with the tax adviser): no loss is set against a crypto gain${(F.noSetOffGain ?? 0) > 1e-9 ? ` (${m('d.nsg', F.noSetOffGain).display.text}, taxed in full)` : ''}, and a crypto loss${(F.noSetOffLoss ?? 0) > 1e-9 ? ` (${m('d.nsl', F.noSetOffLoss).display.text})` : ''} reduces no other gain and is not carried forward.`] : []),
-    ...deckWarn,
+    ...splitNote, ...deckWarn,
     ...(lo.length ? [`Left out, as not split into long and short term: ${lo.join(', ')}.`] : []),
     ...(unnamed ? [`${unnamed}${unnamed === 1 ? ' holding with no client name is treated as one person.' : ' holdings with no client name are treated as one person.'}`] : []),
   ];
+  const s198Note = 'Long-term gains under Sec 198 (listed equity shares, equity-oriented funds, REIT and InvIT units, where Securities Transaction Tax is paid) are taxed at 12.5% only above ₹1.25 lakh a year: one limit per person, applied after losses are set off. Other long-term gains are taxed at 12.5% on the whole gain.';
   return {
     multi, deckPools, deckNotes,
-    kpis: { before: vFig('h.before', h.taxBefore, unit), after: vFig('h.after', h.taxAfter, unit), saving: vFig('h.saving', h.saving, unit) },
+    kpis,
     lead, assumptions, assumptionNote, exemptionLine, pools, exemptionRow, foot, warnings, sentences, candidates,
     candidateTotal: cands.length ? { n: cands.length, cmv: m('xt.cmv', ct.cmv), lt: ct.lt > 0 ? m('xt.lt', ct.lt) : null, st: ct.st > 0 ? m('xt.st', ct.st) : null, total: m('xt.total', ct.lt + ct.st) } : null,
     footnotes: [
-      '* Long-term gains under Sec 198 (listed equity shares, equity-oriented funds, REIT and InvIT units, where Securities Transaction Tax is paid) are taxed at 12.5% only above ₹1.25 lakh a year: one limit per person, applied after losses are set off. Other long-term gains are taxed at 12.5% on the whole gain.',
-      '** Tax implication excludes cess & surcharge',
-      ...(gf ? [`*** ${TAX_GRANDFATHER_NOTE}`] : []),
+      pools.some((p) => p.rate.endsWith(NOTE_MARK)) ? noted(`Rates of 12.5% with the mark: ${s198Note.replace(/^L/, 'l')}`) : s198Note,
+      'Tax implication excludes cess & surcharge.',
+      ...(gf ? [TAX_GRANDFATHER_NOTE] : []),
     ],
   };
 }

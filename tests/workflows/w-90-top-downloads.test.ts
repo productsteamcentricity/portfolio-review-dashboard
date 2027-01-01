@@ -186,7 +186,7 @@ describe('ticket W90: the Downloads panel, five hand-worked states', () => {
     const closing = TAB_BOOK.book.map((r) => fundRow(r.client, r.name, '', r.asset, dateCell(2026, 9, 30), null, 'Closing', null, r.mv, r.dist));
     const { base, irr } = tabFiles({ ...TAB_BOOK, flows: [...TAB_BOOK.flows, ...closing] }), store = reviewed('tab-book', { bytes: base });
     /** Whether each client's Grand Total on Portfolio Holdings prints a return: the portfolio's own, of all its transactions together. */
-    const whole = (): boolean[] => buildHoldingsVM(store.get().review!, { returns: store.get().irr.returns, deck: true }).clients.map((c) => /\d%$/.test(c.rows.find((r) => r.level === 'grand')!.cells.xirr.text));
+    const whole = (): boolean[] => buildHoldingsVM(store.get().review!, { returns: store.get().irr.returns, deck: true }).clients.map((c) => { const x = c.rows.find((r) => r.level === 'grand')!.cells.xirr; return /\d%$/.test(x.text) && x.marker !== 'average'; });
     const v = await view(store, await newDrawer());
     assert.deepEqual(whole(), [false, false]);
     assert.equal(v.byId.get('deck-no-transactions'), NO_TRANSACTIONS_NOTE);

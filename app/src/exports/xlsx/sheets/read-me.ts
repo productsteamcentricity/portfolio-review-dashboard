@@ -12,6 +12,7 @@ import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { packNotes, RETURNS_NOTE } from '../../../views/performance.ts';
 import { MODE_LABEL } from '../../../views/observations-vm.ts';
 import { ADVISER_SCOPE_NOTE } from './equity-analytics.ts';
+import { noteWords } from '../../../views/note-mark.ts';
 import { TAX_TRANSACTIONS_READ_ME } from './tax-transactions.ts'; // CR-0069
 
 export const READ_ME_PURPOSE = 'Portfolio overview of one family: the holdings as loaded, the allocation by asset class, '
@@ -139,7 +140,7 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
   if (ctx.input.taxTransactions && !('leftOut' in ctx.input.taxTransactions)) add('Tax and Transactions sheet', TAX_TRANSACTIONS_READ_ME(ctx.input.taxTransactions.check.period)); // CR-0069
   add('Sheets in this workbook', ctx.sheets.filter((s) => s !== SHEETS.manifest).join(', '));
   for (const l of ctx.leftOut) add('Sheet left out', `${l.sheet}: ${l.reason}.`);
-  if (!scoped) for (const n of vm.notes) add('Note', n.text);
+  if (!scoped) for (const n of vm.notes) add('Note', noteWords(n.text));
   return {
     name: SHEETS.readMe,
     columns: [{ header: 'Item', key: 'item', width: 30 }, { header: 'Detail', key: 'detail', width: 90, style: { wrap: true } },

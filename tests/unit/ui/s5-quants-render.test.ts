@@ -75,7 +75,7 @@ describe('C-20a test 4: the Portfolio quants block on screen', () => {
       assert.ok(i >= 0, `"${w}" after position ${at} in: ${r.text}`);
       at = i + w.length;
     }
-    assert.ok(r.text.includes('Liquid Fund 2 100.00 6.90p'), r.text);
+    assert.ok(r.text.includes('Liquid Fund 2 100.00 6.90*'), r.text);
     assert.ok(!r.byId.has('quants-absent'));
   });
 

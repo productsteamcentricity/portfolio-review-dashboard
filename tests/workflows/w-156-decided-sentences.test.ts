@@ -13,7 +13,7 @@ import { computePerformance } from '../../app/src/engine/returns/performance.ts'
 import { coverageFootnote, type FundHoldingInput, type FundReturnSource, weightedFundReturn, footnoteOf } from '../../app/src/engine/returns/portfolio-returns.ts';
 import { BENCH_DATES_DIFFER, portfolioQuants } from '../../app/src/engine/returns/quants.ts';
 import { parseProductClassRules } from '../../app/src/engine/match/product-class.ts';
-import { buildPerformanceVM, DIRECT_HOLDING_MARKER, DIRECT_HOLDING_NOTE } from '../../app/src/views/performance.ts';
+import { buildPerformanceVM, DIRECT_HOLDING_NOTE } from '../../app/src/views/performance.ts';
 import { couldNotBeAssessed, couldNotBeAssessedCounted, dateGapCause, R_NO_COMPARE, R_NO_EQUITY } from '../../app/src/exports/pptx/deck-reasons.ts';
 import { STATUS } from '../../app/src/model/status.ts';
 import { refdataBlock } from '../helpers/legacy-engine.ts';
@@ -103,8 +103,8 @@ describe('(b) D163 (4)(b), D179 (1), D181 (2): the date gap\'s cause, from data 
   });
 });
 
-describe('(b) the "d" note (CR-0036, item 10: the table shows the Regular plan for every fund and says so; D183: no benchmarks\' date is added)', () => {
-  const NOTE = `${DIRECT_HOLDING_MARKER} ${DIRECT_HOLDING_NOTE}`;
+describe('(b) the note on Direct plans held (CR-0036, item 10: the table shows the Regular plan for every fund and says so; D183: no benchmarks\' date is added)', () => {
+  const NOTE = `* ${DIRECT_HOLDING_NOTE}`;
   const notesOf = (p: PerformanceResult, deck: boolean) => buildPerformanceVM(p, 'regular', deck ? { deck: true } : {}).buckets.find((b) => b.key === 'Equity MF')!.notes;
   test('the footnote prints "Benchmarks as on ...": the d note as at the base (H6b, H6d)', () => {
     const p = perfOf([h(AFD, 3, 'c1', AF)], src(OCT15));
@@ -216,14 +216,14 @@ async function deckLines(id: string, dir: string, book: unknown[]): Promise<Reco
     const inv = await slideInventory(deck.bytes, loadPptxGenJS().JSZip as never);
     const texts = inv.slides.flatMap((s) => s.shapes.filter((x) => x.kind !== 'table').map((x) => (x as { text: string }).text.replace(/\s+/g, ' ')));
     const fq = texts.find((t) => t.startsWith('Fund quality: ')) ?? null;
-    const d = texts.flatMap((t) => t.match(/d Held in the Direct plan: [^.]*\./g) ?? []);
+    const d = texts.flatMap((t) => t.match(/\* Held in the Direct plan: [^.]*\./g) ?? []);
     out[scope.split(':')[0] + (scope === 'family' ? '' : `:${Object.keys(out).length}`)] = { fq, d, further: texts.some((t) => /further finding/.test(t)) };
   }
   return out;
 }
 /** CR-0041: no slide says that a test could not be run, at any scope; the reason itself is tested above. */
 const noRow = (x: Record<string, { fq: string | null }>): void => assert.deepEqual(Object.values(x).map((v) => v.fq), Object.values(x).map(() => null));
-const D20 = 'd Held in the Direct plan: the figures shown are the Regular plan\'s, as for every fund of this table.';
+const D20 = '* Held in the Direct plan: the figures shown are the Regular plan\'s, as for every fund of this table.';
 
 describe('through the store: no line about a test not run, per scope (CR-0041); the Performance slide\'s d note unchanged where its footnote dates the benchmarks', { timeout: 600_000 }, () => {
   test('P1 (one Direct fund, Direct 20 Oct, benchmarks 31 Oct): family and client; C-22 d note', async () => {

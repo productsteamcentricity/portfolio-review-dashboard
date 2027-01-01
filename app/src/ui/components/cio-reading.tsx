@@ -7,13 +7,14 @@
 
 import type { S2ChartVM, S2PageVM, S2TableVM } from '../../views/cio-stage2-vm.ts';
 import { creditColour } from '../../views/credit-colours.ts';
-import { cioStage2PageVM, S2_NO_SLIDE, S2_BLOCK_WORD } from '../../views/cio-stage2-vm.ts';
+import { cioStage2PageVM, reasonNote, S2_NO_SLIDE, S2_BLOCK_WORD } from '../../views/cio-stage2-vm.ts';
 import type { Stage2PageId } from '../../insights/pages-stage2.ts';
 import { cioEditOf } from '../../views/cio-pages-vm.ts';
 import { scopeOptions } from '../../views/scope-options.ts';
 import { cioStage2OfState, cioStateOf, type AppState, type Store } from '../store.ts';
 import { CioItem, type CioFns } from './cio-page1.tsx';
 import { Group } from './group.tsx';
+import { NOTE_MARK } from '../../views/note-mark.ts';
 
 function Cells({ cells, total }: { cells: S2TableVM['rows'][number]['cells']; total: boolean }) {
   return (
@@ -23,7 +24,7 @@ function Cells({ cells, total }: { cells: S2TableVM['rows'][number]['cells']; to
         return (
           <Tag key={j} scope={j === 0 ? 'row' : undefined} class={c.num ? 'num' : undefined} title={c.title}>
             {total && j === 0 ? <strong>{c.text}</strong> : c.text}
-            {c.code ? <sup class="s2-code">{c.code}</sup> : null}
+            {c.code ? <span class="marker">{NOTE_MARK}</span> : null}
           </Tag>
         );
       })}
@@ -62,7 +63,7 @@ export function S2Table({ t, page }: { t: S2TableVM; page: string }) {
           <Table t={t} page={page} cols={[0, ...rest]} caption={`${t.title}: more columns`} />
         </details>
       ) : null}
-      {t.notes.length > 0 ? <ul class="note-list s2-notes" aria-label="Not read, by reason">{t.notes.map((n) => <li key={n.code}><sup class="s2-code">{n.code}</sup>{` ${n.text}`}</li>)}</ul> : null}
+      {t.notes.length > 0 ? <ul class="note-list s2-notes" aria-label="Not read, by reason">{t.notes.map((n) => <li key={n.code}>{reasonNote(n)}</li>)}</ul> : null}
       <p class="field-help">{t.bases}</p>
       {t.link ? <p class="field-help s2-link"><a href={t.link.href}>{t.link.text}</a></p> : null}
     </div>

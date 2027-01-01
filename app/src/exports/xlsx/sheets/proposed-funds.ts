@@ -17,8 +17,9 @@ import type { DisplayUnit } from '../../../model/review.ts';
 import type { CellDisplay } from '../../../views/format.ts';
 import { unitHeader } from '../../../views/format.ts';
 import type { PerformanceRowVM } from '../../../views/performance.ts';
-import { ABSOLUTE_MARKER, MCAP_HEADS } from '../../../views/performance.ts';
+import { MCAP_HEADS } from '../../../views/performance.ts';
 import { RB, type ProposedPerfVM } from '../../../views/rebalancing-after.ts';
+import { noted, noteWords, withMark } from '../../../views/note-mark.ts';
 
 export const PROPOSED_FUNDS_SHEET = SHEETS.proposedFunds;
 export type ProposedFundsSheetInput = { proposed: ProposedPerfVM; unit: DisplayUnit };
@@ -58,7 +59,7 @@ export function proposedFundsRows(input: ProposedFundsSheetInput): CellSpec[][] 
     for (const r of b.rows) {
       if (r.kind === 'group') { group = r.name; continue; }
       const row: CellSpec[] = new Array<CellSpec>(width).fill(null);
-      row[0] = strCell(b.title); row[1] = group ? strCell(group) : null; row[2] = strCell(ROW_KIND[r.kind]); row[3] = strCell(r.kind === 'fund' && r.marker ? `${r.name} ${r.marker}` : r.name);
+      row[0] = strCell(b.title); row[1] = group ? strCell(group) : null; row[2] = strCell(ROW_KIND[r.kind]); row[3] = strCell(r.kind === 'fund' ? withMark(r.name, r.marker) : r.name);
       const dashes: CellDisplay[] = [];
       const take = (d: CellDisplay | undefined): CellDisplay | undefined => { if (d && d.footnoteStatus !== null && numberOf(d.text) === null) dashes.push(d); return d; };
       b.cols.forEach((c) => { row[9 + TENORS.indexOf(c)] = figure(take(r.cells[c]), PCT); });
@@ -93,7 +94,7 @@ export function proposedFundsRows(input: ProposedFundsSheetInput): CellSpec[][] 
       rows.push(row);
     }
   }
-  const notes = [...(proposed.vm?.notes ?? []), ...(proposed.vm?.buckets ?? []).flatMap((b) => b.notes.map((n) => `${b.title}: ${n.startsWith(`${ABSOLUTE_MARKER}: `) ? n.slice(ABSOLUTE_MARKER.length + 2) : n}`))];
+  const notes = [...(proposed.vm?.notes ?? []), ...(proposed.vm?.buckets ?? []).flatMap((b) => b.notes.map((n) => (n === noteWords(n) ? `${b.title}: ${n}` : noted(`${b.title}: ${noteWords(n)}`))))];
   if (notes.length > 0) { rows.push([]); for (const n of notes) rows.push([strCell('Note'), strCell(n)]); }
   return rows;
 }

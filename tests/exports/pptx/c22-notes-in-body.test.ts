@@ -68,7 +68,7 @@ describe('C-22: a bucket with no table (CR-0039)', () => {
   });
 
   test('a mark is printed only beside its note: a marker note no row carries is not in the footnote', async () => {
-    const vm = withNotes(vmOf(bucket('Equity MF', [SHOWN])), 0, ['p: a figure marked p is provisional.', 'A plain note.']);
+    const vm = withNotes(vmOf(bucket('Equity MF', [SHOWN])), 0, ['* Weighted returns: a marked figure is provisional.', 'A plain note.']);
     const { inv } = await render(vm);
     const foot = shape(inv.slides[0]!, 'chrome footnote')!.text;
     assert.ok(foot.includes('A plain note.') && !foot.includes('provisional'), foot);

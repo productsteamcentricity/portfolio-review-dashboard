@@ -12,14 +12,15 @@
 // C-22 and C-24.
 
 import type { CellDisplay } from '../../../views/format.ts';
-import { STATUS_PHRASE } from '../../../views/format.ts';
+import { plural, STATUS_PHRASE } from '../../../views/format.ts';
 import type { HoldingsColumnId, HoldingsRowVM, HoldingsVM } from '../../../views/holdings.ts';
-import { AVERAGE_PART_LEAD, CLIENT_NEGATIVE_TOTAL_NOTE, DAGGER, UNITS_SOLD, xirrCaption } from '../../../views/holdings.ts';
+import { AVERAGE_KIND, AVERAGE_PART_LEAD, CLIENT_NEGATIVE_TOTAL_NOTE, leanCaption, shortCaption, UNITS_SOLD } from '../../../views/holdings.ts';
+import { noted, notesOf, PARTIAL_NOTE, STALE_NOTE, unnamed, withMark, withoutImplied } from '../../../views/note-mark.ts';
 import { ZERO_TOTAL_NOTE } from '../../../views/notes.ts';
 import type { MissingStatus } from '../../../model/status.ts';
 import { STATUS } from '../../../model/status.ts';
 import { MISSING_MARKER, PARTIAL_MARKER, STALE_MARKER } from '../../../config/formats.ts';
-import type { PptxBorder, PptxCellOptions, PptxPresentation, PptxTableCell, PptxTextRun } from '../pptxgen-types.ts';
+import type { PptxBorder, PptxCellOptions, PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { chromeSlide, CHROME, colour, FOOTNOTE_LINES, slideTitle, typeSize, type Logo } from '../chrome.ts';
 import { addFittedTable, clientFootnote, deckText, figureText, fittedCell, headText, NA_NOTE, pageHeights } from '../client-table.ts';
 import { DECK_EMPTY } from '../deck-format.ts';
@@ -75,16 +76,8 @@ export function tableBorders(): [PptxBorder, PptxBorder, PptxBorder, PptxBorder]
   return [b, b, b, b];
 }
 
-/** A cell's text with its marker, as measured and as printed. */
-export function displayText(d: CellDisplay): string {
-  return d.text + (d.marker ?? '');
-}
-
-/** The runs of a text followed by superscript markers (a figure's "s" or "p", a name's dagger). */
-export function markedRuns(text: string, markers: readonly string[]): string | PptxTextRun[] {
-  const m = markers.join('');
-  return m === '' ? text : [{ text }, { text: m, options: { superscript: true } }];
-}
+/** A cell's text with the mark of its note, as measured and as printed (CR-0086). */
+export const displayText = (d: CellDisplay): string => withMark(d.text, d.marker);
 
 /**
  * Height in points of a table row: the most lines any cell's text takes in its column (9 pt Cambria, wrapped at
@@ -103,21 +96,21 @@ export function measuredRowHeight(
 
 /** The sentence that names a status of the page's cells, in the words of views/notes.ts (the overview's notes). */
 export function statusSentence(status: MissingStatus): string {
-  if (status === STATUS.PARTIAL) return `${PARTIAL_MARKER} marks a figure with partial coverage.`;
-  if (status === STATUS.STALE) return `${STALE_MARKER} marks a figure from stale data.`;
+  if (status === STATUS.PARTIAL) return PARTIAL_NOTE;
+  if (status === STATUS.STALE) return STALE_NOTE;
   return `A dash marks a figure that is missing: ${STATUS_PHRASE[status]}.`;
 }
 
 /**
  * The status sentences of the cells a page prints, in first-seen order: a dash names its status (OD-13, OD-29); a
- * marked figure names "s" or "p" unless a view-model note on the page already explains that marker (`explained`).
+ * marked figure has the note of its status unless a view-model note on the page already explains it (`explained`, the kinds).
  */
 export function statusSentences(cells: readonly CellDisplay[], explained: readonly string[] = []): string[] {
   const out: string[] = [];
   for (const c of cells) {
     if (c.footnoteStatus === null) continue;
     if (c.text !== MISSING_MARKER && c.marker !== null && explained.includes(c.marker)) continue;
-    // W-56b F3: a dash names its status as a dash, never as a marker the page does not print ("p marks ...").
+    // W-56b F3: a dash names its status as a dash, never as a mark the page does not print.
     const s = c.text === MISSING_MARKER ? `A dash marks a figure that is missing: ${STATUS_PHRASE[c.footnoteStatus]}.` : statusSentence(c.footnoteStatus);
     if (!out.includes(s)) out.push(s);
   }
@@ -162,28 +155,9 @@ export function fitFootnote(
   return { text: text(), overflow: unique.filter((s) => !kept.has(s)), fits: fits(text()) };
 }
 
-/**
- * A31 (moderator's rule B): the notes of `notes` that explain a marker the page prints (`markers`: "p", "a", the
- * daggers): a note that opens with the marker ("† The rows marked ...", "a: 2 funds are ...") or names it ("A figure
- * marked p ..."). They are protected sentences, as the status sentences are: on overflow they stay on the slide, in
- * their place, and never move to the speaker notes alone.
- */
-export function markerNotes(notes: readonly string[], markers: readonly string[]): string[] {
-  const ms = [...new Set(markers.filter((m) => m !== ''))];
-  const names = (n: string, m: string): boolean =>
-    n.startsWith(`${m} `) || n.startsWith(`${m}:`) || [' ', ';', ',', '.'].some((end) => n.includes(`marked ${m}${end}`));
-  return notes.filter((n) => ms.some((m) => names(n, m)));
-}
-
-/** W-56b F3: every marker a note may explain (the daggers, the section sign, "p", "s", "a"). */
+/** Prints nowhere (CR-0086): it is part of the current dashboard's insights bundle, whose bytes this file must not change
+ * (scripts/build-insights-legacy.mjs --check), and goes when that bundle is next built. */
 export const KNOWN_MARKERS: readonly string[] = [String.fromCharCode(0x2020), String.fromCharCode(0x2021), String.fromCharCode(0x00a7), PARTIAL_MARKER, STALE_MARKER, 'a', 'c'];
-
-/** W-56b F3: the notes a page prints: a note explaining a marker only when the page prints that marker; the others all. */
-export function notesForPage(notes: readonly string[], pageMarkers: readonly string[]): string[] {
-  const explains = new Set(markerNotes(notes, KNOWN_MARKERS));
-  const mine = new Set(markerNotes(notes, pageMarkers));
-  return notes.filter((n) => !explains.has(n) || mine.has(n));
-}
 
 /** A copy of a view-model whose strings XML can carry (postprocess.ts xmlSafe); registry keys stay as they are. */
 export function xmlSafeCopy<T>(vm: T): T {
@@ -249,48 +223,43 @@ export function distributorSpans(rows: readonly HoldingsRowVM[]): number[] {
 
 const KIND = { asset: 'assetClass', product: 'product', item: 'body', grand: 'grandTotal' } as const satisfies Record<HoldingsRowVM['level'], TableRowKind>;
 
-/** A figure as the slide prints it: an average keeps its dagger (CR-0085: "10.57% (w)" on part of the value), any other figure its text. */
-const cellText = (d: CellDisplay, partMark: boolean): string => figureText(d) + (partMark && d.marker === DAGGER ? DAGGER : '');
+/** A figure as the slide prints it: an average keeps its mark (CR-0085, CR-0086), any other figure its text alone. */
+const cellText = (d: CellDisplay, averages: boolean): string => withMark(figureText(d), averages && d.marker === AVERAGE_KIND);
 
-/** What the dagger after a row's name says where its shares have no room; beside averages, of the figure that is not one. */
+/** What the mark beside a total row's figure says where its note has no room: the caption before it says what the row otherwise is. */
+const shortAverageNote = (): string => noted("Beside a total row's figure: its holdings' average, weighted by market value.");
+/** What the mark after a total row's name says where its shares have no room; beside averages, of the figure that is not one. */
 const pooledPart = (besideAverages: boolean): string =>
-  `${DAGGER} beside a name: ${besideAverages ? 'the figure without (w) is ' : ''}from its holdings with transactions only, 90% or more of its value.`;
-
-/** One sentence for the two daggers, after a name and after "(w)", where two have no room. */
-const bothParts = (besideName: boolean): string => `${DAGGER} counts only part of its row${besideName ? '; beside a name, 90% or more of the value' : ''}.`;
-/** The caption in fewer words, saying the same, for a slide whose notes would not fit beside the full one. */
-const shortCaption = (caption: string): string => {
-  const kind = (['base', 'all', 'rows'] as const).find((k) => xirrCaption(k, true) === caption);
-  if (kind === undefined) return caption;
-  const lead = 'XIRR and benchmark XIRR (BMXIRR): ';
-  const average = 'their average weighted by market value (w)';
-  if (kind === 'base') return `${lead}each holding's from the portfolio file; a row of several holdings is ${average}.`;
-  return `${lead}${kind === 'all' ? "each holding's from the transactions file" : "marked \u00a7 from the transactions file, other holdings' from the portfolio file"}; a row of several holdings pools their transactions (90% cover, else ${average}).`;
-};
+  noted(`Beside a total row's name: ${besideAverages ? 'the figure that is not an average is ' : ''}from its holdings with transactions only, 90% or more of its value.`);
+/** One sentence for the two, after a name and beside an average, where two have no room. */
+const bothParts = (besideName: boolean): string => noted(`Some figures count only part of their row${besideName ? '; beside a name, 90% or more of the value' : ''}.`);
 /** A note in fewer words: what a date is implied by, and how many holdings a note counts, stay on the screen and in the workbook. */
-const brief = (x: string): string => (x.startsWith('\u2021 ') && x.includes(': ') ? `${x.slice(0, x.indexOf(': '))}.`
-  : x.replace(/ \(the portfolio file's rows imply more than one valuation date\)|, the valuation date implied by the portfolio file/, () => '')
-    .replace('absolute return (held under one year), and its benchmark the same way, computed from', () => 'absolute returns (held under one year), from').replace("file's purchase rows", () => "file's rows"));
+const brief = (x: string): string => (x.startsWith('* Invested value') && x.includes(': ') ? `${x.slice(0, x.indexOf(': '))}.`
+  : withoutImplied(x).replace('Absolute return (held under one year), and its benchmark the same way, computed from', () => 'Absolute returns (held under one year), from').replace("file's purchase rows", () => "file's rows"));
+/** A note that names its rows, with their number in place of the names. */
+const counted = (x: string, rows: readonly HoldingsRowVM[], kind: string): string => {
+  const n = (of: readonly HoldingsRowVM[]): number => of.filter((y) => (y.markers as readonly string[]).includes(kind)).length;
+  const items = n(rows.filter((y) => y.level === 'item')), totals = n(rows.filter((y) => y.level !== 'item'));
+  return `${x.slice(0, x.indexOf(': '))}: ${[...(items > 0 ? [plural(items, 'holding', 'holdings')] : []), ...(totals > 0 ? [plural(totals, 'total row', 'total rows')] : [])].join(' and ')}.`;
+};
 
-/** A row's texts as the client deck prints them, column by column; `marks` are the name markers whose note the slide prints. */
-function deckTexts(r: HoldingsRowVM, cols: readonly Col[], marks: ReadonlySet<string>, partMark: boolean): string[] {
+/** A row's texts as the client deck prints them, column by column; `marks` are the kinds of note the slide prints. */
+function deckTexts(r: HoldingsRowVM, cols: readonly Col[], marks: ReadonlySet<string>, averages: boolean): string[] {
   const item = r.level === 'item';
   return cols.map((c) => {
-    if (c.id === 'name') return deckText(r.name) + r.markers.filter((m) => marks.has(m)).join('');
+    if (c.id === 'name') return withMark(deckText(r.name), r.markers.some((m) => marks.has(m)));
     if (c.id === 'purchaseDate' || c.id === 'distributor') return deckText(r[c.id]) || (item ? DECK_EMPTY.unknown : '');
-    return cellText(r.cells[c.id], partMark);
+    return cellText(r.cells[c.id], averages);
   });
 }
 
-function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, table: Pick<FitTable<unknown>, 'size' | 'widths' | 'margin'>, marks: ReadonlySet<string>, partMark: boolean): PptxTableCell[] {
-  const texts = deckTexts(r, cols, marks, partMark);
+function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, table: Pick<FitTable<unknown>, 'size' | 'widths' | 'margin'>, marks: ReadonlySet<string>, averages: boolean): PptxTableCell[] {
+  const texts = deckTexts(r, cols, marks, averages);
   const out: PptxTableCell[] = [];
   cols.forEach((c, i) => {
     if (c.id === 'distributor' && span === 0) return; // covered by the merged cell above
     const negative = c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor' && r.cells[c.id].negative;
     const cell = fittedCell(table, KIND[r.level], texts[i] as string, { name: c.id === 'name', negative, ...(c.id === 'name' ? { left: C21_LAYOUT.table.indent[r.level] } : {}) });
-    const marker = c.id === 'name' ? r.markers.filter((m) => marks.has(m)) : [];
-    if (marker.length > 0) cell.text = markedRuns(deckText(r.name), marker);
     if (c.id === 'distributor' && span > 1) cell.options = { ...cell.options, rowspan: span } as PptxCellOptions;
     out.push(cell);
   });
@@ -385,65 +354,78 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   const merges: C21Merge[] = [];
   let slideNo = 0;
   for (const client of vm.clients) {
-    const nameMarks = [...new Set(client.rows.flatMap((r) => r.markers))];
-    const essential = client.notes.filter((x) => x === CLIENT_NEGATIVE_TOTAL_NOTE || x === ZERO_TOTAL_NOTE);
-    // CR-0056: what the figure is (annualised or absolute) stands ahead of the other notes, so its mark is never left out for room
-    const computed = markerNotes(client.notes, nameMarks.filter((m) => m === 'a' || m === 'c'));
+    const notes = client.notes.map(deckText);
+    const kinds = [...new Set(client.rows.flatMap((r) => r.markers))];
+    const essential = notes.filter((x) => x === CLIENT_NEGATIVE_TOTAL_NOTE || x === ZERO_TOTAL_NOTE);
+    // CR-0056: what a marked name's figure is (annualised or absolute) and from which file stands ahead of the other notes, so its mark is
+    // never left out for room; the rows by name, else by their number
+    const named = (['irr-file', 'annual', 'absolute'] as const).filter((k) => kinds.includes(k)).map((k) => ({ k, x: notesOf(notes, [k]) })).filter((y) => y.x.length > 0);
+    const byName = named.flatMap((y) => y.x), byNumber = named.flatMap((y) => y.x.map((x) => counted(x, client.rows, y.k)));
+    // between the two: the longest list as the (other) marked names, where every other marked name is in another of these notes
+    const longest = [...named].sort((a, b) => (b.x[0] ?? '').length - (a.x[0] ?? '').length)[0]?.k;
+    const alone = client.rows.some((r) => r.markers.length > 0 && !r.markers.some((m) => named.some((y) => y.k === m)));
+    const byRest = longest === undefined || alone ? byName : named.flatMap((y) => (y.k === longest ? y.x.map((x) => unnamed(x, 'names', named.length > 1)) : y.x));
     const missing = (rows: readonly HoldingsRowVM[]): boolean => rows.some((r) => numeric.some((id) => [MISSING_MARKER, DECK_EMPTY.unknown].includes(r.cells[id].text)) || (r.level === 'item' && (r.purchaseDate === '' || r.distributor === '')));
-    // CR-0085: what (w) means (the caption says it too) and what its dagger means, with the rows' shares where they fit; the dagger is
-    // printed beside its note only, as the marks after a name are
-    const averaged = client.notes.filter((x) => x.startsWith('w: '));
-    const parts = client.notes.filter((x) => x.startsWith(AVERAGE_PART_LEAD));
+    // CR-0085, CR-0086: which figures are averages, and what one on part of a row's value counts, with the rows' shares where they fit. A mark is
+    // never printed without its sentence, nor a figure of another kind without its mark: where the notes do not fit, shorter ones that say the
+    // same stand, step by step (V-281, V-282)
+    const averaged = notesOf(notes, ['average']), shortAverage = averaged.length > 0 ? [shortAverageNote()] : [];
+    const parts = notesOf(notes, ['average-part']);
     const partRule = parts.length === 0 ? [] : [parts.some((x) => x.startsWith(`${AVERAGE_PART_LEAD} and`)) ? `${AVERAGE_PART_LEAD} and a market value above zero.` : `${AVERAGE_PART_LEAD}.`];
-    const others = markerNotes(client.notes, nameMarks).filter((x) => !parts.includes(x));
-    const reasons = client.notes.filter((x) => x.startsWith('Not calculated from transactions for '));
-    const naNote = missing(client.rows) ? [NA_NOTE] : [];
-    // the dagger after a name: the figure calculated on part of the row's value. A mark is never printed without its sentence, and a figure
-    // on part of a value never without its mark: where the notes do not fit, shorter ones that say the same, step by step (V-281, V-282)
-    const isPooled = (x: string): boolean => x.startsWith(`${DAGGER} `) && !x.startsWith(AVERAGE_PART_LEAD);
-    const pooled = others.filter(isPooled);
+    const pooled = kinds.includes('part') ? notesOf(notes, ['part']) : [];
     const pooledRule = pooled.length === 0 ? [] : [pooledPart(averaged.length > 0)];
-    const rest = others.filter((x) => !isPooled(x));
+    const rest = kinds.includes('no-invested') ? notesOf(notes, ['no-invested']) : [];
     const both = pooled.length > 0 && parts.length > 0 ? [bothParts(true)] : [...pooledRule, ...partRule];
-    const orders: string[][] = [
-      [...averaged, ...parts, ...naNote, ...others], [...averaged, ...partRule, ...naNote, ...others], [...partRule, ...naNote, ...averaged, ...others],
-      [...pooledRule, ...parts, ...naNote, ...averaged, ...rest], [...pooledRule, ...partRule, ...naNote, ...averaged, ...rest],
-    ];
+    const reasons = notes.filter((x) => x.startsWith('Not calculated from transactions for '));
+    const naNote = missing(client.rows) ? [NA_NOTE] : [];
     const date = opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '';
     // CR-0072: the caption's two sentences are kept or left out each on its own, so the source never goes for want of room for the second; the
     // second goes only where no shorter form of the notes leaves room for it
     const hasUnits = client.caption.endsWith(` ${UNITS_SOLD}`);
     const source = hasUnits ? client.caption.slice(0, -UNITS_SOLD.length - 1) : client.caption;
     const units = hasUnits ? [UNITS_SOLD] : [];
-    const caption = shortCaption(source);
-    const briefRest = rest.map(brief);
-    const briefComputed = computed.map(brief);
-    const triesWith = (second: readonly string[]): string[][] => [
-      ...orders.map((own) => [date, ...essential, ...computed, source, ...second, ...own, ...reasons]),
-      ...orders.map((own) => [date, ...essential, ...computed, caption, ...second, ...own, ...reasons]),
-      [date, ...essential, ...briefComputed, caption, ...second, ...pooledRule, ...partRule, ...naNote, ...briefRest, ...reasons],
-      [date, ...essential, ...briefComputed, caption, ...second, ...both, ...naNote, ...briefRest, ...reasons],
-      [...essential, ...briefComputed, caption, ...second, ...(parts.length > 0 ? [bothParts(pooled.length > 0)] : both), ...naNote, ...briefRest, date, ...reasons],
-    ];
-    const has = (f: { kept: string[] }, xs: readonly string[]): boolean => xs.every((x) => f.kept.includes(x));
-    const saysPart = (f: { kept: string[] }): boolean => f.kept.some((x) => x.startsWith(AVERAGE_PART_LEAD) || x === bothParts(true) || x === bothParts(false));
-    const says = (f: { kept: string[] }, k: number): boolean => (f.kept.includes(source) || f.kept.includes(caption)) && has(f, essential) && has(f, naNote)
-      && (has(f, computed) || has(f, briefComputed)) && (has(f, rest) || has(f, briefRest)) && (pooled.length === 0 || f.kept.some(isPooled))
-      && (parts.length === 0 || (k % 5 === 0 || k % 5 === 3) && k < 10 ? has(f, parts) : saysPart(f));
-    const withUnits = units.length === 0 ? [] : triesWith(units).map((x) => clientFootnote(x, measure));
-    const without = triesWith([]).map((x) => clientFootnote([...x, ...units], measure));
+    const caption = shortCaption(source), lean = averaged.length > 0 ? leanCaption(source) : caption;
+    /** A form of the notes; `shares`: it prints the rows' shares of the averages. */
+    type Form = { list: string[]; shares?: true };
+    const triesWith = (second: readonly string[], own: readonly string[]): Form[] => {
+      const bodies = (average: readonly string[]): Form[] => [
+        { list: [...average, ...parts, ...naNote, ...pooled, ...rest], shares: true }, { list: [...average, ...partRule, ...naNote, ...pooled, ...rest] },
+        { list: [...average, ...pooledRule, ...parts, ...naNote, ...rest], shares: true }, { list: [...average, ...pooledRule, ...partRule, ...naNote, ...rest] },
+      ];
+      const heads = [[source, averaged], [caption, averaged], [caption, shortAverage], [lean, shortAverage]] as const;
+      const briefOwn = own.map(brief), briefRest = rest.map(brief), least = parts.length > 0 ? [bothParts(pooled.length > 0)] : both;
+      return [
+        ...heads.flatMap(([head, average]) => bodies(average).map((b) => ({ ...b, list: [date, ...essential, ...own, head, ...second, ...b.list, ...reasons] }))),
+        { list: [date, ...essential, ...briefOwn, lean, ...second, ...shortAverage, ...pooledRule, ...partRule, ...naNote, ...briefRest, ...reasons] },
+        { list: [date, ...essential, ...briefOwn, lean, ...second, ...shortAverage, ...both, ...naNote, ...briefRest, ...reasons] },
+        { list: [...essential, ...briefOwn, lean, ...second, ...shortAverage, ...least, ...naNote, ...briefRest, date, ...reasons] },
+      ];
+    };
+    type Foot = { kept: string[]; form: Form; own: readonly string[] };
+    const has = (f: Foot, xs: readonly string[]): boolean => xs.every((x) => f.kept.includes(x));
+    const either = (f: Foot, xs: readonly string[]): boolean => has(f, xs) || has(f, xs.map(brief));
+    const saysAverage = (f: Foot): boolean => averaged.length > 0 && (has(f, averaged) || has(f, shortAverage));
+    const saysPooled = (f: Foot): boolean => pooled.length > 0 && (has(f, pooled) || has(f, pooledRule) || f.kept.includes(bothParts(true)));
+    const saysPart = (f: Foot): boolean => has(f, parts) || has(f, partRule) || f.kept.includes(bothParts(true)) || f.kept.includes(bothParts(false));
+    const says = (f: Foot): boolean => [source, caption, lean].some((x) => f.kept.includes(x)) && has(f, essential) && has(f, naNote) && either(f, f.own) && either(f, rest)
+      && (averaged.length === 0 || saysAverage(f)) && (pooled.length === 0 || saysPooled(f)) && (parts.length === 0 || (f.form.shares ? has(f, parts) : saysPart(f)));
+    const feet = (second: readonly string[], after: readonly string[]): Foot[] => (byName.length === 0 ? [[]] : [byName, byRest, byNumber])
+      .flatMap((own) => triesWith(second, own).map((form) => ({ kept: clientFootnote([...form.list, ...after], measure).kept, form, own })));
+    const withUnits = units.length === 0 ? [] : feet(units, []);
+    const without = feet([], units);
     // V-284: the date goes last of all: a form that says everything with it stands before one that has the caption's second sentence without it
-    const dated = (f: { kept: string[] }): boolean => date === '' || f.kept.includes(date);
-    const second = (f: { kept: string[] }, k: number): boolean => has(f, units) && says(f, k);
-    const foot = withUnits.find((f, k) => dated(f) && second(f, k)) ?? without.find((f, k) => dated(f) && says(f, k)) ?? withUnits.find(second) ?? without.find(says) ?? without[without.length - 1]!;
-    const partMark = saysPart(foot);
-    const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept.filter((x) => !x.startsWith(AVERAGE_PART_LEAD) && x !== bothParts(false)), [m]).length > 0));
+    const dated = (f: Foot): boolean => date === '' || f.kept.includes(date);
+    const second = (f: Foot): boolean => has(f, units) && says(f);
+    const foot = withUnits.find((f) => dated(f) && second(f)) ?? without.find((f) => dated(f) && says(f)) ?? withUnits.find(second) ?? without.find(says) ?? without[without.length - 1]!;
+    const averages = saysAverage(foot);
+    const marks = new Set<string>([...(rest.length > 0 && either(foot, rest) ? ['no-invested'] : []), ...(saysPooled(foot) ? ['part'] : []),
+      ...named.filter((y) => foot.kept.some((x) => notesOf([x], [y.k]).length > 0)).map((y) => y.k)]);
     const kept = rowsBeforeSameFund(client.rows);
     const fitted = (together: boolean) => fitTable<HoldingsRowVM>({
       // CR-0062: a client's table of two pages stands on one when it fits there at the deck's floor for a table (9 pt, a point above and below a line)
       joined: true, box: CONTENT_AREA, header, rows: client.rows, dense: true, onePage: true, measure,
       shares: cols.map((c) => c.width), wrap: cols.flatMap((c, i) => (c.id === 'name' || c.id === 'distributor' ? [i] : [])),
-      cells: (r) => ({ texts: deckTexts(r, cols, marks, partMark), bold: r.level !== 'item', indent: C21_LAYOUT.table.indent[r.level] }),
+      cells: (r) => ({ texts: deckTexts(r, cols, marks, averages), bold: r.level !== 'item', indent: C21_LAYOUT.table.indent[r.level] }),
       kinds: { isTotal: (r) => r.level === 'grand', isGroupHeader: (r) => r.level === 'asset' || r.level === 'product' || (together && kept.has(r)) },
     });
     // CR-0072: a fund's rows on one page, unless that takes one slide more
@@ -456,13 +438,13 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       const spans = cols.some((c) => c.id === 'distributor') ? distributorSpans(page.rows) : page.rows.map(() => 1);
       const slide = chromeSlide(pptx, { title, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.kept.filter((s) => s !== NA_NOTE || missing(page.rows)).join(' ') });
       addFittedTable(slide, table, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, name: C21_NAMES.table }, [
-        header.map((h) => fittedCell(table, 'header', h)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number, table, marks, partMark)),
+        header.map((h) => fittedCell(table, 'header', h)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number, table, marks, averages)),
       ], pageHeights(page));
       page.rows.forEach((r, i) => {
         const vmRow = client.rows.indexOf(r);
         cols.forEach((c, ci) => {
           if (c.id === 'name' || c.id === 'purchaseDate' || c.id === 'distributor') return;
-          figures.push({ page: slideNo, client: client.key, row: vmRow, column: c.id, cell: `table:${i + 1}:${ci}`, text: cellText(r.cells[c.id], partMark) });
+          figures.push({ page: slideNo, client: client.key, row: vmRow, column: c.id, cell: `table:${i + 1}:${ci}`, text: cellText(r.cells[c.id], averages) });
         });
         if ((spans[i] as number) > 1) merges.push({ page: slideNo, client: client.key, row: i + 1, span: spans[i] as number, label: r.distributor });
       });

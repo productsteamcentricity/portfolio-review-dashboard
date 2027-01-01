@@ -6,11 +6,12 @@
 import type { Figure } from '../../views/overview-vm.ts';
 import type { UploadItem } from '../upload-marks.ts';
 import { LT_UPLOAD_MARK } from '../../views/lookthrough.ts';
-import { MISSING_MARKER, PARTIAL_MARKER, STALE_MARKER } from '../../config/formats.ts';
+import { MISSING_MARKER, STALE_MARKER } from '../../config/formats.ts';
 import { DECK_EMPTY } from './deck-format.ts';
 import { CHROME, FOOTNOTE_LINES, typeSize } from './chrome.ts';
 import type { Measure } from './measure.ts';
 import { xmlSafe } from './postprocess.ts';
+import { NOTE_MARK, noteWords, PARTIAL_NOTE, STALE_NOTE } from '../../views/note-mark.ts';
 
 /** A sentence, or its forms from the fullest to the shortest. */
 export type FootSentence = string | readonly string[] | null;
@@ -30,19 +31,17 @@ export function deckFootnote(sentences: readonly FootSentence[], measure: Measur
   return { text: kept.join(' '), dropped };
 }
 
-const marked = (): RegExp => new RegExp(` \\((?:${PARTIAL_MARKER}|${STALE_MARKER})\\)`, 'g');
-
 /** A sentence of views/insights.ts as the deck prints it: no marker after a figure, no words on the data's coverage. */
-export const plainInsight = (text: string): string => text.replace(marked(), () => '').replace(/ \((?:partial coverage|stale data)(?:, (?:partial coverage|stale data))*\)/g, () => '');
+export const plainInsight = (text: string): string => text.replaceAll(`%${NOTE_MARK}`, () => '%').replace(/ \((?:partial coverage|stale data)(?:, (?:partial coverage|stale data))*\)/g, () => '');
 
 /** A view-model's note as the deck prints it; null for one that only explains a marker the deck does not print. */
 export function plainNote(text: string): string | null {
-  if (/^[ps] marks /.test(text)) return null;
-  const t = text.replace(/^[ps]: /, () => '').replace(/^A dash marks /, () => `${DECK_EMPTY.unknown} marks `).replace(/^Why a dash: /, () => `Why ${DECK_EMPTY.unknown}: `);
+  if (text === PARTIAL_NOTE || text === STALE_NOTE) return null;
+  const t = noteWords(text).replace(/^A dash marks /, () => `${DECK_EMPTY.unknown} marks `).replace(/^Why a dash: /, () => `Why ${DECK_EMPTY.unknown}: `);
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-/** Whether a figure rests on data past its date: the deck prints no "s", so the footnote says it. */
+/** Whether a figure rests on data past its date: the deck prints no mark for it, so the footnote says it. */
 export const staleSentence = (figures: readonly Figure[]): string | null => (figures.some((f) => f.display.marker === STALE_MARKER) ? 'Some figures rest on older data.' : null);
 
 /** A figure's text without a marker; "NA" when it is not known. */

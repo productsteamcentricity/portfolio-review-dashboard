@@ -28,7 +28,9 @@ import { deckSetAsideSentences } from '../deck-reasons.ts';
 import type { Stage2PageId } from '../../../insights/pages-stage2.ts';
 import type { PostprocessSpec } from '../postprocess.ts';
 import { renderTables } from './C-46-cio-tables.ts';
-import type { S2ChartVM, S2DeckPage, S2TableVM } from '../../../views/cio-stage2-vm.ts';
+import { reasonNote, slideNotes, type S2ChartVM, type S2DeckPage, type S2TableVM } from '../../../views/cio-stage2-vm.ts';
+import { DECK_EMPTY } from '../deck-format.ts';
+import { withMark } from '../../../views/note-mark.ts';
 
 /** The slide of each page, and the page of each slide. */
 export const C46_IDS: Readonly<Record<Stage2PageId, string>> = { quality: 'C-46', cost: 'C-47', debt: 'C-48', alternates: 'C-49' };
@@ -54,7 +56,7 @@ export const c46Included = <P extends CioDeckPageLike>(page: P | null | undefine
 
 type Row = { cells: string[]; total: boolean; num: boolean[] };
 /** A table cell on the slide: its text, or a "not read" cell's reason code alone, "[a]". */
-export const s2SlideCell = (c: { text: string; code?: string }): string => (c.code ? `[${c.code}]` : c.text);
+export const s2SlideCell = (c: { text: string; code?: string }): string => (c.code ? withMark(DECK_EMPTY.unknown, true) : c.text);
 
 /** The chart, as native shapes, inside the box (x, y, w, h); returns nothing. */
 function drawChart(slide: PptxSlide, id: string, c: S2ChartVM, box: { x: number; y: number; w: number; h: number }): void {
@@ -138,7 +140,7 @@ export function renderC46(pptx: PptxPresentation, id: string, source: CioDeckPag
   // a "not read" cell prints its reason's code alone (D-029: a dash stands alone in its cell; the code says why), the reasons
   // once under the table
   const rowsOf = (t: S2TableVM): Row[] => t.rows.map((r) => ({ cells: colsOf(t).map((i) => s2SlideCell(r.cells[i]!)), total: r.kind === 'total', num: colsOf(t).map((i) => r.cells[i]!.num) }));
-  const notesOf = (t: S2TableVM): string => (t.notes.length > 0 ? `Not read: ${t.notes.map((x) => `[${x.code}] ${x.text}`).join('; ')}.` : '');
+  const notesOf = (t: S2TableVM): string => slideNotes(t).map(reasonNote).join(' ');
   const height = (t: S2TableVM, cells: readonly string[], bold: boolean): number => { const w = widthsOf(t); return measuredRowHeight(cells, w, w.map(() => margin), bold, measure); };
   const blocks: Array<FlowBlock<Row>> = tables.map((t) => {
     const rows = rowsOf(t);

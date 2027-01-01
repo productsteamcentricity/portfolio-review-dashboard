@@ -16,6 +16,7 @@ import { formatDay } from '../engine/dates.ts';
 import { fromCrore } from '../engine/units.ts';
 import { liquidityLeftOut } from '../engine/aggregate/allocation.ts';
 import { MONEY_COLUMN_RULE } from '../config/money-columns.ts';
+import { noted, PARTIAL_NOTE, STALE_NOTE } from './note-mark.ts';
 import { STATUS_PHRASE, displayPct, plainText, plural, unitName } from './format.ts';
 
 /** The fixed notes, in the order they are shown. */
@@ -40,8 +41,8 @@ export function statusNoteId(status: MissingStatus): string {
 }
 
 function statusNoteText(status: MissingStatus): string {
-  if (status === STATUS.PARTIAL) return 'p marks a figure with partial coverage.';
-  if (status === STATUS.STALE) return 's marks a figure from stale data.';
+  if (status === STATUS.PARTIAL) return PARTIAL_NOTE;
+  if (status === STATUS.STALE) return STALE_NOTE;
   return `A dash marks a figure that is missing: ${STATUS_PHRASE[status]}.`;
 }
 
@@ -186,14 +187,14 @@ export function fixedNotes(review: Review): Map<FixedNoteId, string> {
   if (t.invested.kind === 'value' && t.invested.coverage !== undefined && t.invested.coverage < 1) {
     const cov = t.investedCoveragePct;
     if (cov.kind === 'value' && cov.v >= 0 && cov.v <= 100) {
-      out.set('partial-invested', `p: invested value, gain and absolute return cover ${displayPct(cov).text}`
-        + ` of market value; ${plural(c.withoutInvested, 'holding has', 'holdings have')} no invested value.`);
+      out.set('partial-invested', noted(`Invested value, gain and absolute return cover ${displayPct(cov).text}`
+        + ` of market value; ${plural(c.withoutInvested, 'holding has', 'holdings have')} no invested value.`));
     } else {
       // A share of market value that is missing (a total of 0) or outside 0 to 100 (negative market values) says
       // nothing true: the note counts holdings instead (D-029: never the dash inside a sentence).
       const withInvested = c.included - c.withoutInvested;
-      out.set('partial-invested', `p: invested value, gain and absolute return cover the ${withInvested} of ${c.included}`
-        + ` holdings that ${withInvested === 1 ? 'has' : 'have'} an invested value.`);
+      out.set('partial-invested', noted(`Invested value, gain and absolute return cover the ${withInvested} of ${c.included}`
+        + ` holdings that ${withInvested === 1 ? 'has' : 'have'} an invested value.`));
     }
   }
   if (t.invested.kind === 'missing') {

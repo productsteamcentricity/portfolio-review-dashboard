@@ -16,9 +16,9 @@ import { numCell, strCell } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { MAX_CELL_TEXT } from '../xml.ts';
 import { testNameOf, type CioState } from '../../../views/cio-pages-vm.ts';
-import { cioStage2PageVM, headerOf, S2_NO_SLIDE, STAGE2_IDS, type CioStage2, type S2ItemVM } from '../../../views/cio-stage2-vm.ts';
+import { cioStage2PageVM, headerOf, reasonsAbout, S2_NO_SLIDE, STAGE2_IDS, type CioStage2, type S2ItemVM } from '../../../views/cio-stage2-vm.ts';
 import type { Stage2PageId } from '../../../insights/pages-stage2.ts';
-import type { Cell, Column } from '../../../insights/pages-stage2-tables.ts';
+import type { Cell, Column, EvidenceTable } from '../../../insights/pages-stage2-tables.ts';
 
 export type CioStage2Export = CioStage2 | { why: string; fault?: string } | null;
 export const S2_SHEET: Readonly<Record<Stage2PageId, string>> = { quality: SHEETS.cioQuality, cost: SHEETS.cioCost, debt: SHEETS.cioDebt, alternates: SHEETS.cioAlternates };
@@ -39,10 +39,20 @@ type Fixed = keyof typeof S2_HEADERS;
 const FIXED: readonly Fixed[] = ['row', 'section', 'inDeck', 'text', 'engine', 'quality', 'test'];
 export type Row = { fixed: Partial<Record<Fixed, CellSpec>>; values?: CellSpec[]; ids?: string };
 
-/** A table cell as a real cell: a number in the unit of its header (a share as a percent number), a text, or the code. */
+/** A cell whose figure is not read; the Reason rows under the table say why, by its columns or rows (CR-0086: no code). */
+export const NOT_READ = 'Not read';
+export function reasonRows(t: EvidenceTable): Row[] {
+  const reasons = t.reasons ?? [];
+  const nameOf = (c: Cell | undefined): string => (c && 't' in c ? c.t : '');
+  const who = reasonsAbout(reasons.map((r) => r.code), t.columns.map((c) => c.header), t.rows.map((r) => ({
+    name: t.columns.map((c) => nameOf(r.cells[c.key])).find((x) => x !== '') ?? '', codes: t.columns.map((c) => { const x = r.cells[c.key]; return x && 'gap' in x ? x.code ?? undefined : undefined; }) })));
+  return reasons.map((r, i) => ({ fixed: { row: strCell('Reason'), text: txt(`${NOT_READ}, ${who[i]!.replace('marked cells', () => 'cells')}: ${r.text}`) } }));
+}
+
+/** A table cell as a real cell: a number in the unit of its header (a share as a percent number), a text, or "Not read". */
 export function valueCell(c: Cell | undefined, col: Column): CellSpec {
   if (!c) return null;
-  if ('gap' in c) return strCell(`[${c.code ?? '?'}]`);
+  if ('gap' in c) return strCell(NOT_READ);
   if ('t' in c) return txt(c.t);
   // W-240 (V-207 F8): a share as a percent number, its unit read from the model (a fraction is marked so), never guessed from
   // its printed text
@@ -81,7 +91,7 @@ export function cioStage2Sheet(x: CioStage2Export, st: CioState, page: Stage2Pag
       rows.push({ fixed: { row: strCell('Header') }, values: cols.map((c) => strCell(headerOf(c))) });
       rows.push({ fixed: { row: strCell('Bases') }, values: cols.map((c) => txt(c.base)) });
       for (const r of t.rows) rows.push({ fixed: { row: strCell(r.kind === 'total' ? 'Total' : r.kind === 'line' ? 'Line' : 'Row') }, values: cols.map((c) => valueCell(r.cells[c.key], c)) });
-      for (const r of t.reasons ?? []) rows.push({ fixed: { row: strCell('Reason'), text: txt(`[${r.code}] ${r.text}`) } });
+      rows.push(...reasonRows(t));
     }
     for (const c of vm.chartData) {
       rows.push({ fixed: { row: strCell('Chart'), text: txt(`${c.title}: ${c.x.label} (${c.x.unit}) against ${c.y.label} (${c.y.unit})`) }, values: [strCell('Label'), strCell(c.kind === 'scatter' ? c.x.label : 'Series'), strCell(c.y.label)], ids: c.id });

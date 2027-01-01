@@ -104,7 +104,7 @@ describe('C-11 AMC allocation', () => {
   test('the insight in one box under the chart, without a marker; many notes keep the footnote to two lines and are reported', async () => {
     const vm = vmOf(AMC_CAP_PCT);
     const extra = Array.from({ length: 14 }, (_x, k) => ({ id: `long-${k}`, text: `Synthetic note ${k} of a house share, a plain sentence that takes its room on the line.` }));
-    const { inv, result } = await deckOf((pptx) => renderC11(pptx, { ...vm, notes: [...vm.notes, ...extra] }, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '30 Sep 2026', insight: 'Bravo holds 20.01% (p) of the book.' }));
+    const { inv, result } = await deckOf((pptx) => renderC11(pptx, { ...vm, notes: [...vm.notes, ...extra] }, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '30 Sep 2026', insight: 'Bravo holds 20.01%* of the book.' }));
     const s = inv.slides[0]!;
     const box = s.shapes.find((o) => o.name === 'C-11 insight')!;
     const panel = s.shapes.find((o) => o.name === 'C-11 panel')!;

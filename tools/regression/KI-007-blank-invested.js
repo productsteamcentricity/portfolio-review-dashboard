@@ -24,7 +24,7 @@
    family invested 5.35.
 
    Also: a partial subtotal's Absolute Return % (G/L over invested, both over
-   the same holdings) is marked ‡ on the Holdings tab and slide, and the
+   the same holdings) is marked * on the Holdings tab and slide, and the
    Taxation totals slide says its G/L columns leave the holding out.
 
    Display checks: the workbook and the deck are built by the shipped exporters.
@@ -52,7 +52,7 @@ const near = (a, b, tol) => a != null && b != null && Math.abs(a - b) <= (tol ||
 const aoaOf = (wb, n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true });
 const META = { familyName: 'Sample Family', asOnDate: '30 Sep 2026' };
 const A = 'Sample Client A', B = 'Sample Client B';
-const D = '—', DAG = '‡';
+const D = '—', DAG = '*';
 
 const wb0 = XLSX.read(fx.baseBuf, { type: 'buffer', cellDates: true });
 const base0 = aoaOf(wb0, 'Base File');
@@ -167,7 +167,7 @@ const bfS = aoaOf(wb, 'Base File'), bfH = bfS[0], bfInv = bfH.findIndex(h => /^I
 const bfRow = bfS.find(r => r && r[0] === A && r[1] === target);
 ok(bfRow && (bfRow[bfInv] == null || bfRow[bfInv] === ''), 'workbook Base File: the invested value is blank, not 0 (' + (bfRow && bfRow[bfInv]) + ')');
 const cs = aoaOf(wb, A);
-const csItem = cs.find(r => r && String(r[0]).trim() === target), csEq = cs.find(r => r && /^Equity( \(w\))?$/.test(r[0]));   /* (w): CR-0085 */
+const csItem = cs.find(r => r && String(r[0]).trim() === target), csEq = cs.find(r => r && /^Equity\*?$/.test(r[0]));   /* the mark of its notes: CR-0085, CR-0086 */
 ok(csItem && csItem[3] === D, 'workbook client sheet: the holding\'s invested value reads "—" (' + (csItem && csItem[3]) + ')');
 ok(csEq && near(csEq[3], 1.40), 'workbook client sheet: Equity invested 1.40 (' + (csEq && csEq[3]) + ')');
 ok(!!clA.invNote && cs.some(r => r && r[0] === clA.invNote), 'workbook client sheet: the footnote with the count is on the sheet');

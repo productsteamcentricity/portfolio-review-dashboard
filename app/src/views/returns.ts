@@ -27,7 +27,8 @@ import { STATUS } from '../model/status.ts';
 import { missing } from '../engine/value.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
 import { rowsOnOf } from '../engine/returns/holding-returns.ts';
-import { ROWS_MARK, rowsMarkNote, type RowsKind } from '../engine/returns/rows-xirr.ts';
+import type { RowsKind } from '../engine/returns/rows-xirr.ts';
+import { noteWords, rowNames, rowsKindNote } from './note-mark.ts';
 import { rowsOnText } from './holdings.ts';
 import { holdingInScope, scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { indexFundIds } from '../engine/returns/index-holding.ts';
@@ -293,7 +294,7 @@ export const SHEET_MISSING_LEAD = 'A missing figure is a blank cell with its sta
 
 /** A note's text as the Fund IRR sheet writes it: the missing-figure notes in the sheet's own words, the rest as on screen. */
 export function sheetNoteText(n: Note): string {
-  return n.id.startsWith('missing-') && n.text.startsWith(SCREEN_MISSING_LEAD) ? SHEET_MISSING_LEAD + n.text.slice(SCREEN_MISSING_LEAD.length) : n.text;
+  return n.id.startsWith('missing-') && n.text.startsWith(SCREEN_MISSING_LEAD) ? SHEET_MISSING_LEAD + n.text.slice(SCREEN_MISSING_LEAD.length) : noteWords(n.text);
 }
 
 function reasonNote(book: NoteBook, x: Value<number>): string[] {
@@ -311,11 +312,11 @@ function pctFigure(book: NoteBook, key: string, x: Value<number>): Figure {
   return { key, value: x, shown: x, display: displayPct(x), notes: reasonNote(book, x) };
 }
 
-/** CR-0056: a line's XIRR: its one figure, with the mark of one computed from the base file's rows ("12.00% (c)"), or the file's own
+/** CR-0056: a line's XIRR: its one figure, marked where it is computed from the base file's rows (the kind of its note: annual or absolute), or the file's own
  *  figures of its rows when they differ (the value stays missing). */
 function lineXirrFigure(book: NoteBook, key: string, row: { xirr: Value<number>; xirrText?: string; rowsKind?: RowsKind }): Figure {
   const f = pctFigure(book, key, row.xirr);
-  if (row.rowsKind) return { ...f, display: { ...f.display, text: `${f.display.text} (${ROWS_MARK[row.rowsKind]})` } };
+  if (row.rowsKind) return { ...f, display: { ...f.display, marker: row.rowsKind } };
   return row.xirrText === undefined ? f : { ...f, display: { ...displayPct(row.xirr), text: row.xirrText, footnoteStatus: null }, notes: [] };
 }
 
@@ -655,11 +656,11 @@ export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 
   };
 }
 
-/** CR-0056: what the marks of the listed lines mean: the live page's sentences. */
+/** CR-0056: what the marks of the listed lines mean: the live page's sentences, with the lines by name (CR-0086). */
 export const ROWS_NOTE = 'rows-xirr';
 export function rowsNote(c: ScopeReturns['contributions'], on: string | null): Array<{ id: string; text: string }> {
-  const listed = [...[...c.contributors, ...c.drags].map((k) => c.rows.find((r) => r.key === k)), ...c.laggards];
-  return on === null ? [] : (['annual', 'absolute'] as const).filter((k) => listed.some((r) => r?.rowsKind === k)).map((k) => ({ id: `${ROWS_NOTE}-${k}`, text: rowsMarkNote(k, on) }));
+  const listed = [...new Map([...[...c.contributors, ...c.drags].map((k) => c.rows.find((r) => r.key === k)), ...c.laggards].flatMap((r) => (r ? [[r.key, { name: plainText(r.label), kind: r.rowsKind }] as const] : []))).values()];
+  return on === null ? [] : (['annual', 'absolute'] as const).filter((k) => listed.some((r) => r.kind === k)).map((k) => ({ id: `${ROWS_NOTE}-${k}`, text: rowsKindNote(k, on, rowNames(listed.filter((r) => r.kind === k), listed)) }));
 }
 
 const baseMemo = new WeakMap<object, { performance: PerformanceResult | null; vm: ReturnsVM }>();

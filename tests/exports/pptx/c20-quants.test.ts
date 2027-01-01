@@ -129,9 +129,9 @@ describe('C-20b test 5: the slide equals the view-model and the screen, cell for
     const store = await load(A, 'kappa');
     const QuantsBlock = (await loadTsx(FILE))['QuantsBlock'] as (p: { vm: QuantsVM }) => unknown;
     const want: Record<string, { tiles: string[]; total: string }> = {
-      Family: { tiles: ['3', '7.75%p', '12.00%p'], total: 'Total | 3 | 100.00 | 4.25p | 7.75p | 12.00p' },
-      [`Client: ${C1}`]: { tiles: ['2', '10.00%p', '12.00%p'], total: 'Total | 2 | 100.00 | 5.00p | 10.00p | 12.00p' },
-      [`Adviser: ${ADV}`]: { tiles: ['2', '10.00%p', '12.00%p'], total: 'Total | 2 | 100.00 | 5.00p | 10.00p | 12.00p' },
+      Family: { tiles: ['3', '7.75%*', '12.00%*'], total: 'Total | 3 | 100.00 | 4.25* | 7.75* | 12.00*' },
+      [`Client: ${C1}`]: { tiles: ['2', '10.00%*', '12.00%*'], total: 'Total | 2 | 100.00 | 5.00* | 10.00* | 12.00*' },
+      [`Adviser: ${ADV}`]: { tiles: ['2', '10.00%*', '12.00%*'], total: 'Total | 2 | 100.00 | 5.00* | 10.00* | 12.00*' },
       [`Client: ${C2}`]: { tiles: ['1', '4.00%'], total: 'Total | 1 | 100.00 | 3.00 | 4.00 | —' },
       [`Adviser: ${ADV2}`]: { tiles: ['1', '4.00%'], total: 'Total | 1 | 100.00 | 3.00 | 4.00 | —' },
     };
@@ -148,7 +148,7 @@ describe('C-20b test 5: the slide equals the view-model and the screen, cell for
       assert.deepEqual(fromSlide.tiles, fromVm.tiles, label);
       assert.deepEqual(fromSlide.table, fromVm.table, label);
       assert.deepEqual(v.tiles.map((t) => cellText(t.display)), w.tiles, label);
-      assert.equal(fromSlide.table[fromSlide.table.length - 1]!.join(' | '), w.total.replace(/(\d)p\b/g, '$1').replace(/—/g, 'NA'), label);
+      assert.equal(fromSlide.table[fromSlide.table.length - 1]!.join(' | '), w.total.replaceAll('*', '').replace(/—/g, 'NA'), label);
       // the sentences there is room for, never one on a mark; no engine reason is on the slide (D102)
       const said = v.sentences.filter((x) => !MARKS.has(x.id) && x.text !== 'Family.').map((x) => x.text);
       assert.ok(fromSlide.said.startsWith(said[0]!), `${label}: ${fromSlide.said}`);

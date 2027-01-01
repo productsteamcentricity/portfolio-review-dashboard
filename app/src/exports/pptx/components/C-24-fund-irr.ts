@@ -8,9 +8,10 @@
 import type { Figure } from '../../../views/overview-vm.ts';
 import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM, ReturnsVM } from '../../../views/returns-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
+import { unnamed, withMark, withoutImplied } from '../../../views/note-mark.ts';
 import { NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT, REFUSED_JOINS_NOTE, ROWS_NOTE } from '../../../views/returns.ts';
-import { ABSOLUTE_NOTE_DECK } from '../../../views/holdings.ts';
-import { ROWS_MARK } from '../../../engine/returns/rows-xirr.ts';
+import { absoluteNoteDeck } from '../../../views/holdings.ts';
+import type { RowsKind } from '../../../engine/returns/rows-xirr.ts';
 import { chromeSlide, colour, type ColourToken, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
@@ -62,7 +63,7 @@ export function c24Texts(r: ReturnsContributionRow, list: ReturnsList): string[]
   const gap = against(r, list);
   const last = gap ?? r.contribution;
   const shown = last.shown.kind !== 'value' ? figureText(last.display) : gap ? deckDifference(last.shown.v) : deckPct(last.shown.v);
-  return [`${deckText(r.label)}${gap && r.reason ? `\n${deckText(r.reason)}` : ''}`, figureText(r.cmv?.display), figureText(r.allocation.display), figureText(r.xirr.display), shown];
+  return [`${deckText(r.label)}${gap && r.reason ? `\n${deckText(r.reason)}` : ''}`, figureText(r.cmv?.display), figureText(r.allocation.display), withMark(figureText(r.xirr.display), r.xirr.display.marker), shown];
 }
 
 /** The title row of a list: "TOP 5 CONTRIBUTORS (By Weighted Contribution Since Purchase)". CR-0058 (D424): it names the basis, since the
@@ -92,10 +93,16 @@ export const C24_SOURCE_MIXED = 'XIRR: computed from the transactions file; as g
 /** The same where the scope has a holding whose join to the transactions file was refused (W-152). */
 export const C24_SOURCE_MIXED_REFUSED = 'XIRR: computed from the transactions file; as given in the portfolio file for holdings without transactions or not matched to them.';
 
-/** CR-0056: what the marks (c) and (a) printed on the slide mean, in the deck's words. */
-function rowsNotes(scope: ReturnsScopeVM, texts: readonly string[]): string[] {
-  const on = scope.notes.filter((n) => n.id.startsWith(ROWS_NOTE) && texts.some((t) => t.endsWith(`(${n.text[0]})`))).map((n) => deckText(n.text.replaceAll('base file', () => 'portfolio file')));
-  return on.length > 1 ? [on[0]!, ABSOLUTE_NOTE_DECK] : on; // CR-0072: as on C-21, the second mark's note points at the first for the rows and the date
+/** CR-0056, CR-0086: what the marked XIRRs of the slide are, in the deck's words: every one of one kind, or the shorter list by name and the rest
+ * as the other marked figures. CR-0072: as on C-21, the second note points at the first for the rows and the date. */
+function rowsNotes(scope: ReturnsScopeVM, rows: readonly ReturnsContributionRow[]): string[] {
+  const of = (k: RowsKind): string[] => [...new Set(rows.filter((r) => r.xirr.display.marker === k).map((r) => deckText(r.label)))];
+  const kinds = (['annual', 'absolute'] as const).filter((k) => of(k).length > 0);
+  const long = kinds.length > 1 && of('absolute').length > of('annual').length ? 'absolute' : kinds[0];
+  return kinds.flatMap((k, i) => scope.notes.filter((n) => n.id === `${ROWS_NOTE}-${k}`).map((n) => {
+    const text = i > 0 ? absoluteNoteDeck('') : deckText(n.text.replaceAll('base file', () => 'portfolio file'));
+    return k === long ? unnamed(text, 'figures', kinds.length > 1) : `${text.slice(0, text.indexOf(': '))}: ${of(k).join(', ')}.`;
+  }));
 }
 
 export type C24Options = {
@@ -106,13 +113,12 @@ export type C24Options = {
   asOnText?: string | null;
 };
 
-/** CR-0059 (D446): the figures marked (c) or (a) are worked out from the file's rows, so the source says them apart. */
-function sourceOf(rows: readonly ReturnsContributionRow[], refused: boolean, texts: readonly string[]): string {
+/** CR-0059 (D446): the marked figures are worked out from the file's rows, so the source says them apart. */
+function sourceOf(rows: readonly ReturnsContributionRow[], refused: boolean): string {
   if (rows.length === 0 || rows.some((r) => r.xirrSource === undefined)) return '';
   if (rows.every((r) => r.xirrSource === 'irr')) return C24_SOURCE_IRR;
   const given = rows.every((r) => r.xirrSource === 'base') ? C24_SOURCE_BASE : refused ? C24_SOURCE_MIXED_REFUSED : C24_SOURCE_MIXED;
-  const marks = Object.values(ROWS_MARK).filter((m) => texts.some((t) => t.endsWith(`(${m})`)));
-  return marks.length === 0 ? given : given.replace(/\.$/, () => `; the figures marked ${marks.map((m) => `(${m})`).join(' and ')} are computed from its purchase rows.`);
+  return rows.every((r) => r.xirr.display.marker === null) ? given : given.replace(/\.$/, () => '; the marked figures are computed from its purchase rows.');
 }
 
 type Line = { list: ReturnsList } & ({ kind: 'band' | 'head' | 'empty' } | { kind: 'row'; row: ReturnsContributionRow });
@@ -142,11 +148,15 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const texts = lists.flatMap((l) => l.rows.flatMap((r) => c24Texts(r, l)));
   const several = texts.some((t) => SEVERAL.test(t));
   // What a printed figure needs, and the caveat (KI-490), find room whatever the rest; a count, the one row or the source may not
-  const footnote = clientFootnote([
-    opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : '', scope.kind === 'family' ? '' : `${scope.pickerLabel}.`, ...rowsNotes(scope, texts),
+  const marked = rowsNotes(scope, rows);
+  const footOf = (own: readonly string[]): ReturnType<typeof clientFootnote> => clientFootnote([
+    opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : '', scope.kind === 'family' ? '' : `${scope.pickerLabel}.`, ...own,
     ...lists.map((l) => (l.basis && l.rows.length > 0 ? C24_BASIS[l.basis] : '')), several ? C24_FOLIOS : '', lists.some((l) => l.id === 'contributors' && l.rows.length > 0) ? C24_METHOD : '',
-    scope.notRankedText ?? '', scope.laggardsNotRankedText ?? '', !several && rows.some((r) => (r.holdings ?? 1) > 1) ? C24_ONE_ROW : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE), texts) : '', texts.includes('NA') ? NA_NOTE : '',
-  ], measure).text;
+    scope.notRankedText ?? '', scope.laggardsNotRankedText ?? '', !several && rows.some((r) => (r.holdings ?? 1) > 1) ? C24_ONE_ROW : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE)) : '', texts.includes('NA') ? NA_NOTE : '',
+  ], measure);
+  // CR-0086: a fund's name in the note takes room: what the date is implied by gives way before the caveat does (the screen and the sheet have it)
+  const whole = footOf(marked);
+  const footnote = (marked.length > 0 && !whole.kept.includes(C24_METHOD) ? footOf(marked.map(withoutImplied)) : whole).text;
   const figures: C24Figure[] = [];
   const spanned = (text: string, fill: ColourToken, ink: ColourToken, bold: boolean): PptxTableCell[] => {
     const c = fittedCell(table, 'body', text, { colspan: 5 });

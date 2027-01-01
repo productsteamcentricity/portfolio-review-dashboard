@@ -167,7 +167,7 @@ describe('the other sample books', () => {
     assert.deepEqual(vm.kpis.slice(0, 4).map((k) => [k.figure.display.text, k.figure.display.marker]),
       [['1.55', 'p'], ['3.35', null], ['0.28', 'p'], ['18.19%', 'p']]);
     assert.equal(vm.notes.find((n) => n.id === 'partial-invested')!.text,
-      'p: invested value, gain and absolute return cover 54.64% of market value; 2 holdings have no invested value.');
+      '* Invested value, gain and absolute return cover 54.64% of market value; 2 holdings have no invested value.');
     const debt = vm.allocation.rows.find((r) => r.kind === 'asset' && r.asset === 'Debt')!;
     assert.equal(debt.invested.display.text, '\u2014');
     const eq = vm.allocation.rows[0]!;
@@ -259,19 +259,19 @@ describe('the other sample books', () => {
     zero.totals = { ...zero.totals, cmv: { ...zero.totals.cmv, v: 0 } as typeof zero.totals.cmv,
       investedCoveragePct: missing(STATUS.NOT_APPLICABLE, 'the market value is 0') };
     const z = buildOverviewVM(zero).notes.find((n) => n.id === 'partial-invested')!.text;
-    assert.equal(z, 'p: invested value, gain and absolute return cover the 4 of 6 holdings that have an invested value.');
+    assert.equal(z, '* Invested value, gain and absolute return cover the 4 of 6 holdings that have an invested value.');
     assert.ok(!z.includes('\u2014'));
     // Negative market values: a coverage of 150% says nothing true.
     const neg = sampleReview('blank-invested');
     neg.totals = { ...neg.totals, investedCoveragePct: { ...neg.totals.investedCoveragePct, v: 150 } as typeof neg.totals.investedCoveragePct };
     assert.equal(buildOverviewVM(neg).notes.find((n) => n.id === 'partial-invested')!.text,
-      'p: invested value, gain and absolute return cover the 4 of 6 holdings that have an invested value.');
+      '* Invested value, gain and absolute return cover the 4 of 6 holdings that have an invested value.');
     // One of six: the singular.
     const one = sampleReview('blank-invested');
     one.totals = { ...one.totals, investedCoveragePct: missing(STATUS.NOT_APPLICABLE, 'test'),
       counts: { ...one.totals.counts, withoutInvested: 5 } };
     assert.equal(buildOverviewVM(one).notes.find((n) => n.id === 'partial-invested')!.text,
-      'p: invested value, gain and absolute return cover the 1 of 6 holdings that has an invested value.');
+      '* Invested value, gain and absolute return cover the 1 of 6 holdings that has an invested value.');
   });
 
   test('the as-on date not set: no as-on text and the note says so (KI-087)', () => {

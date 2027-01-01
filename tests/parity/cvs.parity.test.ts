@@ -106,7 +106,8 @@ function compare(cv: Live, vm: CvsVM, label: string): void {
     assert.deepEqual([CVS.real, y.cr, y.pr], real[i], `${label}: real ${y.y}Y`);
     assert.deepEqual([CVS.difference, y.dn], diff[i], `${label}: difference ${y.y}Y`);
   });
-  if (vm.note) assert.ok(html.includes(vm.note.replace(/&/g, '&amp;').replace(/'/g, '&#39;')) || html.includes(vm.note), `${label}: the screen's footnote`);
+  const note = vm.note;
+  if (note) assert.ok(html.includes(note.replace(/&/g, '&amp;').replace(/'/g, '&#39;')) || html.includes(note), `${label}: the screen's footnote`);
   assert.equal(vm.remaining === null, C.rowCells(html, CVS.remaining).length === 0, `${label}: the remaining row`);
 }
 

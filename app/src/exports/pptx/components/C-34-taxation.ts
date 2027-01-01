@@ -82,7 +82,7 @@ export function renderC35(pptx: PptxPresentation, vm: TaxOn, measure: Measure, c
   return renderFlow(pptx, {
     id: 'C-35', title: title(vm, 'C-35'), tables,
     lead: scoped(ctx, [
-      '*Product is the base file’s own Product column and asset class its own asset tag; neither is re-derived. Both roll-ups cover the same holdings, so each sums to the grand total. Unclassified is Gain/Loss not split into long and short term (no reconciled lot history, no tax class, ELSS units in lock-in, or a PMS or Cat I/II AIF, which is not split), carried at the total.'
+      'Product is the base file’s own Product column and asset class its own asset tag; neither is re-derived. Both roll-ups cover the same holdings, so each sums to the grand total. Unclassified is Gain/Loss not split into long and short term (no reconciled lot history, no tax class, ELSS units in lock-in, or a PMS or Cat I/II AIF, which is not split), carried at the total.'
       + (fl ? ' Fund level is the Gain/Loss of Cat III AIFs, taxed inside the fund.' : ''),
       ...(vm.glMissingNote ? [vm.glMissingNote] : []),
     ]),

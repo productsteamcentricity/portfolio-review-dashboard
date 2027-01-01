@@ -286,7 +286,7 @@ describe('CR-0025: the deck and the workbook say it', () => {
     const target = 'Debt: overnight, liquid, money market and ultra short not set to 20% (10% to 30%)';
     const said = (o: Parameters<typeof resolveIps>[1]): Array<string | null> => { const r = resolveIps(BALANCED, o); return [adjustedSlideSentence(r), adjustedSentence(r)]; };
     assert.deepEqual(said({ limits, categories }), [
-      'A band marked a is the analyst\'s own: Equity 40-60% to 30-50%; Single Scheme exposure 0-10% to 0-35%.',
+      '* IPS range changed by the analyst: Equity 40-60% to 30-50%; Single Scheme exposure 0-10% to 0-35%.',
       `Balanced profile, adjusted by the analyst. Changed by the analyst: Equity 40-60% to 30-50%; Single Scheme exposure 0-10% to 0-35%; ${target}.`,
     ]);
     assert.deepEqual(said({ limits: {}, categories }), [null, `Balanced profile, adjusted by the analyst. Changed by the analyst: ${target}.`], 'no band carries the mark');
@@ -322,17 +322,16 @@ describe('CR-0025: the deck and the workbook say it', () => {
     const pages = (await slideInventory(deck.bytes, lib.JSZip)).slides.filter((x) => x.tables.some((t) => t.name === C12_NAMES.table));
     const text = pages[0]!.shapes.map((x) => x.text ?? '').join('\n');
     assert.ok(text.includes('IPS PROFILE COMPLIANCE: BALANCED PROFILE, ADJUSTED BY THE ANALYST'), text);
-    assert.ok(text.includes('A band marked a is the analyst\'s own: Single Scheme exposure 0-10% to 0-35%.'), text);
-    // W-220: the changed band's cell carries the mark "a" in superscript, as the house marks are; no other cell does
+    assert.ok(text.includes('* IPS range changed by the analyst: Single Scheme exposure 0-10% to 0-35%.'), text);
+    // W-220: the changed band's cell carries the mark straight after it; no other cell does
     const rows = pages.flatMap((p) => p.tables.find((t) => t.name === C12_NAMES.table)!.rows);
     // CR-0024 (main): the row's Particulars name the scheme it reads after the row's name
     const scheme = rows.find((r) => r.cells[2]?.text?.startsWith('Single Scheme exposure'))!;
-    assert.deepEqual(scheme.cells.slice(3).map((c) => c.text), ['0-35%a', '30.00%', 'Within']);
-    const markRuns = rows.flatMap((r) => r.cells.flatMap((c) => c.runs.filter((x) => x.superscript).map((x) => x.text)));
-    assert.deepEqual(markRuns, ['a'], 'one superscript mark, on the changed band');
+    assert.deepEqual(scheme.cells.slice(3).map((c) => c.text), ['0-35%*', '30.00%', 'Within']);
+    assert.deepEqual(rows.flatMap((r) => r.cells.filter((c) => c.text.includes('*')).map((c) => c.text)), ['0-35%*'], 'one mark, on the changed band');
     // unchanged: no mark, and the footnote does not name one
     const plain = vmOf(storeWith().store);
-    assert.ok(plain.rows.every((r) => !c12Texts(r)[3]!.endsWith('a')) && !plain.slide.notes.some((n) => n.includes('marked a')));
+    assert.ok(plain.rows.every((r) => !c12Texts(r)[3]!.endsWith('*')) && !plain.slide.notes.some((n) => n.startsWith('* ')));
   });
 
   test('the Audit Log of the workbook (and the deck\'s audit) lists what was changed; none when nothing was', async () => {

@@ -139,7 +139,7 @@ for (const id of ['family-a', 'sweep-1'] as const) {
             const got = inv.slides.flatMap((sl) => sl.tables.filter((x) => x.name === `${sid} ${t.id} table`));
             eq(got.length > 0, true, `${where} ${t.id} drawn`);
             const body = got.flatMap((g) => g.rows.slice(1).map((row) => row.cells.map((c) => c.text)));
-            eq(body, t.rows.map((row) => row.cells.slice(0, t.visible).map((c) => (c.code ? `[${c.code}]` : c.text))), `${where} slide ${t.id} rows`);
+            eq(body, t.rows.map((row) => row.cells.slice(0, t.visible).map((c) => (c.code ? 'NA*' : c.text))), `${where} slide ${t.id} rows`);
           }
           for (const c of deck.charts.slice(0, 1)) eq(inv.slides[0]!.shapes.filter((o) => o.name === `${sid} chart bar`).length, c.bars.length, `${where} slide bars`);
           for (const sl of inv.slides) {
@@ -158,7 +158,7 @@ for (const id of ['family-a', 'sweep-1'] as const) {
             t.rows.forEach((row, ri) => t.columns.forEach((c, ci) => {
               const cell = row.cells[c.key]; const got = rows[ti + 3 + ri]![7 + ci];
               if (!cell) return;
-              if ('gap' in cell) eq(got, `[${cell.code}]`, `${where} sheet ${t.id} ${ri} ${c.key}`);
+              if ('gap' in cell) eq(got, 'Not read', `${where} sheet ${t.id} ${ri} ${c.key}`);
               else if ('t' in cell) eq(got, cell.t, `${where} sheet ${t.id} ${ri} ${c.key}`);
               else if (!Number.isFinite(cell.n)) eq(got, null, `${where} sheet ${t.id} ${ri} ${c.key} blank`);
               else eq(typeof got === 'number' && (Math.abs(got - cell.n) < 1e-12 || Math.abs(got - cell.n * 100) < 1e-9), true, `${where} sheet ${t.id} ${ri} ${c.key} ${got} ${cell.n}`);

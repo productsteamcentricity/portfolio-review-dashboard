@@ -24,7 +24,7 @@ import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart,
 import { tableCell } from '../table-style.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import {
-  addOverflow, C21_LAYOUT, displayText, headerCell, markedRuns, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
+  addOverflow, C21_LAYOUT, displayText, headerCell, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
 import { MORE_NOTES } from './C-08-asset-allocation.ts';
 import { uploadLevels, vmUploadItems, type UploadDetail, type UploadLevel } from '../../upload-marks.ts';
@@ -126,7 +126,7 @@ function bodyCells(r: FlowRow, t: FlowTable): PptxTableCell[] {
     const d: CellDisplay = c.figure.display;
     // §2.3: a negative figure red; on the black total row it stays white and its minus sign marks it.
     const color = total ? colour('white') : d.negative ? colour('negative') : colour('textBody');
-    return { text: markedRuns(d.text, d.marker ? [d.marker] : []), options: { ...base, color, align: 'center' } };
+    return { text: displayText(d), options: { ...base, color, align: 'center' } };
   });
   if (t.bars) cells.push({ text: '', options: { ...base, color: colour('textBody'), align: 'left' } });
   return cells;

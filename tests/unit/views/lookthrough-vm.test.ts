@@ -581,10 +581,10 @@ describe('W-29b: the fix round', async () => {
     const { r, vm } = screen([hybrid('Psi Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 2), hybrid('Chi Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 1),
       row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 4, { cat: 'Corporate Bond Fund' }), KAPPA, row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 1, { cat: 'Flexi Cap Fund' })]);
     assert.equal(r.byId.get('lt-equity-mix-coverage'), 'Coverage 80.00% of 5.00 Crore (by market value)');
-    assert.equal(r.byId.get('lt-equity-mix-basis'), 'Shares of the gross equity that could be looked through, not of the scope\'s whole equity: coverage 80.00% of 5.00 Crore by market value. p marks these shares.');
-    assert.equal(r.byId.get('lt.equity.marketCap.Large Cap'), 'Large Cap 2.90p 93.55%p');
-    assert.equal(r.byId.get('lt.equity.marketCap.Small Cap'), 'Small Cap 0.20p 6.45%p');
-    assert.equal(r.byId.get('lt.equity.marketCap.total'), 'Total 3.10p 100.00%p');
+    assert.equal(r.byId.get('lt-equity-mix-basis'), '* Shares of the gross equity that could be looked through, not of the scope\'s whole equity: coverage 80.00% of 5.00 Crore by market value.');
+    assert.equal(r.byId.get('lt.equity.marketCap.Large Cap'), 'Large Cap 2.90* 93.55%*');
+    assert.equal(r.byId.get('lt.equity.marketCap.Small Cap'), 'Small Cap 0.20* 6.45%*');
+    assert.equal(r.byId.get('lt.equity.marketCap.total'), 'Total 3.10* 100.00%*');
     for (const t of [vm.marketCap, vm.sectors, vm.companies]) assert.ok(t.rows.every((x) => x.pct.display.marker === 'p' && x.pct.notes.includes('status-partial-coverage')), t.dimension);
     assert.equal(vm.topThreeSectors.display.marker, 'p');
     for (const id of ['lt-equity-mcap-caption', 'lt-equity-sectors-caption', 'lt-equity-companies-caption']) assert.match(r.byId.get(id)!, /, shares of the gross equity looked through$/);

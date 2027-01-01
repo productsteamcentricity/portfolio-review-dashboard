@@ -14,7 +14,7 @@ export type HsLedgerEntry = { id: string; kind: HsKind | '*'; field: string[] | 
 export type HsLedger = { schema: string; entries: HsLedgerEntry[] };
 
 /** CR-0085 (the owner, 31 Dec 2026): a total row the transactions give no figure shows, on both dashboards, the average by market value of
- * the figures under it, marked (w). The two are compared as every other cell, and the marks too; `right` counts the cells that are also the
+ * the figures under it, marked. The two are compared as every other cell, and the marks too; `right` counts the cells that are also the
  * average worked from the rows under them (tests/fixtures/weighted-totals.cjs), with its share; `fileRows` those with a holding under them
  * that is itself calculated from several rows of the file, which the total counts by those rows; `wrong` any other. */
 export const averaged = { right: 0, fileRows: 0, wrong: 0 };

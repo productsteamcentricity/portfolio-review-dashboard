@@ -104,7 +104,7 @@ describe('equity (C-15): the largest ranked sector and the top-10 share', () => 
   test('fewer than ten ranked; one ranked; no sector ranked; a partial figure keeps its mark', () => {
     assert.equal(equityInsight(eq([['Bank', 'Bank', 50]], 80, 4), 'Bank'), 'Bank is the largest sector, at 50.00% of the equity, and the 4 largest stocks are 80.00% of it.');
     assert.equal(equityInsight(eq([], 100, 1), null), 'The one stock ranked is 100.00% of the equity.');
-    assert.equal(equityInsight(eq([['Bank', 'Bank', 18.40]], 24.60, 10, 'p'), 'Bank'), 'Bank is the largest sector, at 18.40% (p) of the equity, and the ten largest stocks are 24.60% (p) of it.');
+    assert.equal(equityInsight(eq([['Bank', 'Bank', 18.40]], 24.60, 10, 'p'), 'Bank'), 'Bank is the largest sector, at 18.40%* of the equity, and the ten largest stocks are 24.60%* of it.');
   });
 });
 

@@ -305,7 +305,7 @@ ok(isinRows.length === 1 && isinRows[0].isin === undefined && isinRows[0].name =
       for (const n of Object.keys(zip.files).filter(f => /^ppt\/slides\/slide\d+\.xml$/.test(f))) {
         const x = await zip.file(n).async('string');
         for (const sp of x.split('<p:sp>')) {
-          if (sp.indexOf(anchor || '*Holding periods measured to') < 0) continue;
+          if (sp.indexOf(anchor || 'Holding periods measured to') < 0) continue;
           const off = /<a:off x="(\d+)" y="(\d+)"\/>/.exec(sp), ext = /<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(sp);
           const len = sp.replace(/<[^>]+>/g, '').length, sz = /\ssz="(\d+)"/.exec(sp);
           return { top: +off[2] / 914400, bottom: (+off[2] + +ext[2]) / 914400, len, pt: sz ? +sz[1] / 100 : null };
