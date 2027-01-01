@@ -62,6 +62,10 @@ function limitWords(l: PlanLimit, show: (v: number) => string = num): string | n
 }
 const capital = (t: string): string => t.replace(/^./, (c) => c.toUpperCase());
 type Named = PlanLimit & { status: BreakStatus };
+const outside = (l: PlanLimit, v: number): boolean => l.min !== null && l.max !== null && (v < l.min || v > l.max);
+/** The count judges the limit on today's largest company, sector or issuer. Where another one becomes the largest, and is itself inside the limit
+ * today or not held, it is the plan that takes it outside, and it is said so (review V-292b, F1b); today's largest stays named beside it. */
+const named = (l: Named): Named => (l.status === 'worse' && l.was && (l.now === null || !outside(l, l.now)) ? { ...l, status: 'breaks' } : l);
 const baseOf = (l: PlanLimit, b: PlanLimits['base']): string => (l.kind === 'class' || l.kind === 'scheme' ? partOf(b) : l.kind === 'house' ? 'the mutual fund book' : l.kind === 'issuer' || l.kind === 'credit' ? 'the debt' : b.sharesHeld ? 'the shares held' : 'the equity');
 const nameOf = (l: PlanLimit, subject = l.subject): string => plain(l.kind === 'scheme' ? schemeName(subject) : l.kind === 'company' ? companyName(subject) : ROW[l.key] ?? subject);
 /** The ranges of Equity and Debt count a hybrid fund by its parts, so their share is not the one of the asset class that the tables print. */
@@ -84,12 +88,12 @@ function sentence(ls: readonly Named[], b: PlanLimits['base'], unit: DisplayUnit
   // Of each exposure, never of the limit: another scheme or fund house may be outside the same limit today (review V-292, F1).
   const many = (n: number): string => `${s.count(n, 'limits')} ${n === 1 ? 'exposure' : 'exposures'}`;
   const first = broken > 0 ? `${many(broken)} outside ${broken === 1 ? 'its limit' : 'their limits'}` : '';
-  const second = worse > 0 ? `${broken > 0 ? `${s.count(worse, 'limits')} that ${worse === 1 ? 'is' : 'are'} already outside` : `${many(worse)} already outside ${worse === 1 ? 'its limit' : 'their limits'} today`} further out` : '';
+  const second = worse > 0 ? `${broken > 0 ? `${s.count(worse, 'limits')} already outside` : `${many(worse)} already outside ${worse === 1 ? 'its limit' : 'their limits'} today`} still further out` : '';
   const lead = limits.length > 0 ? `The plan takes ${[first, second].filter((t) => t !== '').join(' and ')}:` : 'The plan brings two funds closer together:';
   const noun = (l: Named): string => { const n = nameOf(l); return l.kind === 'house' ? `the fund house ${s.name(n)}` : l.kind === 'scheme' ? s.fund(n) : l.kind === 'sector' ? `the sector ${s.name(n)}` : l.kind === 'issuer' ? `the debt issuer ${s.name(n)}` : s.name(n.replace(/^(?:Sovereign|Unrated|Debt rated)/, (w) => w.toLowerCase())); };
   const clause = (l: Named): string => {
     const limit = limitWords(l, (v) => s.limit(v, 'limit')), from = l.now === null ? 'comes to' : `goes from ${s.pct(l.now, 'share')} to`;
-    const was = l.status === 'worse' && l.was ? `; the largest today, ${s.name(nameOf(l, l.was.subject))}, is at ${s.pct(l.was.pct, 'share')}` : '';
+    const was = l.was && outside(l, l.was.pct) ? `; the largest today, ${s.name(nameOf(l, l.was.subject))}, is at ${s.pct(l.was.pct, 'share')}` : '';
     return `${noun(l)} ${from} ${s.pct(l.after, 'share')} of ${baseOf(l, b)} (${limit}${was})`;
   };
   const shown = limits.slice(0, SAID_MOST), rest = limits.length - shown.length;
@@ -109,7 +113,7 @@ function openOf(x: PlanLimits): string | null {
 /** The words of a count; null where the plan breaks nothing and every limit could be judged. */
 export function breaksOf(x: PlanLimits | null, unit: DisplayUnit): PlanBreaks | null {
   if (x === null) return null;
-  const ls = x.limits.filter((l): l is Named => l.status !== 'left');
+  const all = x.limits.filter((l): l is Named => l.status !== 'left').map(named), ls = [...all.filter((l) => l.status === 'breaks'), ...all.filter((l) => l.status !== 'breaks')];
   if (ls.length === 0 && x.notJudged.every((n) => n.key === 'profile')) return null;
   return { lines: ls.map((l) => lineOf(l, x.base)), said: sentence(ls, x.base, unit), open: openOf(x) };
 }

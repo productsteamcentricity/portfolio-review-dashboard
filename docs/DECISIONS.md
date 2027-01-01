@@ -1238,6 +1238,8 @@ fix batch 5.
 
 - Listed: a share inside its limit today that the plan takes outside (said of that exposure, never of the limit: another scheme or fund house may already be outside it), a breach the plan takes further out by a tenth of a point or more, and the closest pair brought closer by five points or more.
   Not listed: a breach the plan leaves as it is or reduces, and a limit the plan mends. The help line beside the plan says so.
+- One company, sector or debt issuer: the largest after the plan is judged against the largest today. Where that is another name, and the new one is inside the limit today, the
+  plan is said to take it outside, with today's largest beside it. Where the new one ends no further out than today's largest, nothing is listed: the limit was already broken by as much.
 - The deck has one sentence on each of two slides, with up to three limits and the number of the others. It takes no slide more: smaller type or an earlier paragraph makes the room.
 - What cannot be judged is on the screen and on the sheet, once; the deck claims nothing of it. A missing risk profile alone shows nothing.
 - The block of the workbook is on "Portfolio Rebalancing", with the plan.
