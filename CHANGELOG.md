@@ -399,6 +399,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **One category of mutual fund is one row** before and after a plan, however the portfolio file and the fund list spell it. Record:
   [CR-0064](docs/change-requests/CR-0064-scheme-and-house.md).
 
+### Added (W-299, CR-0071, new dashboard; in review; first step, nothing on a screen or a slide yet)
+
+- **The adviser's plan against the review's own limits, in one count.** Every limit the review tests today is tested on the portfolio after the plan by
+  the same function: the ranges of the classes, the credit quality, one company, one sector, one issuer, every scheme and every fund house, and the
+  closest pair of funds. The count gives what the plan breaks, what it makes worse by a tenth of a point or more, what it leaves outside its limit and
+  the pair it brings closer by five points or more, each with the figure today, the figure after the plan and the limit; a limit whose figure after the
+  plan is not known is listed with its reason and not judged. With no risk profile chosen the review's own four limits are read: one fund house, one
+  scheme, one sector and one issuer. The screen beside the plan, the deck and the workbook read it in the steps that follow.
+- No engine calculation changes. Record: [CR-0071](docs/change-requests/CR-0071-plan-limits.md).
+
 ### Changed (W-287, CR-0061, new dashboard's deck; in review)
 
 - **Review Snapshot, what needs attention.** The row on the funds of one category leads with the category that holds the most money and names every other
