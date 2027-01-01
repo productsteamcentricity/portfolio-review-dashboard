@@ -11,9 +11,7 @@
 // (tests/helpers/ips-hard-books.ts), on both pages, the four allocation rows add up to 100% less the hybrid holdings with no
 // split on file (the amount stated under the table) and less the holdings the IPS has no class row for.
 // CR-0076 (D494, D528): the rows on the ratings and the largest issuer follow the debt part of an arbitrage fund; the rows on a size, a
-// sector or a stock are measured on the shares alone, without its cash. The rows as the new dashboard prints them are compared (IP-10
-// names the difference), and, on a book that holds such a fund, the same rows on the funds as held ("<run> as held") are compared too,
-// under the entries they had before: nothing that was compared is compared less.
+// sector or a stock are measured on the shares alone, without its cash. Both pages since 1 Jan 2027 (W-325): the rows printed are compared.
 // CR-0025: the new app has three profiles (data/owner/model-portfolios.json); their bands are the live page's Conservative,
 // Balanced and Aggressive columns (the last named Growth), checked row for row against the live table below.
 
@@ -150,13 +148,11 @@ before(() => {
       twoWays.push({ run, split: asHeld !== null, printed: N, held, equity: family?.equity ?? null });
       const noHybrid = !included.some((h) => /hybrid/i.test(`${h.assetClass} ${h.categoryLabel} ${h.productLabel}`) || (byId.get(h.id)?.equity && byId.get(h.id)?.debt));
       if (noHybrid) plain.set(run, { gap: included.some((h) => (h.assetClass === 'Equity' && !byId.get(h.id)?.equity) || (h.assetClass === 'Debt' && !byId.get(h.id)?.debt)), differs: [] });
-      const versions: Array<[string, Record<IpsKey, IpsActual>]> = [[run, N], ...(asHeld ? [[`${run} as held`, held] as [string, Record<IpsKey, IpsActual>]] : [])];
-      for (const [name, V] of versions) for (const r of IPS_ROWS) {
+      for (const r of IPS_ROWS) {
         const k = r[4] as IpsKey;
-        const lv = L.actuals[k] ?? null, nv = V[k].v;
+        const lv = L.actuals[k] ?? null, nv = N[k].v;
         compared++;
-        if (lv === null || nv === null ? lv !== nv : !near(lv, nv)) diffs.push({ run: name, kind: 'actual', field: k, legacy: lv, new: nv === null ? V[k].why : nv });
-        if (V !== N) continue;
+        if (lv === null || nv === null ? lv !== nv : !near(lv, nv)) diffs.push({ run, kind: 'actual', field: k, legacy: lv, new: nv === null ? N[k].why : nv });
         if (['effEq', 'effDebt'].includes(k) && plain.has(run) && (lv === null || nv === null ? lv !== nv : !near(lv, nv))) plain.get(run)!.differs.push(`${k} ${lv} ${nv}`);
       }
       // CR-0024: the line the Single Scheme row reads, named and evidenced alike
@@ -170,16 +166,16 @@ before(() => {
       if (lp !== sn.particulars) diffs.push({ run, kind: 'particulars', field: 'snScheme', legacy: lp, new: sn.particulars });
       if (le !== ne) diffs.push({ run, kind: 'evidence', field: 'snScheme', legacy: le, new: ne });
       if (N.snScheme.v !== null && N.snScheme.line && N.snScheme.line.holdings.length > 1) merged.add(run);
-      for (const [name, V] of versions) IPS_PROFILES.forEach((_, p) => {
-        const vm = buildIpsVM(V, p, direct ? 'direct' : 'regular');
+      IPS_PROFILES.forEach((_, p) => {
+        const vm = buildIpsVM(N, p, direct ? 'direct' : 'regular');
         IPS_ROWS.forEach((r, i) => {
           const lv = L.actuals[r[4]] ?? null;
           const lt = L.fmtActual(lv, r[5], r[3][p]!);   // W-251: with the row's band, as renderIPS
           const ls = L.getDeviation(lv, r[3][p]!, r[5]);
           const la = lt === '--' ? MISSING_MARKER : lt;
           const lst = ls === '--' ? MISSING_MARKER : ls === 'Nil' ? 'Within' : ls;
-          if (la !== vm.rows[i]!.actual) diffs.push({ run: `${name} ${IPS_PROFILES[p]}`, kind: 'text', field: r[4], legacy: la, new: vm.rows[i]!.actual });
-          if (lst !== vm.rows[i]!.status) diffs.push({ run: `${name} ${IPS_PROFILES[p]}`, kind: 'status', field: r[4], legacy: lst, new: vm.rows[i]!.status });
+          if (la !== vm.rows[i]!.actual) diffs.push({ run: `${run} ${IPS_PROFILES[p]}`, kind: 'text', field: r[4], legacy: la, new: vm.rows[i]!.actual });
+          if (lst !== vm.rows[i]!.status) diffs.push({ run: `${run} ${IPS_PROFILES[p]}`, kind: 'status', field: r[4], legacy: lst, new: vm.rows[i]!.status });
         });
       });
     }

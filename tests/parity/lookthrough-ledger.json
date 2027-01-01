@@ -350,16 +350,6 @@
       "fixtures": [
         "sweep"
       ]
-    },
-    {
-      "id": "LT-25",
-      "kind": "overlap-arbitrage",
-      "class": "intended",
-      "reference": "the owner's word of 30 Dec 2026 on the overlap of arbitrage funds, \"Leave them out\" (CR-0076, D491); E-40",
-      "description": "An arbitrage fund is in no overlap: its shares are hedged and count as cash. The live page keeps it in the matrix with its shares as held. Only a fund whose record says arbitrage in its name and that the engine leaves out by that rule is of this kind; every pair of the other funds is compared as before.",
-      "fixtures": [
-        "sweep"
-      ]
     }
   ]
 }
