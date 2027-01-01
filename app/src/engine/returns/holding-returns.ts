@@ -4,7 +4,8 @@
 //   - a holding joined by the guarded join (scope.ts matcherJoin, unchanged) to instruments of the IRR file takes the
 //     XIRR of those instruments' fund flows and the XIRR of their benchmark flows, over the family's flows (the base-file
 //     clients', OD-4), as the holding's own flows in scope.ts; a side that gives no rate is missing with its reason,
-//     never the base file's figure in its place;
+//     never the base file's figure in its place. CR-0080: a fund that one client holds through several distributors: each holding
+//     the flows of its own, where own-distributor.ts says so, else all of the fund's;
 //   - a holding not joined, or no IRR file: the base file's figures, as loaded; one whose merged rows state different XIRRs takes
 //     the XIRR computed from those rows (rows-xirr.ts, CR-0056), else it has none and is listed row by row.
 // applyHoldingReturns writes the decision into a review's holdings and keeps the base file's figures in
@@ -21,6 +22,7 @@ import type { HoldingFlowIndex } from './sleeve-xirr.ts';
 import { STATUS } from '../../model/status.ts';
 import { keyOf, normaliseLabel } from '../ids.ts';
 import { missing } from '../value.ts';
+import { partsByDistributor, type DistributorPart } from './own-distributor.ts';
 import { rowsXirr, type RowsKind, type RowsOn } from './rows-xirr.ts';
 import { matcherJoin } from './scope.ts';
 import { xirr } from './xirr.ts';
@@ -37,6 +39,8 @@ export const NO_BENCH_FLOWS = "there are no benchmark flows for this holding's i
 
 const flowsOf = (ts: readonly Transaction[]): CashFlow[] => ts.map((t) => ({ day: t.day, amount: t.amountRupees }));
 const instrumentKey = (clientId: ClientId | null, name: string | null): string => keyOf([clientId, normaliseLabel(name)]);
+/** The key of an instrument's flows under one distributor (own-distributor.ts distributorKey). */
+export const partKey = (instrument: string, distributor: string): string => keyOf([instrument, distributor]);
 
 /** The fund XIRR of a joined holding's own flows (also scope.ts's contributions, so both read one rule). */
 export function holdingFundXirr(fund: readonly Transaction[], sourceId: SourceFileId): Value<number> {
@@ -48,14 +52,18 @@ export function holdingBenchXirr(bench: readonly Transaction[], sourceId: Source
   return bench.length === 0 ? missing(STATUS.NOT_AVAILABLE, NO_BENCH_FLOWS) : xirr(flowsOf(bench), HOLDING_BENCH_METHOD, [sourceId]).xirr;
 }
 
-/**
- * The fund and benchmark flows of each joined holding: the flows of every IRR instrument (client and instrument name)
- * the join gives it, over the base-file clients' flows (OD-4). A holding the join gives nothing is not in the map.
- */
-export function holdingFlowsOf(holdings: readonly Holding[], irr: IrrFileImport, join: HoldingJoin = matcherJoin(holdings, irr.fund)): Map<HoldingId, { fund: Transaction[]; bench: Transaction[] }> {
+/** An instrument of the IRR file (client and instrument name) that the join gives to holdings, over the base-file clients' flows (OD-4): its flows, and
+ *  those by distributor where each of its holdings takes its own (CR-0080; null: they share the instrument's). */
+type JoinedInstrument = { key: string; held: Holding[]; fund: Transaction[]; bench: Transaction[]; parts: DistributorPart[] | null };
+
+/** `baseDay`: the day the base file is valued on (rowsOnOf), for the rule that shares a fund out by distributor. */
+function joinedInstruments(holdings: readonly Holding[], irr: IrrFileImport, join: HoldingJoin, baseDay: number | null): JoinedInstrument[] {
+  const at = new Map(holdings.map((h) => [h.id, h]));
   const baseClients = new Set(holdings.map((h) => h.clientId).filter((x): x is ClientId => x !== null));
   const fundBy = new Map<string, Transaction[]>();
+  let last: number | null = null; // the day the IRR file is valued on: its last fund flow's
   for (const t of irr.fund) {
+    if (last === null || t.day > last) last = t.day;
     if (!baseClients.has(t.clientId)) continue;
     const k = instrumentKey(t.clientId, t.instrumentName);
     const l = fundBy.get(k);
@@ -67,13 +75,30 @@ export function holdingFlowsOf(holdings: readonly Holding[], irr: IrrFileImport,
     const l = benchBy.get(k);
     if (l) l.push(t); else benchBy.set(k, [t]);
   }
+  const out: JoinedInstrument[] = [];
+  for (const [key, fund] of fundBy) {
+    const held = join(fund[0]!.clientId, fund[0]!.instrumentName).map((id) => at.get(id)).filter((h): h is Holding => h !== undefined);
+    if (held.length === 0) continue;
+    const bench = benchBy.get(key) ?? [];
+    out.push({ key, held, fund, bench, parts: partsByDistributor(held, fund, bench, { base: baseDay, irr: last }) });
+  }
+  return out;
+}
+
+/**
+ * The fund and benchmark flows of each joined holding: the flows of every IRR instrument (client and instrument name)
+ * the join gives it, over the base-file clients' flows (OD-4), or its own distributor's of them (CR-0080). A holding the join
+ * gives nothing is not in the map.
+ */
+export function holdingFlowsOf(holdings: readonly Holding[], irr: IrrFileImport, join: HoldingJoin = matcherJoin(holdings, irr.fund), baseDay: number | null = null): Map<HoldingId, { fund: Transaction[]; bench: Transaction[] }> {
   const out = new Map<HoldingId, { fund: Transaction[]; bench: Transaction[] }>();
-  for (const [k, ts] of fundBy) {
-    for (const id of join(ts[0]!.clientId, ts[0]!.instrumentName)) {
-      const e = out.get(id) ?? { fund: [], bench: [] };
-      e.fund.push(...ts);
-      e.bench.push(...(benchBy.get(k) ?? []));
-      out.set(id, e);
+  for (const x of joinedInstruments(holdings, irr, join, baseDay)) {
+    for (const h of x.held) {
+      const own = x.parts?.find((p) => p.holdingId === h.id) ?? x;
+      const e = out.get(h.id) ?? { fund: [], bench: [] };
+      e.fund.push(...own.fund);
+      e.bench.push(...own.bench);
+      out.set(h.id, e);
     }
   }
   return out;
@@ -82,35 +107,27 @@ export function holdingFlowsOf(holdings: readonly Holding[], irr: IrrFileImport,
 /**
  * CR-0028: the same join as holdingFlowsOf, kept by instrument so a row of several holdings pools each instrument's flows
  * once (engine/returns/sleeve-xirr.ts): each joined holding's instrument keys, and every joined instrument's fund and
- * benchmark flows. A holding the join gives nothing is not in `byHolding`.
+ * benchmark flows. CR-0080: a holding with its own distributor's flows has that part's key, and `wholeOf` the instrument's.
+ * A holding the join gives nothing is not in `byHolding`.
  */
-export function holdingFlowIndexOf(holdings: readonly Holding[], irr: IrrFileImport, join: HoldingJoin = matcherJoin(holdings, irr.fund)): HoldingFlowIndex {
-  const baseClients = new Set(holdings.map((h) => h.clientId).filter((x): x is ClientId => x !== null));
-  const fundBy = new Map<string, Transaction[]>();
-  for (const t of irr.fund) {
-    if (!baseClients.has(t.clientId)) continue;
-    const k = instrumentKey(t.clientId, t.instrumentName);
-    const l = fundBy.get(k);
-    if (l) l.push(t); else fundBy.set(k, [t]);
-  }
-  const benchBy = new Map<string, CashFlow[]>();
-  for (const t of irr.bench) {
-    const k = instrumentKey(t.clientId, t.instrumentName);
-    const l = benchBy.get(k);
-    if (l) l.push({ day: t.day, amount: t.amountRupees }); else benchBy.set(k, [{ day: t.day, amount: t.amountRupees }]);
-  }
+export function holdingFlowIndexOf(holdings: readonly Holding[], irr: IrrFileImport, join: HoldingJoin = matcherJoin(holdings, irr.fund), baseDay: number | null = null): HoldingFlowIndex {
   const byHolding: Record<string, string[]> = {};
   const fund: Record<string, CashFlow[]> = {};
   const bench: Record<string, CashFlow[]> = {};
-  for (const [k, ts] of fundBy) {
-    const ids = join(ts[0]!.clientId, ts[0]!.instrumentName);
-    if (ids.length === 0) continue;
-    fund[k] = flowsOf(ts);
-    const b = benchBy.get(k);
-    if (b) bench[k] = b;
-    for (const id of ids) (byHolding[id as string] ??= []).push(k);
+  const wholeOf: Record<string, string> = {};
+  const put = (key: string, x: { fund: readonly Transaction[]; bench: readonly Transaction[] }): void => {
+    fund[key] = flowsOf(x.fund);
+    if (x.bench.length > 0) bench[key] = flowsOf(x.bench);
+  };
+  for (const x of joinedInstruments(holdings, irr, join, baseDay)) {
+    put(x.key, x);
+    for (const p of x.parts ?? []) { put(partKey(x.key, p.key), p); wholeOf[partKey(x.key, p.key)] = x.key; }
+    for (const h of x.held) {
+      const own = x.parts?.find((p) => p.holdingId === h.id);
+      (byHolding[h.id as string] ??= []).push(own ? partKey(x.key, own.key) : x.key);
+    }
   }
-  return { byHolding, fund, bench };
+  return { byHolding, fund, bench, ...(Object.keys(wholeOf).length > 0 ? { wholeOf } : {}) };
 }
 
 /** The base file's figures of a holding, as loaded (whatever applyHoldingReturns wrote). */
@@ -132,10 +149,10 @@ export const rowsOnOf = (review: { rowsOn?: number; rowsShort?: RowsKind; asOn?:
 });
 
 /** The decision for every holding joined to transactions; a holding not in the map keeps the base file's figures. */
-export function holdingReturnsOf(holdings: readonly Holding[], irr: IrrFileImport | null): Map<HoldingId, HoldingReturns> {
+export function holdingReturnsOf(holdings: readonly Holding[], irr: IrrFileImport | null, baseDay: number | null = null): Map<HoldingId, HoldingReturns> {
   const out = new Map<HoldingId, HoldingReturns>();
   if (!irr || irr.fund.length === 0) return out;
-  for (const [id, f] of holdingFlowsOf(holdings, irr)) {
+  for (const [id, f] of holdingFlowsOf(holdings, irr, undefined, baseDay)) {
     out.set(id, { source: 'irr-file', xirr: holdingFundXirr(f.fund, irr.sourceId), bmXirr: holdingBenchXirr(f.bench, irr.sourceId) });
   }
   return out;
@@ -154,7 +171,7 @@ export function applyHoldingReturns<R extends { holdings: readonly Holding[]; ro
     return { ...rest, xirr: file.xirr, bmXirr: file.bmXirr };
   });
   const on = rowsOnOf(review);
-  const decided = holdingReturnsOf(loaded, irr);
+  const decided = holdingReturnsOf(loaded, irr, on.day);
   let changed = false;
   const holdings = loaded.map((h, i) => {
     const d = decided.get(h.id);

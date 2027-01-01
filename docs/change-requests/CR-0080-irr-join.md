@@ -2,7 +2,8 @@
 
 - **Asked (the owner, 30 Dec 2026):** "In the current dashboard, when I have uploaded the base file, the Xirr show as blank "-". When I have uploaded
   the cashflow report wrong values are being shown. Check and correct the issue, this has been highlighted yesterday as well".
-- **Status:** in review (W-310, branch `fix/xirr-join`, 30 Dec 2026).
+- **Status:** the current dashboard: W-310, branch `fix/xirr-join`, 30 Dec 2026 (live since 31 Dec). The new dashboard: in review (W-326, branch
+  `feat/next-own-distributor`, 1 Jan 2027; "The new dashboard" below).
 - **Scope:** a calculation: it goes to the financial reviewer. This part is the current dashboard. With the base file alone every fund has its
   XIRR since CR-0056.
 
@@ -94,6 +95,30 @@ A fund whose units move (Krishna Value: 2,00,000 units bought through Alpha at â
 | Transfer Out under Alpha and Transfer In under Beta on 22 Aug 2026 | -21.26%, since the move | 12.00% |
 | no move: 2,00,000 units through Alpha, and as many bought through Beta two years before the end; a row each | 12.00% and 10.58% | 12.00% and 10.58%, each its own |
 
+## The new dashboard (W-326)
+
+The join was right there already; the rule on the distributor was missing. `app/src/engine/returns/own-distributor.ts` is `irrOwnFlows`, condition for condition.
+
+The invented book with the fund on two rows and the Flexi Cap fund beside it (purchases of 1 Dec 2023, no third distributor), XIRR / BMXIRR:
+
+| Row | By hand | Current page | New dashboard before | New dashboard now |
+| --- | --- | --- | --- | --- |
+| Kaveri Midcap through Alpha | 18.00 / 12.00 | 18.00 / 12.00 | 13.50 / 10.82 | 18.00 / 12.00 |
+| Kaveri Midcap through Beta | 6.00 / 9.00 | 6.00 / 9.00 | 13.50 / 10.82 | 6.00 / 9.00 |
+| Category Mid Cap Fund: ((1.2 x 1.18^3 + 0.8 x 1.06^3) / 2)^(1/3) - 1, and with 1.12 and 1.09 | 13.50 / 10.82 | 13.50 / 10.82 | 13.50 / 10.82 | 13.50 / 10.82 |
+| Equity, Mutual Funds, Grand Total | 13.67 / 10.88 | 13.67 / 10.88 | 13.67 / 10.88 | 13.67 / 10.88 |
+
+- **Where it is read.** A holding's figure is decided in one place (`holding-returns.ts`), so the screen, the client's slide, the workbook, the CIO pages and the SWOT read the
+  same. The AI Analyst takes the fund's rows together (13.50 against 10.82), as on the current page.
+- **The totals** (product, category, asset class, entity) pool the flows of their rows, each once. Flows of a distributor that no row carries are in none of them any more: with the
+  third, sold-out distributor in the report they were in the totals of the holdings tables before.
+- **The Fund IRR section** is unchanged: the fund's line and its line among the contributors are the fund's own figure over all its distributors (13.23% with the third). A note there and
+  in the workbook names a distributor that has flows of a held fund and no holding of it.
+- **The view of one distributor:** among its contributors a holding shows its own figure. The view's own total is as before (KI-600).
+- **Rows that cannot be told apart** share the fund's figure, as on the current page and as before. Neither dashboard has a note for it.
+- **No check line:** the sentence on the status line that compares the transactions with the base file is the current page's only.
+
+
 ## Limits
 
 - **A report that names one distributor for a fund held on two rows** gives both rows the fund's figure. The check names a row whose base-file XIRR is more
@@ -115,4 +140,7 @@ A fund whose units move (Krishna Value: 2,00,000 units bought through Alpha at â
 - `tools/regression/CR-0080-irr-join.js` (fails on the page before; its section 5 has the ways a move is written, by hand),
   `tests/parity/irr-join.parity.test.ts` (both joins over 3,000 generated books and the 559 cases of the guarded join), `tools/check-invariants.js`
   (three exported names).
-- `data/` is untouched. Known issues closed here: KI-593, KI-594 (the current dashboard), KI-595; filed: KI-596.
+- The new dashboard (W-326): `own-distributor.ts` (new), `holding-returns.ts`, `sleeve-xirr.ts`, `scope.ts`, `review-returns.ts`, `rows-xirr.ts` in `app/src/engine/returns/`,
+  one note in `app/src/views/returns.ts`. `tests/unit/returns/own-distributor.test.ts` (by hand) and `tests/parity/own-distributor.parity.test.ts` (generated funds with
+  moves, payouts and instalments, and an invented book to every output, on both dashboards).
+- `data/` is untouched. Known issues closed here: KI-593, KI-594 (the current dashboard; the new one by W-326), KI-595; filed: KI-596, KI-600 (W-326).

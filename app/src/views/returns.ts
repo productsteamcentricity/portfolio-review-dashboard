@@ -525,6 +525,13 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
       text: `${plural(n, 'instrument has', 'instruments have')} flows and no current holding; ${n === 1 ? 'it stays' : 'they stay'} in the since-inception figures: ${rec.redeemed.map((x) => `${sentenceLabel(x.instrumentName)} (${clientName.get(x.clientId) ?? 'a client'})`).join(', ')}.`,
     });
   }
+  if (rec.otherDistributors && rec.otherDistributors.length > 0) {
+    const n = rec.otherDistributors.length; // CR-0080
+    notes.push({
+      id: 'other-distributors',
+      text: `${plural(n, 'distributor has', 'distributors have')} flows of a fund still held and ${n === 1 ? 'holds' : 'hold'} none of it now; ${n === 1 ? 'its flows stay' : 'their flows stay'} in the fund's line and in the since-inception figures, and in no holding's own XIRR: ${rec.otherDistributors.map((x) => `${sentenceLabel(x.instrumentName)}, ${plainText(x.distributorLabel)} (${clientName.get(x.clientId) ?? 'a client'})`).join('; ')}.`,
+    });
+  }
   if (rec.notMatched.length > 0) {
     // W-152 (D147, D149; the words of the live page's "not matched to a holding" in the OD-4 frame): an IRR name that is
     // a similar name of a refused holding of its client; "Redeemed" stays for a name with no candidate at all.
