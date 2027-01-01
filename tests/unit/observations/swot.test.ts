@@ -79,6 +79,12 @@ describe('SWOT rules at their thresholds', () => {
     const b2 = book([H({ cmv: 100 })], { equity: { ...eq, mcap: [{ k: 'Large Cap', pct: 55 }, { k: 'Mid Cap', pct: 40.01 }, { k: 'Small Cap', pct: 4.99 }], sectors: [{ k: 'A', pct: 20 }, { k: 'Others', pct: 40 }, { k: 'B', pct: 20 }, { k: 'C', pct: 10 }], stocks: [{ k: 'S', pct: 9.99 }] } });
     assert.ok(has(b2, 'O7'));
     assert.ok(!has(b2, 'S4'), 'small cap under 5: two tiers');
+    // CR-0087: one size above half of the shares held: the sizes, and no word on risk that is spread; an arbitrage fund's cash is no part of the half
+    const sizes = (large: number, mid: number, small: number) => [{ k: 'Large Cap', pct: large }, { k: 'Mid Cap', pct: mid }, { k: 'Small Cap', pct: small }];
+    assert.equal(text(book([H({ cmv: 100 })], { equity: { ...eq, mcap: sizes(50.01, 30, 19.99) } }), 'S4'), 'The equity sleeve spans Large, Mid and Small caps (50.01% large-cap, 30.00% mid-cap, 19.99% small-cap).');
+    const beside = (held: ReturnType<typeof sizes>) => book([H({ cmv: 100 })], { equity: { ...eq, mcap: held.map((m) => ({ ...m, pct: m.pct * 0.6 })), beside: { cash: 40, onShares: { ...eq, mcap: held } } } } as never);
+    assert.equal(text(beside(sizes(15, 70, 15)), 'S4'), 'The equity sleeve spans Large, Mid and Small caps (9.00% large-cap, 42.00% mid-cap, 9.00% small-cap, 40.00% cash of arbitrage funds).');
+    assert.match(text(beside(sizes(45, 40, 15)), 'S4')!, /40\.00% cash of arbitrage funds\), spreading market-cap risk rather than concentrating in one segment\.$/);
     assert.match(text(b2, 'W1'), /the top 3 sectors \(A 20\.00%, B 20\.00%, C 10\.00% = 50\.00% of the equity sleeve/);
     assert.ok(!has(b2, 'T1'));
     for (const id of ['S4', 'W3', 'T1', 'O7']) assert.ok(!has(book([H({ cmv: 100 })]), id), id);

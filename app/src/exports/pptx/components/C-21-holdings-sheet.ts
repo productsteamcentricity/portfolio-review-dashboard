@@ -345,7 +345,7 @@ export function c21Title(name: string, pages: number, measure: Measure): string 
  * date and where the XIRR comes from, then the notes there is room for; a mark is printed only beside a note that is.
  */
 export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21Options): C21Result {
-  const vm = xmlSafeCopy({ columns: source.columns, clients: source.clients.map((c) => ({ key: c.key, title: c.title, caption: c.caption, rows: c.rows, notes: c.notes })) });
+  const vm = xmlSafeCopy({ columns: source.columns, clients: source.clients.map((c) => ({ key: c.key, title: c.title, caption: c.caption, rows: c.rows, notes: c.notes, outside: c.outside ?? [] })) });
   const { measure } = opts;
   const cols = c21Columns(vm as HoldingsVM, opts.columns);
   const header = cols.map((c) => headText(c.label));
@@ -359,7 +359,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     const essential = notes.filter((x) => x === CLIENT_NEGATIVE_TOTAL_NOTE || x === ZERO_TOTAL_NOTE);
     // CR-0056: what a marked name's figure is (annualised or absolute) and from which file stands ahead of the other notes, so its mark is
     // never left out for room; the rows by name, else by their number
-    const named = (['irr-file', 'annual', 'absolute'] as const).filter((k) => kinds.includes(k)).map((k) => ({ k, x: notesOf(notes, [k]) })).filter((y) => y.x.length > 0);
+    const named = (['irr-file', 'shared', 'annual', 'absolute'] as const).filter((k) => kinds.includes(k)).map((k) => ({ k, x: notesOf(notes, [k]) })).filter((y) => y.x.length > 0);
     const byName = named.flatMap((y) => y.x), byNumber = named.flatMap((y) => y.x.map((x) => counted(x, client.rows, y.k)));
     // between the two: the longest list as the (other) marked names, where every other marked name is in another of these notes
     const longest = [...named].sort((a, b) => (b.x[0] ?? '').length - (a.x[0] ?? '').length)[0]?.k;
@@ -387,7 +387,9 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     const caption = shortCaption(source), lean = averaged.length > 0 ? leanCaption(source) : caption;
     /** A form of the notes; `shares`: it prints the rows' shares of the averages. */
     type Form = { list: string[]; shares?: true };
-    const triesWith = (second: readonly string[], own: readonly string[]): Form[] => {
+    // CR-0087: the transactions that no row carries, in the words of the screen, else in fewer; left out only where a mark would lose its note for it
+    const outside = client.outside.map(deckText);
+    const triesWith = (second: readonly string[], own: readonly string[], out: readonly string[]): Form[] => {
       const bodies = (average: readonly string[]): Form[] => [
         { list: [...average, ...parts, ...naNote, ...pooled, ...rest], shares: true }, { list: [...average, ...partRule, ...naNote, ...pooled, ...rest] },
         { list: [...average, ...pooledRule, ...parts, ...naNote, ...rest], shares: true }, { list: [...average, ...pooledRule, ...partRule, ...naNote, ...rest] },
@@ -395,28 +397,32 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       const heads = [[source, averaged], [caption, averaged], [caption, shortAverage], [lean, shortAverage]] as const;
       const briefOwn = own.map(brief), briefRest = rest.map(brief), least = parts.length > 0 ? [bothParts(pooled.length > 0)] : both;
       return [
-        ...heads.flatMap(([head, average]) => bodies(average).map((b) => ({ ...b, list: [date, ...essential, ...own, head, ...second, ...b.list, ...reasons] }))),
-        { list: [date, ...essential, ...briefOwn, lean, ...second, ...shortAverage, ...pooledRule, ...partRule, ...naNote, ...briefRest, ...reasons] },
-        { list: [date, ...essential, ...briefOwn, lean, ...second, ...shortAverage, ...both, ...naNote, ...briefRest, ...reasons] },
-        { list: [...essential, ...briefOwn, lean, ...second, ...shortAverage, ...least, ...naNote, ...briefRest, date, ...reasons] },
+        ...heads.flatMap(([head, average]) => bodies(average).map((b) => ({ ...b, list: [date, ...essential, ...own, head, ...second, ...out, ...b.list, ...reasons] }))),
+        { list: [date, ...essential, ...briefOwn, lean, ...second, ...out, ...shortAverage, ...pooledRule, ...partRule, ...naNote, ...briefRest, ...reasons] },
+        { list: [date, ...essential, ...briefOwn, lean, ...second, ...out, ...shortAverage, ...both, ...naNote, ...briefRest, ...reasons] },
+        { list: [...essential, ...briefOwn, lean, ...second, ...out, ...shortAverage, ...least, ...naNote, ...briefRest, date, ...reasons] },
       ];
     };
-    type Foot = { kept: string[]; form: Form; own: readonly string[] };
+    type Foot = { kept: string[]; form: Form; own: readonly string[]; out: readonly string[] };
     const has = (f: Foot, xs: readonly string[]): boolean => xs.every((x) => f.kept.includes(x));
     const either = (f: Foot, xs: readonly string[]): boolean => has(f, xs) || has(f, xs.map(brief));
     const saysAverage = (f: Foot): boolean => averaged.length > 0 && (has(f, averaged) || has(f, shortAverage));
     const saysPooled = (f: Foot): boolean => pooled.length > 0 && (has(f, pooled) || has(f, pooledRule) || f.kept.includes(bothParts(true)));
     const saysPart = (f: Foot): boolean => has(f, parts) || has(f, partRule) || f.kept.includes(bothParts(true)) || f.kept.includes(bothParts(false));
-    const says = (f: Foot): boolean => [source, caption, lean].some((x) => f.kept.includes(x)) && has(f, essential) && has(f, naNote) && either(f, f.own) && either(f, rest)
+    const says = (f: Foot): boolean => [source, caption, lean].some((x) => f.kept.includes(x)) && has(f, essential) && has(f, naNote) && has(f, f.out) && either(f, f.own) && either(f, rest)
       && (averaged.length === 0 || saysAverage(f)) && (pooled.length === 0 || saysPooled(f)) && (parts.length === 0 || (f.form.shares ? has(f, parts) : saysPart(f)));
-    const feet = (second: readonly string[], after: readonly string[]): Foot[] => (byName.length === 0 ? [[]] : [byName, byRest, byNumber])
-      .flatMap((own) => triesWith(second, own).map((form) => ({ kept: clientFootnote([...form.list, ...after], measure).kept, form, own })));
-    const withUnits = units.length === 0 ? [] : feet(units, []);
-    const without = feet([], units);
+    const feet = (second: readonly string[], after: readonly string[], outs: ReadonlyArray<readonly string[]>): Foot[] => (byName.length === 0 ? [[]] : [byName, byRest, byNumber])
+      .flatMap((own) => outs.flatMap((out) => triesWith(second, own, out).map((form) => ({ kept: clientFootnote([...form.list, ...after], measure).kept, form, own, out }))));
     // V-284: the date goes last of all: a form that says everything with it stands before one that has the caption's second sentence without it
     const dated = (f: Foot): boolean => date === '' || f.kept.includes(date);
     const second = (f: Foot): boolean => has(f, units) && says(f);
-    const foot = withUnits.find((f) => dated(f) && second(f)) ?? without.find((f) => dated(f) && says(f)) ?? withUnits.find(second) ?? without.find(says) ?? without[without.length - 1]!;
+    const choose = (outs: ReadonlyArray<readonly string[]>): { foot: Foot | undefined; last: Foot } => {
+      const withUnits = units.length === 0 ? [] : feet(units, [], outs), without = feet([], units, outs);
+      return { foot: withUnits.find((f) => dated(f) && second(f)) ?? without.find((f) => dated(f) && says(f)) ?? withUnits.find(second) ?? without.find(says), last: without[without.length - 1]! };
+    };
+    const told = outside.length === 0 ? undefined : choose(outside.slice(0, 2).map((x) => [x])).foot ?? choose(outside.slice(2).map((x) => [x])).foot;
+    const plain = told ? null : choose([[]]);
+    const foot = told ?? plain!.foot ?? plain!.last;
     const averages = saysAverage(foot);
     const marks = new Set<string>([...(rest.length > 0 && either(foot, rest) ? ['no-invested'] : []), ...(saysPooled(foot) ? ['part'] : []),
       ...named.filter((y) => foot.kept.some((x) => notesOf([x], [y.k]).length > 0)).map((y) => y.k)]);

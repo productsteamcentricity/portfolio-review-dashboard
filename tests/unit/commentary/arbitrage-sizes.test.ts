@@ -54,7 +54,7 @@ describe('D527: the mix of sizes is judged on the shares alone', () => {
     assert.equal(glance(MID), 'Within the equity sleeve, market-cap allocation is distributed as: 6.62% large-cap, 36.41% mid-cap, 12.14% small-cap, 44.83% cash of arbitrage funds, a mid/small-cap tilt.');
     assert.equal(caps(design(MID)), '6.62% / 36.41% / 12.14%: Large, mid and small cap share of the equity, beside 44.83% in cash of arbitrage funds. Mid and small companies lead: more room to grow, and wider swings.');
     assert.equal(inside(MID), 'Within the equity, mid caps outweigh all other sizes together.');
-    assert.equal(swot(swotBook(MID)).S4, 'The equity sleeve spans Large, Mid and Small caps (6.62% large-cap, 36.41% mid-cap, 12.14% small-cap, 44.83% cash of arbitrage funds), spreading market-cap risk rather than concentrating in one segment.');
+    assert.equal(swot(swotBook(MID)).S4, 'The equity sleeve spans Large, Mid and Small caps (6.62% large-cap, 36.41% mid-cap, 12.14% small-cap, 44.83% cash of arbitrage funds).'); // CR-0087: the mid caps are 66% of the shares held, so no risk is spread
     /* 1 of Mike beside 9 of Theta: of the table 1.75, 9.64 and 3.21; of the shares 12, 66 and 22 as before: three sizes, and no call for more large caps */
     const few = swot(swotBook([arbRow(MIKE, 1), arbRow(DELTA, 1), arbRow(THETA, 9)]));
     assert.match(few.S4!, /\(1\.75% large-cap, 9\.64% mid-cap, 3\.21% small-cap, 85\.40% cash of arbitrage funds\)/);

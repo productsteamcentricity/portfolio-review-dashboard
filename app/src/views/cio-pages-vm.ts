@@ -48,6 +48,7 @@ import { inUnit, ipsDeviation, type IpsKey } from '../engine/ips.ts';
 import { ipsActualsOf, IPS_SHARES_ROWS } from '../engine/ips-arbitrage.ts'; // CR-0076
 import { computeTotals } from '../engine/aggregate/totals.ts';
 import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
+import { sharedFlowHoldings } from '../engine/returns/sleeve-xirr.ts'; // CR-0087; last, as the order of the imports is part of the bundle of the current page
 
 export const CIO_PAGE1_TITLE = 'Portfolio Observations';
 export const CIO_PAGE2_TITLE = 'Mutual Funds: how many funds do the same job';
@@ -208,6 +209,7 @@ export function cioFactsOf(inp: CioInput, scope: ScopeLookthrough, asOf: string)
     ...(inp.readings ? { readings: inp.readings } : { noReadingsWhy: 'the analyst\'s Screener pack is not loaded' }),
     ...(r.stocks ? { stocks: r.stocks } : {}),
     fundManagers: r.fundManagers, ...(r.fundManagersAsOf ? { fundManagersAsOf: r.fundManagersAsOf } : {}),
+    sharedReturns: sharedFlowHoldings(held.map((h) => h.id as string), inp.irrReturns?.holdingFlows),
     ...(returns ? { scopeReturns: returns } : { noScopeReturnsWhy: inp.irrReturns ? 'the transactions (IRR) file has no line for this portfolio' : 'no transactions (IRR) file is accepted: no sleeve XIRR' }),
     ipsProfile: inp.ipsProfile, ...(inp.ipsOverrides ? { ipsOverrides: inp.ipsOverrides } : {}), ...(inp.cost ? { costChoice: inp.cost } : {}),
   }, true), inp, scope);

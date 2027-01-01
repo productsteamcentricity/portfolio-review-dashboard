@@ -253,7 +253,9 @@ export function tableVM(t: EvidenceTable, order: readonly string[] = ORDER[t.id]
     }),
   }));
   return {
-    id: t.id, title: t.title, head: cols.map(headerOf), names: cols.map((c) => c.header), keys: cols.map((c) => c.key), visible: Math.min(S2_VISIBLE_COLUMNS, cols.length), rows, notes: aboutNotes(notes, cols.map((c) => c.header), rows),
+    id: t.id, title: t.title, head: cols.map(headerOf), names: cols.map((c) => c.header), keys: cols.map((c) => c.key), visible: Math.min(S2_VISIBLE_COLUMNS, cols.length), rows,
+    // CR-0087: a reason whose cells are all in a column this table leaves out has no mark here, so no note
+    notes: aboutNotes(notes.filter((n) => rows.some((r) => r.cells.some((c) => c.code === n.code))), cols.map((c) => c.header), rows),
     bases: `Read on: ${cols.filter((c) => c.base).map((c) => `${c.header}, ${c.base}`).join('; ')}.`,
     link: shown && shown.drop.length > 0 ? { href: shown.href, text: shown.text } : null,
   };

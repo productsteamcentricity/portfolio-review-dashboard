@@ -18,7 +18,7 @@ import type { CashFlow } from '../../model/returns.ts';
 import type { IrrFileImport, Transaction } from '../../model/transactions.ts';
 import type { Value } from '../../model/value.ts';
 import type { HoldingJoin } from './irr-tree.ts';
-import type { HoldingFlowIndex } from './sleeve-xirr.ts';
+import type { HoldingFlowIndex, OutsideFlows } from './sleeve-xirr.ts';
 import { STATUS } from '../../model/status.ts';
 import { keyOf, normaliseLabel } from '../ids.ts';
 import { missing } from '../value.ts';
@@ -37,6 +37,7 @@ export const HOLDING_BENCH_METHOD = "benchmark XIRR of the holding's instrument 
 /** The reason of a joined holding's BMXIRR when its instruments have no benchmark flow. */
 export const NO_BENCH_FLOWS = "there are no benchmark flows for this holding's instrument";
 
+const RUPEES_PER_CRORE = 1e7;
 const flowsOf = (ts: readonly Transaction[]): CashFlow[] => ts.map((t) => ({ day: t.day, amount: t.amountRupees }));
 const instrumentKey = (clientId: ClientId | null, name: string | null): string => keyOf([clientId, normaliseLabel(name)]);
 /** The key of an instrument's flows under one distributor (own-distributor.ts distributorKey). */
@@ -56,7 +57,8 @@ export function holdingBenchXirr(bench: readonly Transaction[], sourceId: Source
  *  those by distributor where each of its holdings takes its own (CR-0080; null: they share the instrument's). */
 type JoinedInstrument = { key: string; held: Holding[]; fund: Transaction[]; bench: Transaction[]; parts: DistributorPart[] | null };
 
-/** `baseDay`: the day the base file is valued on (rowsOnOf), for the rule that shares a fund out by distributor. */
+/** `baseDay`: the day the base file is valued on (rowsOnOf), for the rule that shares a fund out by distributor. An instrument the join gives to no
+ *  holding is in the list with none (CR-0087). */
 function joinedInstruments(holdings: readonly Holding[], irr: IrrFileImport, join: HoldingJoin, baseDay: number | null): JoinedInstrument[] {
   const at = new Map(holdings.map((h) => [h.id, h]));
   const baseClients = new Set(holdings.map((h) => h.clientId).filter((x): x is ClientId => x !== null));
@@ -78,9 +80,8 @@ function joinedInstruments(holdings: readonly Holding[], irr: IrrFileImport, joi
   const out: JoinedInstrument[] = [];
   for (const [key, fund] of fundBy) {
     const held = join(fund[0]!.clientId, fund[0]!.instrumentName).map((id) => at.get(id)).filter((h): h is Holding => h !== undefined);
-    if (held.length === 0) continue;
     const bench = benchBy.get(key) ?? [];
-    out.push({ key, held, fund, bench, parts: partsByDistributor(held, fund, bench, { base: baseDay, irr: last }) });
+    out.push({ key, held, fund, bench, parts: held.length === 0 ? null : partsByDistributor(held, fund, bench, { base: baseDay, irr: last }) });
   }
   return out;
 }
@@ -115,19 +116,27 @@ export function holdingFlowIndexOf(holdings: readonly Holding[], irr: IrrFileImp
   const fund: Record<string, CashFlow[]> = {};
   const bench: Record<string, CashFlow[]> = {};
   const wholeOf: Record<string, string> = {};
+  const outside: Record<string, OutsideFlows> = {};
+  const leave = (kind: keyof OutsideFlows, ts: readonly Transaction[]): void => {
+    const o = (outside[ts[0]!.clientId as string] ??= { instruments: { n: 0, in: 0, out: 0 }, distributors: { n: 0, in: 0, out: 0 } })[kind];
+    o.n += 1;
+    for (const t of ts) if (t.amountRupees < 0) o.in -= t.amountRupees / RUPEES_PER_CRORE; else o.out += t.amountRupees / RUPEES_PER_CRORE;
+  };
   const put = (key: string, x: { fund: readonly Transaction[]; bench: readonly Transaction[] }): void => {
     fund[key] = flowsOf(x.fund);
     if (x.bench.length > 0) bench[key] = flowsOf(x.bench);
   };
   for (const x of joinedInstruments(holdings, irr, join, baseDay)) {
+    if (x.held.length === 0) { leave('instruments', x.fund); continue; }
     put(x.key, x);
+    for (const p of x.parts ?? []) if (p.holdingId === null) leave('distributors', p.fund);
     for (const p of x.parts ?? []) { put(partKey(x.key, p.key), p); wholeOf[partKey(x.key, p.key)] = x.key; }
     for (const h of x.held) {
       const own = x.parts?.find((p) => p.holdingId === h.id);
       (byHolding[h.id as string] ??= []).push(own ? partKey(x.key, own.key) : x.key);
     }
   }
-  return { byHolding, fund, bench, ...(Object.keys(wholeOf).length > 0 ? { wholeOf } : {}) };
+  return { byHolding, fund, bench, ...(Object.keys(wholeOf).length > 0 ? { wholeOf } : {}), ...(Object.keys(outside).length > 0 ? { outside } : {}) };
 }
 
 /** The base file's figures of a holding, as loaded (whatever applyHoldingReturns wrote). */

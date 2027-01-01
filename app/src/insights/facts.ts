@@ -142,6 +142,8 @@ export type ReturnFacts = {
   holdingDays: Value<number>;
   /** The benchmark's name: the IRR file's instrument node, else the fund's own benchmark in the returns data. */
   benchmarkName: Value<string>;
+  /** CR-0087: the figures are of transactions it has in common with another holding of the scope: nothing is known of its own purchases. */
+  shared?: true;
 };
 
 export type HoldingDetail = {

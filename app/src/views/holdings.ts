@@ -9,6 +9,8 @@
 //     rows they are about: a holding with no invested value (KI-007); a row of several holdings shown on part of its value (CR-0028: its
 //     holdings with transactions hold 90% or more, under 100%), the Grand Total included, with each row's share; the rows from the IRR
 //     file in a table that mixes the two sources; the figures computed from the base file's rows (CR-0056); the averages;
+//   - CR-0087: the rows of one fund whose transactions cannot be told apart show the fund's figures: marked, the note names the fund; and the
+//     transactions that no row carries are said once under the table, in the current page's words (outsideNotes);
 //   - CR-0086: under each client's table the same rule by category of the base file (`byCategory`), with notes of its own;
 //   - CR-0028 (KI-535): the asset and product rows are the sleeve rule's (engine/returns/sleeve-xirr.ts,
 //     through engine/aggregate/holdings-sheet.ts); a row with no figure reads NA, its reason listed under the table;
@@ -26,14 +28,14 @@ import type { CellDisplay } from './format.ts';
 import type { Value } from '../model/value.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import { STATUS } from '../model/status.ts';
-import { missing } from '../engine/value.ts';
+import { missing, present } from '../engine/value.ts';
 import { computeHoldingsSheets } from '../engine/aggregate/holdings-sheet.ts';
 import { PARTIAL_MARKER } from '../config/formats.ts';
 import { NOT_GIVEN } from '../engine/aggregate/entities.ts';
 import { formatDay } from '../engine/dates.ts';
 import { displayMoney, displayPct, plainText, plural, unitHeader } from './format.ts';
 import { ZERO_TOTAL_NOTE } from './notes.ts';
-import { sleevePct } from '../engine/returns/sleeve-xirr.ts';
+import { sharedFlowHoldings, sleevePct, type HoldingFlowIndex, type OutsideFlows } from '../engine/returns/sleeve-xirr.ts';
 import { rowsOnOf } from '../engine/returns/holding-returns.ts';
 import type { RowsKind } from '../engine/returns/rows-xirr.ts';
 import { noted, PARTIAL_NOTE, rowNames, rowsKindNote } from './note-mark.ts';
@@ -42,7 +44,7 @@ export type HoldingsColumnId = 'name' | 'purchaseDate' | 'distributor' | 'invest
 export type HoldingsColumn = { id: HoldingsColumnId; label: string; locked: boolean; numeric: boolean };
 
 /** The kinds of note a row's name can have (views/note-mark.ts): the name prints one mark for them all. */
-export type RowNoteKind = 'no-invested' | 'part' | 'irr-file' | RowsKind;
+export type RowNoteKind = 'no-invested' | 'part' | 'irr-file' | 'shared' | RowsKind;
 
 export type HoldingsRowVM = {
   level: HoldingsSheetRow['level'];
@@ -57,7 +59,9 @@ export type HoldingsRowVM = {
 };
 
 /** `sheet` is the engine's rows (Crore), for the workbook's client sheets (exports/xlsx/sheets/client-holdings.ts). */
-export type HoldingsClientVM = { key: string; title: string; caption: string; rows: HoldingsRowVM[]; notes: string[]; byCategory: CategoryTableVM; sheet: ClientHoldingsSheet };
+export type HoldingsClientVM = { key: string; title: string; caption: string; rows: HoldingsRowVM[]; notes: string[];
+  /** CR-0087, a slide's: the note on the transactions in no row (one of `notes`), then the same in fewer words. */
+  outside?: string[]; byCategory: CategoryTableVM; sheet: ClientHoldingsSheet };
 /** CR-0086: "XIRR by category": a line for each category of the base file; `kinds`: the notes on the name (the figures have their own). */
 export type CategoryRowVM = { asset: string; category: string; kinds: RowNoteKind[]; cells: Record<'cmv' | 'xirr' | 'bmXirr', CellDisplay> };
 export type CategoryTableVM = { title: string; columns: string[]; rows: CategoryRowVM[]; notes: string[] };
@@ -107,7 +111,7 @@ export function averagedSides(r: HoldingsSheetRow): 'both' | 'XIRR' | 'BMXIRR' |
 }
 /** CR-0086: the notes on a row, in the workbook's Note column: words, no mark. */
 const NOTE_WORDS: Readonly<Record<RowNoteKind, string>> = {
-  'no-invested': 'No invested value', part: 'XIRR of its holdings with transactions only', 'irr-file': "From the IRR file's transactions",
+  'no-invested': 'No invested value', part: 'XIRR of its holdings with transactions only', 'irr-file': "From the IRR file's transactions", shared: 'XIRR of transactions shared with its other rows',
   annual: "XIRR (annualised) computed from the base file's purchase rows", absolute: 'Absolute return, held under one year',
 };
 export function rowNoteWords(r: HoldingsSheetRow, markers: readonly RowNoteKind[]): string {
@@ -123,11 +127,12 @@ const rateCell = (level: HoldingsSheetRow['level'], v: Value<number>, average: t
   return level !== 'item' && v.kind === 'missing' ? { ...d, text: NA_XIRR, footnoteStatus: null } : d;
 };
 
-function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean, rowsKind: RowsKind | null): HoldingsRowVM {
+function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean, rowsKind: RowsKind | null, shared = false): HoldingsRowVM {
   const markers: RowNoteKind[] = [];
   if (r.level === 'item' && r.invested.kind !== 'value') markers.push('no-invested');
   if (r.level !== 'item' && ((!r.xirrAverage && short(r.xirrCoveragePct)) || (!r.bmXirrAverage && short(r.bmXirrCoveragePct)))) markers.push('part');
   if (mixed && fromIrr(r)) markers.push('irr-file');
+  if (shared) markers.push('shared'); // CR-0087
   if (rowsKind) markers.push(rowsKind); // CR-0056
   return {
     level: r.level,
@@ -217,7 +222,19 @@ export function rowsOnText(review: { rowsOn?: number; rowsOnImplied?: true | 'se
   return on === null ? null : `${formatDay(on)}${review.rowsOnImplied === 'several' ? ` (${file}'s rows imply more than one valuation date)` : review.rowsOnImplied ? `, the valuation date implied by ${file}` : ''}`;
 }
 
-function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false): HoldingsClientVM {
+/** CR-0087: the sentence on a client's transactions in no row, in the current page's words (its irrNote), with its amounts; for a slide (`deck`) also
+ * in fewer words, twice: what and how much, and how much. */
+function outsideNotes(o: OutsideFlows, unit: Review['displayUnit'], deck: boolean): string[] {
+  const money = (cr: number): string => `₹${displayMoney(present(cr, 'cr', { sources: ['IRR'], method: 'sum of transactions' }), unit).text} ${unit === 'lakh' ? 'L' : 'Cr'}`;
+  const sums = (x: { in: number; out: number }): string => `${money(x.in)} invested, ${money(x.out)} redeemed or closing value`;
+  const { instruments: i, distributors: d } = o;
+  const both = (inst: string, dist: string): string => [i.n > 0 ? `${plural(i.n, 'instrument', 'instruments')} ${inst} (${sums(i)})` : '', d.n > 0 ? `${dist} (${sums(d)})` : ''].filter((x) => x !== '').join('; ');
+  const of = plural(d.n, 'distributor', 'distributors');
+  const full = `Transaction-based ${deck ? 'XIRR and benchmark XIRR' : 'XIRR/BMXIRR'}: ${both(`not held or not matched to a holding ${i.n === 1 ? 'is' : 'are'} in no row`, `the transactions of ${of} of a held fund that no row carries are in no row`)}.`;
+  return deck ? [full, `In no row: ${both('not held or not matched', `${of} of a held fund`)}.`, `Transactions in no row: ${sums({ in: i.in + d.in, out: i.out + d.out })}.`] : [full];
+}
+
+function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false, flows: HoldingFlowIndex | null = null): HoldingsClientVM {
   // W-163 (D189 U5): the words a client slide prints (`deck`); the screen and the workbook keep theirs
   const bm = deck ? 'benchmark XIRR' : 'BMXIRR';
   const analyst = s.clientId ? review.labels.clients[s.clientId] : undefined;
@@ -268,8 +285,18 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   const onText = rowsOnText(review, deck);
   const listed = s.rows.filter((r) => r.part?.n === 1).length;
   if (listed > 0) notes.push(`${plural(listed, 'holding is', 'holdings are')} listed row by row as in the ${deck ? 'portfolio' : 'base'} file, each row with its own XIRR and ${bm}: ${listed === 1 ? 'its' : 'their'} rows state different ones, and one figure cannot be computed from their purchase dates and values to ${onText ?? 'the portfolio date'}.`);
-  const rows = s.rows.map((r) => rowVM(r, review.displayUnit, mixed, kindAt(r)));
+  const sharing = sharedFlowHoldings([...new Set(items.flatMap((r) => r.holdingIds as string[]))], flows);
+  const sharesAt = (r: HoldingsSheetRow): boolean => r.level === 'item' && r.holdingIds.some((id) => sharing.has(id)) && (r.xirr.kind === 'value' || r.bmXirr.kind === 'value');
+  const rows = s.rows.map((r) => rowVM(r, review.displayUnit, mixed, kindAt(r), sharesAt(r)));
   notes.push(...sourceNotes(rows.map((r, i) => ({ name: r.level === 'product' ? lines[i]!.path : r.name, total: r.level !== 'item', markers: r.markers })), onText, deck));
+  const sharedRows = rows.filter((r) => r.markers.includes('shared'));
+  if (sharedRows.length > 0) {
+    const funds = new Set(review.holdings.filter((h) => sharing.has(h.id)).map((h) => h.product)), what = funds.size === 1 && funds.has('Mutual Funds') ? 'fund' : 'instrument';
+    notes.push(noted(`XIRR and ${bm} of the whole ${what} on each of its rows, as their transactions cannot be told apart: ${[...new Set(sharedRows.map((r) => r.name))].join(', ')}.`));
+  }
+  const outside = s.clientId ? flows?.outside?.[s.clientId] : undefined;
+  const told = outside ? outsideNotes(outside, review.displayUnit, deck) : [];
+  notes.push(...told.slice(0, 1));
   if (rows.some((r) => Object.values(r.cells).some((c) => c.marker === PARTIAL_MARKER)) && noInvRows.length === 0 && !rows.some((r) => r.markers.includes('part'))) notes.push(PARTIAL_NOTE);
   /* CR-0086: the same rule by category; a client slide has no such table */
   const cats = deck ? [] : s.categories.map((c): Line => ({ r: c.row, path: plainText(`${c.assetLabel} / ${c.row.label}`) }));
@@ -280,7 +307,7 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
     notes: [...partNotes(cats, bm), ...averageNotes(cats, s.rows, 'Categories of several holdings', itemIrr > 0, deck), ...blankNotes(cats, bm, deck),
       ...sourceNotes(catRows.map((r, i) => ({ name: cats[i]!.path, total: false, markers: r.markers })), onText, deck).map((n) => n.replace(': every holding', () => ': every category'))],
   };
-  return { key: s.clientId ?? `no-client-${index}`, title, caption, rows, notes, byCategory, sheet: s };
+  return { key: s.clientId ?? `no-client-${index}`, title, caption, rows, notes, ...(deck && told.length > 0 ? { outside: told } : {}), byCategory, sheet: s };
 }
 
 /** A row and how a note names it: a product with its asset class. */
@@ -403,7 +430,7 @@ export function buildHoldingsVM(review: Review, opts: { returns?: ReviewReturns 
   const sheets = computeHoldingsSheets(review.holdings, { flows: opts.returns?.holdingFlows ?? null, deck });
   return {
     columns: holdingsColumns(review.displayUnit),
-    clients: sheets.map((s, i) => clientVM(s, review, i, deck)),
+    clients: sheets.map((s, i) => clientVM(s, review, i, deck, opts.returns?.holdingFlows ?? null)),
     empty: sheets.length === 0 ? 'No included holding: the holdings appear once a base file with market values is accepted.' : null,
   };
 }

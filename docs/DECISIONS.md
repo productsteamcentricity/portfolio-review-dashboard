@@ -1225,3 +1225,11 @@ fix batch 5.
   averages of yield and duration and every other hybrid fund stay.
 - The slide on a 10% decline in equity prices is not part of it: it waits for his word.
 - Built by W-325, `tools/patches/2027-01-01-w325-arbitrage-page.js`.
+
+## D555 — Words that claim only what is known, new dashboard (1 Jan 2027, the Moderator; CR-0087)
+
+- The new dashboard differs from the current page's words in three places, for the owner to overturn: the SWOT says that market-cap risk is spread only where no size is above half of the
+  shares held; rows of a fund whose transactions cannot be told apart carry `*` and a note that names the fund; a fund whose rows share one figure is "behind its benchmark by ... a year
+  since purchase (XIRR)", not "on every purchase".
+- The transactions that no holdings row carries are said under the table in the current page's words. No figure changes.
+- Built by W-328.

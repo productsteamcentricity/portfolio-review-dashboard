@@ -38,7 +38,20 @@ export type HoldingFlowIndex = {
   /** CR-0080: where the holdings of a fund each have the flows of their own distributor (own-distributor.ts), a key of `byHolding` is the instrument's
    *  part under one distributor: the instrument of each part, a sold-out distributor's too. Its whole flows are under its own key. */
   wholeOf?: Readonly<Record<string, string>>;
+  /** CR-0087: by client, the transactions no holding has, so no row and no total of the holdings table; absent when there are none. */
+  outside?: Readonly<Record<string, OutsideFlows>>;
 };
+/** Transactions in no holding, in Crore: of instruments no holding is joined to, and of the distributors of a fund still held that no holding of it
+ *  is with. `out`: redemptions and closing values. */
+export type OutsideFlows = Record<'instruments' | 'distributors', { n: number; in: number; out: number }>;
+
+/** CR-0087: of these holdings, the ones that have transactions in common with another: they cannot be told apart, so each shows the XIRR of all of
+ *  them (own-distributor.ts). */
+export function sharedFlowHoldings(ids: readonly string[], flows: HoldingFlowIndex | null | undefined): Set<string> {
+  const at = new Map<string, string[]>();
+  for (const id of ids) for (const k of new Set(flows?.byHolding[id] ?? [])) at.set(k, [...(at.get(k) ?? []), id]);
+  return new Set([...at.values()].filter((l) => l.length > 1).flat());
+}
 
 export type SleeveXirr = {
   fund: Value<number>;

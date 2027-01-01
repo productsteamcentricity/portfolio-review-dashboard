@@ -4,6 +4,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-328, CR-0087, new dashboard; in review: words, marks and notes, no figure moves)
+- **Transactions that no holdings row carries are said once under the client's table,** on the screen, the Holdings slide and the client's sheet, in the current page's words with its
+  amounts: a fund wholly sold, or a distributor sold out of a fund still held. No slide is added for it.
+- **Rows of one fund whose transactions cannot be told apart are marked `*`,** with one note that names the fund; the sentences on such a fund no longer say "on every purchase".
+- **SWOT:** "spreading market-cap risk rather than concentrating in one segment" only where no size is above half of the shares held.
+- **CIO tables on the screen:** a note is printed only where a cell carries its mark, and beside the columns that have it.
+- `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0087](docs/change-requests/CR-0087-true-notes.md), D555.
+
 ### Fixed (W-326, CR-0080, new dashboard; in review: figures on screen, deck and workbook change where a client holds one fund through two distributors and a cash flow report is loaded)
 - **A fund held through two distributors: each row shows the XIRR and BMXIRR of its own distributor's transactions,** by the rule of the current page. Before, both rows showed
   the fund's. Rows whose transactions cannot be told apart (no distributor in the report, a change of distributor, units that do not add up) keep the fund's figure.
