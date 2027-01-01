@@ -10,7 +10,7 @@
    and everything reads it:
      - equity analytics: market caps and top sectors with one line "Cash & Equivalents" inside the 100%;
        debt analytics: the debt part alone; a fund that cannot be split counts as before and is named;
-     - equityAnalytics.shares (ENGINE.sharesOf): the same block without that cash. What judges a size, a
+     - equityAnalytics.shares (ENGINE.arbitrage.sharesOf): the same block without that cash. What judges a size, a
        sector or a company reads it: observations, SWOT, insights, five IPS rows, the CIO pages;
      - overlap: arbitrage funds are left out; the AI Analyst says so;
      - Current vs Sample: wholly in the Debt row; the impact of a plan: both sides by the same rule.
@@ -232,17 +232,17 @@ const engineEdits = [
     from: R`    idxs = (idxs || []).filter(function(i){ return i >= 0; });` + '\n',
     to: R`    if (isArbitrageHolding(h)) return aiaSig("overlap", "Overlap", "na", { leftOut: true }, ARB.signal);   /* CR-0076: by rule, no want of data */` + '\n' + R`    idxs = (idxs || []).filter(function(i){ return i >= 0; });` + '\n' },
   { label: 'engine: a signal left out by rule is no missing data', from: R`        var why = it.signals.filter(function(s){ return s.verdict === "na"; })`, to: R`        var why = it.signals.filter(function(s){ return s.verdict === "na" && !(s.evidence && s.evidence.leftOut); })` },
-  { label: 'engine: the functions, for the exporters and the screens', from: R`    fmt:{pct2:pct2,cr2:cr2,ws:ws}` + '\n  };\n', to: R`    arbitrage:{words:ARB,isFund:isArbitrageHolding,split:arbitrageSplit}, sharesOf:sharesOf, arbitrageWords:arbitrageWords,   /* CR-0076 */` + '\n' + R`    fmt:{pct2:pct2,cr2:cr2,ws:ws}` + '\n  };\n' },
+  { label: 'engine: the functions, for the exporters and the screens', from: R`    fmt:{pct2:pct2,cr2:cr2,ws:ws}` + '\n  };\n', to: R`    arbitrage:{words:ARB,isFund:isArbitrageHolding,split:arbitrageSplit,sharesOf:sharesOf,said:arbitrageWords},   /* CR-0076 */` + '\n' + R`    fmt:{pct2:pct2,cr2:cr2,ws:ws}` + '\n  };\n' },
 ];
 
 /* ---- slides and workbook ---- */
 const exporterEdits = [
   { label: 'slides: the market-cap mix of the insight',
     from: R`var mc=model.equityAnalytics.hasData?(" Market-cap mix: "+model.equityAnalytics.mcap.map(function(m){return m.k.replace(" Cap","")+" "+m.pct.toFixed(2)+"%";})`,
-    to: R`var mc=ENGINE.sharesOf(model.equityAnalytics).hasData?(" Market-cap mix: "+model.equityAnalytics.mcap.map(function(m){return (m.beside?"Cash of arbitrage funds":m.k.replace(" Cap",""))+" "+m.pct.toFixed(2)+"%";})` },
+    to: R`var mc=ENGINE.arbitrage.sharesOf(model.equityAnalytics).hasData?(" Market-cap mix: "+model.equityAnalytics.mcap.map(function(m){return (m.beside?"Cash of arbitrage funds":m.k.replace(" Cap",""))+" "+m.pct.toFixed(2)+"%";})` },
   { label: 'slides: the insight on the largest sector and the ten stocks',
     from: R`      if(model.equityAnalytics.hasData){ var s0=model.equityAnalytics.sectors[0]; var top10=model.equityAnalytics.stocks.slice(0,10).reduce(function(t,x){return t+x.pct;},0); o.equity=(s0?s0.k+" is the largest sector at "+s0.pct.toFixed(2)+"% of equity; ":"")+"the top-10 stocks account for "+top10.toFixed(2)+"% of the equity sleeve."; }`,
-    to: R`      var _eqS=ENGINE.sharesOf(model.equityAnalytics), _held=_eqS!==model.equityAnalytics;   /* CR-0076: on the shares held */
+    to: R`      var _eqS=ENGINE.arbitrage.sharesOf(model.equityAnalytics), _held=_eqS!==model.equityAnalytics;   /* CR-0076: on the shares held */
       if(_eqS.hasData){ var s0=_eqS.sectors[0]; var top10=_eqS.stocks.slice(0,10).reduce(function(t,x){return t+x.pct;},0); o.equity=(s0?s0.k+" is the largest sector at "+s0.pct.toFixed(2)+"% of "+(_held?"the shares held":"equity")+"; ":"")+"the top-10 stocks account for "+top10.toFixed(2)+"% of the "+(_held?"shares held":"equity sleeve")+"."; }` },
   { label: 'slides: the colour of the cash',
     from: R`    function analyticsEquitySlide(ea, title, note, insightTxt){` + '\n',
@@ -258,11 +258,11 @@ const exporterEdits = [
   { label: 'slides: the bars of the sectors', from: R`{x:0.2,y:4.53,w:6.3,h:1.94,barDir:"bar",chartColors:[C.gold],`, to: R`{x:0.2,y:4.53,w:6.3,h:1.94,barDir:"bar",chartColors:eqBars(sec),` },
   { label: 'slides: the rule under the equity split',
     from: R`      if(insightTxt) insight(s, insightTxt, 0.2, 6.55, 12.95, 0.3);` + '\n' + R`      foot(s, note);`,
-    to: R`      if(insightTxt) insight(s, insightTxt, 0.2, 6.55, 12.95, 0.3);` + '\n' + R`      var _arbW=ENGINE.arbitrageWords(ea); foot(s, (_arbW?_arbW+" ":"")+note);` },
+    to: R`      if(insightTxt) insight(s, insightTxt, 0.2, 6.55, 12.95, 0.3);` + '\n' + R`      var _arbW=ENGINE.arbitrage.said(ea); foot(s, (_arbW?_arbW+" ":"")+note);` },
   { label: 'slides: the averages under the debt split', from: R`      foot(sd, note);` + '\n      return sd;', to: R`      foot(sd, note+(da.arbitrage?[da.arbitrage.slide,da.arbitrage.asHeld].filter(Boolean).map(function(t){ return " "+t; }).join(""):""));` + '\n      return sd;' },
-  { label: 'slides: no equity slide without a share', from: R`    if (SHOW('analytics') && model.equityAnalytics.hasData){`, to: R`    if (SHOW('analytics') && ENGINE.sharesOf(model.equityAnalytics).hasData){   /* CR-0076: that cash alone is no equity to show */` },
+  { label: 'slides: no equity slide without a share', from: R`    if (SHOW('analytics') && model.equityAnalytics.hasData){`, to: R`    if (SHOW('analytics') && ENGINE.arbitrage.sharesOf(model.equityAnalytics).hasData){   /* CR-0076: that cash alone is no equity to show */` },
   { label: 'slides: the overlap', from: R`      foot(so, (INS.overlap?INS.overlap+"  ":"")+"Overlap = `, to: R`      foot(so, (INS.overlap?INS.overlap+"  ":"")+(model.overlap.arbitrageNote?model.overlap.arbitrageNote+" ":"")+"Overlap = ` },
-  { label: 'slides: the equity after the plan', from: R`      if(P.equity && P.equity.hasData){`, to: R`      if(P.equity && ENGINE.sharesOf(P.equity).hasData){` },
+  { label: 'slides: the equity after the plan', from: R`      if(P.equity && P.equity.hasData){`, to: R`      if(P.equity && ENGINE.arbitrage.sharesOf(P.equity).hasData){` },
   { label: 'slides: the overlap after the plan', from: R`on the same basis as the pre-rebalancing matrix. Analytics as on '+model.meta.dataDates.analytics+'.',`, to: R`on the same basis as the pre-rebalancing matrix. '+(_pov.arbitrageNote?_pov.arbitrageNote+' ':'')+'Analytics as on '+model.meta.dataDates.analytics+'.',` },
   { label: 'slides: the cash closes the table of the impact',
     from: R`        rows.slice(0,14).forEach(function(o,i){`,
@@ -278,7 +278,7 @@ const exporterEdits = [
     to: R`align:'left',valign:'top'});` + '\n' + R`      if(_snap&&_snap.arbitrageNote) s.addText(String(_snap.arbitrageNote),{x:9.3,y:(_un&&_un.note)?4.1:1.22,w:3.85,h:0.5,fontFace:F,fontSize:8,italic:true,color:'6B6B6B',align:'left',valign:'top'});   /* CR-0076 */` + '\n' + R`      s.addText('Illustrative projections based on assumed returns.` },
   { label: 'workbook: the rule under the sectors',
     from: R`      ea.sectors.forEach(function(s){ e.push([s.k,s.pct]); });` + '\n',
-    to: R`      ea.sectors.forEach(function(s){ e.push([s.k,s.pct]); });` + '\n' + R`      if(ENGINE.arbitrageWords(ea)) e.push([],[ENGINE.arbitrageWords(ea)]);   /* CR-0076 */` + '\n' },
+    to: R`      ea.sectors.forEach(function(s){ e.push([s.k,s.pct]); });` + '\n' + R`      if(ENGINE.arbitrage.said(ea)) e.push([],[ENGINE.arbitrage.said(ea)]);   /* CR-0076 */` + '\n' },
   { label: 'workbook: the averages of the debt',
     from: R`      d.push([],["Credit Rating","%"]);` + '\n',
     to: R`      if(da.arbitrage) [da.arbitrage.average,da.arbitrage.asHeld].filter(Boolean).forEach(function(t){ d.push([t]); });   /* CR-0076 */` + '\n' + R`      d.push([],["Credit Rating","%"]);` + '\n' },
@@ -289,9 +289,9 @@ const exporterEdits = [
 
 /* ---- screens ---- */
 const uiEdits = [
-  { label: 'screen: a deck without a share has no equity slide', from: R`return !!(mdl.equityAnalytics && (mdl.equityAnalytics.hasData||mdl.debtAnalytics.hasData));`, to: R`return !!(mdl.equityAnalytics && (E.sharesOf(mdl.equityAnalytics).hasData||mdl.debtAnalytics.hasData));` },
+  { label: 'screen: a deck without a share has no equity slide', from: R`return !!(mdl.equityAnalytics && (mdl.equityAnalytics.hasData||mdl.debtAnalytics.hasData));`, to: R`return !!(mdl.equityAnalytics && (E.arbitrage.sharesOf(mdl.equityAnalytics).hasData||mdl.debtAnalytics.hasData));` },
   { label: 'screen: the rule under the equity split',
-    from: R`        fundBox(ea.funds,ea.excluded,'Equity',AM.unit&&AM.unit.cap)+`, to: R`        arbNoteHTML(E.arbitrageWords(ea))+` + '\n' + R`        fundBox(ea.funds,ea.excluded,'Equity',AM.unit&&AM.unit.cap)+` },
+    from: R`        fundBox(ea.funds,ea.excluded,'Equity',AM.unit&&AM.unit.cap)+`, to: R`        arbNoteHTML(E.arbitrage.said(ea))+` + '\n' + R`        fundBox(ea.funds,ea.excluded,'Equity',AM.unit&&AM.unit.cap)+` },
   { label: 'screen: the averages of the debt',
     from: R`        fundBox(da.funds,da.excluded,'Debt',AM.unit&&AM.unit.cap)+`, to: R`        arbNoteHTML(da.arbitrage&&[da.arbitrage.average,da.arbitrage.asHeld].filter(Boolean).join(' '))+` + '\n' + R`        fundBox(da.funds,da.excluded,'Debt',AM.unit&&AM.unit.cap)+` },
   { label: 'screen: the sentence and the colour of the cash',
@@ -311,7 +311,7 @@ const uiEdits = [
   { label: 'screen: the overlap leaves arbitrage funds out', from: R`Analytics as on '+model.meta.dataDates.analytics+'.'+(subNote||'')+' Filtering by Client`, to: R`Analytics as on '+model.meta.dataDates.analytics+'.'+(subNote||'')+(ov.arbitrageNote?' '+ov.arbitrageNote:'')+' Filtering by Client` },
   /* the plan */
   { label: 'screen: the rule under the equity after the plan',
-    from: R`Equity sleeve weighted by rebalanced CMV; block sums to 100.00%.</div>'+` + '\n', to: R`Equity sleeve weighted by rebalanced CMV; block sums to 100.00%.</div>'+arbNoteHTML(E.arbitrageWords(ea))+` + '\n' },
+    from: R`Equity sleeve weighted by rebalanced CMV; block sums to 100.00%.</div>'+` + '\n', to: R`Equity sleeve weighted by rebalanced CMV; block sums to 100.00%.</div>'+arbNoteHTML(E.arbitrage.said(ea))+` + '\n' },
   { label: 'screen: the averages after the plan',
     from: R`block sums to 100.00%. '+rbEsc2(da.basis)+'</div>'+` + '\n', to: R`block sums to 100.00%. '+rbEsc2(da.basis)+'</div>'+arbNoteHTML(da.arbitrage&&[da.arbitrage.average,da.arbitrage.asHeld].filter(Boolean).join(' '))+` + '\n' },
   { label: 'screen: the columns after the plan',
@@ -332,7 +332,7 @@ const uiEdits = [
   { label: 'screen: the two questions of the impact',
     from: R`  function rbPostAnalyticsHTML(){` + '\n',
     to: R`  /* CR-0076: with no shares but those of arbitrage funds before and after the plan there is no equity to compare */
-  function rbEquityPair(a,b){ return !!(a&&a.hasData&&b&&b.hasData&&(E.sharesOf(a).hasData||E.sharesOf(b).hasData)); }
+  function rbEquityPair(a,b){ return !!(a&&a.hasData&&b&&b.hasData&&(E.arbitrage.sharesOf(a).hasData||E.arbitrage.sharesOf(b).hasData)); }
   function rbCashNote(a,b){ return [a,b].some(function(x){ return !!(x&&x.shares); })?E.arbitrage.words.impact:''; }
   function rbPostAnalyticsHTML(){
 ` },
@@ -346,7 +346,7 @@ const uiEdits = [
   /* IPS */
   { label: 'IPS: sizes, sectors and stocks on the shares held',
     from: R`    var lgCap=null, mdCap=null, smCap=null;` + '\n' + R`    (model.equityAnalytics&&model.equityAnalytics.mcap||[]).forEach(function(m){`,
-    to: R`    /* CR-0076: the rows on a size, a sector or a stock are measured on the shares held, without the cash of arbitrage funds */` + '\n' + R`    var _shares=E.sharesOf(model.equityAnalytics)||null, _cashIn=!!(model.equityAnalytics&&model.equityAnalytics.shares);` + '\n' +
+    to: R`    /* CR-0076: the rows on a size, a sector or a stock are measured on the shares held, without the cash of arbitrage funds */` + '\n' + R`    var _shares=E.arbitrage.sharesOf(model.equityAnalytics)||null, _cashIn=!!(model.equityAnalytics&&model.equityAnalytics.shares);` + '\n' +
       R`    var lgCap=null, mdCap=null, smCap=null;` + '\n' + R`    (_shares&&_shares.mcap||[]).forEach(function(m){` },
   { label: 'IPS: the cash row on the funds as held',
     from: R`    (model.equityAnalytics&&model.equityAnalytics.mcap||[]).forEach(function(m){ if(/others?/i.test(m.k||'')) eqOthersPct=m.pct/100; });`,

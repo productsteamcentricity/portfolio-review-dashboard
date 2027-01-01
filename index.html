@@ -5663,7 +5663,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     computeTaxation:computeTaxation, taxClassOf:taxClassOf, taxClassify:taxClassify, xirr:xirr,
     taxApplyAssumptions:taxApplyAssumptions, taxAssumeFor:taxAssumeFor, taxDefaults:TAX_HARVEST_DEFAULTS,
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,
-    arbitrage:{words:ARB,isFund:isArbitrageHolding,split:arbitrageSplit}, sharesOf:sharesOf, arbitrageWords:arbitrageWords,   /* CR-0076 */
+    arbitrage:{words:ARB,isFund:isArbitrageHolding,split:arbitrageSplit,sharesOf:sharesOf,said:arbitrageWords},   /* CR-0076 */
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
   /* CR-0020 (W-206): the shared insight engine (insights-7009ea07.js, SHA-256 7009ea07296f52d8959ad953ff6d5bd4ccd0870ecebd23d4e11fd249b64154b4), built by
@@ -22797,7 +22797,7 @@ var __CIO_INSIGHTS = (() => {
       var o={};
       var eq=model.assetPie.filter(function(a){return /equity/i.test(a.name);}).reduce(function(t,a){return t+a.value;},0);
       var prof=eq>=85?"aggressive":(eq>=60?"growth-oriented":(eq>=40?"balanced":"conservative"));
-      var mc=ENGINE.sharesOf(model.equityAnalytics).hasData?(" Market-cap mix: "+model.equityAnalytics.mcap.map(function(m){return (m.beside?"Cash of arbitrage funds":m.k.replace(" Cap",""))+" "+m.pct.toFixed(2)+"%";}).join(" · ")+"."):"";
+      var mc=ENGINE.arbitrage.sharesOf(model.equityAnalytics).hasData?(" Market-cap mix: "+model.equityAnalytics.mcap.map(function(m){return (m.beside?"Cash of arbitrage funds":m.k.replace(" Cap",""))+" "+m.pct.toFixed(2)+"%";}).join(" · ")+"."):"";
       o.asset="The portfolio reflects "+(eq>=85?"an ":"a ")+prof+" risk profile, with "+model.assetPie.map(function(a){return a.value.toFixed(2)+"% "+a.name.toLowerCase();}).join(", ")+"."+mc;
       /* OD-34 (financial review of fix batch 2a): with mutual funds that carry no AMC, the insight gives
          their share and says "well diversified" only when model.amc.notGiven.capSafe (the largest house
@@ -22811,7 +22811,7 @@ var __CIO_INSIGHTS = (() => {
         if(ng.capSafe) return "AMC exposure is well diversified. The largest fund house is "+mx.amc+" at "+mx.pct.toFixed(2)+"%, within the "+ENGINE.aiaAmcCap+"% per-AMC cap even if it held all "+p2(ng.pct)+"% of the mutual-fund book that has no AMC in the base file ("+ngN+").";
         return "The largest named fund house is "+mx.amc+" at "+mx.pct.toFixed(2)+"%, within the "+ENGINE.aiaAmcCap+"% per-AMC cap, and the named houses cover "+p2(ng.named)+"% of the mutual-fund book. AMC not given: "+p2(ng.pct)+"% ("+ngN+") has no AMC in the base file, so diversification across fund houses cannot be confirmed.";
       })();
-      var _eqS=ENGINE.sharesOf(model.equityAnalytics), _held=_eqS!==model.equityAnalytics;   /* CR-0076: on the shares held */
+      var _eqS=ENGINE.arbitrage.sharesOf(model.equityAnalytics), _held=_eqS!==model.equityAnalytics;   /* CR-0076: on the shares held */
       if(_eqS.hasData){ var s0=_eqS.sectors[0]; var top10=_eqS.stocks.slice(0,10).reduce(function(t,x){return t+x.pct;},0); o.equity=(s0?s0.k+" is the largest sector at "+s0.pct.toFixed(2)+"% of "+(_held?"the shares held":"equity")+"; ":"")+"the top-10 stocks account for "+top10.toFixed(2)+"% of the "+(_held?"shares held":"equity sleeve")+"."; }
       var ov=model.overlap; if(ov&&ov.eligible){ var mx=0,pa=null; for(var i=0;i<ov.matrix.length;i++)for(var j=i+1;j<ov.matrix.length;j++){ if((!ov.open||(ov.open[i]&&ov.open[j]))&&ov.matrix[i][j]>mx){mx=ov.matrix[i][j];pa=[ov.funds[i],ov.funds[j]];} } o.overlap=pa?("Highest overlap: "+pa[0]+" & "+pa[1]+" at "+mx.toFixed(2)+"% — consolidating highly-overlapping schemes reduces duplication."):"No fund pair shows material overlap."; }
       var judged=model.holdings.filter(function(h){ return !ENGINE.isIndexHolding(h,window.REFDATA||{}); });   /* D312 */
@@ -23304,7 +23304,7 @@ var __CIO_INSIGHTS = (() => {
       });
       s.addTable(th,{x:6.75,y:1.05,w:6.4,colW:[5.3,1.1],rowH:0.255,fontFace:F,fontSize:8.5,valign:"middle",border:{type:"solid",color:"D9D9D9",pt:0.5}});
       if(insightTxt) insight(s, insightTxt, 0.2, 6.55, 12.95, 0.3);
-      var _arbW=ENGINE.arbitrageWords(ea); foot(s, (_arbW?_arbW+" ":"")+note);
+      var _arbW=ENGINE.arbitrage.said(ea); foot(s, (_arbW?_arbW+" ":"")+note);
       return s;
     }
 
@@ -23324,7 +23324,7 @@ var __CIO_INSIGHTS = (() => {
       return sd;
     }
 
-    if (SHOW('analytics') && ENGINE.sharesOf(model.equityAnalytics).hasData){   /* CR-0076: that cash alone is no equity to show */
+    if (SHOW('analytics') && ENGINE.arbitrage.sharesOf(model.equityAnalytics).hasData){   /* CR-0076: that cash alone is no equity to show */
       analyticsEquitySlide(model.equityAnalytics, "Portfolio Analytics — Equity",
         "Analytics as on "+model.meta.dataDates.analytics+". Equity sleeve weighted by holding CMV; block sums to 100.00%. "+model.equityAnalytics.uniqueStockNote,
         INS.equity);
@@ -24063,7 +24063,7 @@ var __CIO_INSIGHTS = (() => {
       var P  = RB && RB.post;
       if(!P) return;
       var miss = P.missNote || '';
-      if(P.equity && ENGINE.sharesOf(P.equity).hasData){
+      if(P.equity && ENGINE.arbitrage.sharesOf(P.equity).hasData){
         analyticsEquitySlide(P.equity, 'Post-Rebalancing Analytics — Equity',
           'The portfolio as it would stand after the rebalancing plan. Equity sleeve weighted by rebalanced CMV; block sums to 100.00%. Analytics as on '+model.meta.dataDates.analytics+'.'+miss,
           null);
@@ -25066,7 +25066,7 @@ var __CIO_INSIGHTS = (() => {
       ea.mcap.forEach(function(m){ e.push([m.k,m.pct]); });
       e.push([],["Top 10 Sectors","%"]);
       ea.sectors.forEach(function(s){ e.push([s.k,s.pct]); });
-      if(ENGINE.arbitrageWords(ea)) e.push([],[ENGINE.arbitrageWords(ea)]);   /* CR-0076 */
+      if(ENGINE.arbitrage.said(ea)) e.push([],[ENGINE.arbitrage.said(ea)]);   /* CR-0076 */
       e.push([],["Top 20 Holdings","% Eq","MCap"]);
       ea.stocks.forEach(function(s){ e.push([s.k,s.pct,s.mcap]); });
       aoa("Equity Analytics",e,{cols:[{wch:34},{wch:12},{wch:12}],fmt:{1:'0.00"%"'}});
@@ -26350,7 +26350,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
 
   function tabLabel(key){ for(var i=0;i<TABS.length;i++) if(TABS[i][0]===key) return TABS[i][1]; return key; }
   function tabHasContent(key, mdl){
-    if(key==='analytics') return !!(mdl.equityAnalytics && (E.sharesOf(mdl.equityAnalytics).hasData||mdl.debtAnalytics.hasData));
+    if(key==='analytics') return !!(mdl.equityAnalytics && (E.arbitrage.sharesOf(mdl.equityAnalytics).hasData||mdl.debtAnalytics.hasData));
     if(key==='overlap') return !!(mdl.overlap && mdl.overlap.eligible);
     if(key==='cio') return !!(model && model.cioDeck && model.cioDeck.page1);   /* CR-0020 (W-206) */
     if(key==='cio2') return !!(model && model.cioDeck && model.cioDeck.page2);
@@ -26768,7 +26768,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+(ea.totalStockCount||0)+'</div><div style="font-size:11px;color:#3a2810;">Total Number of Stocks</div></div>'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+(ea.uniqueStockCount||0)+'</div><div style="font-size:11px;color:#3a2810;">Total Unique Number of Stocks</div></div></div>';
       html+='<div class="card"><h3>Portfolio Analytics — Equity</h3><div class="sub">Analytics as on '+model.meta.dataDates.analytics+'. Equity sleeve weighted by holding CMV; block sums to 100.00%. '+ea.uniqueStockNote+'</div>'+
-        arbNoteHTML(E.arbitrageWords(ea))+
+        arbNoteHTML(E.arbitrage.said(ea))+
         fundBox(ea.funds,ea.excluded,'Equity',AM.unit&&AM.unit.cap)+
         '<div class="flex"><div class="col">'+eqKpi+'<h4 style="margin:4px 0;">Market-Cap Allocation</h4><div class="chartbox"><canvas id="eqMcap"></canvas></div>'+
         '<h4 style="margin:14px 0 4px;">Top Sectors</h4><div class="chartbox tall"><canvas id="eqSec"></canvas></div></div>'+
@@ -29731,7 +29731,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var kpi='<div style="display:flex;gap:10px;margin:2px 0 14px;">'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+(ea.totalStockCount||0)+'</div><div style="font-size:11px;color:#3a2810;">Total Number of Stocks</div></div>'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+(ea.uniqueStockCount||0)+'</div><div style="font-size:11px;color:#3a2810;">Total Unique Number of Stocks</div></div></div>';
-      html+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><h3 style="margin:0;">Post-Rebalancing Analytics — Equity</h3><button type="button" class="rbdl" data-k="postan" style="font-family:Cambria;font-size:12px;padding:5px 12px;border:1px solid #BD9568;border-radius:4px;cursor:pointer;background:#fff;color:#5C3E17;">&#8681; Download slide (PPTX)</button></div><div class="sub">The portfolio as it would stand after the rebalancing plan. Analytics as on '+rbEsc2(model.meta.dataDates.analytics)+'. Equity sleeve weighted by rebalanced CMV; block sums to 100.00%.</div>'+arbNoteHTML(E.arbitrageWords(ea))+
+      html+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><h3 style="margin:0;">Post-Rebalancing Analytics — Equity</h3><button type="button" class="rbdl" data-k="postan" style="font-family:Cambria;font-size:12px;padding:5px 12px;border:1px solid #BD9568;border-radius:4px;cursor:pointer;background:#fff;color:#5C3E17;">&#8681; Download slide (PPTX)</button></div><div class="sub">The portfolio as it would stand after the rebalancing plan. Analytics as on '+rbEsc2(model.meta.dataDates.analytics)+'. Equity sleeve weighted by rebalanced CMV; block sums to 100.00%.</div>'+arbNoteHTML(E.arbitrage.said(ea))+
         '<div class="flex"><div class="col">'+kpi+'<h4 style="margin:4px 0;">Market-Cap Allocation</h4><div class="chartbox"><canvas id="rbEqMcap"></canvas></div>'+
         '<h4 style="margin:14px 0 4px;">Top Sectors</h4><div class="chartbox tall"><canvas id="rbEqSec"></canvas></div></div>'+
         '<div class="col"><h4 style="margin:4px 0;">Top Underlying Holdings</h4><table class="cz"><tr><th>Holding</th><th>% Eq</th></tr>'+stocks+'</table></div></div></div>';
@@ -29785,7 +29785,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
   }
 
   /* CR-0076: with no shares but those of arbitrage funds before and after the plan there is no equity to compare */
-  function rbEquityPair(a,b){ return !!(a&&a.hasData&&b&&b.hasData&&(E.sharesOf(a).hasData||E.sharesOf(b).hasData)); }
+  function rbEquityPair(a,b){ return !!(a&&a.hasData&&b&&b.hasData&&(E.arbitrage.sharesOf(a).hasData||E.arbitrage.sharesOf(b).hasData)); }
   function rbCashNote(a,b){ return [a,b].some(function(x){ return !!(x&&x.shares); })?E.arbitrage.words.impact:''; }
   function rbPostAnalyticsHTML(){
     var pm=rbPostAnalytics();
@@ -31506,7 +31506,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
 
     /* mcap from analytics (already % of eq exposure, convert to 0-1) */
     /* CR-0076: the rows on a size, a sector or a stock are measured on the shares held, without the cash of arbitrage funds */
-    var _shares=E.sharesOf(model.equityAnalytics)||null, _cashIn=!!(model.equityAnalytics&&model.equityAnalytics.shares);
+    var _shares=E.arbitrage.sharesOf(model.equityAnalytics)||null, _cashIn=!!(model.equityAnalytics&&model.equityAnalytics.shares);
     var lgCap=null, mdCap=null, smCap=null;
     (_shares&&_shares.mcap||[]).forEach(function(m){
       var k=m.k||'';
