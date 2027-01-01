@@ -1244,3 +1244,12 @@ fix batch 5.
 - What cannot be judged is on the screen and on the sheet, once; the deck claims nothing of it. A missing risk profile alone shows nothing.
 - The block of the workbook is on "Portfolio Rebalancing", with the plan.
 - Built by W-329; for the owner to overturn.
+
+## D482 — The units of a purchase without a price are the rest of the units on file (1 Jan 2027, the Moderator; CR-0074)
+
+- Under the owner's rule of 30 Dec 2026 ("Tax calculation and rebalancing should always be done on number of units"). New dashboard. The number was reserved on 30 Dec 2026.
+- Where exactly one purchase of a fund has no price: units on file, plus the units sold since, less the units of the other purchases. The price of the other scheme of a switch is never used.
+- Only where the history looks complete: every sale priced, no row of unknown type, units and invested value on file, the cost of the open lots within 1% of the invested value, and the price not
+  more than a quarter below the lowest or above the highest of the fund's other prices (today's value of a unit counts for the ceiling alone). Not for a company's shares.
+- Otherwise the holding stays on value, and the screen says why.
+- Built by W-331. The tests of "complete" and "within reason" are the worker's choice, for the financial review and the owner to overturn.

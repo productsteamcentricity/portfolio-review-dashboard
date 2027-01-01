@@ -153,22 +153,27 @@ describe('FIFO lots (hand-worked)', () => {
     assert.equal(r.counts.trades, 3);
   });
 
-  test('a switch-in without a price moves the holding to the rupee ledger', () => {
-    // Switch In 1 Aug 2024, 40,000, no price: no unit lot, so the unit ledger has nothing; the rupee ledger holds one
-    // lot of 40,000 rupees. Base: 400 u, invested 40,000, CMV 48,000. On the rupee ledger the base figure is the invested
-    // value (40,000 = the lot: drift 0). Anniversary 1 Aug 2025: long. Long 48,000, gain 8,000.
+  test('two switch-ins without a price move the holding to the rupee ledger; one takes the units on file (CR-0074)', () => {
+    // Two Switch Ins of 1 Aug 2024, 25,000 and 15,000, no price: no unit lot, so the unit ledger has nothing; the rupee ledger
+    // holds 40,000 rupees of lots. Base: 400 u, invested 40,000, CMV 48,000. On the rupee ledger the base figure is the invested
+    // value (40,000 = the lots: drift 0). Anniversary 1 Aug 2025: long. Long 48,000, gain 8,000.
+    // One Switch In of 40,000 alone: its units are the 400 on file, 100 rupees each; the same value and gain.
     const r = run([hold(FLEXI, 'Flexi Cap Fund', 'Equity', 400, 40000, 48000)], [
-      flow(FLEXI, [2024, 8, 1], 'Switch In', null, -40000),
+      flow(FLEXI, [2024, 8, 1], 'Switch In', null, -25000), flow(FLEXI, [2024, 8, 1], 'Switch In', null, -15000),
     ]);
+    const single = run([hold(FLEXI, 'Flexi Cap Fund', 'Equity', 400, 40000, 48000)], [flow(FLEXI, [2024, 8, 1], 'Switch In', null, -40000)]);
+    const y = one(single, FLEXI);
+    assert.deepEqual([y.ledger, y.pxGap, y.viaSwitchIn, y.unitsRest?.units, y.unitsRest?.price, y.counts.noPrice], ['units', false, false, 400, 100, 1]);
+    near(y.lt.cmv, 48000); near(y.lt.gain, 8000);
     const x = one(r, FLEXI);
     assert.equal(x.status, 'ok');
     assert.equal(x.ledger, 'rupees');
     assert.equal(x.pxGap, true);
     assert.equal(x.viaSwitchIn, true);
     near(x.lt.cmv, 48000); near(x.lt.gain, 8000);
-    assert.equal(r.counts.noPrice, 1);
+    assert.equal(r.counts.noPrice, 2);
     // contracts-4 (C4-3): the holding's own count of trades without a price.
-    assert.equal(x.counts.noPrice, 1);
+    assert.equal(x.counts.noPrice, 2);
   });
 
   test('rupee-only PMS and an AIF are not split (OD-12, D-040 d, h)', () => {

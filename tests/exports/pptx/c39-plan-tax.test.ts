@@ -19,7 +19,7 @@ import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import { deckOfBook, topUp, type BookDeck } from '../../helpers/deck-books-run.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
 import { assertContentArea } from './sheet-deck.ts';
-import { AMBER, CEDAR, FUND, KIND, KINDS_BOOK, KINDS_RELEASED, KINDS_SALES, KINDS_VALUE_BOOK, KINDS_VALUE_SALES, ONE, PLAN_TAX_BOOK, SALES, TWO, VALUE, VALUE_BOOK, VALUE_SALES, sell, topUpRupees } from '../../helpers/plan-tax-book.ts';
+import { AMBER, CEDAR, FUND, KIND, KINDS_BOOK, KINDS_RELEASED, KINDS_SALES, KINDS_VALUE_BOOK, KINDS_VALUE_SALES, ONE, PLAN_TAX_BOOK, REST_BOOK, REST_FUND, SALES, TWO, VALUE, VALUE_BOOK, VALUE_SALES, sell, topUpRupees } from '../../helpers/plan-tax-book.ts';
 import type { TabBook } from '../../helpers/tax-tab-book.ts';
 import { TAX_GRANDFATHER_NOTE } from '../../../app/src/views/tax-vm.ts';
 import { WS } from '../../../app/src/views/worksheet-vm.ts';
@@ -335,5 +335,18 @@ describe('one investor alone', () => {
     const t = slidesOf(d, 'C-39')[0]!.tables[0]!;
     assert.deepEqual(t.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [[TWO, '33.50', '12.00', '0.50', '2.00', '1.25', '-', '1.19', '0.05', '1.24']]);
     assert.ok(footOf(d, 'C-27').includes('Estimated tax on the sales, on units, oldest first: ₹1.24 L with surcharge and cess. Exit load: not assessed.'));
+  });
+});
+
+describe('CR-0074: one purchase without a price, its units the rest of the units on file', () => {
+  test('the slides of the tax say it in one sentence each; nothing is worked on value; no tax of the value ledger', async () => {
+    const d = await deckOfBook({ id: 'small', title: 'the rest-of-units book', holdings: 1, members: 1, distributors: 1, book: REST_BOOK.book }, { channel: 'release', profile: 1, rebalance: (s) => { fileOf(REST_BOOK)(s); sell([[REST_FUND, 10000]])(s); } });
+    const vm = planTaxOf(d) as On, t = vm.engine.clients[0]!.total;
+    // by hand in tests/helpers/plan-tax-book.ts: 79,375 and 4% cess
+    assert.ok(t.kind === 'value' && Math.abs(t.v - 82550) < 0.01);
+    const rest = sentencesOf(d).filter((x) => /rest of the units on file/.test(x.text));
+    assert.deepEqual(rest.map((x) => x.id).sort(), ['C-32', 'C-39'], JSON.stringify(rest));
+    assert.ok(rest.find((x) => x.id === 'C-39')!.text.startsWith('One purchase of 1 holding sold has no price on file, so its units are worked out as the rest of the units on file'));
+    assert.ok(!sentencesOf(d).some((x) => /worked on value|matched on invested value/.test(x.text)));
   });
 });
