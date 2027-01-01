@@ -18,6 +18,7 @@ import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../..
 import { AS_ALL, DIRECT_HOLDING_KIND, DIRECT_ONLY_KIND, directPlanNotes } from '../../../views/performance.ts';
 import { markedNotes, notesOf, withMark } from '../../../views/note-mark.ts';
 import { plural } from '../../../views/format.ts';
+import { RB } from '../../../views/rebalancing-after.ts';
 import type { Tenor } from '../../../engine/returns/performance.ts';
 import type { HoldingId } from '../../../model/ids.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
@@ -90,6 +91,8 @@ const markOf = (r: PerformanceRowVM, marks: ReadonlySet<string>): string => (r.k
 /** W-177: `title`, C-23's own (the proposed funds' tables drawn as C-22 draws section 5's); absent: C-22's with the tables' names. */
 export type C22Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null; title?: string;
+  /** CR-0079: those of `proposed` that have returns on file. */
+  onFile?: readonly string[];
   /** CR-0039: C-23's proposed funds with no table (c23Absent); absent: C-22's holdings with none, counted. */
   proposed?: readonly string[];
   /** CR-0062, after its review: the most the smallest type of a slide's tables gives way, in points, for the one width of their first
@@ -286,9 +289,9 @@ function fill(lines: readonly Line[], measure: Measure): string[] {
  * A group's footnote, its sentences and how a slide of the group prints them (a mark's note and "NA" only where the slide has them):
  * the plan and date of each table, the units, the holdings in no table, the basis of the returns, the marks, then what there is room
  * for. `absent` gives the forms of the holdings in no table, the longest first: the longest one that takes no sentence on the figures away
- * is printed, else the last.
+ * is printed, else the last. `today` (CR-0079): another set of forms; no sentence its footnote would print is taken away either.
  */
-function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Measure, isExit: (r: PerformanceRowVM) => boolean): { of: (placed: readonly Placed[]) => string; marks: Set<string> } {
+function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Measure, isExit: (r: PerformanceRowVM) => boolean, today?: ReadonlyArray<readonly string[]>): { of: (placed: readonly Placed[]) => string; marks: Set<string>; kept: string[] } {
   const mine = [...new Set(g.tables.flatMap((b) => b.rows.flatMap((r) => (r.kind === 'fund' && r.marker ? [r.marker] : []))))];
   const marked = markedNotes(g.notes);
   // Tables of one slide whose benchmarks have different dates: each date says whose it is.
@@ -312,12 +315,14 @@ function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Mea
   const least = fill(linesOf(last), measure);
   // each sentence on the figures, in one form or the other, that the shortest list leaves room for
   const says = (xs: readonly string[], l: Line): boolean => [l.text, l.middle ?? l.text, l.short ?? l.text].some((x) => xs.includes(deckText(x)));
-  const figures = linesOf([]).filter((l) => l.rank < 2 && says(least, l));
+  const was = today ? footOf(g, today, measure, isExit).kept : [];
+  const figures = linesOf([]).filter((l) => (l.rank < 2 && says(least, l)) || says(was, l));
   const kept = absent.slice(0, -1).map((list) => ({ list, kept: fill(linesOf(list), measure) }))
     .find((x) => figures.every((l) => says(x.kept, l)) && x.list.every((s) => x.kept.includes(deckText(s))))?.kept ?? least;
   const marks = new Set(mine.filter((m) => notesOf(kept, [m]).length > 0));
   return {
     marks,
+    kept,
     of: (placed) => {
       const here = placed.flatMap(({ rows }) => rows.map((r) => markOf(r, marks))).filter((m) => m !== '');
       const others = notesOf(kept, [...marks]).filter((x) => notesOf([x], here).length === 0);
@@ -327,7 +332,7 @@ function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Mea
 }
 
 export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C22Options): C22Result {
-  const vm = xmlSafeCopy({ buckets: source.buckets, notes: source.notes, noTable: source.noTable ?? [], proposed: opts.proposed ?? null });
+  const vm = xmlSafeCopy({ buckets: source.buckets, notes: source.notes, noTable: source.noTable ?? [], proposed: opts.proposed ?? null, onFile: opts.onFile ?? [] });
   const { measure } = opts;
   const figures: C22Figure[] = [];
   let slideNo = 0;
@@ -338,7 +343,10 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
   const kindOf = (r: PerformanceRowVM): TableRowKind => (isExit(r) ? 'exit' : KIND[r.kind]);
   const base = c22Groups(vm.buckets.map(own));
   type Laid = { g: Group; foot: ReturnType<typeof footOf>; slides: Placed[][] | null };
-  const footFor = (g: Group, last: boolean): ReturnType<typeof footOf> => footOf(g, !last ? [] : vm.proposed ? c23Absent(vm.proposed) : [c22NoTable(vm)], measure, isExit);
+  // CR-0079: with funds that have returns on file, the footnote keeps what it would print with them in the one sentence
+  const onFile = new Set(vm.onFile);
+  const footFor = (g: Group, last: boolean): ReturnType<typeof footOf> => footOf(g, !last ? [] : vm.proposed ? c23Absent(vm.proposed, onFile) : [c22NoTable(vm)], measure, isExit,
+    last && vm.proposed && onFile.size > 0 ? c23Absent(vm.proposed) : undefined);
   // CR-0062: a group joins the slide of the one before it when all their tables fit on it at the floor; C-22's title names the
   // tables, so its slide has at most C22_LAYOUT.most of them
   const most = opts.title === undefined ? C22_LAYOUT.most : Infinity;
@@ -410,22 +418,35 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
 export const C23_ID = 'C-23';
 export const C23_TITLE = 'Performance: Proposed Funds';
 /** The proposed funds' tables, and the names of the proposed funds with no performance record (c23VM of screen-deck.ts). */
-export type C23VM = PerformanceVM & { noData: string[] };
+export type C23VM = PerformanceVM & { noData: string[]; /** CR-0079: those of noData that have returns on file. */ onFile?: string[] };
 /** The proposed funds that have no row: those with no performance record and those a bucket names. */
 export function c23NoData(vm: Pick<C23VM, 'buckets' | 'noData'>): string[] {
   return [...new Set([...vm.noData, ...vm.buckets.flatMap(missingOf)])];
 }
-/** Their sentence, from every name to the first and the number of the others, then their number alone: never nothing. */
-function c23Absent(funds: readonly string[]): string[][] {
-  if (funds.length === 0) return [];
-  const say = (k: number): string => (k === 0 ? `No performance data for ${plural(funds.length, 'proposed fund', 'proposed funds')}.`
-    : `No performance data for: ${funds.slice(0, k).join('; ')}${k < funds.length ? ` and ${funds.length - k} more` : ''}.`);
-  return Array.from({ length: funds.length + 1 }, (_x, i) => [say(funds.length - i)]);
+/** Their sentences, from every name to the first and the number of the others, then their number alone: never nothing.
+ * CR-0079: the funds with returns on file (`onFile`) have a sentence of their own; the longer list is cut first. */
+function c23Absent(funds: readonly string[], onFile: ReadonlySet<string> = new Set()): string[][] {
+  const lists = [false, true].map((on) => ({ on, names: funds.filter((x) => onFile.has(x) === on) })).filter((x) => x.names.length > 0);
+  if (lists.length === 0) return [];
+  const say = ({ on, names: all }: (typeof lists)[number], k: number): string => {
+    const count = plural(all.length, 'proposed fund', 'proposed funds');
+    const listed = `${all.slice(0, k).join('; ')}${k < all.length ? ` and ${all.length - k} more` : ''}.`;
+    if (on) return `${RB.noTable}: ${k === 0 ? `${count}.` : listed}`;
+    return k === 0 ? `No performance data for ${count}.` : `No performance data for: ${listed}`;
+  };
+  const ks = lists.map((x) => x.names.length);
+  const forms = [lists.map((x, i) => say(x, ks[i]!))];
+  while (ks.some((k) => k > 0)) {
+    const i = ks.lastIndexOf(Math.max(...ks));
+    ks[i]! -= 1;
+    forms.push(lists.map((x, j) => say(x, ks[j]!)));
+  }
+  return forms;
 }
 export function c23Renderer(vm: C23VM, measure: Measure): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C23_ID) throw new Error(`the C-23 renderer cannot draw ${slide.id}`);
-    const r = renderC22(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, title: C23_TITLE, proposed: c23NoData(vm) });
+    const r = renderC22(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, title: C23_TITLE, proposed: c23NoData(vm), onFile: vm.onFile ?? [] });
     return { pages: r.pages, charts: r.charts };
   };
 }

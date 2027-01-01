@@ -17,6 +17,11 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the capital gains report; each file's result says how many cells were cut. Names with a "[PAN: ...]" tag in one file only now join.
 - A book without one: nothing moves. `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0078](docs/change-requests/CR-0078-pan-in-name-cells.md).
 
+### Fixed (W-336, CR-0079, new dashboard; in review: words only, no figure moves)
+- **A proposed fund that has returns on file, but whose kind no table carries, is no longer said to have no performance data:** the foot of Performance: Proposed Funds, the note of that section,
+  the Rebalancing screen and the sheet Proposed Funds say "In no table of this review". A fund with no record keeps the old words. The tables for those kinds are not built.
+- `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0079](docs/change-requests/CR-0079-no-table-words.md).
+
 ### Fixed (W-328, CR-0087, new dashboard; in review: words, marks and notes, no figure moves)
 - **Transactions that no holdings row carries are said once under the client's table,** on the screen, the Holdings slide and the client's sheet, in the current page's words with its
   amounts: a fund wholly sold, or a distributor sold out of a fund still held. No slide is added for it.
