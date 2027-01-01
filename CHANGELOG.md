@@ -35,6 +35,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **A deck without What to Sell, and When** no longer carries that slide's sentence on the value of a unit ("NAV: ..."), the name
   of a column Cost and Tax Impact does not have. The screen and the sheet keep it.
 
+### Changed (W-325, CR-0076, current page; in review: figures on screen, deck and workbook change where an arbitrage fund is held)
+- **Arbitrage funds count as cash and debt on the current page too (the owner, 1 Jan 2027: "Yes, both pages").** Their hedged shares and their cash are one line, "Cash & Equivalents", inside the
+  100% of the equity analytics; their debt papers alone are in the debt analytics; they are in no overlap; Current vs Sample counts them as debt. What is judged on a size, a sector or a
+  company (Observations, SWOT, the IPS rows, the CIO pages) is measured on the shares held, and says so. Same split, figures and sentences as the new dashboard.
+- A book without an arbitrage fund: no figure and no slide moves. `data/` is untouched. The insights bundle is rebuilt (`insights-7009ea07.js`); the new dashboard does not use it.
+- `index.html` MD5 33324B7BF4326593BFC7B7B91CFCF910 -> 2B239024D4F0EF95BD60DD9F8C8787CF, 16,031,275 -> 16,057,715 bytes. Record: [CR-0076](docs/change-requests/CR-0076-arbitrage-as-cash.md).
+
 ### Changed (W-324, CR-0086, current page; in review)
 - **One symbol for notes, the asterisk (the owner, 31 Dec 2026), on the current page too:** its screens, slides and sheets lose the daggers, the section sign, (w), (a), (c) and the doubled
   asterisks. A mark is `*`, once, straight after the figure or the name, and its note says in words which rows it is about.

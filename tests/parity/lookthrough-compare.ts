@@ -9,7 +9,8 @@ import type { Holding } from '../../app/src/model/holding.ts';
 import type { HoldingLookthrough, LookthroughSeries } from '../../app/src/model/lookthrough.ts';
 import { lookthroughOf, readRecord, type Found, type LookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { itemsOf } from '../../app/src/engine/lookthrough/block.ts';
-import { computeEquity } from '../../app/src/engine/lookthrough/equity.ts';
+import { computeEquity, equityOnSharesAlone } from '../../app/src/engine/lookthrough/equity.ts';
+import { arbitrageItems } from '../../app/src/engine/lookthrough/arbitrage.ts';
 import { computeDebt } from '../../app/src/engine/lookthrough/debt.ts';
 import { companyIdentity, namesNoCompany } from '../../app/src/engine/lookthrough/company.ts';
 import type { RatingMap } from '../../app/src/engine/lookthrough/ratings.ts';
@@ -29,6 +30,8 @@ export type LegacyModel = {
   equityAnalytics: {
     hasData: boolean; exposureCr: number; uniqueStockCount: number; totalStockCount: number; mcap: Pct[]; sectors: Pct[];
     stocks: Array<Pct & { mcap: string }>; funds: LegacyFund[]; excluded: Array<{ name: string; cmv: number; reason: string }>;
+    /** CR-0076: the block on the shares alone, and the arbitrage funds counted by their parts; absent without one. */
+    shares?: LegacyModel['equityAnalytics']; arbitrage?: { note: string | null; funds: Array<{ name: string; cashPct: number; debtPct: number }> };
   };
   debtAnalytics: {
     hasData: boolean; exposureCr: number; sectors: Pct[]; ratings: Pct[]; issuers: Pct[]; funds: LegacyFund[];
@@ -113,13 +116,15 @@ export function compareMaths(fixture: string, pairs: ReturnType<typeof pairRows>
     return [h.id, r === null || r === 'stock' || !(h.cmv.kind === 'value' && h.cmv.v > 0) ? { ...own, ...(r === null ? { equity: null, debt: null } : {}) } : readRecord(h, own, r, ctx)] as const;
   }));
   const items = itemsOf(pairs.map((p) => p.h), byId);
-  const eq = computeEquity(items, present(items.reduce((s, x) => s + x.cmv, 0), 'cr', { sources: [], method: 'test' }));
-  const db = computeDebt(items, map, ctx.sources.MF_PERF);
+  /* CR-0076: an arbitrage fund by its two parts on both dashboards, as scopeLookthrough does */
+  const cmv = present(items.reduce((s, x) => s + x.cmv, 0), 'cr', { sources: [], method: 'test' }), arb = arbitrageItems(items, map);
+  const eq = computeEquity(arb.equityItems, cmv, arb.splits);
+  const db = computeDebt(arb.debtItems, map, ctx.sources.MF_PERF, items);
   const L = model.equityAnalytics;
   const D = model.debtAnalytics;
 
   const series = (kind: string, legacy: readonly Pct[], s: LookthroughSeries): void => {
-    const now = new Map(s.lines.filter((l) => l.kind === 'component').map((l) => [l.label, val(l.pct)]));
+    const now = new Map(s.lines.filter((l) => l.kind === 'component' || l.key === 'beside:cash').map((l) => [l.label, val(l.pct)]));
     for (const x of legacy) num(kind, x.k, x.pct, now.get(x.k) ?? NaN);
   };
   num('equity-exposure', '*', L.exposureCr, eq.exposure.kind === 'value' ? eq.exposure.v : 0);
@@ -155,6 +160,15 @@ export function compareMaths(fixture: string, pairs: ReturnType<typeof pairRows>
   };
   avg('debt-ytm', D.avgYTM, db.ytm.value);
   avg('debt-duration', D.avgModDur, db.modifiedDuration.value);
+  /* CR-0076: the funds counted by their parts, and the block on the shares alone, which every judgment reads */
+  num('arbitrage-funds', '*', L.arbitrage?.funds.length ?? 0, arb.splits.size);
+  const alone = equityOnSharesAlone(items, cmv, arb.splits, eq), own = L.shares;
+  if (own && !own.hasData) { if (alone && alone.exposure.kind === 'value' && alone.exposure.v > 0) push('arbitrage-shares', '*', null, alone.exposure.v); }
+  else if (own) {
+    num('equity-exposure', 'shares alone', own.exposureCr, alone?.exposure.kind === 'value' ? alone.exposure.v : 0);
+    series('market-cap', own.mcap, alone!.marketCap);
+    series('equity-sector', own.sectors, alone!.sectors);
+  }
   return out;
 }
 

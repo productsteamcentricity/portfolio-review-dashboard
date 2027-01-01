@@ -1,4 +1,4 @@
-# CR-0076: an arbitrage fund counts as cash and debt in the look-through of the new dashboard
+# CR-0076: an arbitrage fund counts as cash and debt in the look-through of both dashboards
 
 - **Asked (the owner, 30 Dec 2026, typed):**
   1. 12:13: "For arbitrage fund, the gross equity + Cash should be counted as cash as part of equity analytics and rest as debt".
@@ -6,10 +6,12 @@
   3. 13:40, of arbitrage funds: "In case of arbitrage funds, since all positions by the mandate of SEBI are needed to be hedged, net equity
      becomes 0, debt remains the same and rest is allocated as cash".
   4. 14:09: "One correction - The rule shared earlier, just apply it to arbitrage funds, leave other hybrid funds as it is, no change".
+  5. 1 Jan 2027, on whether the current page follows too: "Yes, both pages" (D554).
 - He considered the same rule for every hybrid fund and kept it to arbitrage funds.
 - **Status:** in review (W-304, 30 Dec 2026; joined to the deck update and the January join by W-321, branch `feat/arbitrage-join`, 31 Dec 2026). Figures on the screen, the deck and the workbook change, so it is merged only with the
   financial review's GO.
-- **Scope:** the new dashboard. The current dashboard's `index.html` and its insights bundle are byte for byte the same. The tax class, the category and asset class, the
+  The current page: in review (W-325, branch `feat/arbitrage-page`, 1 Jan 2027).
+- **Scope:** both dashboards: the new one since W-304, the current page since W-325 ("On the current page" below). The tax class, the category and asset class, the
   returns, the benchmark and the cost of an arbitrage fund do not change. Neither does anything of any other hybrid fund (equity savings, balanced advantage, multi asset,
   aggressive, conservative), whatever hedges its record lists.
 
@@ -141,15 +143,27 @@ look-through and of every screen no other field differs.
 The sample family, at each of its five scopes, gives the same result. The overlap slide prints that sentence too, but only where a scope holds fewer than two equity funds and the slide therefore
 shows its hybrid funds: one of the five decks, by the two words that are gone.
 
-## Differences from the current dashboard
+## On the current page (W-325, 1 Jan 2027)
 
-The current dashboard keeps its figures, so the two now differ where an arbitrage fund is held. The parity tests name each difference and hold everything else equal:
+The same rule, the same funds, the same figures and the same sentences, in the current page's own places. `index.html` changes only through
+`tools/patches/2027-01-01-w325-arbitrage-page.js`. On the example every figure of the tables above is the current page's too, worked by hand in `tools/regression/CR-0076-arbitrage-page.js`.
 
-| Test | What is named |
+- **One function** (`ENGINE.arbitrage.split`, the new dashboard's `arbitrageSplit`) gives the two parts. On every arbitrage record of the committed month it gives the same parts, ratings, issuers and sectors.
+- **Changed places:** Portfolio Analytics (screen, slides, workbook), the overlap, the AI Analyst's overlap signal, the Observations and the SWOT, the insights of the slides, five IPS rows and the
+  sentence under them, the CIO pages, Current vs Sample, the post-rebalancing analytics and the impact of a plan.
+- **The insights bundle is rebuilt** (`insights-7009ea07.js` for `insights-64503d1e.js`): its adapter (`app/src/insights/legacy-entry.ts`) read a fund whose record lists no share as one that nobody looked
+  through, and no input of the page could say otherwise. The new dashboard does not use that file; its screens, decks and workbooks do not move.
+- **The parity tests** hold the two dashboards equal with arbitrage funds: LT-25 and IP-10 are gone from the ledgers, and `cvs.parity.test.ts` compares a book with one in full.
+
+What still differs, and why:
+
+| Difference | Reason |
 | --- | --- |
-| `parity/lookthrough.parity.test.ts` | LT-25: an arbitrage fund is not in the overlap's matrix. The equity and debt blocks are compared with every fund as held |
-| `parity/ips.parity.test.ts` | IP-10: the rows on the make-up of the equity (on the shares alone) and of the debt |
-| `parity/cvs.parity.test.ts` | the shares of an arbitrage fund move from the Equity to the Debt row, and nothing else |
+| A record whose shares, debt and cash add up to more than 100% with no short futures listed: the current page splits it, the new dashboard names it as not split | the current page's data does not carry the vendor's negative rows, so it cannot tell such a record from one whose futures are there. No record of the committed month is in this case |
+| "Debt and cash" with "of which cash in arbitrage funds", and the lines from the debt look-through to it | the current page has no allocation by look-through |
+| The words of the plan's strip and the line that the next equity investment leans to a sector | the current page has neither |
+| The sentence of D495 | the current page does not carry it |
+| The debt's ratings and issuers of other hybrid funds (LT-23, IP-07) | the vendor's negative rows again; not this rule |
 
 ## Decisions
 
@@ -197,7 +211,7 @@ The rule was written beside the deck update (CR-0061) and the January join. In t
   whole value, as before.
 - **The averages** of yield and duration count an arbitrage fund with its cash (his ruling of 17 Dec 2026). On the example they are 6.79% and 2.62 years; on the debt part alone they would be 6.81%
   and 2.67 years.
-- **The current dashboard**, by his scope. Two texts are shared with it and stay: the rule card on overlapping funds, whose note ("no holding of a fund expected to hold equity is without one") does
+- **Two texts shared with the current dashboard** stay: the rule card on overlapping funds, whose note ("no holding of a fund expected to hold equity is without one") does
   not say that arbitrage funds are left out (the overlap page does), and the line on the CIO page that so many Crore "in lines that hold equity" are looked through, which counts the arbitrage fund.
 - **An arbitrage fund with no debt at all that the base file files under Debt** (one of the 40 funds has none): the CIO page's evidence on the debt then says "partial data", since the shared
   engine expects debt in a line of that class. Its figures are right.

@@ -218,7 +218,7 @@ ok(HZ.unsplitNote === null && HZ.unsplitHybrid.cr === 0, '9c. with no unsplit hy
   ok(html.split("(_IPS.unsplitNote?'<p class=\"ips-note ips-unsplit-note\">'+_IPS.unsplitNote+'</p>':'')").length === 2 &&
     html.split("(_IPS.unclassedNote?'<p class=\"ips-note ips-unclassed-note\">'+_IPS.unclassedNote+'</p>':'')").length === 2 &&
     html.split("(_IPS.arbitrageNote?'<p class=\"ips-note ips-arbitrage-note\">'+_IPS.arbitrageNote+'</p>':'')").length === 2 &&
-    html.split("if(pg===slideCount-1&&(D.unsplitNote||D.unclassedNote||D.arbitrageNote)) foot(s,[D.unsplitNote,D.unclassedNote,D.arbitrageNote].filter(Boolean).join(' '));").length === 2,
+    html.split("if(pg===slideCount-1&&(D.unsplitNote||D.unclassedNote||D.arbitrageNote||D.arbitragePartsNote)) foot(s,[D.unsplitNote,D.unclassedNote,D.arbitrageNote,D.arbitragePartsNote].filter(Boolean).join(' '));").length === 2,
     '24e. D268 A, rounds 3 and 4: the tab prints the three sentences under the table, the slide on its last page, once each');
   ok(html.indexOf('model.equityAnalytics.exposureCr:eqCMV') < 0 && html.indexOf('hybridAccounted') < 0 && html.indexOf('hybridRem') < 0, '25. no reader of the look-through exposure as the Equity row is left, and no hybrid remainder is spread');
   console.log(fail ? fail + ' FAILURE(S)' : 'all CR-0027 checks passed');

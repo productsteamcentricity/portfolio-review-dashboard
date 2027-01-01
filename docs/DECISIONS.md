@@ -1216,3 +1216,12 @@ fix batch 5.
   do a weighted average using sumproduct". The holdings tables keep their rows; a table "XIRR by category" stands under each client's table, on the screen and in
   the workbook, on the rule of the other total rows (CR-0085).
 - Built in the new dashboard by W-323 and in the current one by W-324.
+
+## D554 — The arbitrage rule on the current page too (1 Jan 2027, the owner; CR-0076)
+
+- Asked whether the rule of 30 Dec 2026 (an arbitrage fund has net equity 0: its shares and its cash count as cash inside the equity analytics, the rest as debt;
+  arbitrage funds only) also goes to the current page, the owner said: "Yes, both pages".
+- The current page takes it over from the new dashboard: the same funds, the same split, the same figures and the same sentences. The IPS allocation and cash rows, the tax class, the
+  averages of yield and duration and every other hybrid fund stay.
+- The slide on a 10% decline in equity prices is not part of it: it waits for his word.
+- Built by W-325, `tools/patches/2027-01-01-w325-arbitrage-page.js`.
