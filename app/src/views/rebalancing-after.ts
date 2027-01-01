@@ -21,7 +21,7 @@ import type { HoldingLookthrough, LookthroughSeries, ScopeLookthrough } from '..
 import type { PerformanceResult, Tenor } from '../engine/returns/performance.ts';
 import { onShares, type DebtVM, type EquityVM, type LtRow, type LtTable } from './lookthrough-vm.ts';
 import type { OverlapVM } from './overlap-vm.ts';
-import type { PerformanceVM } from './performance.ts';
+import { filedNote, type PerformanceVM } from './performance.ts';
 import type { WorksheetVM } from './worksheet-vm.ts';
 import { croreOfPaise, NOT_CLASSIFIED, paiseOfCrore } from '../engine/scenario.ts';
 import { MISSING_MARKER } from '../config/formats.ts';
@@ -422,7 +422,9 @@ export function proposedPerfVM(funds: readonly ProposedFund[], perf: Performance
       for (const b of result?.regular ?? []) for (const g of b.groups) for (const r of g.funds) if (r.holdingIds.some((id) => f.holdingIds.includes(id))) amounts.set(plainText(r.name), { text, existing: f.existing, matchedTo: r.key ?? '' });
     } else noData.push({ name: f.name, text, from: f.from.join(', '), ...(f.holdingIds.some((id) => onFile.has(id as string)) ? { onFile: true as const } : {}) });
   }
-  return { vm: perf, amounts, noData, empty: null };
+  // CR-0079: a proposed fund with returns on file is named once, in the list of its own, not in the tables' note as well
+  const again = result ? filedNote(result) : null;
+  return { vm: perf && again !== null ? { ...perf, notes: perf.notes.filter((x) => x !== again) } : perf, amounts, noData, empty: null };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
