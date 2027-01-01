@@ -12,6 +12,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **CIO tables on the screen:** a note is printed only where a cell carries its mark, and beside the columns that have it.
 - `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0087](docs/change-requests/CR-0087-true-notes.md), D555.
 
+### Added (W-329, CR-0071, D556, new dashboard; in review)
+- **"What this plan breaks", beside the plan in section 6, before the export:** each limit of the review that holds today and is broken by the plan, each breach the plan takes further out, and the
+  closest pair of funds where the plan brings it closer by five points or more, with the figure today, the figure after the plan and the limit. What cannot be judged is said once, with its
+  reason. It is stated, never advised, and holds no export back.
+- **The deck says it in one sentence,** on Rebalance and Why and on Post-Rebalancing Portfolio Analytics, without a slide more; **the workbook has the same lines** at the foot of the sheet
+  "Portfolio Rebalancing". One function makes them for all three.
+- **The count is brought up to date:** sizes, sectors and companies of the shares held where an arbitrage fund is in the book (CR-0076), one line for a scheme held in two plans, the fund house of
+  bought funds, and a line that names nothing (cash, "Others") passed over instead of leaving its row unjudged.
+- Without a plan, and with a plan that breaks nothing, nothing moves. `index.html`, `data/` and the insight bundle are untouched. Record: [CR-0071](docs/change-requests/CR-0071-plan-limits.md).
+
 ### Fixed (W-326, CR-0080, new dashboard; in review: figures on screen, deck and workbook change where a client holds one fund through two distributors and a cash flow report is loaded)
 - **A fund held through two distributors: each row shows the XIRR and BMXIRR of its own distributor's transactions,** by the rule of the current page. Before, both rows showed
   the fund's. Rows whose transactions cannot be told apart (no distributor in the report, a change of distributor, units that do not add up) keep the fund's figure.
@@ -406,6 +416,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **A plan that sells every holding and keeps the money as cash** no longer makes the deck fail: no share after it is stated.
 - **One category of mutual fund is one row** before and after a plan, however the portfolio file and the fund list spell it. Record:
   [CR-0064](docs/change-requests/CR-0064-scheme-and-house.md).
+
+### Added (W-299, CR-0071, new dashboard; in review; first step: the count, read on screen, slides and sheet since W-329)
+
+- **The adviser's plan against the review's own limits, in one count.** Every limit the review tests today is tested on the portfolio after the plan by
+  the same function: the ranges of the classes, the credit quality, one company, one sector, one issuer, every scheme and every fund house, and the
+  closest pair of funds. The count gives what the plan breaks, what it makes worse by a tenth of a point or more, what it leaves outside its limit and
+  the pair it brings closer by five points or more, each with the figure today, the figure after the plan and the limit; a limit whose figure after the
+  plan is not known is listed with its reason and not judged. With no risk profile chosen the review's own four limits are read: one fund house, one
+  scheme, one sector and one issuer.
+- No engine calculation changes. Record: [CR-0071](docs/change-requests/CR-0071-plan-limits.md).
 
 ### Changed (W-287, CR-0061, new dashboard's deck; in review)
 

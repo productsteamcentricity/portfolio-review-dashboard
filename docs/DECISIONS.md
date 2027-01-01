@@ -1233,3 +1233,12 @@ fix batch 5.
   since purchase (XIRR)", not "on every purchase".
 - The transactions that no holdings row carries are said under the table in the current page's words. No figure changes.
 - Built by W-328.
+
+## D556 — How the deck, the screen and the workbook say what a plan breaks (1 Jan 2027, the Moderator's piece W-329; CR-0071)
+
+- Listed: a limit that holds today and is broken by the plan, a breach the plan takes further out by a tenth of a point or more, and the closest pair brought closer by five points or more.
+  Not listed: a breach the plan leaves as it is or reduces, and a limit the plan mends.
+- The deck has one sentence on each of two slides, with up to three limits and the number of the others. It takes no slide more: smaller type or an earlier paragraph makes the room.
+- What cannot be judged is on the screen and on the sheet, once; the deck claims nothing of it. A missing risk profile alone shows nothing.
+- The block of the workbook is on "Portfolio Rebalancing", with the plan.
+- Built by W-329; for the owner to overturn.

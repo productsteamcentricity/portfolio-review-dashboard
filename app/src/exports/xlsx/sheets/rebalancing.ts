@@ -12,7 +12,8 @@ import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import { numCell, strCell } from '../spec.ts';
 import type { UnitMoveVM, WorksheetVM } from '../../../views/worksheet-vm.ts';
 import { STRIP, WHOLE_UNITS, WS } from '../../../views/worksheet-vm.ts';
-import { unitName } from '../../../views/format.ts';
+import { displayRounded, unitName } from '../../../views/format.ts';
+import { PLAN_BREAKS, type PlanBreaks } from '../../../views/plan-breaks.ts'; // CR-0071
 
 export const REBALANCING_SHEET = 'Portfolio Rebalancing';
 export const REBALANCING_HEADERS = ['Client', 'Instruments Name', 'Amount', '% Allocation', 'Actionables', 'Proposed Funds', 'Amount', '% Allocation', 'Rationale'] as const;
@@ -29,7 +30,7 @@ export const REBALANCING_NOTE_WHOLE = 'Value per unit: the market value of the h
 export const REBALANCING_NO_ROWS = 'No instruments have been selected into the rebalancing plan. Open the Portfolio Rebalancing section and add instruments from the action boxes.';
 
 export type RebalancingSheetInput =
-  | { kind: 'plan'; vm: Extract<WorksheetVM, { kind: 'review' }>; asOnText: string | null }
+  | { kind: 'plan'; vm: Extract<WorksheetVM, { kind: 'review' }>; asOnText: string | null; /** CR-0071: what the plan breaks; left out: nothing. */ breaks?: PlanBreaks }
   | { kind: 'not-in-file'; why: string };
 
 const MONEY: StyleSpec = { fmt: 'money', align: 'right' };
@@ -47,6 +48,20 @@ function unitsRows(moves: readonly UnitMoveVM[]): CellSpec[][] {
     [], REBALANCING_UNITS_HEADERS.map((h) => strCell(h, { font: 'bold' })),
     ...moves.map((m) => [strCell(m.client), strCell(m.name), units(m.held), units(m.perUnit), strCell(m.folio), units(m.sold), units(m.bought), units(m.left), m.note === null ? null : strCell(m.note)]),
     ...(moves.some((m) => m.note === WHOLE_UNITS) ? [[strCell(REBALANCING_NOTE_WHOLE)], [strCell(WS.unitsWhole)]] : [[strCell(REBALANCING_NOTE_UNITS)]]),
+  ];
+}
+
+/** CR-0071: what the plan breaks, under a heading of its own: the lines of section 6's panel, the shares as numbers. */
+function breaksRows(x: PlanBreaks | undefined): CellSpec[][] {
+  if (!x) return [];
+  const share = (v: number | null): CellSpec => (v === null ? null : numCell(displayRounded(v), PCT));
+  return [
+    [], [strCell(PLAN_BREAKS.title, { font: 'bold' })],
+    ...(x.lines.length === 0 ? [[strCell(PLAN_BREAKS.none)]] : [
+      [...PLAN_BREAKS.heads.slice(0, 2), ...PLAN_BREAKS.heads.slice(2, 4).map((h) => `${h} %`), ...PLAN_BREAKS.heads.slice(4), '', '', 'Note'].map((h) => strCell(h, { font: 'bold' })),
+      ...x.lines.map((l) => [strCell(l.on), strCell(l.what), share(l.now), share(l.then), strCell(l.limit), strCell(l.result), null, null, l.beside === null ? null : strCell(l.beside)]),
+    ]),
+    ...(x.open === null ? [] : [[strCell(x.open)]]),
   ];
 }
 
@@ -80,7 +95,7 @@ export function rebalancingRows(input: RebalancingSheetInput): CellSpec[][] {
   rows.push([strCell(REBALANCING_NOTE_FORMULA)]);
   if (vm.rows.length > 0) rows.push([strCell(REBALANCING_NOTE_PERCENT)]);
   rows.push([strCell(`${WS.adviser}${input.asOnText ? ` Portfolio as on ${input.asOnText}.` : ''}`)]);
-  rows.push(...unitsRows(vm.moves));
+  rows.push(...unitsRows(vm.moves), ...breaksRows(input.breaks));
   return rows;
 }
 
