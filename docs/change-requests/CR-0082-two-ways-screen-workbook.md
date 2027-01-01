@@ -8,7 +8,7 @@
 - **Asked with it:** the Moderator, 30 Dec 2026, from the financial review of the join (V-274, GO with follow-ups): six small
   points that stand in the same files, on the client's slides Cost and Tax Impact and What to Sell, and When. They are the second
   part of this record ("From the review of the join").
-- **Status:** in review (W-312, branch `feat/tax-two-ways`, on the joined tax group). **Figures on the screen, in a file and on a
+- **Status:** in review (W-312; joined by W-322, branch `feat/tax-two-ways-join`). **Figures on the screen, in a file and on a
   client's slide:** it is merged only with the financial review's GO and the owner's own yes.
 - **Scope:** the new dashboard only: the block "Tax of this plan" of section 6 and the sheet "Tax of the plan" of the With
   Rebalancing workbook ([CR-0066](CR-0066-plan-tax-screen-workbook.md)), and for the six points the two slides of the plan's tax.
@@ -169,9 +169,7 @@ at ₹700 on 10 Mar 2026 and at ₹900 on 5 May 2026; the review is of 30 Sep 20
 
 ## What is not done
 
-- No look at the page in a browser, and no browser test: the block is drawn in the tests as the screen draws it (Preact in Node).
-- **No slide of the six points was looked at in a render.** The cells, the marks, the places and the types are held by the tests,
-  which read the deck's own inventory; a look at the rendered slides is still due before the piece is called done.
+- No browser test: the block is drawn in the tests as the screen draws it (Preact in Node). It was looked at once (below).
 - The deck gets nothing of the first part: a deck without What to Sell, and When still says the basis on Cost and Tax Impact
   (D529), and names no sale whose date the adviser has set beyond that slide's own sentence.
 - **A sale on units whose amount comes to no unit** still stands in "Value redeemed" with its amount, as CR-0063 set it, though
@@ -187,6 +185,27 @@ at ₹700 on 10 Mar 2026 and at ₹900 on 5 May 2026; the review is of 30 Sep 20
   the dates of each sale and purchase are on the sheet.
 - The files that hold stored digests of decks and workbooks were not run on this branch after these changes, and none is
   re-taken here (no open branch makes digests): which of them move is still to be read.
+
+## At the join (W-322, 1 Jan 2027)
+
+- **With the capital gains report (CR-0069)** the two ways read the same gains already realised, exemption and losses as the two slides. By hand on
+  the units in `tests/integration/plan-with-report.test.ts`: 60,00,000 already realised by the second investor.
+- **"Marginal relief is not applied" (D548)** stands once in the block and once on the sheet, in the plan's own paragraph on the surcharge.
+- **Notes (CR-0086):** the two ways print no mark; `tests/integration/one-note-mark.test.ts` reads their slides, sheet and screen.
+- **A plan on one date is the base's.** 11 invented books, each with no report and with four kinds of report (55), against the tree without the two
+  ways: no tax, gain, loss, surcharge or exemption moves, in the engine, on the sheet or on the slides. What moves is D539 ("Value redeemed" without the
+  units in a lock-in) and the name "Of these, at the slab rate, in no tax figure".
+- **Several dates, by hand on the units, apart from the code.** Twenty funds of two investors, each bought in three lots at 30, 45 and 50:
+
+| ₹ | If sold now | 2026-27 | 2027-28 |
+| --- | --- | --- | --- |
+| First investor: gains 9,00,107; 6,22,445; 5,29,891 | 3,40,450 | 1,81,682 | 68,886 |
+| Second investor: gains 26,33,034; 21,49,867; 19,88,812 | 13,05,579 | 6,05,527 | 2,58,546 |
+| Both; printed 16.46, 7.87 and 3.28 (11.15 in all) | 16,46,029 | 7,87,209 | 3,27,431 |
+
+- An exchange-traded fund goes in whole units: 100, 60 and 41, with gains of 10,000, 3,020 and 1,244; tax 2027-28 1,244 x 12.5% x 1.04 = 162.
+- **Looked at:** section 6 at 1280 and 1440 px (one fault, mended: no room above "All now, or in stages"); Cost and Tax Impact and What to Sell, and When
+  of six invented families in LibreOffice: nothing cut, nothing overlapping.
 
 ## Tests
 

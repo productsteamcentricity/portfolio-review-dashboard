@@ -122,7 +122,10 @@ describe('a family through the store: two investors, three dates, two years', ()
     assert.deepEqual(of('tax'), ['Tax with surcharge and cess', '10.98', '10.71', '-0.27']);
   });
   test('the basis: that slide\'s own words, the value of a unit among them, and no line of a date set while none is', () => {
-    assert.deepEqual(ways.notes, stagesAlone(stages, true));
+    // D548: the slide's sentence on marginal relief is left out here, because the plan's own paragraph on the surcharge, in the same block and on the same sheet, says it
+    const NONE = ' Marginal relief is not applied.', own = stagesAlone(stages, true);
+    assert.deepEqual([own[1]!.text.endsWith(NONE), tax.paragraphs.filter((p) => p.text.includes(NONE)).length], [true, 1]);
+    assert.deepEqual(ways.notes, [own[0]!, { ...own[1]!, text: own[1]!.text.slice(0, -NONE.length) }]);
     assert.deepEqual(ways.notes.map((p) => p.id), ['dates', 'tax']);
     // the three things the basis has to say: how the dates are set, the value of a unit used for every date, next year's rates as an assumption
     const said = ways.notes[0]!.text;
