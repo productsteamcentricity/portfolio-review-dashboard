@@ -173,14 +173,17 @@ export function c23VM(p: ProposedPerfVM): C23VM {
   const vm = p.vm!;
   const amountOf = (name: string): CellDisplay => ({ text: p.amounts.get(name)?.text ?? '', marker: null, footnoteStatus: null, negative: false });
   const existing = [...p.amounts].filter(([, a]) => a.existing).map(([name]) => name);
-  const noData = p.noData.map((u) => `${u.name} ${u.text}${u.from ? `, proposed against ${u.from}` : ''}`);
+  const words = (onFile: boolean): string[] => p.noData.filter((u) => !!u.onFile === onFile).map((u) => `${u.name} ${u.text}${u.from ? `, proposed against ${u.from}` : ''}`);
+  const noData = words(false), noTable = words(true);
   return {
     ...vm,
     noData: p.noData.map((u) => u.name),
+    onFile: p.noData.filter((u) => u.onFile).map((u) => u.name),
     buckets: vm.buckets.map((b) => ({ ...b, tailHeads: [...b.tailHeads, 'Proposed'], rows: b.rows.map((r) => (r.kind === 'fund' ? { ...r, tail: [...r.tail, amountOf(r.name)] } : r)) })),
     notes: [
       ...vm.notes, ...(existing.length ? [`Already held in this portfolio: ${existing.join('; ')}.`] : []),
       ...(noData.length ? [`No performance data (${RB.proposedNoData.replace(/^These funds carry/, () => 'they carry')}): ${noData.join('; ')}.`] : []),
+      ...(noTable.length ? [`${RB.noTable} (${RB.proposedNoTable.replace(/^These funds have/, () => 'they have').replace(/\.$/, '')}): ${noTable.join('; ')}.`] : []),
     ],
   };
 }

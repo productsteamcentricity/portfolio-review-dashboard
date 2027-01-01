@@ -84,6 +84,9 @@ export const RB = {
   proposedSub: 'Funds are taken from the Proposed Funds of the plan above.',
   proposedNone: 'No proposed funds yet. Add funds to an Exit or Partial Rebalance row and they will appear here.',
   proposedNoData: 'These funds carry no performance record in the data in use. Nothing is inferred for them.',
+  /** CR-0079: the proposed funds that have returns, but no table. */
+  noTable: 'In no table of this review',
+  proposedNoTable: 'These funds have returns on file, but none of the tables carries their kind.',
 } as const;
 
 /** D70: the sentence every "after" total and allocation carries while money is kept as cash. Default wording awaiting the owner. */
@@ -401,7 +404,8 @@ export type ProposedPerfVM = {
   /** By fund name as the tables print it: the money proposed, whether the family holds it already, and (W-191) the reference
    * record the fund is matched to, as the performance tables name it. */
   amounts: ReadonlyMap<string, { text: string; existing: boolean; matchedTo: string }>;
-  noData: Array<{ name: string; text: string; from: string }>;
+  /** The funds in no table; onFile (CR-0079): the data has returns for it. */
+  noData: Array<{ name: string; text: string; from: string; onFile?: true }>;
   empty: string | null;
 };
 
@@ -411,11 +415,12 @@ export function proposedPerfVM(funds: readonly ProposedFund[], perf: Performance
   const inTable = new Set<string>();
   for (const b of result?.regular ?? []) for (const g of b.groups) for (const f of g.funds) for (const id of f.holdingIds) inTable.add(id as string);
   const noData: ProposedPerfVM['noData'] = [];
+  const onFile = new Set((result?.leftOut ?? []).filter((x) => x.onFile).map((x) => x.holdingId as string));
   for (const f of funds) {
     const text = `${moneyText(f.paise, unit)} ${unitName(unit)}`;
     if (f.holdingIds.some((id) => inTable.has(id as string))) {
       for (const b of result?.regular ?? []) for (const g of b.groups) for (const r of g.funds) if (r.holdingIds.some((id) => f.holdingIds.includes(id))) amounts.set(plainText(r.name), { text, existing: f.existing, matchedTo: r.key ?? '' });
-    } else noData.push({ name: f.name, text, from: f.from.join(', ') });
+    } else noData.push({ name: f.name, text, from: f.from.join(', '), ...(f.holdingIds.some((id) => onFile.has(id as string)) ? { onFile: true as const } : {}) });
   }
   return { vm: perf, amounts, noData, empty: null };
 }

@@ -188,7 +188,9 @@ export type PerformanceResult = {
   /** Funds of the Direct list with no Direct twin (blank rows), by name. */
   noDirectTwin: string[];
   /** Holdings left out of the tables, with the reason: another class, or a mutual fund of no known class. */
-  leftOut: Array<{ holdingId: HoldingId; name: string; reason: 'other-class' | 'mf-class-unknown'; classLabel: string | null }>;
+  leftOut: Array<{ holdingId: HoldingId; name: string; reason: 'other-class' | 'mf-class-unknown'; classLabel: string | null;
+    /** CR-0079: its record has a return, so it is a kind no table carries rather than a fund without data. */
+    onFile?: true }>;
   /** E-147: the weighted 3Y and 5Y returns of the mutual-fund holdings, the family then each client; null when the
    * caller gave no fund-return sources (the tables only), and absent when there is no mutual-fund holding. */
   weighted?: WeightedReturnRow[] | null;
@@ -427,7 +429,8 @@ function route(holdings: readonly Holding[], s: PerformanceSources, leftOut: Per
     /* the Direct list keeps retirement plans that hold shares on its sheet "Debt Oriented": they stay without a table, as their Regular plans do */
     const b = bucketOfMf(h, bought && RETIREMENT.test(h.instrumentName) ? null : record);
     if (b === null) {
-      leftOut.push({ holdingId: h.id, name: h.instrumentName, reason: 'mf-class-unknown', classLabel: null });
+      const onFile = Object.values(record?.r ?? {}).some((v) => typeof v === 'number');
+      leftOut.push({ holdingId: h.id, name: h.instrumentName, reason: 'mf-class-unknown', classLabel: null, ...(onFile ? { onFile: true as const } : {}) });
       continue;
     }
     out.push({ h, bucket: b, key: record ? key : null, record, ...(bought ? { bought } : {}) });
