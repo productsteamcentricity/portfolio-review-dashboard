@@ -422,6 +422,10 @@ those holdings; no note. And `account-pan-removed` (Information, auto-resolved, 
 cells that held a PAN or text shaped like one, removed from what is read (account names, results and skipped-row
 labels).
 
+Added with CR-0078 (2 Jan 2027): the Information results `name-pan-removed` of the base file (Client Name and Instrument Name cells) and
+`irr-file.pan-removed` (client, account and instrument cells and skipped-row labels of the transactions file): the number of cells that held a
+PAN or text shaped like one, removed at read. No note.
+
 Added in M2.1 sprint 2a (CHAT-008's S3-1): the base-file Warning `isin-disagree` (auto-resolved, resolved): a merged
 holding whose rows carry different ISINs keeps no ISIN (never guessed, rule 3; its name decides the match). Scoped to
 those holdings; no note. The overview's fixed notes gain `pie-left-out` ("Asset classes with a market value of 0 or less are
