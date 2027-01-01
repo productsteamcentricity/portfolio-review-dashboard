@@ -13,8 +13,8 @@
 //   - the rest is above zero;
 //   - the price is within reason: not more than a quarter below the lowest price of the fund's other rows (purchases and sales:
 //     the lowest divided by 1.25), nor above 1.25 times the highest of them and of the value of one unit today. Units the file does not
-//     show (a split, a bonus) make the price too low, and they lower today's value of a unit too, so today's value is never
-//     the floor. Where the fund has no other row, every unit on file is this purchase's and there is nothing to compare: the
+//     show (a split, a bonus) make the price too low, and they lower today's value of a unit too, so today's value is no
+//     floor here (after the last row it is one below, widened by the years). Where the fund has no other row, every unit on file is this purchase's and there is nothing to compare: the
 //     cost below decides alone;
 //   - the price also agrees with the rows nearest in date, the one before and the one after it (after the last of them: the value
 //     of one unit today): within 1.25 times either way for the same day, and wider by REST_PRICE_YEAR for each year between. In a

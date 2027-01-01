@@ -20,7 +20,7 @@ import { planStages, stageDays, type PlanStages, type StageCompare, type StageDa
 import type { PlanLeftOutKind, PlanTax } from '../engine/tax/plan-tax.ts';
 import { TAX_RULES_V1 } from '../engine/tax/rules.ts';
 import { displayRounded, formatIndian } from './format.ts';
-import { NO_MARGINAL_RELIEF, PLAN_TAX, planTaxContextOf, realisedLiftOf, realisedOverCap, type PlanTaxVM } from './plan-tax-vm.ts';
+import { NO_MARGINAL_RELIEF, planTaxContextOf, realisedLiftOf, realisedOverCap, type PlanTaxVM } from './plan-tax-vm.ts';
 import { planTaxColumn } from './plan-tax-detail.ts';
 import { spread } from './printed-sums.ts';
 import { taxAsOnOf, taxOfReport, taxOfReview, type AifTable, type FromReport, type TaxChoice } from './tax-vm.ts';
@@ -426,7 +426,8 @@ export function planStagesVMOf(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 't
       march ? `${dateLabel(march)}: a few days before the financial year ends; confirm the dealing day.` : null,
       assumed ? `${stageYear(assumed.fy)}: its rules are not confirmed; this year's rates are used and no exemption is assumed for that year.` : null,
       nextOwn ? `${stageYear(nextOwn.fy)}: by its own rules, with that year's exemption taken as unused.` : null,
-      rest > 0 ? `One purchase of ${rest === 1 ? '1 holding' : `each of ${rest} holdings`} sold has no price on file, so ${PLAN_TAX.unitsRest}.` : null, // CR-0074
+      // CR-0074, in few words: the foot gives up its last lines where it is too long, and the last is the one on advice (review V-294, F1)
+      rest > 0 ? `${rest === 1 ? 'One purchase' : `In ${rest} holdings one purchase`} has no price: its units are the rest of those on file, taking the transactions as complete.` : null,
       'Tax: with surcharge and cess, shared over the funds by their taxed gain.',
       'Exit load: not assessed. Planning estimates, not tax advice.',
     ].filter((t): t is string => t !== null),
