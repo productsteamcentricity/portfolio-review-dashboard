@@ -29,7 +29,7 @@ import type { ClientId, SourceFileId } from '../../model/ids.ts';
 import { computeScopeReturns } from './scope.ts';
 import type { ScopeReturnsOptions } from './scope.ts';
 import { holdingFlowIndexOf, rowsOnOf } from './holding-returns.ts';
-import type { HoldingFlowIndex } from './sleeve-xirr.ts';
+import { withoutFlowsOf, type HoldingFlowIndex } from './sleeve-xirr.ts';
 import { BLANK_LABEL } from './irr-tree.ts';
 import { scopeKeyOf, scopeLabelOf } from '../scope.ts';
 import { keyOf, normaliseLabel } from '../ids.ts';
@@ -85,6 +85,10 @@ export type ReviewReturns = {
   holdingFlows?: HoldingFlowIndex;
 };
 
+/** CR-0089: the flows a scope's sleeves are pooled from: a view of one distributor has none of the transactions that are not its own. */
+export const flowsOfScope = (returns: ReviewReturns | null | undefined, key: string): HoldingFlowIndex | null =>
+  (returns?.holdingFlows ? withoutFlowsOf(returns.holdingFlows, returns.scopes.find((s) => s.key === key)?.result.reconciliation.notInView) : null);
+
 /** The parts of a review the returns read. */
 export type ReturnsReviewInput = Pick<Review, 'clients' | 'distributors' | 'holdings' | 'asOn'> & Partial<Pick<Review, 'rowsOn' | 'rowsShort'>>;
 
@@ -110,7 +114,7 @@ export function benchCoverageOf(result: ScopeReturns, irr: IrrFileImport): Retur
   let coveredMoney = 0;
   let allMoney = 0;
   for (const [k, has] of withBench) {
-    const money = paidIn.get(k) ?? 0;
+    const money = result.paidInOfParts?.[k] ?? paidIn.get(k) ?? 0;
     allMoney += money;
     if (has) { included++; coveredMoney += money; } else excluded++;
   }

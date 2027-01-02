@@ -3,8 +3,8 @@
 //   - the scope's fund flows: the flows of base-file clients only (OD-4: a client with flows and no holding in the base
 //     file is left out of every figure and listed); a scope takes whole instruments (client and instrument), never single
 //     rows: a client scope its clients' instruments; an advisor scope the instruments whose fund rows all carry one of
-//     its distributors (E-142). An instrument whose rows carry more than one distributor, or some none, is split: an
-//     advisor scope that holds one does not reconcile until a rule shares it (Gate B of 1bbca77, B1; MOD-04 and owner);
+//     its distributors (E-142), and of one whose rows carry several its own distributor's part, where the rule of CR-0080 tells
+//     them apart (own-distributor.ts shareOfView, CR-0089); an advisor scope with one that is not told apart does not reconcile;
 //   - the benchmark flows of the same instruments as the scope's fund flows, so both sides cover the same money (KI-048:
 //     joined by client and instrument);
 //   - OD-4, invalid benchmark: an instrument whose benchmark flows give no rate is excluded from both sides and listed
@@ -47,12 +47,12 @@ import type { TokenCache } from '../match/instrument.ts';
 import { normalize } from '../match/normalize.ts';
 import { wordsOf } from '../match/owner-aliases.ts';
 import { missing, present } from '../value.ts';
-import { asLoadedReturns, holdingBenchXirr, holdingFlowIndexOf, holdingFlowsOf, holdingFundXirr, partKey } from './holding-returns.ts';
+import { asLoadedReturns, flowsByHolding, holdingBenchXirr, holdingFlowIndexOf, holdingFundXirr, joinedInstruments, partKey } from './holding-returns.ts';
 import { isIndexHolding } from './index-holding.ts';
 import { isTrackerFundOfFunds } from './own-index.ts';
-import { distributorKey } from './own-distributor.ts';
+import { distributorKey, distributorsOf, shareOfView, type ViewShare } from './own-distributor.ts';
 import type { RowsOn } from './rows-xirr.ts';
-import { sleeveCover, sleeveXirr, type HoldingFlowIndex } from './sleeve-xirr.ts';
+import { sleeveCover, sleeveXirr, withoutFlowsOf, type HoldingFlowIndex } from './sleeve-xirr.ts';
 
 // The scope key and membership come from engine/scope.ts (I-45; MOD-04 decision D8), re-exported for this module's callers.
 export { scopeKeyOf, holdingInScope } from '../scope.ts';
@@ -304,26 +304,39 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
 
   // 2. A scope takes whole instruments (client and instrument), never single rows, so its fund side and its benchmark
   // side cover the same money (Gate B of 1bbca77, B1). An advisor scope takes an instrument whose fund rows all carry
-  // one of its distributors. One whose rows carry one of its distributors and also another distributor, or none, is
-  // split for the scope, and how to share it between distributors is not decided (DECISION for MOD-04 and the owner).
-  // Until it is, such a scope does not reconcile: every figure missing with the reason, never a figure over part of a
-  // position. (`split`, family-wide: rows under more than one distributor, a blank counting as one; for the unassigned line.)
+  // one of its distributors, and its own distributors' part (fund and benchmark rows) of one whose rows carry others too, where
+  // each distributor is a whole account (CR-0080, CR-0089). Where the file does not tell them apart the scope does not
+  // reconcile: every figure missing with the reason, never a figure over part of a position. (`split`, family-wide: rows
+  // under more than one distributor, a blank counting as one; for the unassigned line.)
   const distsOf = new Map<string, Set<DistributorId | null>>();
   for (const [k, ts] of familyByInstr) distsOf.set(k, new Set(ts.map((t) => t.distributorId)));
   const split = new Set([...distsOf].filter(([, ds]) => ds.size > 1).map(([k]) => k));
-  const inAdvisor = (d: DistributorId | null): boolean => scope.kind === 'advisor' && d !== null && scope.distributorIds.includes(d);
-  const touches = (k: string): boolean => [...distsOf.get(k)!].some(inAdvisor);
-  const whollyIn = (k: string): boolean => [...distsOf.get(k)!].every(inAdvisor);
+  const joined = scope.kind === 'advisor' ? joinedInstruments(holdings, irr, join, opts.rowsOn?.day ?? null) : [];
+  const shares = new Map<string, ViewShare>();
+  const partRows = new Map<string, Set<Transaction>>(); // the rows of an instrument the view has a part of
+  const paidInOfParts: Record<string, number> = {};
+  if (scope.kind === 'advisor') {
+    const ownerOf = distributorsOf(holdings, [...irr.fund, ...irr.bench]);
+    for (const x of joined) {
+      const s = shareOfView(x, (d) => scope.distributorIds.includes(d), ownerOf);
+      shares.set(x.key, s);
+      if (!Array.isArray(s)) continue;
+      partRows.set(x.key, new Set(s.flatMap((p) => [...p.fund, ...p.bench])));
+      paidInOfParts[x.key] = paidIn(s.flatMap((p) => p.fund));
+    }
+  }
   const inScopeKey = (k: string): boolean => {
     const clientId = familyByInstr.get(k)![0]!.clientId;
     if (scope.kind === 'family') return true;
     if (scope.kind === 'client') return scope.clientIds.includes(clientId);
-    return whollyIn(k);
+    const s = shares.get(k)!;
+    return s === 'whole' || Array.isArray(s);
   };
   const scopeKeys = new Set([...familyByInstr.keys()].filter(inScopeKey));
-  const splitReasons = [...familyByInstr.keys()].filter((k) => touches(k) && !whollyIn(k)).map((k) => {
+  const inPart = (k: string, t: Transaction): boolean => partRows.get(k)?.has(t) ?? true;
+  const splitReasons = [...shares].flatMap(([k, s]) => {
     const t = familyByInstr.get(k)![0]!;
-    return `${t.instrumentName ?? BLANK_LABEL} (${t.clientLabel}): its flows are under more than one distributor, or some under none; how to share them between distributors is not decided`;
+    return typeof s === 'object' && 'untold' in s ? [`${t.instrumentName ?? BLANK_LABEL} (${t.clientLabel}): ${s.untold}`] : [];
   });
 
   // 3. Invalid benchmark (OD-4; D14): an instrument whose benchmark flows give no rate leaves both sides. Decided per
@@ -337,8 +350,16 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
     if ('gap' in o) invalid.set(k, { clientId: fts[0]!.clientId, instrumentName: fts[0]!.instrumentName ?? '', reason: `the benchmark flows give no rate (${o.gap})` });
   }
   const keepKey = (k: string): boolean => !invalid.has(k);
-  const fund = familyFund.filter((t) => scopeKeys.has(kOf(t)) && keepKey(kOf(t)));
-  const bench = irr.bench.filter((t) => scopeKeys.has(kOf(t)) && keepKey(kOf(t)));
+  // CR-0089: of a part, by the part's own benchmark rows.
+  const invalidHere = new Map(invalid);
+  for (const k of partRows.keys()) {
+    const bts = (benchByInstr.get(k) ?? []).filter((t) => inPart(k, t)), o = bts.length > 0 ? solveXirr(flowsOf(bts)) : null, t = familyByInstr.get(k)![0]!;
+    invalidHere.delete(k);
+    if (o && 'gap' in o) invalidHere.set(k, { clientId: t.clientId, instrumentName: t.instrumentName ?? '', reason: `the benchmark flows give no rate (${o.gap})` });
+  }
+  const isHere = (t: Transaction): boolean => { const k = kOf(t); return scopeKeys.has(k) && !invalidHere.has(k) && inPart(k, t); };
+  const fund = familyFund.filter(isHere);
+  const bench = irr.bench.filter(isHere);
 
   // 4. The tree, redeemed instruments and holdings without flows. W-152: an instrument no holding joins whose name is a
   // similar name of a refused holding of its client (over the whole review, in the scope or not) is "not matched to a
@@ -351,11 +372,12 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   }
   const tree = buildIrrTree(fund, bench, { holdingsFor: scopedJoin, clientLabel: opts.clientLabel }).map((n) => {
     const by = n.level === 'instrument' && n.redeemed ? refusedForName.get(instrumentKey(n.clientId, n.label)) : undefined;
-    return by ? { ...n, redeemed: false, refusedFor: by } : n;
+    if (by) return { ...n, redeemed: false, refusedFor: by };
+    return n.level === 'instrument' && n.redeemed && join(n.clientId!, n.label).length > 0 ? { ...n, heldElsewhere: true as const } : n;
   });
   const instrumentNodes = tree.filter((n) => n.level === 'instrument');
   const redeemed = instrumentNodes.filter((n) => n.redeemed).map((n) => ({
-    clientId: n.clientId!, instrumentName: n.label, flows: n.fund.flows,
+    clientId: n.clientId!, instrumentName: n.label, flows: n.fund.flows, ...(n.heldElsewhere ? { heldElsewhere: true as const } : {}),
   }));
   const notMatched = instrumentNodes.filter((n) => n.refusedFor !== undefined).map((n) => ({
     clientId: n.clientId!, instrumentName: n.label, flows: n.fund.flows,
@@ -381,12 +403,15 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
     .map((h) => ({ holdingId: h.id, clientId: h.clientId as ClientId, irrNames: refused.get(h.id)! }));
 
   let ownIndex: HoldingFlowIndex | undefined;
+  // CR-0089: a holding of the view whose fund is not in it counts as one without transactions.
+  const isIn = new Set(joined.filter((x) => scopeKeys.has(x.key)).flatMap((x) => x.held.map((h) => h.id)));
+  const notInView = scope.kind === 'advisor' ? inScope.filter((h) => flowsOfHolding.has(h.id) && !isIn.has(h.id)).map((h) => h.id) : [];
   const flowIndex = (): HoldingFlowIndex => opts.flows ?? (ownIndex ??= holdingFlowIndexOf(holdings, irr, join, opts.rowsOn?.day ?? null));
   // CR-0080: the flows of a fund still held under a distributor that none of its holdings is with: in the fund's line and the totals, in no holding's figure.
   const wholeOf = flowIndex().wholeOf ?? {};
   const byDistributor = new Set(Object.values(wholeOf));
   const ofAHolding = new Set(Object.values(flowIndex().byHolding).flat());
-  const otherDistributors = [...scopeKeys].filter((k) => byDistributor.has(k) && keepKey(k))
+  const otherDistributors = [...scopeKeys].filter((k) => byDistributor.has(k) && keepKey(k) && !partRows.has(k))
     .flatMap((k) => [...groupByKey(familyByInstr.get(k)!, (t) => distributorKey(t.distributorLabel))].filter(([d]) => !ofAHolding.has(partKey(k, d)))
       .map(([, ts]) => ({ clientId: ts[0]!.clientId, instrumentName: ts[0]!.instrumentName ?? BLANK_LABEL, distributorLabel: ts[0]!.distributorLabel!, flows: ts.length })));
 
@@ -394,8 +419,8 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   const reasons = [...splitReasons, ...(opts.reconcile ? opts.reconcile({ scope, fund, holdings: inScope }) : [])];
   const reconciliation: IrrReconciliation = {
     reconciled: reasons.length === 0, reasons, irrOnlyClients: [...irrOnly.values()], redeemed,
-    invalidBenchmark: [...invalid].filter(([k]) => scopeKeys.has(k)).map(([, x]) => x), holdingsWithoutFlows,
-    refusedJoins, notMatched, ...(otherDistributors.length > 0 ? { otherDistributors } : {}),
+    invalidBenchmark: [...invalidHere].filter(([k]) => scopeKeys.has(k)).map(([, x]) => x), holdingsWithoutFlows,
+    refusedJoins, notMatched, ...(notInView.length > 0 ? { notInView } : {}), ...(otherDistributors.length > 0 ? { otherDistributors } : {}),
   };
   const guard = (r: XirrResult, flows: readonly Transaction[]): XirrResult => (reconciliation.reconciled ? r : xirrGap('not-reconciled', flowsOf(flows)));
   // CR-0036 (item 8): a total (portfolio, client, asset, product) of a node whose holdings have transactions for under 90% of
@@ -406,15 +431,16 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   const membersOf = (n: IrrNode): Holding[] => {
     if (n.level === 'portfolio') return counted;
     if (n.level === 'client') return counted.filter((h) => h.clientId === n.clientId);
-    const joined = new Set(n.holdingIds);
+    const under = new Set(n.holdingIds);
     const asset = n.level === 'asset' ? n : withNode.get(n.parentKey!)!;
     const filed = (h: Holding): boolean => [h.assetClass, h.assetLabel].some((l) => normaliseLabel(l) === normaliseLabel(asset.label))
       && (n.level === 'asset' || normaliseLabel(h.productLabel) === normaliseLabel(n.label));
-    return counted.filter((h) => h.clientId === n.clientId && (joined.has(h.id) || (!flowsOfHolding.has(h.id) && filed(h))));
+    return counted.filter((h) => h.clientId === n.clientId && (under.has(h.id) || ((!flowsOfHolding.has(h.id) || notInView.includes(h.id)) && filed(h))));
   };
+  const viewIndex = withoutFlowsOf(flowIndex(), notInView);
   const covered = (n: IrrNode): IrrNode => {
     if (n.level === 'instrument') return n;
-    const c = sleeveCover(membersOf(n), flowIndex());
+    const c = sleeveCover(membersOf(n), viewIndex);
     const on = (r: XirrResult, why: MissingValue | null): XirrResult => (why && r.xirr.kind === 'value' ? { ...r, xirr: why, gap: 'under-coverage' } : r);
     return { ...n, fund: on(n.fund, c.fund), bench: on(n.bench, c.bench) };
   };
@@ -454,7 +480,7 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   // 6. Contributions (D11; KI-100): the transaction XIRR of the holding's own instrument flows (family-wide, above),
   // blank when they give no rate, never the base-file figure in its place; a holding with no flows keeps its base XIRR. A scope that
   // does not reconcile blanks its own totals, not its holdings' figures, which are the same on every screen (D220).
-  const ownFlows = scope.kind === 'advisor' ? holdingFlowsOf(holdings, irr, join, opts.rowsOn?.day ?? null) : null; // CR-0080
+  const ownFlows = scope.kind === 'advisor' ? flowsByHolding(joined) : null; // CR-0080
   const contributions = computeContributions(inScope.map((h) => {
     const own = ownFlows ? ownFlows.get(h.id)?.fund : flowsOfHolding.get(h.id);
     if (!own) return contributionInput(h, asLoadedReturns(h), opts);
@@ -473,6 +499,7 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
     reconciliation,
     unassigned,
     contributions,
+    ...(partRows.size > 0 ? { paidInOfParts } : {}),
   };
 }
 

@@ -14,10 +14,11 @@
 //   The folio is not the key: in the platform's files one folio number may stand under two distributors.
 //   The two files write one distributor in two ways ("Sample Securities Limited (ARN-00001)" in the base file, "SAMPLE SECURITIES LIMITED"
 //   in the IRR file): they are compared without the "(ARN-...)", case, spaces and full stops.
+// The view of one distributor (CR-0089) takes its transactions by the same key and the same rule: distributorsOf and shareOfView, at the end.
 // Pure: no globals.
 
 import type { Holding } from '../../model/holding.ts';
-import type { HoldingId } from '../../model/ids.ts';
+import type { DistributorId, HoldingId } from '../../model/ids.ts';
 import type { CashFlow } from '../../model/returns.ts';
 import type { Transaction } from '../../model/transactions.ts';
 import type { Value } from '../../model/value.ts';
@@ -118,7 +119,8 @@ function unitsStay(parts: readonly DistributorPart[]): boolean {
   return !left.some((o) => came.some((i) => o.at !== i.at && Math.max(o.to, i.to) - Math.min(o.from, i.from) <= MOVE_DAYS && sameUnits(o.units, i.units)));
 }
 
-/** An instrument's flows by distributor, in the file's order, where each of its holdings (`held`) takes its own; null where they share them. */
+/** An instrument's flows by distributor, in the file's order, where each of its holdings (`held`; none for a fund sold out) takes its own; null where
+ *  they share them. */
 export function partsByDistributor(held: readonly Holding[], fund: readonly Transaction[], bench: readonly Transaction[], days: FileDays): DistributorPart[] | null {
   const by = new Map<string, DistributorPart>();
   for (const t of fund) {
@@ -126,7 +128,7 @@ export function partsByDistributor(held: readonly Holding[], fund: readonly Tran
     const p = by.get(key);
     if (p) p.fund.push(t); else by.set(key, { key, fund: [t], bench: [], holdingId: null });
   }
-  if (by.size < 2 || by.has('') || held.length === 0) return null;
+  if (by.size < 2 || by.has('')) return null;
   for (const t of bench) {
     const key = distributorKey(t.distributorLabel);
     if (key === '') return null;
@@ -148,4 +150,98 @@ export function partsByDistributor(held: readonly Holding[], fund: readonly Tran
   const whole = xirrAtBase(parts.flatMap((p) => p.fund), held, days);
   const agrees = (h: Holding): boolean => { const d = far(h, xirrAtBase(own.get(h.id)!.fund, [h], days)); return d < Infinity && d <= far(h, whole) + NO_FARTHER; };
   return held.every(agrees) ? parts : null;
+}
+
+/** Whose a flow is: the distributor of the base file (or the flow's own, where the base file has none of that name); null where the file does not say.
+ *  `maybe`: every distributor it may be. */
+export type FlowOwner = { id: DistributorId | null; maybe: readonly DistributorId[] };
+
+/** The ARN a distributor's name states, without leading zeros; empty when there is none. */
+const arnOf = (label: string | null): string => (/\(\s*ARN([^)]*)\)/i.exec(label ?? '')?.[1] ?? '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '');
+
+/**
+ * CR-0089: whose each flow of the IRR file is, for the view of a distributor. distributorKey leaves the ARN out, so it cannot tell two distributors of
+ * one name apart: where the two files state more than one ARN under a key, a flow belongs to the distributor whose ARN it states, and one that states
+ * none to nobody. Where several distributors of the base file have one key and no second ARN, the one written as the flow is.
+ */
+export function distributorsOf(holdings: readonly Holding[], flows: readonly Transaction[]): (t: Transaction) => FlowOwner {
+  const named = new Map<string, { base: Map<DistributorId, string>; arns: Set<string> }>();
+  const at = (label: string | null): { base: Map<DistributorId, string>; arns: Set<string> } => {
+    const key = distributorKey(label), g = named.get(key) ?? { base: new Map(), arns: new Set() };
+    named.set(key, g);
+    const arn = arnOf(label);
+    if (arn !== '') g.arns.add(arn);
+    return g;
+  };
+  for (const h of holdings) if (h.distributorId !== null) at(h.distributorLabel).base.set(h.distributorId, arnOf(h.distributorLabel));
+  const labels = new Map<DistributorId, string | null>();
+  for (const t of flows) if (t.distributorId !== null && !labels.has(t.distributorId)) { labels.set(t.distributorId, t.distributorLabel); at(t.distributorLabel); }
+  const ownerOf = (id: DistributorId, label: string | null): FlowOwner => {
+    const g = named.get(distributorKey(label)), arn = arnOf(label);
+    const only = (x: DistributorId): FlowOwner => ({ id: x, maybe: [x] });
+    if (!g || g.base.size === 0 || distributorKey(label) === '') return only(id);
+    let ids = [...g.base.keys()];
+    if (g.arns.size > 1) {
+      const without = ids.filter((x) => g.base.get(x) === '');
+      if (arn === '') return { id: null, maybe: ids };
+      ids = ids.filter((x) => g.base.get(x) === arn);
+      if (ids.length === 0) return without.length > 0 ? { id: null, maybe: without } : only(id);
+    }
+    return ids.length === 1 ? only(ids[0]!) : ids.includes(id) ? only(id) : { id: null, maybe: ids };
+  };
+  const owners = new Map<DistributorId, FlowOwner>([...labels].map(([id, label]) => [id, ownerOf(id, label)]));
+  const nobody: FlowOwner = { id: null, maybe: [] };
+  return (t) => (t.distributorId === null ? nobody : owners.get(t.distributorId)!);
+}
+
+type Sides = { fund: readonly Transaction[]; bench: readonly Transaction[] };
+const moneyIn = (ts: readonly Transaction[]): number => ts.reduce((s, t) => s + (t.direction !== 'valuation' && t.amountRupees < 0 ? -t.amountRupees : 0), 0);
+/** The benchmark rows buy for the same money as the fund rows, within the tolerance of the units. */
+const sameMoney = ({ fund, bench }: Sides): boolean => sameUnits(moneyIn(fund), moneyIn(bench));
+/** How many more sales, payouts, Closing rows and purchases the benchmark has than the fund. */
+const moreRows = ({ fund, bench }: Sides): number[] => {
+  const of = (ts: readonly Transaction[], kind: number): number => ts.filter((t) => t.amountRupees !== 0 && (t.direction === 'valuation' ? 2 : t.amountRupees < 0 ? 3 : PAYOUT.test(t.typeLabel ?? '') ? 1 : 0) === kind).length;
+  return [0, 1, 2, 3].map((kind) => of(bench, kind) - of(fund, kind));
+};
+
+/** CR-0089: the accounts are told apart on the fund's rows, so the benchmark's are checked against them: a part's own buy for the same money, and where it
+ *  has a row of a kind too many or too few, no other account (nor a distributor with benchmark rows alone) has one too few or too many. None: nothing to mix. */
+function benchmarkIsOwn(p: Sides, others: readonly Sides[]): boolean {
+  if (p.bench.length === 0) return true;
+  const mine = moreRows(p), theirs = others.map(moreRows);
+  return sameMoney(p) && mine.every((n, kind) => n === 0 || !theirs.some((o) => o[kind]! * n < 0));
+}
+const BENCH_UNTOLD = 'its benchmark rows under one distributor do not match its fund rows there';
+const BLANK_IN_BASE = 'a holding of it has no distributor in the base file; add it there';
+
+/** What the view of some distributors has of an instrument: all of its flows, none, its own distributors' parts, or a reason why the file does not
+ *  tell which are its own. */
+export type ViewShare = 'whole' | 'none' | DistributorPart[] | { untold: string };
+
+export function shareOfView(x: { held: readonly Holding[]; fund: Transaction[]; bench: Transaction[]; parts: DistributorPart[] | null }, inView: (d: DistributorId) => boolean, ownerOf: (t: Transaction) => FlowOwner): ViewShare {
+  const owners = [...new Set(x.fund.map(ownerOf))];
+  if (!owners.some((o) => o.maybe.some(inView))) return 'none';
+  const blank = x.held.some((h) => h.distributorId === null);
+  if (owners.every((o) => o.maybe.length > 0 && o.maybe.every(inView))) {
+    if (blank) return { untold: BLANK_IN_BASE };
+    if (!x.held.every((h) => inView(h.distributorId!))) return { untold: 'its flows are under one distributor and a holding of it is with another' };
+    // benchmark rows of an account whose fund rows are not in the file are not the view's
+    const bench = x.bench.filter((t) => { const o = ownerOf(t); return o.maybe.length === 0 || o.maybe.some(inView); });
+    if (bench.length === x.bench.length || sameMoney(x)) return 'whole';
+    return bench.length === 0 || sameMoney({ fund: x.fund, bench }) ? [{ key: '', fund: x.fund, bench, holdingId: null }] : { untold: BENCH_UNTOLD };
+  }
+  if (owners.some((o) => o.id === null && o.maybe.length > 0)) return { untold: 'its flows name a distributor that may be more than one of this portfolio\'s' };
+  const parts = x.parts ?? (x.held.length === 0 ? partsByDistributor([], x.fund, x.bench, { base: null, irr: null }) : null);
+  const mine = parts?.filter((p) => p.fund.some((t) => ownerOf(t).maybe.some(inView)));
+  const own = (p: DistributorPart): boolean => {
+    const ids = new Set(p.fund.map((t) => ownerOf(t).id)), h = x.held.find((y) => y.id === p.holdingId);
+    return ids.size === 1 && (!h || ids.has(h.distributorId));
+  };
+  if (parts && mine?.every(own)) {
+    const inParts = new Set(parts.flatMap((p) => p.bench)), sides: Sides[] = [...parts, { fund: [], bench: x.bench.filter((t) => !inParts.has(t)) }];
+    return mine.every((p) => benchmarkIsOwn(p, sides.filter((o) => o !== p))) ? mine : { untold: BENCH_UNTOLD };
+  }
+  const keys = new Map(x.fund.flatMap((t) => { const { id } = ownerOf(t); return id === null ? [] : [[id, distributorKey(t.distributorLabel)] as const]; }));
+  if (!blank && new Set(keys.values()).size < keys.size) return { untold: 'its flows are under distributors of one name with different ARNs, which this page does not tell apart within one fund' };
+  return { untold: blank ? BLANK_IN_BASE : 'its flows are under more than one distributor, or some under none, and the transactions do not show which are whose' };
 }

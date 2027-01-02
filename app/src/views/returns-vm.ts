@@ -42,7 +42,7 @@ export type ReturnsTreeRow = {
   /** The benchmark's name, "Blended" for several; null when the node's benchmark flows name none. */
   benchmarkName: string | null;
   redeemed: boolean;
-  /** "Redeemed" for an instrument with flows and no current holding (OD-4); null otherwise. */
+  /** "Redeemed" for an instrument with flows and no current holding (OD-4), "No current holding with this distributor" where the client holds it elsewhere (CR-0089); null otherwise. */
   redeemedText: string | null;
   /** How many current holdings the node joins to. */
   holdings: number;

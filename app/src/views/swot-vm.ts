@@ -25,7 +25,7 @@ import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { indexFundIds, isIndexHolding } from '../engine/returns/index-holding.ts';
 import { isTrackerFundOfFunds } from '../engine/returns/own-index.ts';
 import { arbitrageCashLine } from '../engine/lookthrough/block.ts'; // CR-0076
-import type { ReviewReturns } from '../engine/returns/review-returns.ts';
+import { flowsOfScope, type ReviewReturns } from '../engine/returns/review-returns.ts';
 import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
 import { computeTotals, isIncluded } from '../engine/aggregate/totals.ts';
 import { isDirectEquityProduct } from '../engine/match/resolve-holdings.ts';
@@ -140,12 +140,13 @@ function baseResultOf(key: string, review: Pick<Review, 'holdings' | 'clients' |
 }
 
 /** CR-0028 (KI-535): each asset sleeve of the scope by the sleeve rule (engine/returns/sleeve-xirr.ts), in the holdings' order. */
-function sleevesOf(holdings: readonly Holding[], irr: ReviewReturns | null): NonNullable<SwotBook['sleeves']> {
+function sleevesOf(holdings: readonly Holding[], irr: ReviewReturns | null, key: string): NonNullable<SwotBook['sleeves']> {
   const by = new Map<string, Holding[]>();
   for (const h of holdings) { const a = swotHoldingOf(h).asset; const g = by.get(a); if (g) g.push(h); else by.set(a, [h]); }
   const out: Record<string, { cmv: number; xirr: number | null; bmXirr: number | null; coverage: number | null }> = {};
+  const flows = flowsOfScope(irr, key);
   for (const [a, hs] of by) {
-    const s = sleeveXirr(hs, irr?.holdingFlows ?? null);
+    const s = sleeveXirr(hs, flows);
     out[a] = { cmv: hs.reduce((x, h) => x + (num(h.cmv) ?? 0), 0), xirr: num(s.fund), bmXirr: num(s.bench), coverage: s.one ? null : s.coverage };
   }
   return out;
@@ -175,7 +176,7 @@ export function swotBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthroug
     amcBreaches: scope ? scope.amc.houses.flatMap((h) => { const p = num(h.pct); return h.breach === true && p !== null ? [{ k: h.name, pct: p }] : []; }) : [],
     perf: perfOf(inp.performance, new Set(holdings.map((h) => h.id))),
     drags: dragsOf(inp.irrReturns, scope ? scope.basis.key : 'family', inp.review),
-    sleeves: sleevesOf(holdings, inp.irrReturns),
+    sleeves: sleevesOf(holdings, inp.irrReturns, scope ? scope.basis.key : 'family'),
   };
 }
 

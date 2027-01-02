@@ -116,7 +116,7 @@ import type { UploadError } from './upload-slot.ts';
 import type { LoadedIrrFile } from '../ingest/load-irr.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import type { ReturnsVM } from '../views/returns-vm.ts';
-import { returnsForReview } from '../engine/returns/review-returns.ts';
+import { flowsOfScope, returnsForReview } from '../engine/returns/review-returns.ts';
 import { applyHoldingReturns } from '../engine/returns/holding-returns.ts';
 import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
 import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
@@ -412,7 +412,7 @@ function cioExtrasOf(s: AppState, r: Extract<CioRun, { run: unknown }>): ExtrasO
         headline: h && h.benchCoverageText === null && h.fund.value.kind === 'value' && h.bench.value.kind === 'value' ? { fund: h.fund.value.v, bench: h.bench.value.v } : null,
         pool: (keys) => {
           const ids = new Set(r.facts.holdings.filter((x) => x.fundKey !== null && keys.includes(x.fundKey)).map((x) => x.id as string));
-          const p = sleeveXirr(review.holdings.filter((x) => ids.has(x.id)), s.irr.returns?.holdingFlows ?? null, { evenOne: true });
+          const p = sleeveXirr(review.holdings.filter((x) => ids.has(x.id)), flowsOfScope(s.irr.returns, key), { evenOne: true });
           return p.fund.kind === 'value' && p.bench.kind === 'value' && p.coverage === 1 && p.benchCoverage === 1 ? { fund: p.fund.v, bench: p.bench.v } : null;
         },
         risk: risk?.kind === 'value' ? risk.v.funds : {},

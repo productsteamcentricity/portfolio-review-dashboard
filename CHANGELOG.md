@@ -4,6 +4,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-341, CR-0089, new dashboard; in review: figures appear in the view of one distributor where there were none)
+- **The view of one distributor has its XIRR and BMXIRR** where the base file writes the name with its ARN and the cash flow report without, and where a fund is held through two distributors
+  and the report tells their transactions apart: each view pools its own, at every level. Where it does not tell them apart, the reason stays. Two distributors of one name and two ARNs are never joined.
+- A holding whose fund's transactions are all under another distributor no longer counts as covered in that view (the 90% rule), and a note names it.
+- After review V-297: no figure, but the reason, where the benchmark rows under a distributor do not match its fund rows, and where a holding of the fund has no distributor in the base file. A fund the client
+  still holds elsewhere reads "no current holding with this distributor", not "Redeemed". After a change of distributor a view can lose a figure it had; that figure was over another's money or on part of the value.
+- The whole portfolio and the clients: no figure moves. `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0089](docs/change-requests/CR-0089-distributor-view-returns.md), D559; KI-600 closes.
+
 ### Changed (W-340, CR-0088, new dashboard; in review: words and names only, no figure moves)
 - **One name for one fund:** the evidence of the CIO observations, section 4 and its slide, the cost lines and the slide of the sale in stages name a fund as the sentences do ("X Large Cap", not "X Large Cap Fund Growth").
 - Small words made exact: "Today" on two sentences about today's portfolio where there is a plan; the slab-rate line of the plan's tax after losses; one purchase shared by two distributors; the base of the equity slide.

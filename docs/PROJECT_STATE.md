@@ -41,7 +41,8 @@
   CR-0046, the follow-ups on debt on both dashboards (W-270), is merged (PR #302): KI-585 and KI-587 to KI-589 close with it.
   CR-0056, the XIRR of a fund on several base-file rows on both dashboards (W-282), is merged (PR #306): KI-005 closes in part.
   CR-0080, each holding's XIRR from its own transactions on the current dashboard (W-310), is in review: KI-593 and KI-595 close with it, KI-594
-  there; KI-596 is open. Its part on the new dashboard (W-326) is in review: KI-594 closes with it, KI-600 is open.
+  there; KI-596 is open. Its part on the new dashboard (W-326) is in review: KI-594 closes with it.
+  CR-0089, the XIRR of one distributor's view on the new dashboard (W-341), is in review: a calculation, for the financial review; KI-600 closes with it.
   CR-0087, five sentences and notes of the new dashboard (W-328), is in review; no figure moves.
   CR-0074, the units of a purchase without a price on the new dashboard (W-331), is in review: a calculation, for the financial review and the owner's yes; KI-601 is open.
 - **Published on 21 Dec 2026:** PR #278 (`feat/live-batch-3`, main `3904cfe`): CR-0023 (the current dashboard's look-through
