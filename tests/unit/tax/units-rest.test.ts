@@ -98,6 +98,19 @@ describe('the book worked by hand', () => {
     const vm = tab({ book: [...REST_BOOK.book, { ...REST_BOOK.book[0]!, name: G }], flows: [...REST_BOOK.flows, ...again] });
     assert.ok(vm.notes.some((n) => n.startsWith(`One purchase of each of 2 holdings carries no price in the IRR sheet (${F}; ${G}), so its units`)), vm.notes.join('\n'));
   });
+  test('W-340: one purchase shared by two distributors of a fund is said to be one', () => {
+    const b = REST_BOOK.book[0]!, half = { ...b, units: b.units! / 2, invested: b.invested / 2, mv: b.mv / 2 };
+    const vm = tab({ book: [half, { ...half, dist: 'Sample Distributor 2' }], flows: REST_BOOK.flows });
+    assert.ok(vm.notes.some((n) => n.startsWith(`One purchase shared by 2 holdings carries no price in the IRR sheet (${F}), so its units`)), vm.notes.join('\n'));
+    assert.ok(vm.deck.detailFoot.includes('One purchase shared by 2 holdings has no price on file: '));
+  });
+  test('W-340: two purchases held as three holdings are counted as purchases', () => {
+    const G = 'Sample Rho Flexi Cap Fund - Regular Plan - Growth', b = REST_BOOK.book[0]!, half = { ...b, units: b.units! / 2, invested: b.invested / 2, mv: b.mv / 2 };
+    const again = REST_BOOK.flows.map((r) => r.map((c) => (c === F ? G : c)));
+    const vm = tab({ book: [half, { ...half, dist: 'Sample Distributor 2' }, { ...b, name: G }], flows: [...REST_BOOK.flows, ...again] });
+    assert.ok(vm.notes.some((n) => n.startsWith(`2 purchases, held as 3 holdings, carry no price in the IRR sheet (${F}; ${G}), so their units`) && n.endsWith('counted in these purchases.')), vm.notes.join('\n'));
+    assert.ok(vm.deck.detailFoot.includes('2 purchases, held as 3 holdings, have no price on file: their units'));
+  });
   test('where the units cannot be told apart the screen says why the holding stays on value', () => {
     const two = tab({ book: REST_BOOK.book, flows: [flow(FIR, F, [2024, 1, 10], 'Switch In', null, -1000000), REST_BOOK.flows[1]!] });
     assert.ok(two.notes.some((n) => n.includes('could not be worked out as the rest of the units on file (more than one purchase, or a sale, has no price, so the units of each cannot be told apart). 1 holding acquired by switching in is therefore matched on invested value')), two.notes.join('\n'));

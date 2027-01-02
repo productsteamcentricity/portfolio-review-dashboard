@@ -104,6 +104,7 @@ import { c47Renderer } from './components/C-47-cost-efficiency.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
 import { cioPage1VM, cioPage2VM, companiesAfter, equityNet, type CioRun } from '../../views/cio-pages-vm.ts';
+import { oneNamePage2 } from '../../views/one-name.ts'; // CR-0088
 import { lintText } from './text-lint.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
@@ -499,10 +500,10 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c24Renderer(contributorsVMOf(inp.returns, inp.review, inp.performance), plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
     'C-15': (pptx, slide, ctx) => {
-      if (slide.id === 'C-15:post') { const { a, v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss), afterThePlan(deckEquityInsight(v.post.equity!, a.postScope?.equity.sectorTop3.keys[0] ?? null)))(pptx, slide, ctx); }
+      if (slide.id === 'C-15:post') { const { a, v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss), afterThePlan(deckEquityInsight(v.post.equity!, a.postScope?.equity.sectorTop3.keys[0] ?? null)), ids.includes('C-12'))(pptx, slide, ctx); }
       const x = lt('C-15');
       const vm = equityVM(x, screenLookthroughOptions(inp));
-      return c15Renderer(vm, scopeLabel, cambria, undefined, deckEquityInsight(vm, x.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx);
+      return c15Renderer(vm, scopeLabel, cambria, undefined, deckEquityInsight(vm, x.equity.sectorTop3.keys[0] ?? null), ids.includes('C-12'))(pptx, slide, ctx);
     },
     'C-16': (pptx, slide, ctx) => {
       if (slide.id === 'C-16:post') { const { v } = rb('C-16'); return c16Renderer(v.post.debt!, scopeLabel, cambria, postOf(`${RB.postTitle} — Debt`, RB.postSub, v.miss))(pptx, slide, ctx); }
@@ -569,7 +570,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     // basis of a pair, engine/overlap.ts comparedFunds, as the page's own sentences)
     'C-45': (pptx, slide, ctx) => {
       const r = cioRun('C-45');
-      const vm = c45TwoDecimals(cioPage2VM(r), r.run.page2);
+      const vm = c45TwoDecimals(oneNamePage2(r.facts, cioPage2VM(r)), r.run.page2);
       if (!vm) throw new Error('C-45: the engine has no page 2 for this portfolio');
       const x = deckLookthroughOf(inp, plan.scope.key);
       // the Overlap Matrix slide of this deck holds every fund compared (CR-0036): a line says what it shows of them (CR-0039)

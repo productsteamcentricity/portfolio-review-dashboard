@@ -701,7 +701,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     if (x.out.length === 0) {
       const t = x.tightest;
       if (!t) return null;
-      return text(`The asset mix is consistent with ${profile}. Each asset class is within its limits; the closest to a limit is ${className(classOf(t))}, ${split(t) ? `at ${said.pct(t.pct, 'class counting hybrids')}${gross(t) ? ' before hedges,' : ''} against a range of` : 'with a range of'} ${range(t)}.`, unless(s, mixMoves, `We recommend no change to the allocation, with a review after any market move of ${said.limit(FALL, 'limit')} or more.`));
+      return text(`The asset mix is consistent with ${profile}. ${s.deck && s.deck.plans.length > 0 ? 'Today, each' : 'Each'} asset class is within its limits; the closest to a limit is ${className(classOf(t))}, ${split(t) ? `at ${said.pct(t.pct, 'class counting hybrids')}${gross(t) ? ' before hedges,' : ''} against a range of` : 'with a range of'} ${range(t)}.`, unless(s, mixMoves, `We recommend no change to the allocation, with a review after any market move of ${said.limit(FALL, 'limit')} or more.`));
     }
     const [a, b] = x.out;
     const basis = x.out.some(split) ? `Counting what the hybrid funds hold${x.out.some(gross) ? ', before hedges' : ''}, ` : '';

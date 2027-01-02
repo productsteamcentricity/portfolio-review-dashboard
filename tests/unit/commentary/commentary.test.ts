@@ -72,6 +72,12 @@ describe('the observations of the synthetic books', () => {
     assert.match(saying(3, 'Equity exposure exceeds what the Balanced profile permits.'), /Equity is above the range of 40% to 60% by ₹5\.00 Cr, and debt is below its range\./);
     assert.match(saying(5, 'The asset mix is consistent with the Balanced profile.'), /the closest to a limit is equity, with a range of 40% to 60%/);
   });
+  test('W-340: beside a plan, what is said of the limits is said of today', () => {
+    const r = ran[4]!, e2 = [...r.run.selection.ranked, ...r.run.selection.supporting].find((x) => x.testId === 'CIO-E2')!;
+    const say = (plans: readonly object[]) => itemText(e2, [], sceneOf(r.facts, { deck: { plans: plans as never, told: new Set() } })) as string;
+    assert.match(say([]), /profile\. Each asset class is within its limits; /);
+    assert.match(say([{ name: 'A plan', moves: new Map(), newHouses: new Map() }]), /profile\. Today, each asset class is within its limits; /);
+  });
   test('one line over the limit: a larger liquid fund, or the scheme with its plans added, is said beside it', () => {
     const r = ran[7]!;
     const f = [...r.run.selection.ranked, ...r.run.selection.supporting].find((x) => x.testId === 'CIO-B5' && (x.figures as B5Figures).rule === 'line') ?? r.run.selection.ranked[0]!;

@@ -5,6 +5,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { clientKeyOf } from '../../../app/src/views/tax-vm.ts';
 import path from 'node:path';
 import { h as el } from 'preact';
 import { REPO } from '../../helpers/sheetjs.ts';
@@ -340,5 +341,19 @@ describe('what section 6 says', () => {
     assert.ok(asked.props.some((p) => p['role'] === 'group' && p['aria-labelledby'] === 'ws-file-ask'), 'the two answers are named by the question');
     const refused = draw({ said: PF.noPlan, bad: true });
     assert.deepEqual([refused.text.get('ws-file-said'), by(refused, 'ws-file-said')['class'], by(refused, 'ws-file-status')['role']], [PF.noPlan, 'field-error', 'status']);
+  });
+});
+
+describe('W-340 (V-295c G1): a plan saved for a numbered client', () => {
+  const NOTE = /the numbers can change with another file/;
+  const numbered = { ...REVIEW, clients: [{ id: A, label: 'Sample Client Alpha', displayLabel: null, numbered: true }, CLIENTS[1]!] } as PlanReview;
+  test('says so when it is loaded where a client who is not numbered has that name', () => {
+    const text = planFileText(PLAN, numbered, { ...META, tax: { slab: { [clientKeyOf(A)]: 30 }, used: {}, surcharge: {} } as never });
+    assert.match(text, /"client was numbered": true/);
+    assert.match(joinPlan(fileOf(text), REVIEW, LIST).notes.join(' '), NOTE);
+  });
+  test('a plan without one is the same text, with no mark and no note', () => {
+    assert.doesNotMatch(TEXT, /numbered/);
+    assert.doesNotMatch(joinPlan(fileOf(TEXT), REVIEW, LIST).notes.join(' '), NOTE);
   });
 });

@@ -27,6 +27,7 @@ const row = (name: string, crore: number, cat: string, asset: string, i: number)
   client: 'Sample Member One', name, cat, asset, folio: `AD-${i}`, amc: name.split(' ')[0]!, product: 'Mutual Funds', dist: 'Centricity',
   units: 1000 + i, invested: crore * 8e6, mv: crore * 1e7, xirr: 9, bmxirr: 8.5, days: 760, purchase: [2024, 5, 13],
 });
+import { C15_IPS_BASE } from '../../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
 const bookOf = (rows: BookRow[]): DeckBook => ({ id: 'small', title: 'a book with an arbitrage fund', holdings: rows.length, members: 1, distributors: 1, book: rows });
 const arb = (i: number): BookRow => row(ARB, 2, 'Arbitrage Fund', 'Hybrid', i), debt = (i: number): BookRow => row(DEBT, 3, 'Corporate Bond Fund', 'Debt', i);
 const beside = bookOf([row(LARGE, 3, 'Large Cap Fund', 'Equity', 1), row(FLEXI, 2, 'Flexi Cap Fund', 'Equity', 2), debt(3), arb(4)]);
@@ -46,9 +47,21 @@ describe('CR-0076: a deck with an arbitrage fund', () => {
     /* the IPS slide and the debt slide each say what they count of the fund */
     assert.ok(texts(d, 'C-12').some((x) => x.includes('Arbitrage funds counted as debt for these rows') && x.includes(IPS_ARBITRAGE_PARTS)));
     for (const id of ['C-16:current', 'C-16:post']) assert.ok(texts(d, id).some((x) => x.includes('The yield and duration count the cash of arbitrage funds; the rating and issuer percentages do not.')), `${id}: ${texts(d, id).join(' | ')}`);
+    /* W-340: the analytics slide says on what its sectors stand beside the IPS table, and the foot keeps its last line */
+    const foot = texts(d, 'C-15:current').find((x) => x.includes('and the cash of arbitrage funds'))!;
+    assert.ok(foot.includes(`and the cash of arbitrage funds${C15_IPS_BASE}.`), foot);
+    assert.match(foot, /The total number counts a stock once in each holding that owns it\./);
     const tables = firsts(d, 'C-29').filter((r) => r.includes(CASH));
     assert.ok(tables.length >= 2, 'the market caps and the sectors before and after');
     for (const rows of tables) assert.equal(rows.indexOf(CASH), rows.length - 1, rows.join(' | '));
+  });
+
+  test('W-340: a deck without the IPS table keeps the old words under its analytics slide', async () => {
+    const d = await deckOfBook(beside, { channel: 'release' });
+    assert.ok(!d.ofSlide.includes('C-12'));
+    const foot = texts(d, 'C-15:current').find((x) => x.includes('and the cash of arbitrage funds'))!;
+    assert.ok(foot.includes('and the cash of arbitrage funds. '), foot);
+    assert.doesNotMatch(foot, /IPS table/);
   });
 
   test('no share of its own: no equity slide and no overlap, now and after the plan, each with its reason', async () => {

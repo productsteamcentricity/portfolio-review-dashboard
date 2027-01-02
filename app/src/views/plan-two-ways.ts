@@ -112,13 +112,19 @@ function investorsOf(tax: TaxOn, s: StagesOn): PlanTwoWays['investors'] {
     const cell = lines[i]!.cells[last]!, c = printed[i]!.at.taxTotal;
     return { cell, figure: c === null || cell === PLAN_TAX_WORDS.unknown ? null : c / 100 };
   };
-  const line = (key: string, isTotal: boolean, label: string, at: number, r: StageRow): TwoWaysLine => {
-    const cells = [now(at), ...r.tax.map(yearCell)];
+  /** CR-0088: every sale of the investor is known and every gain of it is at the slab rate, so the "NA" of the tax if sold now and the "Slab rate" of the years are one tax. */
+  const slabOnly = (id: ClientId | null | undefined): boolean => {
+    const c = s.engine.allNow.clients.find((x) => x.clientId === id), pools = c?.setOff?.pools.filter((q) => q.gross >= 0.005) ?? [];
+    const known = !!c && c.slabGain !== null && c.leftOutValue < 0.005 && c.sales.every((x) => x.leftOut === null);
+    return known && pools.length > 0 && pools.every((q) => q.rate === null && q.rateMissing === null);
+  };
+  const line = (key: string, isTotal: boolean, label: string, at: number, r: StageRow, slab = false): TwoWaysLine => {
+    const sold = now(at), cells = [slab && sold.cell === PLAN_TAX_WORDS.unknown && r.tax.includes('slab') ? { cell: PLAN_TWO_WAYS.slab, figure: null } : sold, ...r.tax.map(yearCell)];
     return { key, total: isTotal, cells: [label, ...cells.map((x) => x.cell)], figures: cells.map((x) => x.figure) };
   };
   const rows = own.map((r): TwoWaysLine => {
     const id = clientOf(s, r), ref = id === undefined ? undefined : tax.investors.find((x) => x.clientId === id);
-    return line(r.key, false, ref?.label ?? r.name, ref ? lines.findIndex((l) => l.key === ref.key) : -1, r);
+    return line(r.key, false, ref?.label ?? r.name, ref ? lines.findIndex((l) => l.key === ref.key) : -1, r, slabOnly(id));
   });
   if (total) rows.push(line('total', true, total.name, lines.findIndex((l) => l.total), total));
   return {

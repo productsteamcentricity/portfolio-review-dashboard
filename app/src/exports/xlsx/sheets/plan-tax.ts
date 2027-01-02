@@ -20,7 +20,7 @@ import { numCell, strCell } from '../spec.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { displayRounded } from '../../../views/format.ts';
 import type { PlanTaxVM } from '../../../views/plan-tax-vm.ts';
-import { PLAN_TAX_DETAIL, planTaxDetail } from '../../../views/plan-tax-detail.ts';
+import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxDetail } from '../../../views/plan-tax-detail.ts';
 import type { PlanStagesVM } from '../../../views/plan-stages-vm.ts';
 import { PLAN_TWO_WAYS, planTwoWays, planTwoWaysSales, type TwoWaysLine } from '../../../views/plan-two-ways.ts';
 
@@ -83,13 +83,13 @@ export function planTaxSheetRows(vm: TaxOn, stages: PlanStagesVM | null = null):
   // at the slab rate) is a blank cell, and the note gives the slide's word: "NA" is never a zero.
   const ways = planTwoWays(vm, stages), W = PLAN_TWO_WAYS;
   if (ways && stages && stages.kind === 'stages') {
-    const way = (investor: string, label: string, l: TwoWaysLine, i: number): void => {
+    const way = (investor: string, label: string, l: TwoWaysLine, i: number, slideWord?: string): void => {
       const cell = l.cells[i + 1]!, figure = l.figures[i] ?? null;
       if (cell === '') return; // a side that has no figure of its kind
-      rows.push([strCell(T.ways), strCell(investor), null, strCell(label), null, null, null, null, null, null, null, null, null, null, figure === null ? null : numCell(figure, NUM), null, figure === null ? strCell(W.printedAs(cell)) : null]);
+      rows.push([strCell(T.ways), strCell(investor), null, strCell(label), null, null, null, null, null, null, null, null, null, null, figure === null ? null : numCell(figure, NUM), null, figure === null ? strCell(W.printedAs(slideWord ?? cell)) : null]);
     };
     for (const l of ways.lines) W.way.forEach((w, i) => way(W.allInvestors, `${l.cells[0]}: ${w}`, l, i));
-    if (ways.investors) for (const r of ways.investors.rows) if (!r.total) ways.investors.lines.forEach((name, i) => way(r.cells[0]!, name, r, i));
+    if (ways.investors) for (const r of ways.investors.rows) if (!r.total) ways.investors.lines.forEach((name, i) => way(r.cells[0]!, name, r, i, i === 0 && r.cells[1] === W.slab ? PLAN_TAX_WORDS.unknown : undefined)); // CR-0088: the slide of the tax if sold now says "NA"
     rows.push([]);
     // 7. behind them, in rupees: every sale (as What to Sell, and When has it: why it goes when it goes); what it sells on each date,
     // the line named by the date; under it the purchases sold on that date, each with its units and its term on that date; and the
