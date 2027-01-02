@@ -179,6 +179,16 @@ describe('CR-0089: the view of one distributor', () => {
     assert.equal(x.total('Family')[0], 12.89, 'the whole portfolio as before');
   });
 
+  test('a fund sold out with this distributor and held elsewhere is not "Redeemed" (review V-297 F1)', () => {
+    const b = T.join([T.held(P, FUND.mid, 'alpha', 1e7, 18, 12), T.held(P, FUND.flexi, 'alpha', 1e7, 14, 11), T.sold(P, FUND.mid, 'beta', 2e6, 900, 500, 11, 10), T.sold(P, FUND.value, 'beta', 2e6, 900, 500, 9, 8), T.held(P, FUND.debt, 'beta', 1e7, 8, 7)]);
+    const x = load(b), vm = buildReturnsVM(x.returns, x.review);
+    const words = (d: string): Any => { const s = vm.scopes.find((v) => v.label === d)!; return [s.tree.filter((n) => n.redeemedText !== null).map((n) => [n.label, n.redeemedText]).sort(), s.notes.find((n) => n.id === 'redeemed')?.text]; };
+    assert.deepEqual(words(BETA), [[[FUND.mid, 'No current holding with this distributor'], [FUND.value, 'Redeemed']],
+      '1 instrument has flows and no current holding; it stays in the since-inception figures: Krishna Value Fund - Regular Plan - Growth (Sample Client P). 1 instrument has flows and no current holding with this distributor; it stays in the since-inception figures: Kaveri Midcap Fund - Regular Plan - Growth (Sample Client P).']);
+    assert.deepEqual(words(ALPHA), [[], undefined]);
+    assert.match(words('Family')[1], /^1 instrument has flows and no current holding; it stays in the since-inception figures: Krishna/);
+  });
+
   test('a small holding whose transactions are another\'s: the pooled figure of the rest from 90% of the value (CR-0085)', () => {
     const b = T.join([T.held(P, FUND.flexi, 'beta', 3e7, 14, 11), T.held(P, FUND.mid, 'beta', 1e6, 6, 9), T.held(P, FUND.debt, 'alpha', 1e7, 8, 7)]);
     for (const t of [...b.fund, ...b.bench]) if (t.name === FUND.mid) t.dist = null;

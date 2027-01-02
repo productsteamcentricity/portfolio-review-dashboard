@@ -404,7 +404,7 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
     bench: pctFigure(book, `returns.${key}.tree.${i}.bench`, n.bench.xirr),
     benchmarkName: n.benchmarkName === null ? null : plainText(n.benchmarkName),
     redeemed: n.redeemed,
-    redeemedText: n.redeemed ? 'Redeemed' : null,
+    redeemedText: n.heldElsewhere ? 'No current holding with this distributor' : n.redeemed ? 'Redeemed' : null,
     holdings: n.holdingIds.length,
   }));
 
@@ -518,11 +518,11 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
   }
   // PLAN-05: the other side of the exact-name join, family-wide, on every scope as the note above.
   if (namesText !== null) notes.push({ id: BASE_CLIENTS_NOTE, text: namesText });
-  if (rec.redeemed.length > 0) {
-    const n = rec.redeemed.length;
+  const gone = ([false, true] as const).map((elsewhere) => rec.redeemed.filter((x) => (x.heldElsewhere ?? false) === elsewhere)).filter((l) => l.length > 0);
+  if (gone.length > 0) {
     notes.push({
       id: 'redeemed',
-      text: `${plural(n, 'instrument has', 'instruments have')} flows and no current holding; ${n === 1 ? 'it stays' : 'they stay'} in the since-inception figures: ${rec.redeemed.map((x) => `${sentenceLabel(x.instrumentName)} (${clientName.get(x.clientId) ?? 'a client'})`).join(', ')}.`,
+      text: gone.map((l) => `${plural(l.length, 'instrument has', 'instruments have')} flows and no current holding${l[0]!.heldElsewhere ? ' with this distributor' : ''}; ${l.length === 1 ? 'it stays' : 'they stay'} in the since-inception figures: ${l.map((x) => `${sentenceLabel(x.instrumentName)} (${clientName.get(x.clientId) ?? 'a client'})`).join(', ')}.`).join(' '),
     });
   }
   if (rec.otherDistributors && rec.otherDistributors.length > 0) {

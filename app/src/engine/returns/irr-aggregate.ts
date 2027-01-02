@@ -114,11 +114,12 @@ function coverageGap(tree: readonly IrrNode[], node: IrrNode, lineIds: readonly 
   const lacking = [...line].filter((id) => !inNode.has(id));
   const outside = [...inNode].filter((id) => !line.has(id));
   const instruments = descendants(tree, node).filter((n) => n.level === 'instrument');
-  const redeemed = instruments.filter((n) => n.redeemed).length;
+  const redeemed = instruments.filter((n) => n.redeemed && !n.heldElsewhere).length;
+  const heldElsewhere = instruments.filter((n) => n.heldElsewhere).length; // CR-0089
   // W-152 (amendment 5 of ticket check 26; D147, D149): an instrument not matched to a holding (a similar name the join
   // refused) counts as a redeemed one does (NOT COMPARABLE), in its own part.
   const notMatched = instruments.filter((n) => n.refusedFor !== undefined).length;
-  if (lacking.length === 0 && outside.length === 0 && redeemed === 0 && notMatched === 0) return null;
+  if (lacking.length === 0 && outside.length === 0 && redeemed === 0 && heldElsewhere === 0 && notMatched === 0) return null;
   const parts: string[] = [];
   if (lacking.length > 0) {
     const noFlow = new Set(withoutFlows);
@@ -132,9 +133,10 @@ function coverageGap(tree: readonly IrrNode[], node: IrrNode, lineIds: readonly 
   }
   if (outside.length > 0) parts.push(`the node also holds ${plural(outside.length, 'holding', 'holdings')} not on this line`);
   if (redeemed > 0) parts.push(`the node also holds ${plural(redeemed, 'redeemed instrument', 'redeemed instruments')} (flows in ${irrFile}, no current holding)`);
+  if (heldElsewhere > 0) parts.push(`the node also holds ${plural(heldElsewhere, 'instrument', 'instruments')} with no current holding with this distributor (flows in ${irrFile})`);
   if (notMatched > 0) parts.push(`the node also holds ${plural(notMatched, 'instrument', 'instruments')} not matched to a holding (flows in ${irrFile})`);
   const head = `XIRR covers ${line.size - lacking.length} of ${plural(line.size, 'holding', 'holdings')} on this line`;
-  return { status: outside.length > 0 || redeemed > 0 || notMatched > 0 ? STATUS.NOT_COMPARABLE : STATUS.PARTIAL, reason: `${head}: ${parts.join('; ')}.` };
+  return { status: outside.length > 0 || redeemed > 0 || heldElsewhere > 0 || notMatched > 0 ? STATUS.NOT_COMPARABLE : STATUS.PARTIAL, reason: `${head}: ${parts.join('; ')}.` };
 }
 
 /** The node's descendants (the tree lists every parent before its children). */

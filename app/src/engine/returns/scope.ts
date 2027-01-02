@@ -372,11 +372,12 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   }
   const tree = buildIrrTree(fund, bench, { holdingsFor: scopedJoin, clientLabel: opts.clientLabel }).map((n) => {
     const by = n.level === 'instrument' && n.redeemed ? refusedForName.get(instrumentKey(n.clientId, n.label)) : undefined;
-    return by ? { ...n, redeemed: false, refusedFor: by } : n;
+    if (by) return { ...n, redeemed: false, refusedFor: by };
+    return n.level === 'instrument' && n.redeemed && join(n.clientId!, n.label).length > 0 ? { ...n, heldElsewhere: true as const } : n;
   });
   const instrumentNodes = tree.filter((n) => n.level === 'instrument');
   const redeemed = instrumentNodes.filter((n) => n.redeemed).map((n) => ({
-    clientId: n.clientId!, instrumentName: n.label, flows: n.fund.flows,
+    clientId: n.clientId!, instrumentName: n.label, flows: n.fund.flows, ...(n.heldElsewhere ? { heldElsewhere: true as const } : {}),
   }));
   const notMatched = instrumentNodes.filter((n) => n.refusedFor !== undefined).map((n) => ({
     clientId: n.clientId!, instrumentName: n.label, flows: n.fund.flows,

@@ -90,6 +90,8 @@ export type IrrNode = {
   holdingIds: HoldingId[];
   /** True for an instrument with flows and no current holding: kept in since-inception totals, footnoted (OD-4). */
   redeemed: boolean;
+  /** CR-0089, the view of a distributor: `redeemed` there, and the client still holds the fund, with no distributor of the view. Absent otherwise. */
+  heldElsewhere?: true;
   /**
    * W-152: set (and `redeemed` false) on an instrument no holding joins whose name is a similar name of a holding of its
    * client that the join refused (IrrReconciliation.refusedJoins, over the whole review): "not matched to a holding",
@@ -109,7 +111,7 @@ export type IrrReconciliation = {
   /** Clients with flows and no holding in the base file: left out of every figure and listed (OD-4). Client data. */
   irrOnlyClients: Array<{ clientLabel: string; flows: number }>;
   /** Redeemed instruments kept in the since-inception totals with a footnote (OD-4; OD-36 for client sheets). */
-  redeemed: Array<{ clientId: ClientId; instrumentName: string; flows: number }>;
+  redeemed: Array<{ clientId: ClientId; instrumentName: string; flows: number; heldElsewhere?: true }>;
   /** CR-0080: the distributors that a fund still held has flows under and no holding of it is with, where each holding has the flows of its own: they stay
    *  in the fund's line and in the totals of the tree, and are in no holding's figure. Absent when there is none. */
   otherDistributors?: Array<{ clientId: ClientId; instrumentName: string; distributorLabel: string; flows: number }>;
