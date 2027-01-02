@@ -543,8 +543,13 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
   // CR-0074: the holdings of which one purchase has no price and its units are the rest of the units on file
   const rested = [...new Map(S.positions.filter((r) => r.unitsRest).map((r) => [r.holdingId as string, r])).values()];
   const restNames = [...new Set(rested.map(nameOf))];
+  // CR-0088: one fund with two distributors and no folio is one ledger, so one purchase stands under both holdings (the rule's one answer)
+  const bought = new Set(rested.map((r) => r.unitsRest)).size;
   const restN = rested.length === 1 ? '1 holding' : `each of ${rested.length} holdings`;
-  if (rested.length) notes.push(`One purchase of ${restN} carries no price in the IRR sheet (${restNames.slice(0, 5).join('; ')}${restNames.length > 5 ? ` and ${restNames.length - 5} more` : ''}), so its units were worked out as the rest of the units on file: the units in the base file, plus all units sold, less the units of the other purchases. This takes the IRR sheet as complete: units it does not show, such as a bonus, would be counted in this purchase.`);
+  // one purchase under several holdings is counted once: the sentence counts purchases then, and the holdings beside them
+  const restMany = bought > 1 && bought < rested.length;
+  const restSubject = bought === rested.length ? `One purchase of ${restN}` : bought === 1 ? `One purchase shared by ${rested.length} holdings` : `${bought} purchases, held as ${rested.length} holdings,`;
+  if (rested.length) notes.push(`${restSubject} ${restMany ? 'carry' : 'carries'} no price in the IRR sheet (${restNames.slice(0, 5).join('; ')}${restNames.length > 5 ? ` and ${restNames.length - 5} more` : ''}), so ${restMany ? 'their' : 'its'} units were worked out as the rest of the units on file: the units in the base file, plus all units sold, less the units of the other purchases. This takes the IRR sheet as complete: units it does not show, such as a bonus, would be counted in ${restMany ? 'these purchases' : 'this purchase'}.`);
   const viaSwitch = S.positions.filter((r) => r.viaSwitchIn && !r.splitPart).length;
   const viaNo = S.positions.filter((r) => r.pxGap && !r.splitPart).length;
   // CR-0074 (D482): why a holding stays on value: its units cannot be told apart, or the file may not show every unit
@@ -636,7 +641,7 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
     + (S.unmapped.length ? ` ${S.unmapped.length}${S.unmapped.length === 1 ? ' holding has no tax class and is unclassified.' : ' holdings have no tax class and are unclassified.'}` : '')
     + (t.locked.cmv > 1e-12 ? ` ELSS units still in lock-in (${m('d.lock', t.locked.cmv).display.text}) are unclassified and not harvested.` : '') + nsFoot;
   const detailFoot = '“Amt. available for Rebalancing” is the holding’s CMV apportioned across the lots open at each treatment; “Lots” is how many separate purchases remain unsold. Holdings matched on invested value show no units; PMS and AIF rows read Not split or Fund level. '
-    + (rested.length ? `One purchase of ${restN} has no price on file: its units are worked out as the rest of the units on file, taking the transactions file as complete. ` : '')
+    + (rested.length ? `${restSubject} ${restMany ? 'have' : 'has'} no price on file: ${restMany ? 'their' : 'its'} units are worked out as the rest of the units on file, taking the transactions file as complete. ` : '')
     + (viaNoPrice ? `${viaNoPrice} ` : '') + 'Class and grand totals cover the money and lot columns only: units of different schemes are not additive, and a class total covers the whole class even where its holdings continue on another page.'
     + (S.unreconciled.length ? ` ${S.unreconciled.length}${S.unreconciled.length === 1 ? ' unreconciled holding is unclassified and not listed here.' : ' unreconciled holdings are unclassified and not listed here.'}` : '')
     + (t.locked.cmv > 1e-12 ? ' ELSS units in lock-in are in neither “Amt. avail.” column.' : '');

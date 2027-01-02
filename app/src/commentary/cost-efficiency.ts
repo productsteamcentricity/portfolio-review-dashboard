@@ -9,7 +9,7 @@ import { costOf, hasFees, isFee } from './cost-fees.ts';
 import type { EvidenceTable } from '../insights/pages-stage2-tables.ts';
 import { fundOfLine } from '../insights/pages-stage2-tables.ts';
 import { ipsRowOf, profileOf } from '../insights/exposure.ts';
-import { fundName } from '../insights/language/format.ts';
+import { schemeName } from '../engine/match/scheme-key.ts';
 import { readingOf } from '../insights/readings.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
@@ -83,7 +83,7 @@ export function addingUp(totalCr: number, partsCr: readonly number[], takers: re
 }
 /** The fees of the lines, one by one from the largest; two holdings of one short name keep their full names. */
 function named(lines: readonly Stage2CostLine[]): Array<{ l: Stage2CostLine; name: string }> {
-  const short = lines.map((l) => fundName(l.name));
+  const short = lines.map((l) => schemeName(l.name));
   return lines.map((l, i) => ({ l, name: short.filter((x) => x === short[i]).length > 1 ? l.name : short[i]! }));
 }
 const holdings = (n: number): string => `${formatIndian(n, 0)} ${n === 1 ? 'holding' : 'holdings'}`;

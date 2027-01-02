@@ -31,7 +31,7 @@ const WORDS: ReadonlyArray<readonly [RegExp, Say]> = [
   [/\bthe largest sector's share of the equity the holdings lists reach\b/g, 'the largest sector\'s part of the shares held'],
 ];
 /** The cards CON-04 and CON-06 (observations/rules): one stock "at 12% of equity", and two sectors that "together make 60%" of a base the card leaves out. */
-const CARD_WORDS: typeof WORDS = [[/% of equity(?=:)/g, '% of the shares held'], [/\btogether make ([\d.]+%)/g, 'together make $1 of the shares held']];
+const CARD_WORDS: typeof WORDS = [[/% of equity(?=:)/g, '% of the shares held'], [/\btogether make ([\d.]+%)/g, 'together make $1 of the shares held'], [/% of the shares held is held\b/g, '% of the shares held are held']];
 const said = (words: typeof WORDS, text: string): string => words.reduce((t, [re, to]) => (typeof to === 'string' ? t.replace(re, to) : t.replace(re, to)), text);
 export const onSharesWords = (text: string): string => said(WORDS, text);
 /** The words of a scope by its facts; null where no arbitrage fund is held. In a scope whose shares are all those of arbitrage funds the engine is given no company to read

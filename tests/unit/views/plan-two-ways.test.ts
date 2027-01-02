@@ -227,3 +227,22 @@ describe('a date set by the adviser, and no later date', () => {
     assert.equal(planTwoWays({ kind: 'none', line: '', reason: '', why: '', actionsNote: '', sells: true }, dated.stages), null);
   });
 });
+
+describe('W-340: one word for one tax, by investor', () => {
+  const ONLY_BOND: TabBook = {
+    book: [...STAGES_BOOK.book.filter((h) => JSON.stringify(h).includes(ONE)), hold(TWO, FUND.mid, 'Corporate Bond Fund', 'Debt', 'Mutual Funds', 50000, 500000, 625000)],
+    flows: [...STAGES_BOOK.flows.filter((f) => JSON.stringify(f).includes(ONE)), flow(TWO, FUND.mid, [2024, 8, 1], 'Purchase', 10, -500000)],
+  };
+  test('an investor with gains at the slab rate alone reads "Slab rate" if sold now too, and the slide\'s "NA" is not changed', () => {
+    const { tax, stages } = read(planned(ONLY_BOND, sellWhole([FUND.flexi, FUND.mid]))), ways = planTwoWays(tax, stages)!;
+    const two = ways.investors!.rows.find((r) => r.cells[0] === TWO)!;
+    assert.equal(planTaxLines(tax, PLAN_TAX_WORDS).find((l) => l.cells[0] === TWO)!.cells.at(-1), 'NA');
+    assert.deepEqual(two.cells.slice(1, 3), [PLAN_TWO_WAYS.slab, PLAN_TWO_WAYS.slab]);
+    assert.equal(two.figures[0], null);
+  });
+  test('"NA" stays where a sale of the investor has no purchase on file', () => {
+    const book: TabBook = { book: [...ONLY_BOND.book, hold(TWO, FUND.focused, 'Focused Fund', 'Equity', 'Mutual Funds', 10000, 500000, 700000)], flows: ONLY_BOND.flows };
+    const { tax, stages } = read(planned(book, sellWhole([FUND.flexi, FUND.mid, FUND.focused]))), ways = planTwoWays(tax, stages)!;
+    assert.equal(ways.investors!.rows.find((r) => r.cells[0] === TWO)!.cells[1], 'NA');
+  });
+});

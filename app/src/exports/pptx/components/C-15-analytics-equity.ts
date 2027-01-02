@@ -369,6 +369,8 @@ export type C15Options = {
   scopeLabel: string;
   /** W-187: the live insight sentence (views/insights.ts equityInsight). CR-0043: on the post variant too, so the pair is laid out alike. */
   insight?: string | null;
+  /** CR-0088: the deck being made has the IPS table (C-12). */
+  ipsInDeck?: boolean;
 };
 export type AnalyticsFigure = { key: string; page: number; table: string; row: number; text: string };
 export type AnalyticsResult = {
@@ -426,6 +428,9 @@ export const equityDate = (asOn: string): string => {
   return m ? `Equity holdings as on ${(m[1] as string).trim()}.` : NO_EQUITY_DATE;
 };
 
+/** CR-0088: C-12 measures a market cap, a sector and a stock on the shares alone, this slide with that cash inside: a few words say so, in a deck that has C-12. */
+export const C15_IPS_BASE = ', which the IPS table leaves out of market caps, sectors and stocks';
+
 export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Options): AnalyticsResult {
   if (!c15Included(source)) throw new Error('C-15: the scope has no equity look-through');
   const vm = xmlSafeCopy(source);
@@ -449,7 +454,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
     ...(opts.post?.lead ?? []),
     // Every holding read from an uploaded statement: the statement's own date, below, is the date.
     uploads.length > 0 && uploads.length === vm.contributors.length && date === NO_EQUITY_DATE ? null : date,
-    basisSentence(vm, 'equity', vm.arbitrage?.note ? ' and the cash of arbitrage funds' : ''),
+    basisSentence(vm, 'equity', vm.arbitrage?.note ? ` and the cash of arbitrage funds${opts.ipsInDeck ? C15_IPS_BASE : ''}` : ''),
     vm.arbitrage?.note ?? null, // CR-0076
     vm.arbitrage?.asHeld ?? null,
     uploadSentence(uploads, ['holding', 'holdings']),
@@ -495,10 +500,10 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
 }
 
 /** C-15 for one scope's view-model, as a content renderer of the frame builder. The post variant's title is the slide's own with "(Proposed)". */
-export function c15Renderer(vm: EquityVM, scopeLabel: string, measure: Measure, post?: PostVariant, insight: string | null = null): ContentRenderer {
+export function c15Renderer(vm: EquityVM, scopeLabel: string, measure: Measure, post?: PostVariant, insight: string | null = null, ipsInDeck = false): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== (post ? 'C-15:post' : 'C-15:current')) throw new Error(`the C-15 renderer cannot draw ${slide.id}`);
-    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, insight: insight, ...(post ? { post: { ...post, title: proposedTitle(C15_TITLE) } } : {}) });
+    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, insight: insight, ipsInDeck, ...(post ? { post: { ...post, title: proposedTitle(C15_TITLE) } } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

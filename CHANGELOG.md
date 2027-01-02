@@ -12,6 +12,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   still holds elsewhere reads "no current holding with this distributor", not "Redeemed". After a change of distributor a view can lose a figure it had; that figure was over another's money or on part of the value.
 - The whole portfolio and the clients: no figure moves. `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0089](docs/change-requests/CR-0089-distributor-view-returns.md), D559; KI-600 closes.
 
+### Changed (W-340, CR-0088, new dashboard; in review: words and names only, no figure moves)
+- **One name for one fund:** the evidence of the CIO observations, section 4 and its slide, the cost lines and the slide of the sale in stages name a fund as the sentences do ("X Large Cap", not "X Large Cap Fund Growth").
+- Small words made exact: "Today" on two sentences about today's portfolio where there is a plan; the slab-rate line of the plan's tax after losses; one purchase shared by two distributors; the base of the equity slide.
+- A saved plan marks a client who was numbered apart from others of his name, so that loading it always says to check whose row is whose. A plan without shared names is the same file.
+- `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0088](docs/change-requests/CR-0088-one-fund-name.md).
+
 ### Changed (W-331, CR-0074, new dashboard; in review: the split between long and short term, and the tax, change where one purchase of a fund has no price)
 - **A switch-in without a price is counted in units (the owner, 30 Dec 2026: the tax is always worked on units).** Where exactly one purchase of a fund has no price in the transactions file,
   its units are the rest of the units on file: the units held, plus the units sold, less the units of the other purchases. Before, the whole holding was worked on value at its average gain.

@@ -271,6 +271,15 @@ describe('the lines of the table', () => {
     const names = c32Lines(twin, () => null, { fullNames: false, reasons: false }).map((l) => l.cells[0]);
     assert.equal(new Set(names).size, 3, names.join(' | '));
   });
+  test('W-340: two plans of one scheme under two investors never read the same; one plan under two investors does', async () => {
+    const vm = vmOf(await WITH()), sale = vm.rows.find((r) => r.name === FUND.flexi)!, investor = vm.rows.find((r) => r.kind === 'investor')!;
+    const firsts = (other: string): string[] => c32Lines({ ...vm, rows: [investor, sale, { ...investor, key: 'i2' }, { ...sale, key: 'two', name: other }] } as On, () => null, { fullNames: false, reasons: false }).map((l) => l.cells[0]!);
+    const direct = firsts(FUND.flexi.replace('Regular Plan', 'Direct Plan'));
+    assert.notEqual(direct[1], direct[3], direct.join(' | '));
+    const same = firsts(FUND.flexi);
+    assert.equal(same[1], same[3]);
+    assert.ok(same[1]!.length < FUND.flexi.length, same[1]);
+  });
   test('a sale wholly in its lock-in beside others: nothing on any date, for its value or its gain, and its reason', () => {
     const s = tabStore(LOCKED_BOOK);
     sellWhole([FUND.mid, FUND.elss])(s);

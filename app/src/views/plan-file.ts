@@ -46,6 +46,8 @@ const K = {
   row: 'row', action: 'action', all: 'all clients', holdings: 'holdings', part: 'only these of its holdings', client: 'client', fund: 'fund', product: 'product', distributor: 'distributor',
   amount: 'amount in rupees', pct: 'percent', dests: 'proposed funds', held: 'held already as', key: 'key in the fund lists', typed: 'name typed by hand',
   when: 'when to sell', rationale: 'rationale',
+  /** CR-0088: true beside a client who was numbered apart from others of his name; absent otherwise. */
+  numbered: 'client was numbered',
   tax: 'tax entries', slab: 'slab rate in percent', used: 'exemption already used in rupees', surcharge: 'surcharge rate in percent',
 } as const;
 const HOW = 'Each figure is as it was typed: an amount in rupees, or a percentage of the holding (a partial sale, a top-up), of the money released (a proposed fund) or of the portfolio of the client (a new addition). Money and units are worked again when the plan is loaded.';
@@ -87,6 +89,10 @@ function othersOf(ids: readonly HoldingId[], client: ClientId | 'combined', entr
 
 const quantityOut = (q: Quantity): Json => (q.basis === 'amount' ? { [K.amount]: q.paise / 100 } : { [K.pct]: q.bp / 100 });
 const holdingOut = (h: Holding): Json => ({ [K.client]: clean(h.clientLabel), [K.fund]: clean(h.instrumentName), [K.product]: clean(h.product), [K.distributor]: clean(h.distributorLabel) });
+const numberedOf = (clients: readonly Client[]): ReadonlySet<ClientId> => new Set(clients.filter((c) => c.numbered).map((c) => c.id));
+const mark = (yes: boolean): Json => (yes ? { [K.numbered]: true } : {});
+/** Whether anything of the file was saved for a client who was then numbered. */
+const savedNumbered = (x: unknown): boolean => (Array.isArray(x) ? x.some(savedNumbered) : isObj(x) && (x[K.numbered] === true || Object.values(x).some(savedNumbered)));
 
 /** The review a plan is written from, or joined to. */
 export type PlanReview = { holdings: readonly Holding[]; clients: readonly Client[]; asOn: number | null };
@@ -95,7 +101,8 @@ export const planReviewOf = (r: Pick<Review, 'holdings' | 'clients' | 'asOn'>): 
 export function planFileText(plan: ScenarioPlan, review: PlanReview, meta: { app: string; saved: string; profile: string | null; tax?: TaxChoice }): string {
   const byId = new Map(review.holdings.map((h) => [h.id, h] as const)), entries = fundEntries(review.holdings, review.clients);
   /** A holding the review no longer has is written without a name, so that its row is never read as whole. */
-  const holdings = (ids: readonly HoldingId[]): Json[] => ids.map((id) => { const h = byId.get(id); return h ? holdingOut(h) : {}; });
+  const numbered = numberedOf(review.clients), isIt = (c: ClientId | null): boolean => c !== null && numbered.has(c);
+  const holdings = (ids: readonly HoldingId[]): Json[] => ids.map((id) => { const h = byId.get(id); return h ? { ...holdingOut(h), ...mark(isIt(h.clientId)) } : {}; });
   /** Said only where the row, or the proposed fund, does not cover every holding of its fund: so none of the rest is added when it is loaded. */
   const part = (ids: readonly HoldingId[], client: ClientId | 'combined'): Json => (othersOf(ids, client, entries).length > 0 ? { [K.part]: true } : {});
   const fundOut = (f: FundChoice): Json => {
@@ -105,7 +112,7 @@ export function planFileText(plan: ScenarioPlan, review: PlanReview, meta: { app
   const rowOut = (row: ScenarioRow, i: number): Json => {
     const head = { [K.row]: i + 1, [K.action]: row.action }, why = { [K.rationale]: clean(row.rationale) };
     if (row.action === 'New Addition') {
-      return { ...head, [K.client]: clean(review.clients.find((c) => c.id === row.client)?.label), ...fundOut(row.fund), ...quantityOut(row.add), ...why };
+      return { ...head, [K.client]: clean(review.clients.find((c) => c.id === row.client)?.label), ...mark(isIt(row.client)), ...fundOut(row.fund), ...quantityOut(row.add), ...why };
     }
     const what = { ...head, [K.all]: row.client === 'combined', [K.holdings]: holdings(row.holdingIds), ...part(row.holdingIds, row.client) };
     if (row.action === 'Retain') return { ...what, ...why };
@@ -116,9 +123,9 @@ export function planFileText(plan: ScenarioPlan, review: PlanReview, meta: { app
       [K.when]: WHEN_OPTIONS.find((o) => o.value === (row.when ?? ''))!.label, ...why,
     };
   };
-  const tax = [...review.clients.map((c) => ({ key: clientKeyOf(c.id), name: clean(c.label) })), { key: clientKeyOf(null), name: '' }].flatMap(({ key, name }) => {
+  const tax = [...review.clients.map((c) => ({ key: clientKeyOf(c.id), name: clean(c.label), was: isIt(c.id) })), { key: clientKeyOf(null), name: '', was: false }].flatMap(({ key, name, was }) => {
     const typed = TAX_FIELDS.flatMap((f) => { const v = meta.tax?.[f]?.[key]; return v === undefined ? [] : [[K[f], v] as const]; });
-    return typed.length > 0 ? [{ [K.client]: name, ...Object.fromEntries(typed) }] : [];
+    return typed.length > 0 ? [{ [K.client]: name, ...mark(was), ...Object.fromEntries(typed) }] : [];
   });
   const file: Json = {
     [K.kind]: PLAN_FILE_KIND, [K.format]: PLAN_FILE_FORMAT, [K.app]: meta.app, [K.saved]: meta.saved,
@@ -266,9 +273,11 @@ export function joinPlan(file: PlanFile, review: PlanReview, list: readonly Fund
   const notes = file.asOn !== null && review.asOn !== null && file.asOn !== review.asOn
     ? [`The plan was saved with the portfolio as on ${formatDay(file.asOn)}; this review is as on ${formatDay(review.asOn)}. Its figures are taken as typed.`] : [];
   // CR-0078: a number tells apart clients who share a name, and another base file may give it to another of them.
-  const renumbered = new Set(review.clients.filter((c) => c.numbered).map((c) => c.id)), clientOfHolding = new Map(review.holdings.map((h) => [h.id, h.clientId]));
+  // CR-0088: also where the file was saved for a numbered client and a client of this review now has that very name.
+  const renumbered = numberedOf(review.clients), clientOfHolding = new Map(review.holdings.map((h) => [h.id, h.clientId]));
   const ofRow = (r: ScenarioRowInput): (ClientId | null | undefined)[] => (r.action === 'New Addition' ? [r.client] : r.holdingIds.map((id) => clientOfHolding.get(id)));
-  if (rows.some((r) => ofRow(r).some((id) => id && renumbered.has(id))) || tax.some((t) => [...renumbered].some((id) => clientKeyOf(id) === t.key))) {
+  if (rows.some((r) => ofRow(r).some((id) => id && renumbered.has(id))) || tax.some((t) => [...renumbered].some((id) => clientKeyOf(id) === t.key))
+    || ((rows.length > 0 || tax.length > 0) && savedNumbered([file.rows, file.tax]))) {
     notes.push(NUMBERS_NOTE);
   }
   return { rows, cash: file.cash, profile: known ? file.profile : null, noProfile: file.profile === null, tax, total: file.rows.length, left, notes };

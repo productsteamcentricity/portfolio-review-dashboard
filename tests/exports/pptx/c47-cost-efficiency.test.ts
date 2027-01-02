@@ -281,3 +281,11 @@ describe('the slide', () => {
     assert.ok(tilesOf(good).length === 4);
   });
 });
+
+describe('W-340: a fund is named as the sentences name it', () => {
+  test('both endings are off; a Regular and a Direct plan keep their full names', () => {
+    const names = (...xs: string[]) => slideOf(xs.map((name, i) => ({ name, cr: xs.length - i, pct: 1 }))).table.rows.filter((r) => r.kind === 'fee').map((r) => r.name);
+    assert.deepEqual(names('Alpha Large Cap Fund Growth', 'Beta Flexi Cap Fund Growth'), ['Alpha Large Cap', 'Beta Flexi Cap']);
+    assert.deepEqual(names('Alpha Large Cap Fund Growth', 'Alpha Large Cap Fund-Dir(G)'), ['Alpha Large Cap Fund Growth', 'Alpha Large Cap Fund-Dir(G)']);
+  });
+});

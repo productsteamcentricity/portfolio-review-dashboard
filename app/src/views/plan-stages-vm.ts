@@ -330,7 +330,7 @@ export function stageCompare(s: PlanStages, byDate: readonly Cents[]): StageComp
     ...years.map((y) => marked(line(`value-${y.fy}`, `Value sold in ${stageYear(y.fy)}`, y.fy === s.fy ? value : 0, at(y.fy, values, 0)), y.fy === s.fy ? sum(sold) : 0, at(y.fy, sold, 0))),
     marked(line('long', 'Long-term gains', known(s.allNow.family.ltGains), add('ltGains')), s.allNow.family.ltGains, gained('ltGains')),
     marked(line('short', 'Short-term gains', known(s.allNow.family.stGains), add('stGains')), s.allNow.family.stGains, gained('stGains')),
-    ...(slab ? [marked(line('slab', slabShort ? 'Of these, at the slab rate, in no tax figure' : 'Gains at the slab rate, in no tax figure', known(f.slab.allNow), known(f.slab.staged)), f.slab.allNow, f.slab.staged)] : []),
+    ...(slab ? [marked(line('slab', slabShort ? `Of these, at the slab rate${lossesTake([s.allNow, ...s.years.map((y) => y.tax)]) ? ' after losses' : ''}, in no tax figure` : 'Gains at the slab rate, in no tax figure', known(f.slab.allNow), known(f.slab.staged)), f.slab.allNow, f.slab.staged)] : []),
     ...years.map((y) => marked(line(`tax-${y.fy}`, taxLabel(y), y.fy === s.fy ? all : 0, at(y.fy, taxes, 0)), y.fy === s.fy ? f.allNow : 0, at(y.fy, s.years.map((x) => (noFigure(x) ? null : x.total)), 0))),
     ...(apart ? [marked(line('turned', 'Of it on gains at the slab rate if sold now', null, p.turned), null, f.turned.tax)] : []),
     marked(line('tax', apart ? 'Tax on the other gains, with surcharge and cess' : 'Tax with surcharge and cess', all, apart ? p.rest : known(stagedTax(s)), f.ways === 'compared' ? p.rest - p.now : null),
