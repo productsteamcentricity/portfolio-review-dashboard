@@ -56,6 +56,14 @@ describe('CR-0076: a deck with an arbitrage fund', () => {
     for (const rows of tables) assert.equal(rows.indexOf(CASH), rows.length - 1, rows.join(' | '));
   });
 
+  test('W-340: a deck without the IPS table keeps the old words under its analytics slide', async () => {
+    const d = await deckOfBook(beside, { channel: 'release' });
+    assert.ok(!d.ofSlide.includes('C-12'));
+    const foot = texts(d, 'C-15:current').find((x) => x.includes('and the cash of arbitrage funds'))!;
+    assert.ok(foot.includes('and the cash of arbitrage funds. '), foot);
+    assert.doesNotMatch(foot, /IPS table/);
+  });
+
   test('no share of its own: no equity slide and no overlap, now and after the plan, each with its reason', async () => {
     const d = await deckOfBook(alone, { toggles: true, channel: 'release', profile: 1, rebalance: move(DEBT, 5000, [['Kotak Arbitrage Fund(G)', 10000]]) });
     for (const id of ['C-15:current', 'C-15:post', 'C-17:current', 'C-17:post']) assert.ok(!d.ofSlide.includes(id), id);

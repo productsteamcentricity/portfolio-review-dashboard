@@ -500,10 +500,10 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c24Renderer(contributorsVMOf(inp.returns, inp.review, inp.performance), plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
     'C-15': (pptx, slide, ctx) => {
-      if (slide.id === 'C-15:post') { const { a, v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss), afterThePlan(deckEquityInsight(v.post.equity!, a.postScope?.equity.sectorTop3.keys[0] ?? null)))(pptx, slide, ctx); }
+      if (slide.id === 'C-15:post') { const { a, v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss), afterThePlan(deckEquityInsight(v.post.equity!, a.postScope?.equity.sectorTop3.keys[0] ?? null)), ids.includes('C-12'))(pptx, slide, ctx); }
       const x = lt('C-15');
       const vm = equityVM(x, screenLookthroughOptions(inp));
-      return c15Renderer(vm, scopeLabel, cambria, undefined, deckEquityInsight(vm, x.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx);
+      return c15Renderer(vm, scopeLabel, cambria, undefined, deckEquityInsight(vm, x.equity.sectorTop3.keys[0] ?? null), ids.includes('C-12'))(pptx, slide, ctx);
     },
     'C-16': (pptx, slide, ctx) => {
       if (slide.id === 'C-16:post') { const { v } = rb('C-16'); return c16Renderer(v.post.debt!, scopeLabel, cambria, postOf(`${RB.postTitle} — Debt`, RB.postSub, v.miss))(pptx, slide, ctx); }

@@ -141,7 +141,7 @@ describe('C-15 equity analytics', () => {
     assert.deepEqual(now.labels, ['Market-Cap Allocation (% of equity)', 'Top 3 Sectors and Cash (% of equity)']);
     assert.ok(now.caps!.alt.endsWith(', the cash of arbitrage funds last') && now.sectors!.alt.endsWith(', the cash of arbitrage funds last'));
     assert.deepEqual(texts(now.sl, 'C-15 companies table').map((r) => r[0]), ['Top 5 Underlying Stocks', 'HDFC Bank Ltd.', 'Infosys Ltd.', 'Cummins India Ltd.', 'Hotel Own Company Ltd.', 'Papa Small Ltd.']);
-    assert.match(footOf(now.sl), /the shares are of the equity in that part and the cash of arbitrage funds, which the IPS table leaves out of sectors and stocks\. Arbitrage funds: their hedged shares and cash are shown as cash; the rest is in debt\. /);
+    assert.match(footOf(now.sl), /the shares are of the equity in that part and the cash of arbitrage funds\. Arbitrage funds: their hedged shares and cash are shown as cash; the rest is in debt\. /);
     assert.match(now.sl.shapes.map((x) => x.text).join(' '), /Bank is the largest sector, at least twice the weight of IT, the next\./);
     assertContentArea(now.sl); assertLint(now.sl);
     /* without such a fund: gold alone, and none of the words */
