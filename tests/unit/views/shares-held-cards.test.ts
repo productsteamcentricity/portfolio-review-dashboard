@@ -1,3 +1,4 @@
+// covers: CR-0076 E-34 E-36 E-39 E-81 E-82 E-134 U-24 D-029
 // W-340 (CR-0088): with arbitrage funds the Nifty 500 card speaks of the shares held, which are many.
 
 import { test } from 'node:test';

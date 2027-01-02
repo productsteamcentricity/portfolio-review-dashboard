@@ -1,3 +1,4 @@
+// covers: CR-0020 D239 D-026 KI-001 insights page text
 // W-340 (CR-0088): one name for one fund on the CIO pages and the cost lines, as the sentences say it (schemeName). Invented names.
 
 import { describe, test } from 'node:test';
