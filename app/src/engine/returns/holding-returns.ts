@@ -55,11 +55,11 @@ export function holdingBenchXirr(bench: readonly Transaction[], sourceId: Source
 
 /** An instrument of the IRR file (client and instrument name) that the join gives to holdings, over the base-file clients' flows (OD-4): its flows, and
  *  those by distributor where each of its holdings takes its own (CR-0080; null: they share the instrument's). */
-type JoinedInstrument = { key: string; held: Holding[]; fund: Transaction[]; bench: Transaction[]; parts: DistributorPart[] | null };
+export type JoinedInstrument = { key: string; held: Holding[]; fund: Transaction[]; bench: Transaction[]; parts: DistributorPart[] | null };
 
 /** `baseDay`: the day the base file is valued on (rowsOnOf), for the rule that shares a fund out by distributor. An instrument the join gives to no
  *  holding is in the list with none (CR-0087). */
-function joinedInstruments(holdings: readonly Holding[], irr: IrrFileImport, join: HoldingJoin, baseDay: number | null): JoinedInstrument[] {
+export function joinedInstruments(holdings: readonly Holding[], irr: IrrFileImport, join: HoldingJoin, baseDay: number | null): JoinedInstrument[] {
   const at = new Map(holdings.map((h) => [h.id, h]));
   const baseClients = new Set(holdings.map((h) => h.clientId).filter((x): x is ClientId => x !== null));
   const fundBy = new Map<string, Transaction[]>();
@@ -92,8 +92,12 @@ function joinedInstruments(holdings: readonly Holding[], irr: IrrFileImport, joi
  * gives nothing is not in the map.
  */
 export function holdingFlowsOf(holdings: readonly Holding[], irr: IrrFileImport, join: HoldingJoin = matcherJoin(holdings, irr.fund), baseDay: number | null = null): Map<HoldingId, { fund: Transaction[]; bench: Transaction[] }> {
+  return flowsByHolding(joinedInstruments(holdings, irr, join, baseDay));
+}
+
+export function flowsByHolding(joined: readonly JoinedInstrument[]): Map<HoldingId, { fund: Transaction[]; bench: Transaction[] }> {
   const out = new Map<HoldingId, { fund: Transaction[]; bench: Transaction[] }>();
-  for (const x of joinedInstruments(holdings, irr, join, baseDay)) {
+  for (const x of joined) {
     for (const h of x.held) {
       const own = x.parts?.find((p) => p.holdingId === h.id) ?? x;
       const e = out.get(h.id) ?? { fund: [], bench: [] };

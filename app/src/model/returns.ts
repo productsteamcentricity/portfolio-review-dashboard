@@ -124,6 +124,9 @@ export type IrrReconciliation = {
    * join is given to computeScopeReturns.
    */
   refusedJoins: Array<{ holdingId: HoldingId; clientId: ClientId; irrNames: string[] }>;
+  /** CR-0089, the view of a distributor: its holdings whose fund's transactions are not in it, as the file has them under another distributor or under
+   *  none, or does not tell whose they are; they count as without transactions in the view's totals. Absent when there is none. */
+  notInView?: HoldingId[];
   /** W-152: instruments with flows and no holding of the scope that are a similar name of a refused holding (not in `redeemed`). */
   notMatched: Array<{ clientId: ClientId; instrumentName: string; flows: number }>;
 };
@@ -217,6 +220,8 @@ export type ScopeReturns = {
    */
   unassigned: UnassignedFlows | null;
   contributions: Contributions;
+  /** CR-0089: the money paid in, in rupees, of each instrument of which the view has its own distributor's part, by client id and normalised name. */
+  paidInOfParts?: Record<string, number>;
 };
 
 /** A trailing-return tenor. */

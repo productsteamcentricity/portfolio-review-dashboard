@@ -53,6 +53,11 @@ export function sharedFlowHoldings(ids: readonly string[], flows: HoldingFlowInd
   return new Set([...at.values()].filter((l) => l.length > 1).flat());
 }
 
+/** CR-0089: the index of a view of one distributor: a holding whose transactions are not in the view has none there. */
+export function withoutFlowsOf(flows: HoldingFlowIndex, ids: readonly string[] | undefined): HoldingFlowIndex {
+  return ids && ids.length > 0 ? { ...flows, byHolding: Object.fromEntries(Object.entries(flows.byHolding).filter(([id]) => !ids.includes(id))) } : flows;
+}
+
 export type SleeveXirr = {
   fund: Value<number>;
   bench: Value<number>;

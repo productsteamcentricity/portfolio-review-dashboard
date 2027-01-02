@@ -4,6 +4,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-341, CR-0089, new dashboard; in review: figures appear in the view of one distributor where there were none)
+- **The view of one distributor has its XIRR and BMXIRR** where the base file writes the name with its ARN and the cash flow report without, and where a fund is held through two distributors
+  and the report tells their transactions apart: each view pools its own, at every level. Where it does not tell them apart, the reason stays. Two distributors of one name and two ARNs are never joined.
+- A holding whose fund's transactions are all under another distributor no longer counts as covered in that view (the 90% rule), and a note names it.
+- The whole portfolio and the clients: no figure moves. `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0089](docs/change-requests/CR-0089-distributor-view-returns.md), D559; KI-600 closes.
+
 ### Changed (W-331, CR-0074, new dashboard; in review: the split between long and short term, and the tax, change where one purchase of a fund has no price)
 - **A switch-in without a price is counted in units (the owner, 30 Dec 2026: the tax is always worked on units).** Where exactly one purchase of a fund has no price in the transactions file,
   its units are the rest of the units on file: the units held, plus the units sold, less the units of the other purchases. Before, the whole holding was worked on value at its average gain.
