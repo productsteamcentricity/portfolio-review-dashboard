@@ -448,7 +448,8 @@ export function parseIrrFile(wb: Workbook, opts: IrrFileOptions): IrrFileImport 
   }
   const mixed = mixedNames(cuts.map((c) => [c.client, c.t.clientLabel] as const));
   if (mixed > 0) issues.add('mixed-names', 'Warning', fileScope, MIXED_NAMES(mixed), { count: mixed });
-  const shared = numbered(new Map([...own, ...base]), 'Client');
+  // of this file's names, with the people of both files (a name the base file writes without a PAN has an empty list there)
+  const shared = numbered(new Map([...own].map(([k, v]) => [k, [...new Set([...(base.get(k) ?? []), ...v])]])), 'Client');
   if (shared > 0) {
     issues.add('shared-names', 'Information', fileScope,
       `${shared} clients share a name and are told apart by a number; a row that does not say which of them it is joins none of them.`,

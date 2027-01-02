@@ -182,6 +182,13 @@ describe('two PANs under one name are two clients (D557)', () => {
     noPan(blind); noPan(unsaid); noPan(other);
   });
 
+  test('a name without a PAN in the base file and two PANs in the transactions file: the result on shared names says so', () => {
+    const extra = flows(tag(A, P2), FUND, 1000, 1100);
+    const irr = opened(CLEAN, { ...CLEAN, a: tag(A, P1) }, extra).get().irr.loaded!.irr;
+    assert.deepEqual(irr.issues.filter((i) => i.ruleId === 'irr-file.shared-names').map((i) => i.count), [2]);
+    assert.ok(irr.fund.every((t) => t.clientLabel !== A), 'neither of the two takes the plain name');
+  });
+
   test('cells that are nothing but a PAN: a numbered client each, the same in both files; the file is not refused', () => {
     const store = pair(pairRows(`[PAN: ${P1}]`, `[PAN: ${P2}]`), pairFlows(`[PAN: ${P2}]`, P1));
     const got = people(store);
