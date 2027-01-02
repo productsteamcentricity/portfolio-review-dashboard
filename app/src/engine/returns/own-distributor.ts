@@ -194,6 +194,25 @@ export function distributorsOf(holdings: readonly Holding[], flows: readonly Tra
   return (t) => (t.distributorId === null ? nobody : owners.get(t.distributorId)!);
 }
 
+type Sides = { fund: readonly Transaction[]; bench: readonly Transaction[] };
+const moneyIn = (ts: readonly Transaction[]): number => ts.reduce((s, t) => s + (t.direction !== 'valuation' && t.amountRupees < 0 ? -t.amountRupees : 0), 0);
+/** The benchmark rows buy for the same money as the fund rows, within the tolerance of the units. */
+const sameMoney = ({ fund, bench }: Sides): boolean => sameUnits(moneyIn(fund), moneyIn(bench));
+/** How many more sales, payouts, Closing rows and purchases the benchmark has than the fund. */
+const moreRows = ({ fund, bench }: Sides): number[] => {
+  const of = (ts: readonly Transaction[], kind: number): number => ts.filter((t) => t.amountRupees !== 0 && (t.direction === 'valuation' ? 2 : t.amountRupees < 0 ? 3 : PAYOUT.test(t.typeLabel ?? '') ? 1 : 0) === kind).length;
+  return [0, 1, 2, 3].map((kind) => of(bench, kind) - of(fund, kind));
+};
+
+/** CR-0089: the accounts are told apart on the fund's rows, so the benchmark's are checked against them: a part's own buy for the same money, and where it
+ *  has a row of a kind too many or too few, no other account (nor a distributor with benchmark rows alone) has one too few or too many. None: nothing to mix. */
+function benchmarkIsOwn(p: Sides, others: readonly Sides[]): boolean {
+  if (p.bench.length === 0) return true;
+  const mine = moreRows(p), theirs = others.map(moreRows);
+  return sameMoney(p) && mine.every((n, kind) => n === 0 || !theirs.some((o) => o[kind]! * n < 0));
+}
+const BENCH_UNTOLD = 'its benchmark rows under one distributor do not match its fund rows there';
+
 /** What the view of some distributors has of an instrument: all of its flows, none, its own distributors' parts, or a reason why the file does not
  *  tell which are its own. */
 export type ViewShare = 'whole' | 'none' | DistributorPart[] | { untold: string };
@@ -202,7 +221,11 @@ export function shareOfView(x: { held: readonly Holding[]; fund: Transaction[]; 
   const owners = [...new Set(x.fund.map(ownerOf))];
   if (!owners.some((o) => o.maybe.some(inView))) return 'none';
   if (owners.every((o) => o.maybe.length > 0 && o.maybe.every(inView))) {
-    return x.held.every((h) => h.distributorId === null || inView(h.distributorId)) ? 'whole' : { untold: 'its flows are under one distributor and a holding of it is with another' };
+    if (!x.held.every((h) => h.distributorId === null || inView(h.distributorId))) return { untold: 'its flows are under one distributor and a holding of it is with another' };
+    // benchmark rows of an account whose fund rows are not in the file are not the view's
+    const bench = x.bench.filter((t) => { const o = ownerOf(t); return o.maybe.length === 0 || o.maybe.some(inView); });
+    if (bench.length === x.bench.length || sameMoney(x)) return 'whole';
+    return bench.length === 0 || sameMoney({ fund: x.fund, bench }) ? [{ key: '', fund: x.fund, bench, holdingId: null }] : { untold: BENCH_UNTOLD };
   }
   if (owners.some((o) => o.id === null && o.maybe.length > 0)) return { untold: 'its flows name a distributor that may be more than one of this portfolio\'s' };
   const parts = x.parts ?? (x.held.length === 0 ? partsByDistributor([], x.fund, x.bench, { base: null, irr: null }) : null);
@@ -211,5 +234,9 @@ export function shareOfView(x: { held: readonly Holding[]; fund: Transaction[]; 
     const ids = new Set(p.fund.map((t) => ownerOf(t).id)), h = x.held.find((y) => y.id === p.holdingId);
     return ids.size === 1 && (!h || ids.has(h.distributorId));
   };
-  return mine?.every(own) ? mine : { untold: 'its flows are under more than one distributor, or some under none, and the transactions do not show which are whose' };
+  if (parts && mine?.every(own)) {
+    const inParts = new Set(parts.flatMap((p) => p.bench)), sides: Sides[] = [...parts, { fund: [], bench: x.bench.filter((t) => !inParts.has(t)) }];
+    return mine.every((p) => benchmarkIsOwn(p, sides.filter((o) => o !== p))) ? mine : { untold: BENCH_UNTOLD };
+  }
+  return { untold: 'its flows are under more than one distributor, or some under none, and the transactions do not show which are whose' };
 }

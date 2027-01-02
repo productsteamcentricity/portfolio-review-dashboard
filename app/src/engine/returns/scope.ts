@@ -316,7 +316,7 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   const partRows = new Map<string, Set<Transaction>>(); // the rows of an instrument the view has a part of
   const paidInOfParts: Record<string, number> = {};
   if (scope.kind === 'advisor') {
-    const ownerOf = distributorsOf(holdings, irr.fund);
+    const ownerOf = distributorsOf(holdings, [...irr.fund, ...irr.bench]);
     for (const x of joined) {
       const s = shareOfView(x, (d) => scope.distributorIds.includes(d), ownerOf);
       shares.set(x.key, s);

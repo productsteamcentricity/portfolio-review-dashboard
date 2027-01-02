@@ -134,6 +134,37 @@ describe('CR-0089: the view of one distributor', () => {
     assert.deepEqual([sleeve(flowsOfScope(x.returns, 'family')), sleeve(flowsOfScope(x.returns, x.view(BETA).key))], ['value', 'missing']);
   });
 
+  test('benchmark rows under the other distributor: the reason, never a benchmark over other money (review V-297)', () => {
+    const book = (): Any => T.join([T.held(P, FUND.mid, 'alpha', 1.2e7, 18, 12), T.held(P, FUND.mid, 'beta', 0.8e7, 6, 9), T.held(P, FUND.flexi, 'alpha', 1e7, 14, 11), T.held(Q, FUND.liquid, 'beta', 0.4e7, 6, 6.2)]);
+    const WHY = /^Kaveri Midcap Fund.*: its benchmark rows under one distributor do not match its fund rows there$/;
+    const ofAlpha = (b: Any): number => solve(b.bench.filter((t: Any) => t.dist === DIST.alpha![1]));
+    const moved = (which: (t: Any) => boolean): Any => { const b = book(); for (const t of b.bench) if (t.name === FUND.mid && t.dist === DIST.beta![1] && which(t)) t.dist = DIST.alpha![1]; return b; };
+    assert.equal(ofAlpha(book()), 11.55);
+    const reason = (x: ReturnType<typeof load>, d: string): void => { const r = x.view(d).result; assert.deepEqual([r.fund.gap, r.bench.gap, r.reconciliation.reasons.length], ['not-reconciled', 'not-reconciled', 1]); assert.match(r.reconciliation.reasons[0]!, WHY); };
+    const purchase = moved((t) => t.a < 0), all = moved(() => true), closing = moved((t) => t.a > 0);
+    assert.deepEqual([ofAlpha(purchase), ofAlpha(all)], [0.59, 10.88], 'what the view showed');
+    for (const b of [purchase, closing]) { const x = load(b); reason(x, ALPHA); reason(x, BETA); }
+    /* with every row under Alpha, Beta has no benchmark rows to mix: its fund figure stands, its benchmark is not covered */
+    const x = load(all), beta = x.view(BETA).result;
+    reason(x, ALPHA);
+    assert.deepEqual([r2(beta.fund.xirr), beta.bench.gap, beta.reconciliation.reasons], [6, 'under-coverage', []]);
+    assert.deepEqual([purchase, all, closing].map((b) => load(b).total('Family')[0]), [12.82, 12.82, 12.82], 'the whole portfolio pools every row');
+    /* a few units of a long plan: the money agrees within the tolerance, the number of rows does not */
+    const plan = [...Array(99)].map((_x, i) => [1e3, 400 + 7 * i]);
+    const sip = T.join([book(), T.byUnits(P, FUND.value, [['alpha', T.HELD, 'Purchase', [[2e5, T.HELD]]], ['alpha', 0, 'Closing Market Value', [[2e5, T.HELD]]], ...plan.map((s) => ['beta', s[1], 'Purchase', [s]]), ['beta', 0, 'Closing Market Value', plan]], [['alpha', [[2e5, T.HELD]], null, null], ['beta', plan, null, null]])]);
+    assert.deepEqual(load(sip).view(ALPHA).result.reconciliation.reasons, []);
+    sip.bench.find((t: Any) => t.name === FUND.value && t.dist === DIST.beta![1] && t.a < 0).dist = DIST.alpha![1];
+    for (const d of [ALPHA, BETA]) assert.match(load(sip).view(d).result.reconciliation.reasons[0]!, /^Krishna Value Fund.*benchmark rows/);
+  });
+
+  test('benchmark rows of an account whose fund rows are not in the file: not in the other distributor\'s view', () => {
+    const b = T.join([T.held(P, FUND.mid, 'alpha', 1.2e7, 18, 12), T.sold(P, FUND.mid, 'beta', 2e6, 900, 500, 11, 4), T.held(P, FUND.flexi, 'alpha', 1e7, 14, 11), T.held(P, FUND.debt, 'beta', 1e7, 8, 7)]);
+    b.fund = b.fund.filter((t: Any) => !(t.name === FUND.mid && t.dist === DIST.beta![1]));
+    const x = load(b);
+    assert.deepEqual(x.total(ALPHA), [16.22, 11.55]);
+    assert.notEqual(r2(x.returns.scopes[1]!.result.tree.find((n) => n.label === FUND.mid)!.bench.xirr), 12, 'the client\'s view has them, as before');
+  });
+
   test('a small holding whose transactions are another\'s: the pooled figure of the rest from 90% of the value (CR-0085)', () => {
     const b = T.join([T.held(P, FUND.flexi, 'beta', 3e7, 14, 11), T.held(P, FUND.mid, 'beta', 1e6, 6, 9), T.held(P, FUND.debt, 'alpha', 1e7, 8, 7)]);
     for (const t of [...b.fund, ...b.bench]) if (t.name === FUND.mid) t.dist = null;
