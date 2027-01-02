@@ -165,6 +165,20 @@ describe('CR-0089: the view of one distributor', () => {
     assert.notEqual(r2(x.returns.scopes[1]!.result.tree.find((n) => n.label === FUND.mid)!.bench.xirr), 12, 'the client\'s view has them, as before');
   });
 
+  test('a holding without a distributor in the base file: the reason, which names the base file, never the whole fund (review V-297)', () => {
+    const b = T.join([T.held(P, FUND.mid, 'alpha', 1e7, 18, 12), T.held(P, FUND.mid, 'beta', 1e7, 6, 9), T.held(P, FUND.flexi, 'alpha', 1e7, 14, 11)]);
+    const own = b.fund.filter((t: Any) => t.dist === DIST.alpha![1]);
+    b.base[1].dist = '';
+    const WHY = 'Kaveri Midcap Fund - Regular Plan - Growth (Sample Client P): a holding of it has no distributor in the base file; add it there';
+    const split = load(b);
+    for (const d of [ALPHA, BETA].filter((l) => split.returns.scopes.some((s) => s.label === l))) assert.deepEqual(split.view(d).result.reconciliation.reasons, [WHY], 'the report under two distributors');
+    for (const t of [...b.fund, ...b.bench]) t.dist = DIST.alpha![1];
+    assert.deepEqual([solve(b.fund), solve(own)], [12.89, 16.03], 'what the view showed, and its own two holdings');
+    const x = load(b), r = x.view(ALPHA).result;
+    assert.deepEqual([r.fund.gap, r.bench.gap, r.reconciliation.reasons], ['not-reconciled', 'not-reconciled', [WHY]]);
+    assert.equal(x.total('Family')[0], 12.89, 'the whole portfolio as before');
+  });
+
   test('a small holding whose transactions are another\'s: the pooled figure of the rest from 90% of the value (CR-0085)', () => {
     const b = T.join([T.held(P, FUND.flexi, 'beta', 3e7, 14, 11), T.held(P, FUND.mid, 'beta', 1e6, 6, 9), T.held(P, FUND.debt, 'alpha', 1e7, 8, 7)]);
     for (const t of [...b.fund, ...b.bench]) if (t.name === FUND.mid) t.dist = null;
