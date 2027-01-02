@@ -20,6 +20,8 @@ export type Client = {
   label: string;
   /** The analyst's label for outputs (Q-68); null until set. */
   displayLabel: string | null;
+  /** CR-0078: set where clients share the name and the label is numbered; the number can change with another file. */
+  numbered?: boolean;
 };
 
 export type Distributor = {

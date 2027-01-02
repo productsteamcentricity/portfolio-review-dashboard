@@ -168,6 +168,8 @@ function quantityIn(x: Json): Quantity | null {
   return bp !== null && x[K.amount] === undefined ? { basis: 'pct', bp } : null;
 }
 
+const NUMBERS_NOTE = 'Clients who share a name are numbered by their file, and the numbers can change with another file: check that each row is the right person\u2019s.';
+
 export function joinPlan(file: PlanFile, review: PlanReview, list: readonly FundListEntry[] | null): PlanLoad {
   const label = (s: unknown): string => plainText(textOf(s)) || 'not named';
   const labels = (o: Json): string[] => [K.client, K.fund, K.product, K.distributor].map((k) => textOf(o[k]));
@@ -263,6 +265,12 @@ export function joinPlan(file: PlanFile, review: PlanReview, list: readonly Fund
   if (file.profile !== null && !known) left.push(`The risk profile ${label(file.profile)} is not one of this page.`);
   const notes = file.asOn !== null && review.asOn !== null && file.asOn !== review.asOn
     ? [`The plan was saved with the portfolio as on ${formatDay(file.asOn)}; this review is as on ${formatDay(review.asOn)}. Its figures are taken as typed.`] : [];
+  // CR-0078: a number tells apart clients who share a name, and another base file may give it to another of them.
+  const renumbered = new Set(review.clients.filter((c) => c.numbered).map((c) => c.id)), clientOfHolding = new Map(review.holdings.map((h) => [h.id, h.clientId]));
+  const ofRow = (r: ScenarioRowInput): (ClientId | null | undefined)[] => (r.action === 'New Addition' ? [r.client] : r.holdingIds.map((id) => clientOfHolding.get(id)));
+  if (rows.some((r) => ofRow(r).some((id) => id && renumbered.has(id))) || tax.some((t) => [...renumbered].some((id) => clientKeyOf(id) === t.key))) {
+    notes.push(NUMBERS_NOTE);
+  }
   return { rows, cash: file.cash, profile: known ? file.profile : null, noProfile: file.profile === null, tax, total: file.rows.length, left, notes };
 }
 

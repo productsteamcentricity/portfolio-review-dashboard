@@ -25,12 +25,18 @@ digest of one is in an import record, a plan file, the workbook, the deck, the s
   out with the note on clients without a holding.
 - A cell that is only a PAN: "Client 1 (no name on file)"; two PANs two clients, the same PAN in both files the same client.
 - Joint holder and guardian cells go by the same rule. Two instruments that differ only by a PAN stay two holdings, numbered the same way.
+- A number whose label a cell already carries as a name of its own is passed over: two PANs of "Sample Ab" beside a real "Sample Ab (1)" read "(2)" and "(3)".
+  A name of the transactions file that is a label the base file made by numbering reads "... (not said which)".
+- Rows with a PAN and rows without one read as one client (one file, one PAN under the name): one Warning per file with the count of names
+  (`base-file.mixed-names`, `irr-file.mixed-names`).
+- A saved plan that joins a row or a tax entry of a numbered client says on loading that the numbers can change with another file.
 - A bare token beside a name leaves "[PAN removed]", as before; the two files join only where both write it so. A cell without a PAN is returned exactly as given: such a book gives the same page,
   deck, workbook and returns.
 
 ## Not covered
 
-- Rows of one file without a PAN under a name that stands for one PAN there are taken as that person (the file gives nothing that says otherwise).
+- Rows of one file without a PAN under a name that stands for one PAN there are taken as that person (the file gives nothing that says otherwise); a Warning says so.
+- A plan saved on one file and loaded on another that numbers the same names otherwise can join the other person's row: the load says to check, it cannot tell which.
 - A name with one PAN in the base file and another one only in the transactions file: the base client keeps the plain name, so a capital gains report's plain
   name still joins it.
 - The capital gains report numbers no clients: where the base file numbers a name, its rows under that name are in none of the review's clients.

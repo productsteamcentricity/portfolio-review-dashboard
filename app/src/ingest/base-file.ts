@@ -80,7 +80,7 @@ import { mergedDateAndDays, mergedXirr, sumAll } from './merge-folios.ts';
 import { defaultOwnership, ownershipFromColumns, parseHoldingMode } from '../engine/ownership.ts';
 import { MONEY_COLUMN_RULE } from '../config/money-columns.ts';
 import { PAN_REPLACEMENT, cutPan, scrubText } from './capital-gains.ts';
-import { cutName, keepRegister, cellLabel, numbered, registerOf } from './name-people.ts';
+import { cutName, keepRegister, cellLabel, isNumbered, mixedNames, MIXED_NAMES, numbered, registerOf, type Cut } from './name-people.ts';
 
 export const BASE_FILE_PARSER_VERSION = 'base-file@1';
 /** Rows searched for the header on each sheet (KI-074; the audit's fix asks for about 20, the legacy read 5). */
@@ -864,9 +864,16 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
   const cut = (t: string | null) => (t === null ? null : cutName(t, namePans));
   const cuts = records.map((r) => ({ client: cut(r.clientLabel), second: cut(r.holder2), third: cut(r.holder3), guardian: cut(r.guardian), name: cutName(r.name, namePans) }));
   const people = registerOf(cuts.flatMap((c) => [['Client', c.client], ['Client', c.second], ['Client', c.third], ['Client', c.guardian], ['Scheme', c.name]] as const));
+  const named: Array<[Cut, string | null]> = [], numberedLabels = new Set<string>();
   records.forEach((r, i) => {
     const c = cuts[i]!;
-    const client = (x: typeof c.client) => (x === null ? null : cellLabel(people, people, 'Client', x));
+    const client = (x: typeof c.client) => {
+      if (x === null) return null;
+      const label = cellLabel(people, people, 'Client', x);
+      named.push([x, label]);
+      if (label !== null && isNumbered(people, 'Client', x)) numberedLabels.add(label);
+      return label;
+    };
     r.clientLabel = client(c.client);
     r.holder2 = client(c.second);
     r.holder3 = client(c.third);
@@ -897,7 +904,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
   const clientOf = (label: string | null): ClientId | null => {
     if (label === null) return null;
     const id = clientId(label);
-    if (!clients.has(id)) clients.set(id, { id, label, displayLabel: null });
+    if (!clients.has(id)) clients.set(id, { id, label, displayLabel: null, ...(numberedLabels.has(label) ? { numbered: true } : {}) });
     return id;
   };
   const distOf = (label: string | null): DistributorId | null => {
@@ -1182,6 +1189,10 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
   if (shared > 0) {
     issues.add('base-file.shared-names', 'Information', { kind: 'sheet', sourceId, sheet: sheetName },
       `${shared} clients share a name and are told apart by a number.`, { count: shared, resolution: 'auto-resolved', status: 'resolved' });
+  }
+  const mixed = mixedNames(named);
+  if (mixed > 0) {
+    issues.add('base-file.mixed-names', 'Warning', { kind: 'sheet', sourceId, sheet: sheetName }, MIXED_NAMES(mixed), { count: mixed });
   }
   if (accountPans.cells > 0) {
     const n = accountPans.cells;

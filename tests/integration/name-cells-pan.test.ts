@@ -226,7 +226,59 @@ describe('two PANs under one name are two clients (D557)', () => {
     const again = open(nodeWiring()), file = readPlanFile(w.last.plan!.text);
     assert.ok(!('refused' in file));
     const load = joinPlan(file, planReviewOf(again.get().review!), again.fundList());
+    // CR-0078 (V-295b, F2): the load says once that the numbers can change with another file.
+    assert.deepEqual(load.notes.filter((n) => n.startsWith('Clients who share a name are numbered by their file')).length, 1);
     again.loadPlan(load);
     assert.deepEqual(again.get().scenario.plan.rows.map((r) => ({ ...r, id: '' })), store.get().scenario.plan.rows.map((r) => ({ ...r, id: '' })));
+  });
+});
+
+/** The Warnings on rows with and without a PAN, by file. */
+const mixed = (store: Store) => [...store.get().upload.loaded!.base.issues, ...store.get().irr.loaded!.irr.issues]
+  .filter((i) => i.ruleId.endsWith('mixed-names')).map((i) => [i.ruleId, i.severity, i.count, i.message.startsWith('1 client name stands on some rows with a PAN')]);
+
+describe('the three silent cases of clients who share a name (V-295b)', () => {
+  test('F1: rows with and without a PAN read as one client: one Warning a file, with the count alone', () => {
+    const rows = [rowOf(ONE, FUND, 100, 1000000, 1400000), rowOf(NAME, BOND, 300, 3000000, 2700000)];
+    const store = pair(rows, pairFlows(ONE, NAME, BOND));
+    assert.deepEqual(people(store).clients.map((c) => c[0]), [NAME]);
+    assert.deepEqual(mixed(store), [['base-file.mixed-names', 'Warning', 1, true], ['irr-file.mixed-names', 'Warning', 1, true]]);
+    noPan(store);
+    // Every row with the PAN, none with it, a PAN in one file only, and two PANs (the plain rows then join neither): no Warning.
+    for (const quiet of [pair(pairRows(ONE, ONE, BOND), pairFlows(ONE, ONE, BOND)), pair(pairRows(NAME, NAME, BOND), pairFlows(NAME, NAME, BOND)),
+      pair(pairRows(ONE, ONE, BOND), pairFlows(NAME, NAME, BOND)), pair(pairRows(ONE, TWO, BOND), pairFlows(ONE, TWO, BOND))]) assert.deepEqual(mixed(quiet), []);
+  });
+
+  test('F3: a number that a cell carries as a name of its own is passed over, whatever the order of rows', () => {
+    const THIRD = `${NAME} (1)`;
+    const rows = [...pairRows(ONE, TWO, BOND), rowOf(THIRD, FUND, 50, 500000, 600000)];
+    const sheets = (reversed: boolean): Uint8Array => {
+      const blocks = [flows(ONE, FUND, 1000000, 1400000), flows(TWO, BOND, 3000000, 2700000), flows(THIRD, FUND, 500000, 600000)];
+      return toWorkbook(xlsx, [{ name: 'SI Xirr', rows: [FUND_HEADER, ...(reversed ? blocks.reverse() : blocks).flat()] }]);
+    };
+    const got = people(pair(rows, sheets(false))).clients;
+    assert.deepEqual(got.map((c) => c[0]), [THIRD, `${NAME} (2)`, `${NAME} (3)`]);
+    assert.deepEqual(got[0]![1], [-500000, 600000]);
+    assert.deepEqual(got.slice(1).map((c) => c[1]).sort((x, y) => x[0]! - y[0]!), [THEIRS, MINE]);
+    assert.deepEqual(people(pair([...rows].reverse(), sheets(true))).clients, got);
+    // A name of the transactions file alone that is a label the base file made joins nobody.
+    const typed = pair(pairRows(ONE, TWO, BOND), pairFlows(THIRD, null));
+    assert.deepEqual(people(typed).clients.map((c) => c[1]), [[], []]);
+    assert.match(read(typed).returns, /left out of every figure: Sample Ab \(1\) \(not said which\) \(2 flows\)/);
+    // A PAN of the transactions file alone does not take a number the base file has as a name.
+    const later = pair([rowOf(ONE, FUND, 100, 1000000, 1400000), rowOf(`${NAME} (2)`, BOND, 300, 3000000, 2700000)], pairFlows(ONE, TWO, BOND));
+    assert.deepEqual(people(later).clients, [[NAME, MINE], [`${NAME} (2)`, []]]);
+    assert.match(read(later).returns, /left out of every figure: Sample Ab \(3\) \(2 flows\)/);
+  });
+
+  test('F2: a plan of a book without shared names loads without the note on numbers', () => {
+    const w = nodeWiring(), open = (x: NodeWiring): Store => pair(pairRows(ONE, tag('Sample Cd', P2), BOND), pairFlows(ONE, tag('Sample Cd', P2), BOND), x);
+    const store = open(w), held = entries(store)[0]!;
+    store.dispatch({ type: 'plan-row-add', row: addRowInput(held, held.clients[0]!.client as string, 'Exit', null)! });
+    assert.ok(store.savePlan());
+    const again = open(nodeWiring()), file = readPlanFile(w.last.plan!.text);
+    assert.ok(!('refused' in file));
+    const load = joinPlan(file, planReviewOf(again.get().review!), again.fundList());
+    assert.deepEqual([load.rows.length, load.notes], [1, []]);
   });
 });

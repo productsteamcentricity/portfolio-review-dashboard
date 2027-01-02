@@ -16,6 +16,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **A PAN beside a client, account or scheme name is removed when the transactions file is read,** and beside a client or instrument name when the base file is read, by the rule of
   the capital gains report; each file's result says how many cells were cut. Names with a "[PAN: ...]" tag in one file only now join.
 - **Two people of one name told apart by their PAN stay two clients,** numbered "(1)", "(2)"; their holdings, XIRR and tax are never added together (review V-295, D557).
+  A number that the file already uses in a name is passed over. Rows with and without a PAN that are read as one client raise a Warning, and loading a saved plan of a numbered client says to check whose row is whose (V-295b).
 - A book without one: nothing moves. `index.html`, `data/` and the insights bundle are untouched. Record: [CR-0078](docs/change-requests/CR-0078-pan-in-name-cells.md).
 
 ### Fixed (W-336, CR-0079, new dashboard; in review: words only, no figure moves)

@@ -42,7 +42,7 @@ import { STATUS } from '../model/status.ts';
 import { cellText } from './workbook.ts';
 import { readNumber } from './cells.ts';
 import { PAN_REPLACEMENT, cutPan } from './capital-gains.ts';
-import { cutName, cellLabel, numbered, registerOf, type Register } from './name-people.ts';
+import { cutName, cellLabel, mixedNames, MIXED_NAMES, numbered, registerOf, type Register } from './name-people.ts';
 import { excelSerialToDay, parseDayText } from '../engine/dates.ts';
 import { idFactory, normaliseLabel } from '../engine/ids.ts';
 import { missing, present } from '../engine/value.ts';
@@ -446,6 +446,8 @@ export function parseIrrFile(wb: Workbook, opts: IrrFileOptions): IrrFileImport 
       `${plural(pans.cells, 'client, account or instrument name cell', 'client, account or instrument name cells')} held a PAN or text shaped like one, which was removed from what was read.`,
       { count: pans.cells, resolution: 'auto-resolved', status: 'resolved' });
   }
+  const mixed = mixedNames(cuts.map((c) => [c.client, c.t.clientLabel] as const));
+  if (mixed > 0) issues.add('mixed-names', 'Warning', fileScope, MIXED_NAMES(mixed), { count: mixed });
   const shared = numbered(new Map([...own, ...base]), 'Client');
   if (shared > 0) {
     issues.add('shared-names', 'Information', fileScope,

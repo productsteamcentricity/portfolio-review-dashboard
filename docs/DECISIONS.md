@@ -1234,6 +1234,12 @@ fix batch 5.
 - The transactions that no holdings row carries are said under the table in the current page's words. No figure changes.
 - Built by W-328.
 
+## D557 — Clients of one name told apart by a PAN stay apart (2 Jan 2027, the Moderator; CR-0078, reviews V-295 and V-295b)
+
+- The label loses the PAN and the identity stays on it, in memory only. Two PANs under one name are two clients, numbered by the PAN; a wrong merge of two people must be impossible.
+- A row without a PAN joins only where the name stands for one person; where it did so inside one file beside rows with the PAN, a Warning says so. A number the file already uses is passed over.
+- A saved plan of a numbered client says on loading that the numbers can change with another file. For the owner to overturn.
+
 ## D556 — How the deck, the screen and the workbook say what a plan breaks (1 Jan 2027, the Moderator's piece W-329; CR-0071)
 
 - Listed: a share inside its limit today that the plan takes outside (said of that exposure, never of the limit: another scheme or fund house may already be outside it), a breach the plan takes further out by a tenth of a point or more, and the closest pair brought closer by five points or more.
