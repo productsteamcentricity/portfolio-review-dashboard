@@ -6,11 +6,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computePerformance, type PerfRecord, type PerformanceResult } from '../../../app/src/engine/returns/performance.ts';
 import { resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
-import { buildPerformanceVM } from '../../../app/src/views/performance.ts';
+import { buildPerformanceVM, type PerformanceVM } from '../../../app/src/views/performance.ts';
 import { proposedPerfVM, type ProposedFund } from '../../../app/src/views/rebalancing-after.ts';
 import { c23VM } from '../../../app/src/exports/pptx/screen-deck.ts';
-import { c23Renderer } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
+import { c23Renderer, renderC22 } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { proposedFundsRows } from '../../../app/src/exports/xlsx/sheets/proposed-funds.ts';
+import { performanceSheet } from '../../../app/src/exports/xlsx/sheets/performance.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
 import { committedMatchContext } from '../../helpers/match-blocks.ts';
@@ -75,4 +76,38 @@ test('the section\'s note and the workbook\'s sheet say which is which', () => {
   assert.equal(cells.find((r) => r[3] === 'Sample Overseas FoF')![2], 'In no table of this review');
   assert.equal(cells.find((r) => r[3] === 'Sample Unlisted Scheme')![2], 'No performance data');
   assert.equal(cells.find((r) => r[0] === 'In no table of this review (1)')![1], 'These funds have returns on file, but none of the tables carries their kind.');
+});
+
+test('a held and a proposed fund of that kind beside one without a record: true words, each fund once, no line lost', async () => {
+  const out = (id: string, name: string, onFile: boolean) => ({ holdingId: id as typeof one.id, name, reason: 'mf-class-unknown' as const, classLabel: null, ...(onFile ? { onFile: true as const } : {}) });
+  const tables = RES.regular.filter((b) => ['Equity MF', 'Hybrid MF', 'Debt MF'].includes(b.key));
+  const lone = 'has returns on file, but none of the tables carries its kind';
+  const held: PerformanceResult = { ...RES, regular: tables, leftOut: [out('h1', 'Sample Held FoF', true), out('h2', 'Sample Unrecorded Fund', false)] };
+  const vm = buildPerformanceVM(held, 'regular');
+  assert.ok(vm.notes.includes(`1 mutual fund ${lone}: Sample Held FoF.`), vm.notes.join('\n'));
+  assert.ok(vm.notes.includes('1 mutual fund has no asset class and no reference match, so it is in no table: Sample Unrecorded Fund.'), vm.notes.join('\n'));
+  assert.deepEqual(vm.noTable, ['2 mutual funds are in no table.']);
+  assert.deepEqual(buildPerformanceVM({ ...held, leftOut: [held.leftOut[0]!] }, 'regular').noTable, ['1 mutual fund with returns on file is in no table.']);
+  assert.deepEqual(buildPerformanceVM({ ...held, leftOut: [held.leftOut[1]!] }, 'regular').noTable, ['1 mutual fund of no known asset class is in no table.']);
+  // the slide of section 5 against the count sentence of before: the same pages and every other line
+  const slides = async (v: PerformanceVM) => (await deckOf((p) => renderC22(p, v, { logo: null, measure: cambria, previewMarker: null }))).inv.slides;
+  const now = await slides(vm), before = await slides({ ...vm, noTable: ['2 mutual funds of no known asset class are in no table.'] });
+  assert.equal(now.length, before.length);
+  now.forEach((s, i) => assert.equal(foot(s).replace(' 2 mutual funds are in no table.', ''), foot(before[i]!).replace(' 2 mutual funds of no known asset class are in no table.', '')));
+  const sheet = JSON.stringify(performanceSheet(held).rows);
+  assert.ok(sheet.includes('In no performance table: a mutual fund with returns on file, but none of the tables carries its kind.'));
+  assert.equal(sheet.split('no asset class and no reference match').length, 2, 'only the fund without a record');
+  // proposed: the fund with returns is named in its own sentence alone, on a slide without a table and in the workbook
+  for (const regular of [tables, []]) {
+    const res: PerformanceResult = { ...RES, regular, leftOut: [out('p0', 'Sample Overseas FoF', true), out('p1', 'Sample Typed Fund', false)] };
+    const funds = ['Sample Overseas FoF', 'Sample Typed Fund'].map((name, i): ProposedFund => ({ name, holdingIds: [`p${i}` as typeof one.id], paise: 4_000_000_00, existing: false, from: ['Sample Old Fund'] }));
+    const p = proposedPerfVM(funds, buildPerformanceVM(res, 'regular'), res, 'crore');
+    assert.ok(!c23VM(p).notes.some((n) => n.includes(lone)), c23VM(p).notes.join('\n'));
+    for (const s of await draw(p)) {
+      const text = [...s.shapes.map((o) => o.text ?? ''), s.notes].join('\n');
+      assert.ok(text.split('Sample Overseas FoF').length <= 2, text);
+      assert.ok(!text.includes(lone), text);
+    }
+    assert.ok(!JSON.stringify(proposedFundsRows({ proposed: p, unit: 'crore' })).includes(lone));
+  }
 });

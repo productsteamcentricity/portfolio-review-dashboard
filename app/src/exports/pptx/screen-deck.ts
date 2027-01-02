@@ -183,7 +183,7 @@ export function c23VM(p: ProposedPerfVM): C23VM {
     notes: [
       ...vm.notes, ...(existing.length ? [`Already held in this portfolio: ${existing.join('; ')}.`] : []),
       ...(noData.length ? [`No performance data (${RB.proposedNoData.replace(/^These funds carry/, () => 'they carry')}): ${noData.join('; ')}.`] : []),
-      ...(noTable.length ? [`${RB.noTable} (${RB.proposedNoTable.replace(/^These funds have/, () => 'they have').replace(/\.$/, '')}): ${noTable.join('; ')}.`] : []),
+      ...(noTable.length ? [`${RB.noTable} (${RB.proposedNoTable.replace(/^These funds have/, () => 'they have').replace(/\.$/, () => '')}): ${noTable.join('; ')}.`] : []),
     ],
   };
 }
