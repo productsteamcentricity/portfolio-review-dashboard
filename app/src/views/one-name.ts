@@ -17,10 +17,16 @@ function renames(facts: PortfolioFacts): Map<string, string> {
   return new Map([...by].flatMap(([s, olds]) => { const [old] = olds; return olds.size === 1 && old !== s ? [[old!, s] as const] : []; }));
 }
 
+/** Every old name inside a text, the longest first. */
+const inText = (m: ReadonlyMap<string, string>): ((t: string) => string) => {
+  const longest = [...m].sort((a, b) => b[0].length - a[0].length);
+  return (t) => longest.reduce((x, [old, s]) => x.replaceAll(old, () => s), t);
+};
+
 function evidenceNamed(m: ReadonlyMap<string, string>, ev: CioEvidenceVM): CioEvidenceVM {
   const one = (s: string): string => m.get(s) ?? s;
   const longest = [...m].sort((a, b) => b[0].length - a[0].length);
-  const within = <T extends { label: string }>(r: T): T => ({ ...r, label: longest.reduce((t, [old, s]) => t.replaceAll(old, () => s), r.label) });
+  const say = inText(m), within = <T extends { label: string }>(r: T): T => ({ ...r, label: say(r.label) });
   const route = (t: string): string => { const hit = longest.find(([old]) => t.startsWith(`${old} Rs `)); return hit ? `${hit[1]}${t.slice(hit[0].length)}` : t; };
   return {
     ...ev,
@@ -33,10 +39,6 @@ function evidenceNamed(m: ReadonlyMap<string, string>, ev: CioEvidenceVM): CioEv
     cells: ev.cells.map(within),
   };
 }
-export function oneNameEvidence(facts: PortfolioFacts, ev: CioEvidenceVM): CioEvidenceVM {
-  const m = renames(facts);
-  return m.size === 0 ? ev : evidenceNamed(m, ev);
-}
 /** Page 1 (section 3): each item's evidence, still built only when it is read. */
 export function oneNamePage1(facts: PortfolioFacts, vm: CioPage1VM | null): CioPage1VM | null {
   const m = vm ? renames(facts) : null;
@@ -46,9 +48,10 @@ export function oneNamePage1(facts: PortfolioFacts, vm: CioPage1VM | null): CioP
     return Object.defineProperty({ ...it, evidence: undefined as unknown as CioEvidenceVM }, 'evidence', { enumerable: true, get: () => (ev ??= evidenceNamed(m, it.evidence)) });
   }) })) };
 }
-/** Page 2: section 4 and C-45. */
+/** Page 2: section 4 (its opening and lines too, which are the engine's and take no edit) and C-45. The quality page and the
+ * discussion points are not renamed: their sentences and tables keep the shorter form, so their evidence keeps it too. */
 export function oneNamePage2(facts: PortfolioFacts, vm: CioPage2VM | null): CioPage2VM | null {
   if (!vm || vm.mode !== 'page') return vm;
-  const m = renames(facts), one = (s: string): string => m.get(s) ?? s;
-  return { ...vm, funds: vm.funds.map((f) => ({ ...f, label: one(f.label) })), pairs: vm.pairs.map((p) => ({ ...p, a: one(p.a), b: one(p.b) })) };
+  const m = renames(facts), one = (s: string): string => m.get(s) ?? s, say = inText(m);
+  return { ...vm, opening: say(vm.opening), lines: vm.lines.map((l) => ({ ...l, text: say(l.text) })), funds: vm.funds.map((f) => ({ ...f, label: one(f.label) })), pairs: vm.pairs.map((p) => ({ ...p, a: one(p.a), b: one(p.b) })) };
 }
