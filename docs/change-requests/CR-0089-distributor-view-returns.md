@@ -72,5 +72,7 @@ cause is a change of distributor:** the base file has the new one, the report st
   distributors (CR-0080).
 - **A name that differs by more than case, spaces, full stops and the ARN** ("Pvt Ltd" and "Private Limited") is another distributor: the view has no transactions, and the note names its holdings.
 - **A benchmark that is wrong in itself** (a wrong amount of a sale or of the closing value under the right name) is not found by this check.
+- **Units moved from one distributor to another more than a week apart**, where the benchmark sheet writes the move in at the benchmark's own value: the money differs from the fund's, so the view of
+  the distributor that received them has the reason and no figure (review V-297's book: 3.79% / 8.14% before this check).
 - **Each holding's own line has no such check of its benchmark rows** (CR-0080, both dashboards): KI-602. A fund left out for its benchmark still counts as covered: KI-603.
 - **One fund that is not told apart** leaves the whole view without totals, as before.
