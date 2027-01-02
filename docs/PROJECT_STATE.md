@@ -43,6 +43,7 @@
   CR-0080, each holding's XIRR from its own transactions on the current dashboard (W-310), is in review: KI-593 and KI-595 close with it, KI-594
   there; KI-596 is open. Its part on the new dashboard (W-326) is in review: KI-594 closes with it, KI-600 is open.
   CR-0087, five sentences and notes of the new dashboard (W-328), is in review; no figure moves.
+  CR-0074, the units of a purchase without a price on the new dashboard (W-331), is in review: a calculation, for the financial review and the owner's yes; KI-601 is open.
 - **Published on 21 Dec 2026:** PR #278 (`feat/live-batch-3`, main `3904cfe`): CR-0023 (the current dashboard's look-through
   from a record of the holding's own scheme) and CR-0024 (the IPS single-scheme row, both dashboards); the page's MD5
   `CAE808D0191324B7988F5A180114E5A4`. PR #279 (`fix/cr0026-direct-own-name`, main `8b79d4c`): CR-0026, the new dashboard's

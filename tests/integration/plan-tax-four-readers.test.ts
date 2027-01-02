@@ -7,22 +7,26 @@
 // tax and the same sales in stages take the analyst's entries by one mapping (views/plan-tax-vm.ts planTaxInputsOf). The purchase is
 // worth its whole shares and the rest stays as cash (D510): it asks nothing of the tax, since only sales are taxed. And an investor
 // reads one value on both slides, also where the roundings miss the total (the rule of Cost and Tax Impact, a hundredth a row).
+// CR-0082: the block and the sheet carry the two ways as well. The block's second table is the slide's, cell for cell; the sheet
+// gives each of its figures, and behind them the sale, what it sells on each date, the purchase sold on that date with its units and
+// its term on that date, and the tax of each year in rupees, worked by hand; with every sale set to now neither shows anything of them.
 // Invented books; the Office files are read as zip and XML, never opened in Office.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { h } from 'preact';
-import { deckInputsOf, planTaxOfState, type Store } from '../../app/src/ui/store.ts';
+import { deckInputsOf, planStagesOfState, planTaxOfState, type Store } from '../../app/src/ui/store.ts';
 import { C39_STAGES, c39Printed } from '../../app/src/exports/pptx/components/C-39-plan-tax.ts';
 import { slideProse } from '../../app/src/exports/pptx/prose.ts';
 import { PLAN_TAX_SHEET, PLAN_TAX_SHEET_HEADS, PLAN_TAX_TABLES } from '../../app/src/exports/xlsx/sheets/plan-tax.ts';
 import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxLines, withSurcharge } from '../../app/src/views/plan-tax-detail.ts';
 import { planTaxInputsOf, type PlanTaxVM } from '../../app/src/views/plan-tax-vm.ts';
 import type { PlanStagesVM } from '../../app/src/views/plan-stages-vm.ts';
+import { PLAN_TWO_WAYS, planTwoWays } from '../../app/src/views/plan-two-ways.ts';
 import { clientKeyOf } from '../../app/src/views/tax-vm.ts';
-import { addRowInput, worksheetVM } from '../../app/src/views/worksheet-vm.ts';
-import { ymdToDay } from '../../app/src/engine/dates.ts';
+import { addRowInput, withWhen, worksheetVM } from '../../app/src/views/worksheet-vm.ts';
+import { dayToExcelSerial, ymdToDay } from '../../app/src/engine/dates.ts';
 import type { DeckBook } from '../fixtures/deck-books.ts';
 import { FUND_HEADER, toWorkbook } from '../fixtures/make-irr-files.ts';
 import { storeOf } from '../helpers/deck-books-run.ts';
@@ -79,17 +83,21 @@ async function readers(store: Store, w: NodeWiring) {
   const sheet = sheetTable(sheetByName(readXlsx(w.last.xlsx!.bytes), PLAN_TAX_SHEET));
   const { PlanTaxBlock } = await loadTsx(BLOCK) as { PlanTaxBlock: unknown };
   const vm = taxOf(store);
-  const screen = render(h(PlanTaxBlock as never, { vm, choice: store.get().tax, onChoice: () => undefined, open: true }));
+  // CR-0082: the two ways as section 6 hands them to its block (ui/sections/s6-rebalancing.tsx): on the store's reading for the screen
+  const two = planTwoWays(vm, planStagesOfState(store.get()));
+  const screen = render(h(PlanTaxBlock as never, { vm, choice: store.get().tax, onChoice: () => undefined, open: true, ways: two }));
   // the sheet's line of the investor's tax with surcharge and cess: the amount in rupees, and the slide's figure beside it
   const line = sheet.find((x) => x[0] === PLAN_TAX_TABLES.investor && x[H.indexOf('Investor')] === ELM && x[H.indexOf('Line')] === PLAN_TAX_DETAIL.investorLines.taxTotal)!;
   return {
     slides: on('C-39').length, c39: cells('C-39', 'C-39 table').slice(1), ways: cells('C-39', 'C-39 stages table'), c39Text: text('C-39', 'C-39 text'),
     c32: cells('C-32', 'C-32 table').find((r) => r[0] === JOIN.etf)!, c32Text: text('C-32', 'C-32 text'),
     sheet, sheetTax: [line[H.indexOf('Amount (₹)')], line[H.indexOf('On the slide (₹ Lakh)')]], block: screen.byId.get(`plan-tax-row-${planTaxLines(vm, PLAN_TAX_WORDS)[0]!.key}`) ?? '', vm, stages: stagesOf(store),
+    two, screen: screen.byId, blockWays: (two?.lines ?? []).map((l) => screen.byId.get(`plan-tax-way-${l.key}`) ?? ''),
   };
 }
-/** The lines of the two ways that the entry does not move, and the head of the table. */
-const WAYS_HEAD = [[...C39_STAGES.heads], ['Value sold in 2026-27', '30.00', '20.00', '-10.00'], ['Value sold in 2027-28', '-', '10.00', '10.00'], ['Long-term gains', '6.00', '10.00', '4.00'], ['Short-term gains', '4.00', '0.00', '-4.00']];
+/** The lines of the two ways that the entry does not move, and the head of the table. In stages every unit waits until it is long
+ * term: the short-term gains are exactly nothing there, which has the mark of nothing of the investors' table (V-274; before: 0.00). */
+const WAYS_HEAD = [[...C39_STAGES.heads], ['Value sold in 2026-27', '30.00', '20.00', '-10.00'], ['Value sold in 2027-28', '-', '10.00', '10.00'], ['Long-term gains', '6.00', '10.00', '4.00'], ['Short-term gains', '4.00', '-', '-4.00']];
 const LATER = slideProse('Tax 2027-28, at today\'s rates');
 /** The row of What to Sell, and When up to its gain: the fund, the value of a unit, units and value on each of the three dates and on all, the gain. */
 const C32_UNITS = [JOIN.etf, '1,000.0000', '1,000.000', '10.00', '1,000.000', '10.00', '1,000.000', '10.00', '3,000.000', '30.00', '10.00'];
@@ -111,6 +119,44 @@ describe('one plan, an exchange-traded fund sold and a share bought: the four re
     // 3. the block of section 6: the slide's cells; 4. the sheet: the amount in rupees, and the slide's figure beside it
     assert.ok(r.block.startsWith(r.c39[0]!.join(' ')), r.block);
     assert.deepEqual(r.sheetTax, [JOIN_KNOWN.none.total, 1.45]);
+    // 5. CR-0082, the screen: the block's second table is the slide's, cell for cell; one investor, so no table by investor; the basis
+    assert.deepEqual(r.two!.lines.map((l) => l.cells.map(slideProse)), r.ways.slice(1));
+    assert.deepEqual(r.blockWays, r.two!.lines.map((l) => l.cells.filter((c) => c !== '').join(' ')));
+    assert.equal(r.screen.get('plan-tax-ways-caption'), PLAN_TWO_WAYS.caption);
+    assert.equal(r.two!.investors, null);
+    assert.equal(r.screen.get('plan-tax-ways-investors'), undefined);
+    assert.ok(r.screen.get('plan-tax-ways-p-dates')!.startsWith('In stages. The dates: now, 30 Sep 2026; about 25 Mar 2027; from 6 May 2027. Each unit is sold on the first of these dates on which it is long term, the oldest units first.'), r.screen.get('plan-tax-ways-p-dates'));
+    assert.ok(r.screen.get('plan-tax-ways-p-tax')!.includes('is ₹1.45 L; sold on these dates it is ₹1.14 L'), r.screen.get('plan-tax-ways-p-tax'));
+    // 6. the sheet: each figure of that table, a line a figure. What selling everything now sells in the later year is nothing: the
+    // slide marks it "-", the sheet has the figure 0, as its lines "By investor" have for every amount of nothing
+    const col = (n: typeof H[number]): number => H.indexOf(n), W = PLAN_TWO_WAYS, T = PLAN_TAX_TABLES;
+    const all = (label: string, ...three: number[]) => three.map((v, i) => [W.allInvestors, `${label}: ${W.way[i]}`, v, null]);
+    assert.deepEqual(r.sheet.filter((x) => x[0] === T.ways).map((x) => [x[col('Investor')], x[col('Line')], x[col('On the slide (₹ Lakh)')], x[col('Note')]]), [
+      ...all('Value sold in 2026-27', 30, 20, -10), ...all('Value sold in 2027-28', 0, 10, 10), ...all('Long-term gains', 6, 10, 4), ...all('Short-term gains', 4, 0, -4),
+      ...all('Tax 2026-27', 1.45, 1.01, -0.44), ...all('Tax 2027-28, at today\'s rates', 0, 0.13, 0.13), ...all('Tax with surcharge and cess', 1.45, 1.14, -0.31),
+    ]);
+    // behind them, by hand: the sale of 3,000 units, 1,000 of them on each date, and under each date the purchase sold on it with its
+    // units and its term ON THAT DATE (the two bought in 2026 are short term today, and long term on the day they are sold); then the
+    // tax of each year in rupees
+    const cls = r.sheet.find((x) => x[0] === T.sales && x[col('Line')] === PLAN_TAX_DETAIL.lot)![col('Tax class')];
+    const on = (y: number, m: number, d: number): number => dayToExcelSerial(ymdToDay(y, m, d)!);
+    const sale = [T.stages, ELM, JOIN.etf, W.sale, null, 3000, null, 1000, null, 3000000, 1000000, null, null, null, null, null, null];
+    const part = (sold: string, gain: number, note: string | null) => [T.stages, ELM, JOIN.etf, sold, null, 1000, null, null, null, 1000000, gain, null, null, null, null, null, note];
+    const lot = (sold: string, bought: number, cost: number, gain: number) => [T.stages, ELM, JOIN.etf, `Purchase s${sold.slice(1)}`, bought, 1000, cost, 1000, cost * 1000, 1000000, gain, 'Long term', cls, null, null, null, null];
+    const year = (label: string, amount: number) => [T.stages, ELM, JOIN.etf, label, null, null, null, null, null, null, null, null, null, amount, null, null, null];
+    assert.deepEqual(r.sheet.filter((x) => x[0] === T.stages), [
+      sale,
+      part('Sold now, 30 Sep 2026', 600000, null), lot('Sold now, 30 Sep 2026', on(2021, 6, 15), 400, 600000),
+      part('Sold about 25 Mar 2027', 300000, 'The units that waited for this date are long term from 11 Mar 2027'), lot('Sold about 25 Mar 2027', on(2026, 3, 10), 700, 300000),
+      part('Sold from 6 May 2027', 100000, 'The units that waited for this date are long term from 6 May 2027'), lot('Sold from 6 May 2027', on(2026, 5, 5), 900, 100000),
+      year('Tax 2026-27', JOIN_KNOWN.none.thisYear), year('Tax 2027-28, at today\'s rates', JOIN_KNOWN.none.later),
+    ]);
+    // the screen's reading of the stages is the files'
+    assert.deepEqual(planStagesOfState(store.get()), r.stages);
+    // and the basis, in the slide's words, under the sheet's notes
+    const notes = r.sheet.filter((x) => x[0] === T.note).map((x) => String(x[1]));
+    assert.deepEqual(notes.slice(-3), [...r.two!.notes.map((p) => `${p.lead} ${p.text}`), W.sheetNote]);
+    assert.deepEqual(r.two!.notes.map((p) => p.id), ['dates', 'tax'], 'no date is set in this plan');
   });
 
   test('a surcharge rate of 15% entered once: all four move together, the plan in stages by the same mapping as the plan\'s tax', async () => {
@@ -130,8 +176,28 @@ describe('one plan, an exchange-traded fund sold and a share bought: the four re
     assert.ok(r.c32Text.includes('the estimated tax with surcharge at the rate entered and cess is ₹1.67 L; sold on these dates it is ₹1.31 L: ₹1.16 L for 2026-27 and ₹0.15 L for 2027-28. That is ₹0.36 L less'), r.c32Text);
     assert.ok(r.block.startsWith(r.c39[0]!.join(' ')) && /\(used: 15%\)$/.test(r.block), r.block);
     assert.deepEqual(r.sheetTax, [JOIN_KNOWN.at15.total, 1.67]);
+    // CR-0082: the two ways on the screen and in the workbook move with the same entry
+    assert.deepEqual(r.two!.lines.map((l) => l.cells.map(slideProse)), r.ways.slice(1));
+    assert.deepEqual(r.blockWays, r.two!.lines.map((l) => l.cells.filter((c) => c !== '').join(' ')));
+    assert.deepEqual(r.sheet.filter((x) => x[0] === PLAN_TAX_TABLES.stages && x[H.indexOf('Amount (₹)')] !== null).map((x) => x[H.indexOf('Amount (₹)')]), [JOIN_KNOWN.at15.thisYear, JOIN_KNOWN.at15.later]);
     // and Cost and Tax Impact says in its text that the rate is the one entered (What to Sell, and When says it in the sentence above)
     assert.ok(/Surcharge is taken at the rate entered/.test(r.c39Text), r.c39Text);
+  });
+});
+
+describe('CR-0082: nothing of the two ways where no sale has a later date', () => {
+  test('every sale set to now by the adviser: the block has its one table, the sheet no line of the two ways, the slide one table', async () => {
+    const { store, w } = joined();
+    for (const row of store.get().scenario.plan.rows) { const to = withWhen(row, 'now'); if (to) store.dispatch({ type: 'plan-row-change', id: row.id, row: to }); }
+    const r = await readers(store, w);
+    assert.equal(r.two, null);
+    assert.equal(r.screen.get('plan-tax-ways'), undefined);
+    assert.ok(r.screen.get('plan-tax-table') !== undefined, 'the plan\'s tax is there as before');
+    assert.ok(!r.sheet.some((x) => x[0] === PLAN_TAX_TABLES.ways || x[0] === PLAN_TAX_TABLES.stages));
+    assert.ok(!r.sheet.some((x) => x[0] === PLAN_TAX_TABLES.note && x[1] === PLAN_TWO_WAYS.sheetNote));
+    assert.deepEqual(r.ways, []);
+    // the tax itself is the tax of selling now, as before
+    assert.deepEqual(r.sheetTax, [JOIN_KNOWN.none.total, 1.45]);
   });
 });
 

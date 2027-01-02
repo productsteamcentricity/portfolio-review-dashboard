@@ -19,8 +19,8 @@ import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import { deckOfBook, topUp, type BookDeck } from '../../helpers/deck-books-run.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
 import { assertContentArea } from './sheet-deck.ts';
-import { AMBER, CEDAR, FUND, KIND, KINDS_BOOK, KINDS_RELEASED, KINDS_SALES, KINDS_VALUE_BOOK, KINDS_VALUE_SALES, ONE, PLAN_TAX_BOOK, SALES, TWO, VALUE, VALUE_BOOK, VALUE_SALES, sell, topUpRupees } from '../../helpers/plan-tax-book.ts';
-import type { TabBook } from '../../helpers/tax-tab-book.ts';
+import { AMBER, CEDAR, FIR, FUND, KIND, KINDS_BOOK, KINDS_RELEASED, KINDS_SALES, KINDS_VALUE_BOOK, KINDS_VALUE_SALES, ONE, PLAN_TAX_BOOK, REST_BOOK, REST_FUND, SALES, TWO, VALUE, VALUE_BOOK, VALUE_SALES, familyOf, sell, topUpRupees } from '../../helpers/plan-tax-book.ts';
+import { flow, hold, type TabBook } from '../../helpers/tax-tab-book.ts';
 import { TAX_GRANDFATHER_NOTE } from '../../../app/src/views/tax-vm.ts';
 import { WS } from '../../../app/src/views/worksheet-vm.ts';
 
@@ -267,7 +267,9 @@ describe('V-256, the delta: a holding worked on value is named under its true re
 describe('V-256: what the estimate leaves out and has to say, on the second book', () => {
   test('the row by hand; every thing left out is named under Portfolio Actions and has its sentence on the slide', async () => {
     const d = await KINDS_WITH(), s = slidesOf(d, 'C-39')[0]!, vm = planTaxOf(d) as On;
-    assert.deepEqual(s.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [[AMBER, '19.20', '4.05', '0.20', '-', '1.25', '0.20', '0.35', '0.01', '0.36']]);
+    // D539: the plan names 19,20,000; the tax saver fund's units still in their lock-in, 15,000, cannot be sold and are no part of the
+    // value redeemed: 19,05,000 (before: 19.20, beside a first paragraph that says they are in no figure)
+    assert.deepEqual(s.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [[AMBER, '19.05', '4.05', '0.20', '-', '1.25', '0.20', '0.35', '0.01', '0.36']]);
     const foot = footOf(d, 'C-27'), text = s.shapes.find((o) => o.name === 'C-39 text')!.text;
     assert.ok(foot.includes('Estimated tax on the sales, on units, oldest first: ₹0.36 L with surcharge and cess, excluding 1 holding not assessed, 1 holding with no cost on file, units in lock-in and gains at the slab rate. Exit load: not assessed.'), foot);
     assert.equal(vm.leftOut.length, 4);
@@ -335,5 +337,39 @@ describe('one investor alone', () => {
     const t = slidesOf(d, 'C-39')[0]!.tables[0]!;
     assert.deepEqual(t.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [[TWO, '33.50', '12.00', '0.50', '2.00', '1.25', '-', '1.19', '0.05', '1.24']]);
     assert.ok(footOf(d, 'C-27').includes('Estimated tax on the sales, on units, oldest first: ₹1.24 L with surcharge and cess. Exit load: not assessed.'));
+  });
+});
+
+describe('CR-0074: one purchase without a price, its units the rest of the units on file', () => {
+  test('the slides of the tax say it in one sentence each; nothing is worked on value; no tax of the value ledger', async () => {
+    const d = await deckOfBook({ id: 'small', title: 'the rest-of-units book', holdings: 1, members: 1, distributors: 1, book: REST_BOOK.book }, { channel: 'release', profile: 1, rebalance: (s) => { fileOf(REST_BOOK)(s); sell([[REST_FUND, 10000]])(s); } });
+    const vm = planTaxOf(d) as On, t = vm.engine.clients[0]!.total;
+    // by hand in tests/helpers/plan-tax-book.ts: 79,375 and 4% cess
+    assert.ok(t.kind === 'value' && Math.abs(t.v - 82550) < 0.01);
+    const rest = sentencesOf(d).filter((x) => /rest of (?:the units|those) on file/.test(x.text));
+    assert.equal(rest.find((x) => x.id === 'C-32')?.text, 'One purchase has no price: its units are the rest of those on file, taking the transactions as complete.');
+    assert.deepEqual(rest.map((x) => x.id).sort(), ['C-32', 'C-39'], JSON.stringify(rest));
+    assert.ok(rest.find((x) => x.id === 'C-39')!.text.startsWith('One purchase of 1 holding sold has no price on file, so its units are worked out as the rest of the units on file'));
+    assert.ok(!sentencesOf(d).some((x) => /worked on value|matched on invested value/.test(x.text)));
+  });
+  // review V-294, F1: the foot of What to Sell, and When gives up its last lines where it is too long, and the last says that it is no advice
+  const LAST = 'Exit load: not assessed. Planning estimates, not tax advice.', HAS = 'its units are the rest of those on file, taking the transactions as complete.';
+  const holds = (d: Awaited<ReturnType<typeof deckOfBook>>, said: string): void => {
+    const pages = slidesOf(d, 'C-32');
+    assert.ok(pages.length > 0);
+    for (const p of pages) { const all = p.shapes.map((x) => x.text).join('\n'); assert.ok(all.includes(said) && all.includes(LAST), all.slice(-900)); }
+  };
+  test('one investor, two sales, one date in March and one next year: no line of the foot is lost', async () => {
+    const O = 'Sample Kappa Flexi Cap Fund - Regular Plan - Growth', Q = 'Sample Iota Liquid Fund - Regular Plan - Growth';
+    const b: TabBook = {
+      book: [...REST_BOOK.book, hold(FIR, O, 'Flexi Cap Fund', 'Equity', 'Mutual Funds', 10000, 1000000, 1200000), hold(FIR, Q, 'Liquid Fund', 'Debt', 'Mutual Funds', 1000, 1000000, 1100000)],
+      flows: [...REST_BOOK.flows, flow(FIR, O, [2026, 5, 5], 'Purchase', 100, -1000000), flow(FIR, Q, [2025, 12, 1], 'Purchase', 1000, -1000000)],
+    };
+    holds(await deckOfBook({ id: 'small', title: 'two sales', holdings: 3, members: 1, distributors: 1, book: b.book }, { channel: 'release', profile: 1, rebalance: (s) => { fileOf(b)(s); sell([[REST_FUND, 10000], [O, 10000]])(s); } }), `One purchase has no price: ${HAS}`);
+  });
+  test('eight investors with every kind of note: the same', async () => {
+    const amber = (r: TabBook['flows'][number]): TabBook['flows'][number] => r.map((c) => (c === FIR ? AMBER : c));
+    const b = familyOf({ book: [...KINDS_VALUE_BOOK.book, ...REST_BOOK.book.map((r) => ({ ...r, client: AMBER }))], flows: [...KINDS_VALUE_BOOK.flows, ...REST_BOOK.flows.map(amber)] }, AMBER, 8);
+    holds(await deckOfBook({ id: 'small', title: 'every note', holdings: b.book.length, members: 8, distributors: 1, book: b.book }, { channel: 'release', profile: 1, rebalance: (s) => { fileOf(b)(s); sell([...KINDS_VALUE_SALES, [REST_FUND, 10000]])(s); } }), `In 8 holdings one purchase has no price: ${HAS}`);
   });
 });

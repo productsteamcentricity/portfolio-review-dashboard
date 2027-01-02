@@ -90,6 +90,8 @@ export type PlanSale = {
   whole: boolean;
   /** The gains are worked on the number of units sold; false: on value (valueWhy says why; where the lots are kept in rupees their units are rupees of cost). */
   inUnits: boolean;
+  /** CR-0074: the units of one purchase of the holding are the rest of the units on file (units-rest.ts); absent where they are not. */
+  unitsRest?: true;
   /** The units the sale stands for (to 0.001, or whole units: unitStep; every unit on file when whole) and the value of one unit in rupees; null where the holding has no units on file or the plan keeps it in rupees (a large unit). */
   units: number | null;
   perUnit: number | null;
@@ -131,9 +133,12 @@ export type PlanSurcharge = {
 export type PlanTaxClient = {
   clientId: ClientId | null;
   clientLabel: string | null;
-  /** Everything the plan sells of this client, rupees. */
+  /** What the plan sells of this client that can be sold, rupees (D539): the amount of each sale less its units still inside a lock-in,
+   * so that every reader counts one value (Cost and Tax Impact in both its tables, and What to Sell, and When: plan-stages.ts). */
   redeemed: number;
-  /** The part of it left out of the gains and the tax (holdings not split, units in lock-in). */
+  /** The value of the units the plan names that are still inside their lock-in: they cannot be sold yet and are in no figure, `redeemed` among them. */
+  locked: number;
+  /** The part of `redeemed` left out of the gains and the tax (holdings not split, a sale that comes to no unit, units with no holding period on file). */
   leftOutValue: number;
   sales: PlanSale[];
   /** The engine's own set-off of the sold lots (harvest.ts); null when no sale of the client is worked from lots. */
@@ -371,6 +376,17 @@ function surchargeOf(h: HarvestLocal, fy: number, table: TaxRuleTable, enteredPc
 /** The rate of the band an income reaches, 0 where the table does not hold the year. */
 const bandRateOf = (fy: number, income: number): number => { const b = surchargeBandFor(fy, income); return b.status === 'ok' ? b.rate : 0; };
 
+/**
+ * D539: what of a sale can be sold, rupees: the plan's amount less its units still inside a lock-in. One value for every reader: the
+ * column "Value redeemed" of Cost and Tax Impact, the lines of its second table and the slide What to Sell, and When (plan-stages.ts
+ * leaves the same units out), the block of section 6 and the sheet "Tax of the plan". Nothing where the whole sale is in its lock-in
+ * (what is left then is only the plan's amount rounded to the paisa).
+ */
+export function planSaleSold(s: Pick<PlanSale, 'value' | 'other'>): number {
+  const v = s.value - s.other.locked;
+  return v < 0.005 ? 0 : v;
+}
+
 /** A sum of Values: missing when any is; the least coverage kept. */
 function addValues(vs: readonly Value<number>[], what: string): Value<number> {
   const gone = vs.find((v) => v.kind === 'missing');
@@ -427,7 +443,7 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
     const of = (b: LotBucket): PlanSoldLot[] => taken.filter((l) => l.term === b);
     const other = taken.filter((l) => l.term !== 'long' && l.term !== 'short');
     sales.push({
-      ...base, leftOut: null, lots: taken, unitStep: inUnits && held ? unitStep(held) : null,
+      ...base, ...(first?.unitsRest && inUnits ? { unitsRest: true as const } : {}), leftOut: null, lots: taken, unitStep: inUnits && held ? unitStep(held) : null,
       // Lots kept in rupees: the file gives the holding no units, or it does and a purchase carries no price. Lots kept in units and no
       // units for the sale: the plan keeps the holding in rupees, as 0.001 of its unit is worth too much (D487, rupeesWhy 'large-unit');
       // its purchases are then taken by their own values, each at its own gain.
@@ -464,9 +480,9 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
     return {
       // the name of a client with no record sold is his holdings' (the roll-up names only clients with a record)
       clientId: id, clientLabel: h?.clientLabel ?? roll.clients.find((x) => x.clientId === id)?.clientLabel ?? byId.get(own[0]!.holdingId)?.clientLabel ?? null,
-      redeemed: sumOf(own.map((s) => s.value)),
+      redeemed: sumOf(own.map(planSaleSold)), locked: sumOf(own.map((s) => s.other.locked)),
       // a sale that comes to no unit is outside the gains with its whole amount
-      leftOutValue: sumOf(own.map((s) => (s.leftOut !== null || s.lots.length === 0 ? s.value : s.other.value))),
+      leftOutValue: sumOf(own.map((s) => (s.leftOut !== null || s.lots.length === 0 ? s.value : s.other.value - s.other.locked))),
       sales: own, setOff: h,
       ltGains: F ? F.ltGains : z, stGains: F ? F.stGains : z,
       // the losses that the gains here take: those of the sales, and those already realised this year
@@ -479,7 +495,7 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
   // A client whose every gain is at the slab rate has no tax figure and adds none, as the engine's own family sum (harvest.ts).
   const taxed = withLots.filter((c) => c.setOff === null || c.setOff.allSlab === null);
   const family: PlanTax['family'] = {
-    redeemed: sumOf(clients.map((c) => c.redeemed)), leftOutValue: sumOf(clients.map((c) => c.leftOutValue)),
+    redeemed: sumOf(clients.map((c) => c.redeemed)), locked: sumOf(clients.map((c) => c.locked)), leftOutValue: sumOf(clients.map((c) => c.leftOutValue)),
     ltGains: addKnown(withLots.map((c) => c.ltGains)), stGains: addKnown(withLots.map((c) => c.stGains)),
     lossUsed: addKnown(withLots.map((c) => c.lossUsed)), lossUnused: addKnown(withLots.map((c) => c.lossUnused)),
     exemptionUsed: addKnown(withLots.map((c) => c.exemptionUsed)), slabGain: addKnown(withLots.map((c) => c.slabGain)),

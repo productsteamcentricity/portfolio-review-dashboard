@@ -110,6 +110,8 @@ export type StagedSale = {
   perUnit: number | null;
   /** The lots are in units; false: in rupees (no units on file, a purchase without a price), or the sale is left out. */
   inUnits: boolean;
+  /** CR-0074: the units of one purchase are the rest of the units on file (plan-tax.ts PlanSale); absent where they are not. */
+  unitsRest?: true;
   /** Units inside a lock-in on the review's date: in no part, no gain and no tax. */
   locked: { units: number | null; value: number };
   early: StageEarly[];
@@ -410,7 +412,7 @@ export function planStages(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled
   const dayOf: ReadonlyArray<DayNumber | null> = [days.now, days.march, later];
 
   const sales = placed.map(({ s, word, h, at, lots: own }): StagedSale => {
-    const base = { holdingId: s.holdingId, name: s.name, clientId: s.clientId, when: word, leftOut: s.leftOut, perUnit: s.perUnit, inUnits: s.inUnits, taxes: [] };
+    const base = { holdingId: s.holdingId, name: s.name, clientId: s.clientId, when: word, leftOut: s.leftOut, perUnit: s.perUnit, inUnits: s.inUnits, ...(s.unitsRest ? { unitsRest: true as const } : {}), taxes: [] };
     if (own === null) {
       return { ...base, parts: [{ key: KEYS[at]!, units: s.units, value: s.value, gain: null, lt: null, st: null, longFrom: null, lots: [] }], units: s.units, value: s.value, gain: null, locked: { units: null, value: 0 }, early: [] };
     }

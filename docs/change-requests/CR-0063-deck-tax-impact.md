@@ -70,7 +70,8 @@ Engine: `app/src/engine/tax/plan-tax.ts` (`planTax`). It adds one step, the part
    gain within the value of a thousandth of a unit of the gain worked on the amount (a test holds both; the bound on the gain holds
    while a lot's cost of one unit is not above three times its value). The tax follows the gains, with one exception that is the
    rule's and not the units': with no marginal relief, a gain within a rupee of a surcharge threshold changes the surcharge by more.
-   The column "Value redeemed" stays the plan's own amount, the figure Portfolio Actions shows.
+   The column "Value redeemed" stays the plan's own amount, the figure Portfolio Actions shows. (Since
+   [CR-0082](CR-0082-two-ways-screen-workbook.md), D539: less the value of its units still inside a lock-in, which cannot be sold.)
 3. **Per investor.** The set-off and the exemption run for each investor (PAN) alone, never across the family. A family's row is the
    investors added up.
 4. **Set-off, exemption and rates** are the tax engine's, from two tables. The rate of each class and term, and the holding period

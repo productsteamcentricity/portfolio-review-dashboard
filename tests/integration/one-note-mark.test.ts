@@ -13,6 +13,7 @@ import { deckOfBook, move } from '../helpers/deck-books-run.ts';
 import { familyBook } from '../fixtures/deck-books.ts';
 import { deckLines, bookLines } from '../helpers/metric-statements.ts';
 import { htmlLines, screenLines, type Line } from '../helpers/screen-text.ts';
+import { SOLD, STAGES_BOOK, sellWhole, transactions } from '../helpers/plan-stages-book.ts';
 import { NOTE_MARK } from '../../app/src/views/note-mark.ts';
 
 /** Every other mark this project has printed: a dagger, a section sign, a raised letter or digit, a letter in brackets, a letter straight after a figure, a doubled or numbered asterisk. */
@@ -77,5 +78,16 @@ describe('CR-0086: one mark for a note, the asterisk', () => {
     await d.store.exportWorkbook();
     await check('plan, workbook', bookLines(d.wiring.last.xlsx!.bytes), false);
     await check('plan, page', await screenLines(d.store));
+  });
+
+  test('a plan whose sales wait for a later date: Cost and Tax Impact, What to Sell, and When, the sheet and section 6 (CR-0082)', async () => {
+    const d = await deckOfBook({ id: 'stages', title: 'the two ways', holdings: STAGES_BOOK.book.length, members: 2, distributors: 1, book: STAGES_BOOK.book }, { channel: 'release', profile: 1,
+      rebalance: (s) => { transactions(STAGES_BOOK)(s); sellWhole([...SOLD])(s); } });
+    await d.store.exportWorkbook();
+    const deck = await deckLines(d.bytes), book = bookLines(d.wiring.last.xlsx!.bytes), page = await screenLines(d.store);
+    for (const [what, lines] of [['deck', deck], ['workbook', book], ['page', page]] as const) {
+      assert.ok(lines.some((l) => /surcharge alone/.test(l.text)), `${what}: the two ways are there`);
+      await check(`two ways, ${what}`, lines, false);
+    }
   });
 });
