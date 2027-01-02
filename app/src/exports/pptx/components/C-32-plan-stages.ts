@@ -70,14 +70,10 @@ const amount = (c: Cents | null): string => (c === null ? DECK_EMPTY.unknown : f
 const TAX_WORD: Readonly<Record<Exclude<StageTaxCell, number>, string>> = { nil: C39_NIL, none: DECK_EMPTY.none, slab: C32_SLAB, unknown: DECK_EMPTY.unknown };
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** The funds' own names, where two of them under one investor do not read the same. */
+/** The funds' own names, where no other row of the slide that is written otherwise (another plan of the scheme) would read the same. */
 function shortNames(rows: readonly StageRow[]): Map<string, string> {
-  const out = new Map<string, string>();
-  let own: StageRow[] = [];
-  const close = (): void => { for (const r of own) { const s = schemeName(r.name); if (own.every((x) => x === r || schemeName(x.name) !== s)) out.set(r.key, s); } own = []; };
-  for (const r of rows) if (r.kind === 'sale') own.push(r); else close();
-  close();
-  return out;
+  const sales = rows.filter((r) => r.kind === 'sale');
+  return new Map(sales.flatMap((r) => { const s = schemeName(r.name); return sales.every((x) => x.name === r.name || schemeName(x.name) !== s) ? [[r.key, s] as const] : []; }));
 }
 
 /** The table's lines. `reasonOf`: the plan's own short reason of a row, as Portfolio Actions prints it. */
