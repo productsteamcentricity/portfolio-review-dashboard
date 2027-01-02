@@ -83,12 +83,17 @@ export function proposedFundsRows(input: ProposedFundsSheetInput): CellSpec[][] 
       rows.push(row);
     }
   }
-  if (proposed.noData.length > 0) {
+  // CR-0079: the funds with no data, then those with returns on file whose kind no table carries
+  for (const g of [
+    { title: 'No performance data', why: RB.proposedNoData, list: proposed.noData.filter((u) => !u.onFile) },
+    { title: RB.noTable, why: RB.proposedNoTable, list: proposed.noData.filter((u) => u.onFile) },
+  ]) {
+    if (g.list.length === 0) continue;
     if (rows.length > 0) rows.push([]);
-    rows.push([strCell(`No performance data (${proposed.noData.length})`), strCell(RB.proposedNoData)]);
-    for (const u of proposed.noData) {
+    rows.push([strCell(`${g.title} (${g.list.length})`), strCell(g.why)]);
+    for (const u of g.list) {
       const row: CellSpec[] = new Array<CellSpec>(width).fill(null);
-      row[2] = strCell('No performance data'); row[3] = strCell(u.name);
+      row[2] = strCell(g.title); row[3] = strCell(u.name);
       row[6] = figure({ text: u.text, marker: null, footnoteStatus: null, negative: false }, NUM);
       row[width - 1] = u.from ? strCell(`Proposed against ${u.from}`) : null;
       rows.push(row);

@@ -111,7 +111,7 @@ export type Wiring = {
   exportFrameDeck?(input: ScreenDeckInput, req: SelectionRequest, logo: LogoAsset | null, stillCurrent?: () => boolean): Promise<FrameDeckExport>;
   now(): string;
   /** M3a returns (NB-03): reads a transactions (IRR) file; optional, so the test fakes stay valid. TODO(I-41): the IRR file joins ReviewRequest. */
-  loadIrrFile?(bytes: Uint8Array, fileName: string): LoadedIrrFile | LoadError;
+  loadIrrFile?(bytes: Uint8Array, fileName: string, baseClients?: object): LoadedIrrFile | LoadError;
   /** CR-0069: reads a capital gains report against the review's investors; optional, so the test fakes stay valid. */
   loadCgFile?: CgReader;
   /** M2.1: the holdings matched to the reference data the page carries (E-19); absent in fakes that do not match. */
@@ -247,7 +247,7 @@ export function browserWiring(build: BuildStamp): Wiring {
     },
     now,
     // M3a returns (NB-03). TODO(I-41): the loaded IRR file becomes ReviewRequest.irr, and its returns Review.returns (computeReview)
-    loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, XLSX as SheetJSLike, { now }),
+    loadIrrFile: (bytes, fileName, baseClients) => loadIrrFile(bytes, fileName, XLSX as SheetJSLike, { now, baseClients }),
     loadCgFile: (bytes, fileName, opts) => loadCgFile(bytes, fileName, XLSX as SheetJSLike, { ...opts, now }), // CR-0069
     matchHoldings: (loaded, overrides) => withNearNames(matchLoaded(loaded, pageMatchContext(overrides)), () => pageNearContext(overrides)),
     loadMonitor: (kind, bytes, fileName, regular) => kind === 'pms-aif'

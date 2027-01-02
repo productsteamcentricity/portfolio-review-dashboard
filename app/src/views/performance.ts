@@ -443,6 +443,13 @@ export function deckBuckets(list: readonly PerfBucket[], deck: DeckPerformance |
   });
 }
 
+/** CR-0079: the sentence on the funds that have returns on file but no table; null when there is none. */
+export function filedNote(res: Pick<PerformanceResult, 'leftOut'>): string | null {
+  const filed = res.leftOut.filter((x) => x.onFile);
+  if (filed.length === 0) return null;
+  return `${plural(filed.length, 'mutual fund has', 'mutual funds have')} returns on file, but none of the tables carries ${filed.length === 1 ? 'its' : 'their'} kind: ${names(filed.map((x) => x.name))}.`;
+}
+
 export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>>; /** W-115c: the deck's forms (absent: the screen's) */ deck?: true; /** CR-0043: with `deck`, the deck's sentences on the tables as the engine groups them, without deckBuckets (the workbook) */ asGrouped?: true } = {}): PerformanceVM {
   if (!res) return { plan: 'regular', directAvailable: false, buckets: [], notes: [], empty: 'The performance tables appear once a base file is accepted in section 1.', weighted: null };
   const direct = plan === 'direct' && res.direct !== null;
@@ -450,7 +457,8 @@ export function buildPerformanceVM(res: PerformanceWithPack | null, plan: Perfor
   const notes: string[] = [];
   const noTable: string[] = [];
   const other = res.leftOut.filter((x) => x.reason === 'other-class');
-  const unknown = res.leftOut.filter((x) => x.reason === 'mf-class-unknown');
+  const unknown = res.leftOut.filter((x) => x.reason === 'mf-class-unknown' && !x.onFile);
+  const filed = res.leftOut.filter((x) => x.onFile); // CR-0079: matched, with returns, of a kind no table carries
   if (other.length > 0) {
     const labels = [...new Set(other.map((x) => x.classLabel ?? 'another class'))];
     notes.push(`${plural(other.length, 'holding is', 'holdings are')} of a class with no performance table (${names(labels)}): ${names(other.map((x) => x.name))}.`);
@@ -458,7 +466,13 @@ export function buildPerformanceVM(res: PerformanceWithPack | null, plan: Perfor
   }
   if (unknown.length > 0) {
     notes.push(`${plural(unknown.length, 'mutual fund has', 'mutual funds have')} no asset class and no reference match, so ${unknown.length === 1 ? 'it is' : 'they are'} in no table: ${names(unknown.map((x) => x.name))}.`);
-    noTable.push(`${plural(unknown.length, 'mutual fund', 'mutual funds')} of no known asset class ${unknown.length === 1 ? 'is' : 'are'} in no table.`);
+  }
+  if (filed.length > 0) notes.push(filedNote(res)!);
+  /* one count for both, never longer than the one for the funds with no record alone */
+  const counted = unknown.length + filed.length;
+  if (counted > 0) {
+    const what = filed.length === 0 ? ' of no known asset class' : unknown.length === 0 ? ' with returns on file' : '';
+    noTable.push(`${plural(counted, 'mutual fund', 'mutual funds')}${what} ${counted === 1 ? 'is' : 'are'} in no table.`);
   }
   return {
     plan: direct ? 'direct' : 'regular',

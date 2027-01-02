@@ -2,6 +2,7 @@
 // rbCmpTable, rbMirrorHTML, the post-rebalancing overlap panel, renderProposedPerf), each before and after side by side and
 // redrawn as the plan changes. Hookless: every figure and word comes from views/rebalancing-after.ts and the merged view-models.
 
+import { Fragment } from 'preact';
 import type { AfterPlanScreenVM } from '../../views/rebalancing-after-screen.ts';
 import type { CompareRowVM, HoldSheetVM, ImpactTableVM, SheetRowVM } from '../../views/rebalancing-after.ts';
 import { RB, RB_ROW_TOKEN } from '../../views/rebalancing-after.ts';
@@ -189,17 +190,20 @@ export function RebalancingAfter({ vm }: { vm: AfterPlanScreenVM }) {
             {b.notes.map((n, i) => <p key={i} class="muted">{n}</p>)}
           </div>
         ))}
-        {proposed.noData.length > 0
+        {[
+          { id: 'rb-proposed-nodata', title: 'Proposed Funds: No Performance Data', why: RB.proposedNoData, list: proposed.noData.filter((u) => !u.onFile) },
+          { id: 'rb-proposed-notable', title: RB.noTable, why: RB.proposedNoTable, list: proposed.noData.filter((u) => u.onFile) }, // CR-0079
+        ].map((g) => (g.list.length > 0
           ? (
-            <>
-              <h4 id="rb-proposed-nodata-title">{`Proposed Funds: No Performance Data (${proposed.noData.length})`}</h4>
-              <p class="muted">{RB.proposedNoData}</p>
-              <ul class="plain-list" id="rb-proposed-nodata">
-                {proposed.noData.map((u) => <li key={u.name}>{u.name} · {u.text}{u.from ? ` · proposed against ${u.from}` : ''}</li>)}
+            <Fragment key={g.id}>
+              <h4 id={`${g.id}-title`}>{`${g.title} (${g.list.length})`}</h4>
+              <p class="muted">{g.why}</p>
+              <ul class="plain-list" id={g.id}>
+                {g.list.map((u) => <li key={u.name}>{u.name} · {u.text}{u.from ? ` · proposed against ${u.from}` : ''}</li>)}
               </ul>
-            </>
+            </Fragment>
           )
-          : null}
+          : null))}
       </Group>
     </>
   );

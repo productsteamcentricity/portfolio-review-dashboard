@@ -176,7 +176,8 @@ export function performanceSheet(res: PerformanceWithPack, opts: { clientLabels?
   for (const x of res.leftOut) {
     push({
       row: strCell('Note'), name: strCell(x.name),
-      note: strCell(x.reason === 'other-class' ? `In no performance table: ${x.classLabel ?? 'another class'}.` : 'In no performance table: a mutual fund with no asset class and no reference match.'),
+      note: strCell(x.reason === 'other-class' ? `In no performance table: ${x.classLabel ?? 'another class'}.` : x.onFile ? 'In no performance table: a mutual fund with returns on file, but none of the tables carries its kind.'
+        : 'In no performance table: a mutual fund with no asset class and no reference match.'),
     });
   }
   weightedRows(push, res, opts.clientLabels ?? {});

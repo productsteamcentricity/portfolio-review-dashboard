@@ -23,6 +23,8 @@
 //   - every skipped row is counted by reason and listed (KI-075), never dropped silently;
 //   - transaction types widened to the known types (OD-16); an unrecognised type is counted and named, never guessed;
 //     a row whose row type says "closing" is a valuation row, as in the legacy taxation (07_engine.js:377).
+//   - a PAN in a client, account or instrument (scheme) cell, or in a skipped row's label, is removed at read by the
+//     capital-gains reader's rule (CR-0078; who a cut name stands for: name-people.ts) and counted in one Information result;
 // Money stays in rupees with the file's sign (I-32). Client data: on screen and in the workbook only; messages carry
 // counts and column names only. Pure function: no globals, no network, no clock unless injected.
 
@@ -39,6 +41,8 @@ import type {
 import { STATUS } from '../model/status.ts';
 import { cellText } from './workbook.ts';
 import { readNumber } from './cells.ts';
+import { PAN_REPLACEMENT, cutPan } from './capital-gains.ts';
+import { cutName, cellLabel, mixedNames, MIXED_NAMES, numbered, registerOf, type Register } from './name-people.ts';
 import { excelSerialToDay, parseDayText } from '../engine/dates.ts';
 import { idFactory, normaliseLabel } from '../engine/ids.ts';
 import { missing, present } from '../engine/value.ts';
@@ -208,6 +212,8 @@ export type IrrFileOptions = {
   sourceId: SourceFileId;
   /** Clock for the audit entry (ISO 8601); defaults to the system clock. */
   now?: () => string;
+  /** The base file's names and whom they stand for (CR-0078), in memory; the transactions file follows its numbers. */
+  people?: Register;
 };
 
 const SKIP_REASONS: readonly IrrSkipReason[] = ['blank-row', 'repeated-header', 'no-client', 'no-amount', 'invalid-amount', 'unreadable-date'];
@@ -278,6 +284,8 @@ export function parseIrrFile(wb: Workbook, opts: IrrFileOptions): IrrFileImport 
   const distIdOf = idFactory<'distributor'>('ds');
   const typeTally = new Map<string, number>();
   const sheetHeaderRow = new Map<Sheet, number>();
+  const pans = { cells: 0 };
+  const nameOf = (c: Cell | undefined): string | null => { const t = textOrNull(c); return t === null ? null : cutPan(t, pans); };
 
   const readSheet = (sheet: Sheet | null, side: FlowSide): { read: IrrSheetRead | null; flows: Transaction[] } => {
     if (!sheet) return { read: null, flows: [] };
@@ -304,13 +312,17 @@ export function parseIrrFile(wb: Workbook, opts: IrrFileOptions): IrrFileImport 
       const amount = readAmount(get(row, 'amount'));
       const skip = (reason: IrrSkipReason): void => {
         counts.skipped[reason]++;
-        skipped.push({ side, at: at(r), reason, label: first === null ? null : first.slice(0, 60), hasMoney: amount.kind === 'number' });
+        // The label is cut before it is shortened, so that no part of a PAN is left at the end of it.
+        const label = first === null ? null : cutPan(first, pans)?.slice(0, 60) ?? null;
+        skipped.push({ side, at: at(r), reason, label, hasMoney: amount.kind === 'number' });
       };
       if (first === null) { skip('blank-row'); continue; }
       const rh = headerMap(row);
       if (colOf(rh, IRR_ALIASES.client) !== null && colOf(rh, amountAliases) !== null && colOf(rh, IRR_ALIASES.date) !== null) { skip('repeated-header'); continue; }
+      // The names are cut, and the ids made of them, when both sheets are read (CR-0078): here only whether there is one.
       const clientLabel = textOrNull(get(row, 'client'));
-      if (clientLabel === null) { skip('no-client'); continue; }
+      const who = clientLabel === null ? null : cutName(clientLabel, { cells: 0 });
+      if (clientLabel === null || (who!.name === '' && who!.pan === null)) { skip('no-client'); continue; }
       if (amount.kind === 'empty') { skip('no-amount'); continue; }
       if (amount.kind === 'invalid') { skip('invalid-amount'); continue; }
       const day = readFlowDay(get(row, 'date'), wb.date1904);
@@ -330,8 +342,8 @@ export function parseIrrFile(wb: Workbook, opts: IrrFileOptions): IrrFileImport 
       const folioCell = get(row, 'folio');
       const folio = folioCell && folioCell.t === 'n' ? String(folioCell.v) : textOrNull(folioCell);
       const tx: Transaction = {
-        side, at: at(r), clientLabel, clientId: clientIdOf(clientLabel) as ClientId,
-        accountLabel: textOrNull(get(row, 'account')), instrumentName: textOrNull(get(row, 'instrument')), instrument: null,
+        side, at: at(r), clientLabel, clientId: '' as ClientId,
+        accountLabel: nameOf(get(row, 'account')), instrumentName: textOrNull(get(row, 'instrument')), instrument: null,
         folio, folioId: null,
         assetLabel: textOrNull(get(row, 'asset')), productLabel: textOrNull(get(row, 'product')),
         categoryLabel: textOrNull(get(row, 'category')), benchmarkLabel: textOrNull(get(row, 'benchmark')),
@@ -348,6 +360,14 @@ export function parseIrrFile(wb: Workbook, opts: IrrFileOptions): IrrFileImport 
   const benchRead = readSheet(benchSh, 'bench');
   const fund = fundRead.flows;
   const bench = benchRead.flows;
+  const base: Register = opts.people ?? new Map();
+  const cuts = [...fund, ...bench].map((t) => ({ t, client: cutName(t.clientLabel, pans), scheme: t.instrumentName === null ? null : cutName(t.instrumentName, pans) }));
+  const own = registerOf(cuts.flatMap((c) => [['Client', c.client], ['Scheme', c.scheme]] as const));
+  for (const c of cuts) {
+    c.t.clientLabel = cellLabel(base, own, 'Client', c.client)!;
+    c.t.clientId = clientIdOf(c.t.clientLabel) as ClientId;
+    if (c.scheme !== null) c.t.instrumentName = cellLabel(base, own, 'Scheme', c.scheme) ?? PAN_REPLACEMENT;
+  }
   const hasDistributor = !!fundRead.read && fundRead.read.columns.some((c) => c.field === 'distributor');
   counts.unassigned = fund.filter((t) => t.distributorLabel === null).length;
 
@@ -420,6 +440,20 @@ export function parseIrrFile(wb: Workbook, opts: IrrFileOptions): IrrFileImport 
     issues.add('duplicate-folios', 'Warning', fileScope,
       `${plural(duplicateFolios, 'folio number appears', 'folio numbers appear')} under more than one client or instrument; ${duplicateFolios === 1 ? 'it is' : 'they are'} flagged and read as written.`,
       { count: duplicateFolios });
+  }
+  if (pans.cells > 0) {
+    issues.add('pan-removed', 'Information', fileScope,
+      `${plural(pans.cells, 'client, account or instrument name cell', 'client, account or instrument name cells')} held a PAN or text shaped like one, which was removed from what was read.`,
+      { count: pans.cells, resolution: 'auto-resolved', status: 'resolved' });
+  }
+  const mixed = mixedNames(cuts.map((c) => [c.client, c.t.clientLabel] as const));
+  if (mixed > 0) issues.add('mixed-names', 'Warning', fileScope, MIXED_NAMES(mixed), { count: mixed });
+  // of this file's names, with the people of both files (a name the base file writes without a PAN has an empty list there)
+  const shared = numbered(new Map([...own].map(([k, v]) => [k, [...new Set([...(base.get(k) ?? []), ...v])]])), 'Client');
+  if (shared > 0) {
+    issues.add('shared-names', 'Information', fileScope,
+      `${shared} clients share a name and are told apart by a number; a row that does not say which of them it is joins none of them.`,
+      { count: shared, resolution: 'auto-resolved', status: 'resolved' });
   }
   const unrecognisedTypes = [...typeTally.entries()].map(([label, rows]) => ({ label, rows }));
   if (unrecognisedTypes.length > 0) {

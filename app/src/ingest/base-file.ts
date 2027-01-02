@@ -39,6 +39,8 @@
 //     removes it, and counted in an Information result; no account name, result or skipped-row label holds it (the
 //     file's own bytes stay in memory for a re-read, as for every upload). The legacy reads no such column, so
 //     nothing is compared in the ledger;
+//   - the client, holder, guardian and Instrument Name cells are cut by the same rule (name-people.ts; CR-0078), as the transactions file's are,
+//     so that the two files still join, and counted in one Information result;
 //   - "Valuation Date" (W-95, the owner's rulings of 8 and 10 Dec 2026, "Latest Valuation Date (Recommended)"): read ONLY to
 //     date a PMS/AIF client statement the analyst uploads without a date. The latest readable date of the column over the
 //     holding rows is `latestValuationDate`; a cell is read with the Purchase Date's strictness (an Excel date or day, month,
@@ -77,7 +79,8 @@ import { readAssetLabel } from '../engine/classify/asset.ts';
 import { mergedDateAndDays, mergedXirr, sumAll } from './merge-folios.ts';
 import { defaultOwnership, ownershipFromColumns, parseHoldingMode } from '../engine/ownership.ts';
 import { MONEY_COLUMN_RULE } from '../config/money-columns.ts';
-import { scrubText } from './capital-gains.ts';
+import { PAN_REPLACEMENT, cutPan, scrubText } from './capital-gains.ts';
+import { cutName, keepRegister, cellLabel, isNumbered, mixedNames, MIXED_NAMES, numbered, registerOf, type Cut } from './name-people.ts';
 
 export const BASE_FILE_PARSER_VERSION = 'base-file@1';
 /** Rows searched for the header on each sheet (KI-074; the audit's fix asks for about 20, the legacy read 5). */
@@ -399,17 +402,12 @@ function accountNamesOfMembers(members: ReadonlyArray<{ accountName: string | nu
   return found.length > 0 ? { accountNames: found } : {};
 }
 
-/** The Account Name cell with every "[PAN: ...]" tag and PAN-shaped token removed (the capital-gains reader's rule,
+/** An Account Name or client cell with every "[PAN: ...]" tag and PAN-shaped token removed (the capital-gains reader's rule,
  * scrubText: the platform writes such a tag in the Account Name of its capital-gains statement); `pans` counts the
  * cells that held one. Null when nothing is left. */
-function accountNameOf(row: Cell[], col: number | undefined, pans: { cells: number }): string | null {
+function cutCellOf(row: Cell[], col: number | undefined, pans: { cells: number }): string | null {
   const t = textOrNull(row, col);
-  if (t === null) return null;
-  const s = scrubText(t);
-  if (s.tags + s.tokens === 0) return t;
-  pans.cells++;
-  const out = s.text.replace(/\s+/g, ' ').trim();
-  return out === '' ? null : out;
+  return t === null ? null : cutPan(t, pans);
 }
 
 function textOrNull(row: Cell[], col: number | undefined): string | null {
@@ -807,6 +805,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
   // 3. Read every holding row.
   const invalid: InvalidTally = new Map();
   const accountPans = { cells: 0 };
+  const namePans = { cells: 0 };
   const records: RowRecord[] = scan.holdingRows.map((r) => {
     const row = sheet.rows[r] ?? [];
     const pdCol = cols.pdate;
@@ -843,7 +842,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
       distributorLabel: textOrNull(row, cols.dist),
       liquidity: textOrNull(row, cols.liq),
       isin: isinOrNull(row, cols.isin),
-      accountName: accountNameOf(row, cols.accountName, accountPans),
+      accountName: cutCellOf(row, cols.accountName, accountPans),
       purchaseDate,
       units: readPlainNumber(row, cols.units, header('units'), 'units', 'Units', prov, invalid),
       invested: money.invested.value,
@@ -859,6 +858,28 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
       modeText: textOrNull(row, cols.mode),
       money,
     };
+  });
+
+  // CR-0078: the name cells lose their PAN, and two PANs under one name stay two (name-people.ts).
+  const cut = (t: string | null) => (t === null ? null : cutName(t, namePans));
+  const cuts = records.map((r) => ({ client: cut(r.clientLabel), second: cut(r.holder2), third: cut(r.holder3), guardian: cut(r.guardian), name: cutName(r.name, namePans) }));
+  const people = registerOf(cuts.flatMap((c) => [['Client', c.client], ['Client', c.second], ['Client', c.third], ['Client', c.guardian], ['Scheme', c.name]] as const));
+  const named: Array<[Cut, string | null]> = [], numberedLabels = new Set<string>();
+  records.forEach((r, i) => {
+    const c = cuts[i]!;
+    const client = (x: typeof c.client) => {
+      if (x === null) return null;
+      const label = cellLabel(people, people, 'Client', x);
+      named.push([x, label]);
+      if (label !== null && isNumbered(people, 'Client', x)) numberedLabels.add(label);
+      return label;
+    };
+    r.clientLabel = client(c.client);
+    r.holder2 = client(c.second);
+    r.holder3 = client(c.third);
+    r.guardian = client(c.guardian);
+    // A holding row has a name; one that was nothing but an empty PAN tag keeps the mark of the removal.
+    r.name = cellLabel(people, people, 'Scheme', c.name) ?? PAN_REPLACEMENT;
   });
 
   // CR-0056: the valuation date the rows imply, where the file states none
@@ -883,7 +904,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
   const clientOf = (label: string | null): ClientId | null => {
     if (label === null) return null;
     const id = clientId(label);
-    if (!clients.has(id)) clients.set(id, { id, label, displayLabel: null });
+    if (!clients.has(id)) clients.set(id, { id, label, displayLabel: null, ...(numberedLabels.has(label) ? { numbered: true } : {}) });
     return id;
   };
   const distOf = (label: string | null): DistributorId | null => {
@@ -1158,6 +1179,21 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
     const label = scrub === null ? null : scrub.text.replace(/\s+/g, ' ').trim().slice(0, 60);
     return { at: at(s.r), reason: s.reason, label: label === '' ? null : label, hasMoney: s.hasMoney };
   });
+  if (namePans.cells > 0) {
+    const n = namePans.cells;
+    issues.add('base-file.name-pan-removed', 'Information', { kind: 'sheet', sourceId, sheet: sheetName },
+      `${plural(n, 'client, holder or instrument name cell', 'client, holder or instrument name cells')} held a PAN or text shaped like one, which was removed from what was read.`,
+      { count: n, resolution: 'auto-resolved', status: 'resolved' });
+  }
+  const shared = numbered(people, 'Client');
+  if (shared > 0) {
+    issues.add('base-file.shared-names', 'Information', { kind: 'sheet', sourceId, sheet: sheetName },
+      `${shared} clients share a name and are told apart by a number.`, { count: shared, resolution: 'auto-resolved', status: 'resolved' });
+  }
+  const mixed = mixedNames(named);
+  if (mixed > 0) {
+    issues.add('base-file.mixed-names', 'Warning', { kind: 'sheet', sourceId, sheet: sheetName }, MIXED_NAMES(mixed), { count: mixed });
+  }
   if (accountPans.cells > 0) {
     const n = accountPans.cells;
     issues.add('base-file.account-pan-removed', 'Information', { kind: 'sheet', sourceId, sheet: sheetName },
@@ -1263,6 +1299,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
   };
   out.audit.unshift(importAudit(now, sourceId, out));
   out.audit.forEach((a, i) => { a.id = `audit:${i + 1}`; });
+  keepRegister(out.clients, people);
   return out;
 }
 
