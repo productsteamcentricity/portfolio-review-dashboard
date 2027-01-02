@@ -426,6 +426,9 @@ export const equityDate = (asOn: string): string => {
   return m ? `Equity holdings as on ${(m[1] as string).trim()}.` : NO_EQUITY_DATE;
 };
 
+/** CR-0088: C-12 measures a sector and a stock on the shares alone, this slide with that cash inside: a few words say so. */
+export const C15_IPS_BASE = ', which the IPS table leaves out of sectors and stocks';
+
 export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Options): AnalyticsResult {
   if (!c15Included(source)) throw new Error('C-15: the scope has no equity look-through');
   const vm = xmlSafeCopy(source);
@@ -449,7 +452,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
     ...(opts.post?.lead ?? []),
     // Every holding read from an uploaded statement: the statement's own date, below, is the date.
     uploads.length > 0 && uploads.length === vm.contributors.length && date === NO_EQUITY_DATE ? null : date,
-    basisSentence(vm, 'equity', vm.arbitrage?.note ? ' and the cash of arbitrage funds' : ''),
+    basisSentence(vm, 'equity', vm.arbitrage?.note ? ` and the cash of arbitrage funds${C15_IPS_BASE}` : ''),
     vm.arbitrage?.note ?? null, // CR-0076
     vm.arbitrage?.asHeld ?? null,
     uploadSentence(uploads, ['holding', 'holdings']),
