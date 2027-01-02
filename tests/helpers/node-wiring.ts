@@ -131,7 +131,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
     now,
     savePlanFile: (text, fileName) => { last.plan = { fileName, text }; }, // CR-0073
     // M3a returns (NB-03): the transactions (IRR) file reader, as the browser wiring has it.
-    loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, xlsx, { now }),
+    loadIrrFile: (bytes, fileName, baseClients) => loadIrrFile(bytes, fileName, xlsx, { now, baseClients }),
     loadCgFile: (bytes, fileName, opts) => loadCgFile(bytes, fileName, xlsx, { ...opts, now }), // CR-0069, as ui/wiring.ts
     matchHoldings: (loaded, overrides) => { const ctx = committedMatchContext(overrides); return withNearNames(matchLoaded(loaded, ctx), () => committedNearContext(ctx, overrides)); }, // CR-0075, as ui/wiring.ts
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null, FILE_BLOCK_TEXT), // as ui/wiring.ts (W-67)

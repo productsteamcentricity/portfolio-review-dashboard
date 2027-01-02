@@ -9,26 +9,33 @@
 | # | Where | Before | After |
 |---|---|---|---|
 | 1 | Transactions file: the client, account and instrument (scheme) cells, and a skipped row's label | read as written; the note on clients without a holding printed the client cell as it stood | a "[PAN: ...]" tag or PAN-shaped token is removed at read |
-| 2 | Base file: the Client Name and Instrument Name cells | read as written (only Account Name cells and skipped-row labels were cut) | cut by the same rule |
-| 3 | Validation results | none | one Information result per file with the number of cells cut: `irr-file.pan-removed`, `base-file.name-pan-removed` |
+| 2 | Base file: the Client Name, second and third holder, guardian and Instrument Name cells | read as written (only Account Name cells and skipped-row labels were cut) | cut by the same rule |
+| 3 | Validation results | none | per file: the number of cells cut (`irr-file.pan-removed`, `base-file.name-pan-removed`) and, where clients share a name, how many are numbered (`irr-file.shared-names`, `base-file.shared-names`) |
 
-## Rules
+## Rules (D557; after review V-295)
 
-- One function, `cutPan` (`ingest/capital-gains.ts`), on the capital-gains reader's `scrubText`. A tag is removed whole; a bare token is replaced by "[PAN removed]".
-- A cell without a PAN is returned exactly as given: such a book gives the same page, deck, workbook and returns.
-- Row 2 goes with row 1: with the transactions file alone cut, a client written with the same PAN in both files would stop joining.
-- A client cell that holds only a tag counts as blank. An instrument cell of the base file that holds only a tag reads "[PAN removed]".
+The label loses the PAN; the identity stays on it (`ingest/name-people.ts`). The PANs are held in memory only, beside the base file's record: no PAN and no
+digest of one is in an import record, a plan file, the workbook, the deck, the screen, an issue or a log.
 
-## What moves on a book with a PAN
-
-- A tag beside a name in the transactions file only: before, the client was "left out of every figure" and had no XIRR; now the client joins and has one.
-- A tag beside a name in both files: the same figures as before, and the name is shown without it. Holding and client ids are made of the cut names.
-- A bare token in one file only: that name reads "... [PAN removed]" and still does not join the clean one.
-- A plan file saved from such a book already cut the PAN in its texts; a row keyed on the uncut name may be named as not fitting when loaded.
+- A name that stands for one PAN: the name alone ("Sample Ab"). Rows of the same file without a PAN under that name are the same client.
+- A name that stands for two or more PANs in the base file: "Sample Ab (1)", "Sample Ab (2)", numbered by the PAN, never by the order of rows. None keeps
+  the plain name, so that a file which writes the plain name (the capital gains report) gives its rows to neither.
+- The transactions file follows the base file's numbers. A PAN the base file does not have takes the next number and joins nothing.
+- A transactions row without a PAN joins only where the name stands for one person in both files; else it reads "Sample Ab (not said which)" and is left
+  out with the note on clients without a holding.
+- A cell that is only a PAN: "Client 1 (no name on file)"; two PANs two clients, the same PAN in both files the same client.
+- Joint holder and guardian cells go by the same rule. Two instruments that differ only by a PAN stay two holdings, numbered the same way.
+- A bare token beside a name leaves "[PAN removed]", as before; the two files join only where both write it so. A cell without a PAN is returned exactly as given: such a book gives the same page,
+  deck, workbook and returns.
 
 ## Not covered
 
-Other text cells (benchmark, product, asset, category, distributor, transaction type, folio) and sheet names of these two files are read as written.
+- Rows of one file without a PAN under a name that stands for one PAN there are taken as that person (the file gives nothing that says otherwise).
+- A name with one PAN in the base file and another one only in the transactions file: the base client keeps the plain name, so a capital gains report's plain
+  name still joins it.
+- The capital gains report numbers no clients: where the base file numbers a name, its rows under that name are in none of the review's clients.
+- A numbered instrument name (no file is known to have one) does not match the fund lists until the analyst names the fund.
+- Other text cells (benchmark, product, asset, category, distributor, transaction type, folio) and sheet names of these two files are read as written.
 
 ## Tests
 

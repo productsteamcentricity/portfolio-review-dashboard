@@ -39,7 +39,7 @@
 //     removes it, and counted in an Information result; no account name, result or skipped-row label holds it (the
 //     file's own bytes stay in memory for a re-read, as for every upload). The legacy reads no such column, so
 //     nothing is compared in the ledger;
-//   - the Client Name and Instrument Name cells are cut by the same rule (cutPan; CR-0078), as the transactions file's are,
+//   - the client, holder, guardian and Instrument Name cells are cut by the same rule (name-people.ts; CR-0078), as the transactions file's are,
 //     so that the two files still join, and counted in one Information result;
 //   - "Valuation Date" (W-95, the owner's rulings of 8 and 10 Dec 2026, "Latest Valuation Date (Recommended)"): read ONLY to
 //     date a PMS/AIF client statement the analyst uploads without a date. The latest readable date of the column over the
@@ -79,7 +79,8 @@ import { readAssetLabel } from '../engine/classify/asset.ts';
 import { mergedDateAndDays, mergedXirr, sumAll } from './merge-folios.ts';
 import { defaultOwnership, ownershipFromColumns, parseHoldingMode } from '../engine/ownership.ts';
 import { MONEY_COLUMN_RULE } from '../config/money-columns.ts';
-import { cutPan, PAN_REPLACEMENT, scrubText } from './capital-gains.ts';
+import { PAN_REPLACEMENT, cutPan, scrubText } from './capital-gains.ts';
+import { cutName, keepRegister, cellLabel, numbered, registerOf } from './name-people.ts';
 
 export const BASE_FILE_PARSER_VERSION = 'base-file@1';
 /** Rows searched for the header on each sheet (KI-074; the audit's fix asks for about 20, the legacy read 5). */
@@ -831,9 +832,8 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
     return {
       r,
       at: at(r),
-      clientLabel: cutCellOf(row, cols.client, namePans),
-      // A holding row has a name; one that was nothing but a PAN tag keeps the mark of the removal.
-      name: cutPan(cellText(row[cols.name!]), namePans) ?? PAN_REPLACEMENT,
+      clientLabel: textOrNull(row, cols.client),
+      name: cellText(row[cols.name!]),
       categoryLabel: textOrNull(row, cols.cat),
       assetLabel: textOrNull(row, cols.asset),
       folio: textOrNull(row, cols.folio),
@@ -858,6 +858,21 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
       modeText: textOrNull(row, cols.mode),
       money,
     };
+  });
+
+  // CR-0078: the name cells lose their PAN, and two PANs under one name stay two (name-people.ts).
+  const cut = (t: string | null) => (t === null ? null : cutName(t, namePans));
+  const cuts = records.map((r) => ({ client: cut(r.clientLabel), second: cut(r.holder2), third: cut(r.holder3), guardian: cut(r.guardian), name: cutName(r.name, namePans) }));
+  const people = registerOf(cuts.flatMap((c) => [['Client', c.client], ['Client', c.second], ['Client', c.third], ['Client', c.guardian], ['Scheme', c.name]] as const));
+  records.forEach((r, i) => {
+    const c = cuts[i]!;
+    const client = (x: typeof c.client) => (x === null ? null : cellLabel(people, people, 'Client', x));
+    r.clientLabel = client(c.client);
+    r.holder2 = client(c.second);
+    r.holder3 = client(c.third);
+    r.guardian = client(c.guardian);
+    // A holding row has a name; one that was nothing but an empty PAN tag keeps the mark of the removal.
+    r.name = cellLabel(people, people, 'Scheme', c.name) ?? PAN_REPLACEMENT;
   });
 
   // CR-0056: the valuation date the rows imply, where the file states none
@@ -1160,8 +1175,13 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
   if (namePans.cells > 0) {
     const n = namePans.cells;
     issues.add('base-file.name-pan-removed', 'Information', { kind: 'sheet', sourceId, sheet: sheetName },
-      `${plural(n, 'client or instrument name cell', 'client or instrument name cells')} held a PAN or text shaped like one, which was removed from what was read.`,
+      `${plural(n, 'client, holder or instrument name cell', 'client, holder or instrument name cells')} held a PAN or text shaped like one, which was removed from what was read.`,
       { count: n, resolution: 'auto-resolved', status: 'resolved' });
+  }
+  const shared = numbered(people, 'Client');
+  if (shared > 0) {
+    issues.add('base-file.shared-names', 'Information', { kind: 'sheet', sourceId, sheet: sheetName },
+      `${shared} clients share a name and are told apart by a number.`, { count: shared, resolution: 'auto-resolved', status: 'resolved' });
   }
   if (accountPans.cells > 0) {
     const n = accountPans.cells;
@@ -1268,6 +1288,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
   };
   out.audit.unshift(importAudit(now, sourceId, out));
   out.audit.forEach((a, i) => { a.id = `audit:${i + 1}`; });
+  keepRegister(out.clients, people);
   return out;
 }
 

@@ -183,9 +183,21 @@ export function scrubText(text: string): { text: string; tags: number; tokens: n
   return { text: out, tags, tokens };
 }
 
+/** The PAN a text holds (tag or token), spelt one way, as the identity of whom it names; null without one. Never stored. */
+export function panKey(text: string): string | null {
+  const found = new Set<string>();
+  const add = (s: string): string => {
+    const k = s.replace(/^\[\s*pan\s*:|\]$/gi, '').replace(/[\s\xA0-]/g, '').toUpperCase();
+    if (k !== '') found.add(k);
+    return ' ';
+  };
+  replaceUnpreceded(text.replace(PAN_TAG_RE, add).replace(PAN_TOKEN_RE, add), PAN_SPACED_RE, precededBy(/[A-Za-z0-9]/), add);
+  return found.size > 0 ? [...found].sort().join('+') : null;
+}
+
 /**
- * A name cell of the base or the transactions file with every PAN tag and PAN-shaped token removed (scrubText), so that
- * the two files' names are cut by one rule and still join. A cell without one is returned exactly as given; one with one
+ * A cell that is shown and joins nothing (an account name, a skipped row's label) with every PAN tag and PAN-shaped token
+ * removed (scrubText; the names that join are cut by name-people.ts). A cell without one is returned exactly as given; one with one
  * is counted in `pans`, its spacing closed up. Null when nothing is left.
  */
 export function cutPan(text: string, pans: { cells: number }): string | null {

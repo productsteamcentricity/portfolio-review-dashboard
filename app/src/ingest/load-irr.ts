@@ -11,6 +11,7 @@ import type { IrrFileImport } from '../model/transactions.ts';
 import { readWorkbook, WorkbookReadError } from './workbook.ts';
 import { IRR_PARSER_VERSION, parseIrrFile } from './irr-file.ts';
 import { cleanFileName } from './capital-gains.ts';
+import { registerKept } from './name-people.ts';
 import { BASE_FILE_LIMITS } from './load-base.ts';
 import { sha256Hex } from '../services/sha256.ts';
 
@@ -24,7 +25,7 @@ const isReadError = (e: unknown): e is WorkbookReadError =>
   e instanceof WorkbookReadError || (e instanceof Error && e.name === 'WorkbookReadError' && 'reason' in e);
 
 /** Reads an IRR file. A file that cannot be read, or breaks a limit, gives a LoadError with the reason. */
-export function loadIrrFile(bytes: Uint8Array, fileName: string, xlsx: SheetJSLike, opts: { now: () => string }): LoadedIrrFile | LoadError {
+export function loadIrrFile(bytes: Uint8Array, fileName: string, xlsx: SheetJSLike, opts: { now: () => string; baseClients?: object }): LoadedIrrFile | LoadError {
   const sourceId = sha256Hex(bytes) as SourceFileId;
   let wb;
   try {
@@ -33,7 +34,7 @@ export function loadIrrFile(bytes: Uint8Array, fileName: string, xlsx: SheetJSLi
     if (isReadError(e)) return { kind: e.reason, message: e.message };
     throw e;
   }
-  const irr = parseIrrFile(wb, { sourceId, now: opts.now });
+  const irr = parseIrrFile(wb, { sourceId, now: opts.now, people: registerKept(opts.baseClients) });
   const source: SourceFile = {
     id: sourceId,
     fileName: cleanFileName(fileName), // a PAN in the file's own name is never kept
