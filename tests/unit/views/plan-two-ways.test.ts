@@ -240,4 +240,9 @@ describe('W-340: one word for one tax, by investor', () => {
     assert.deepEqual(two.cells.slice(1, 3), [PLAN_TWO_WAYS.slab, PLAN_TWO_WAYS.slab]);
     assert.equal(two.figures[0], null);
   });
+  test('"NA" stays where a sale of the investor has no purchase on file', () => {
+    const book: TabBook = { book: [...ONLY_BOND.book, hold(TWO, FUND.focused, 'Focused Fund', 'Equity', 'Mutual Funds', 10000, 500000, 700000)], flows: ONLY_BOND.flows };
+    const { tax, stages } = read(planned(book, sellWhole([FUND.flexi, FUND.mid, FUND.focused]))), ways = planTwoWays(tax, stages)!;
+    assert.equal(ways.investors!.rows.find((r) => r.cells[0] === TWO)!.cells[1], 'NA');
+  });
 });
