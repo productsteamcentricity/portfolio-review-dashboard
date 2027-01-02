@@ -2248,7 +2248,7 @@ function irrReduce(s: AppState, a: IrrAction, wiring: Wiring): AppState {
       if (!wiring.loadIrrFile) return failed('this build has no reader for a transactions file');
       let result: LoadedIrrFile | LoadError;
       try {
-        result = wiring.loadIrrFile(a.bytes, a.fileName);
+        result = wiring.loadIrrFile(a.bytes, a.fileName, s.upload.loaded?.base.clients);
       } catch (err) {
         return failed(messageOf(err));
       }

@@ -5,11 +5,14 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore, type Store } from '../../app/src/ui/store.ts';
+import { joinPlan, planReviewOf, readPlanFile } from '../../app/src/views/plan-file.ts';
+import { addRowInput } from '../../app/src/views/worksheet-vm.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
 import { bookBytes, type BookRow } from '../fixtures/make-books.ts';
 import { panToken } from '../fixtures/make-cg-statements.ts';
 import { BENCH_HEADER, FUND_HEADER, dateCell, fundRow, toWorkbook, type Cell } from '../fixtures/make-irr-files.ts';
-import { nodeWiring } from '../helpers/node-wiring.ts';
+import { nodeWiring, type NodeWiring } from '../helpers/node-wiring.ts';
+import { entries } from '../helpers/rebalancing-plan.ts';
 import { memoryPrefs } from '../helpers/sample-review.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { hold } from '../helpers/tax-tab-book.ts';
@@ -36,12 +39,12 @@ const transactions = (n: Names, more: Cell[][] = []): Uint8Array => toWorkbook(x
     [n.a, n.fund, 'Equity', MF, dateCell(2024, 1, 10), 'Sample Index 1', -150000], [n.a, n.fund, 'Equity', MF, dateCell(2026, 9, 30), 'Sample Index 1', 198000]] },
 ]);
 
-function opened(base: Names, irr: Names, more: Cell[][] = []): Store {
-  const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
-  store.dispatch({ type: 'file-picked', fileName: 'book.xlsx', bytes: bookBytes(xlsx, book(base)) });
+function opened(base: Names, irr: Names, more: Cell[][] = [], w: NodeWiring = nodeWiring(), rows: BookRow[] = book(base), sheets: Uint8Array = transactions(irr, more)): Store {
+  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
+  store.dispatch({ type: 'file-picked', fileName: 'book.xlsx', bytes: bookBytes(xlsx, rows) });
   store.dispatch({ type: 'accept' });
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
-  store.dispatch({ type: 'irr-picked', fileName: 'flows.xlsx', bytes: transactions(irr, more) });
+  store.dispatch({ type: 'irr-picked', fileName: 'flows.xlsx', bytes: sheets });
   store.dispatch({ type: 'irr-accept' });
   assert.equal(store.get().irr.stage, 'review', JSON.stringify(store.get().irr.error));
   return store;
@@ -117,5 +120,113 @@ describe('a PAN beside a name in a cell', () => {
     assert.deepEqual(s.irr.loaded!.irr.skipped.map((x) => x.label), [A]);
     assert.deepEqual(read(store).results, [['irr-file.pan-removed', 2]]);
     assert.ok(!everything(store).includes(P1) && !everything(store).includes(P2));
+  });
+});
+
+/** Two people of one name, told apart only by the PAN in the cell (D557): father and son by initials. */
+const NAME = 'Sample Ab', ONE = tag(NAME, P1), TWO = tag(NAME, P2);
+const rowOf = (client: string, fund: string, units: number, invested: number, value: number): BookRow =>
+  hold(client, fund, 'Flexi Cap Fund', 'Equity', MF, units, invested, value);
+const pairRows = (x: string, y: string, fundY = FUND): BookRow[] => [rowOf(x, FUND, 100, 1000000, 1400000), rowOf(y, fundY, 300, 3000000, 2700000)];
+const pairFlows = (x: string, y: string | null, fundY = FUND, reversed = false): Uint8Array => {
+  const blocks = [flows(x, FUND, 1000000, 1400000), ...(y === null ? [] : [flows(y, fundY, 3000000, 2700000)])];
+  return toWorkbook(xlsx, [{ name: 'SI Xirr', rows: [FUND_HEADER, ...(reversed ? blocks.reverse() : blocks).flat()] }]);
+};
+const pair = (rows: BookRow[], sheets: Uint8Array, w: NodeWiring = nodeWiring()): Store => opened(CLEAN, CLEAN, [], w, rows, sheets);
+/** Each client's label, with its fund XIRR of the returns. */
+function people(store: Store) {
+  const s = store.get(), base = s.upload.loaded!.base;
+  const flowsOf = (id: string): number[] => s.irr.loaded!.irr.fund.filter((t) => t.clientId === id).map((t) => t.amountRupees).sort((x, y) => x - y);
+  return {
+    clients: base.clients.map((c) => [c.label, flowsOf(c.id)] as const).sort((x, y) => x[0].localeCompare(y[0])),
+    holdings: base.holdings.map((h) => [h.clientLabel, h.instrumentName, h.folios]),
+  };
+}
+const noPan = (store: Store): void => { const text = everything(store); assert.ok(!text.includes(P1) && !text.includes(P2)); };
+const MINE = [-1000000, 1400000], THEIRS = [-3000000, 2700000];
+
+describe('two PANs under one name are two clients (D557)', () => {
+  for (const [what, fundY] of [['the same fund', FUND], ['two funds', BOND]] as const) {
+    test(`${what}: two clients, each with its own holding and transactions, in any order of rows`, () => {
+      const first = pair(pairRows(ONE, TWO, fundY), pairFlows(ONE, TWO, fundY));
+      const got = people(first);
+      assert.equal(got.holdings.length, 2);
+      assert.deepEqual(got.clients.map((c) => c[0]), ['Sample Ab (1)', 'Sample Ab (2)']);
+      assert.deepEqual(got.clients.map((c) => c[1]).sort((x, y) => x[0]! - y[0]!), [THEIRS, MINE]);
+      // The number follows the PAN: the rows of either file the other way round give every client the same label and flows.
+      for (const other of [pair(pairRows(ONE, TWO, fundY), pairFlows(ONE, TWO, fundY, true)), pair(pairRows(ONE, TWO, fundY).reverse(), pairFlows(ONE, TWO, fundY))]) {
+        assert.deepEqual(people(other).clients, got.clients);
+      }
+      const results = [...first.get().upload.loaded!.base.issues, ...first.get().irr.loaded!.irr.issues].filter((i) => i.ruleId.endsWith('shared-names'));
+      assert.deepEqual(results.map((i) => [i.ruleId, i.count]), [['base-file.shared-names', 2], ['irr-file.shared-names', 2]]);
+      noPan(first);
+    });
+  }
+
+  test('a name without a PAN in one file joins only where it stands for one person', () => {
+    // One person: tag in one file only, either one.
+    for (const store of [pair([rowOf(ONE, FUND, 100, 1000000, 1400000)], pairFlows(NAME, null)), pair([rowOf(NAME, FUND, 100, 1000000, 1400000)], pairFlows(ONE, null))]) {
+      assert.deepEqual(people(store).clients, [[NAME, MINE]]);
+    }
+    // Two people in the base file, no PAN in the transactions file: its rows join neither.
+    const blind = pair(pairRows(ONE, TWO, BOND), pairFlows(NAME, NAME, BOND));
+    assert.deepEqual(people(blind).clients, [['Sample Ab (1)', []], ['Sample Ab (2)', []]]);
+    assert.match(read(blind).returns, /left out of every figure: Sample Ab \(not said which\) \(4 flows\)/);
+    // Two in the transactions file, none said in the base file: the base file's one client takes neither.
+    const unsaid = pair([rowOf(NAME, FUND, 100, 1000000, 1400000)], pairFlows(ONE, TWO));
+    assert.deepEqual(people(unsaid).clients, [[NAME, []]]);
+    // One said in the base file, another in the transactions file: the second is not the first.
+    const other = pair([rowOf(ONE, FUND, 100, 1000000, 1400000)], pairFlows(ONE, TWO));
+    assert.deepEqual(people(other).clients, [[NAME, MINE]]);
+    assert.match(read(other).returns, /left out of every figure: Sample Ab \(2\) \(2 flows\)/);
+    noPan(blind); noPan(unsaid); noPan(other);
+  });
+
+  test('cells that are nothing but a PAN: a numbered client each, the same in both files; the file is not refused', () => {
+    const store = pair(pairRows(`[PAN: ${P1}]`, `[PAN: ${P2}]`), pairFlows(`[PAN: ${P2}]`, P1));
+    const got = people(store);
+    assert.deepEqual(got.clients.map((c) => c[0]), ['Client 1 (no name on file)', 'Client 2 (no name on file)']);
+    assert.deepEqual(got.clients.map((c) => c[1].length), [2, 2]);
+    noPan(store);
+  });
+
+  test('a joint holder is still his own client', () => {
+    const rows = pairRows(ONE, tag('Sample Cd', P2));
+    const plainBytes = bookBytes(xlsx, rows), book2 = xlsx.read(plainBytes, { type: 'array' });
+    const sheet = book2.Sheets[book2.SheetNames[0]!]!;
+    const grid = xlsx.utils.sheet_to_json(sheet, { header: 1, raw: true }) as unknown[][];
+    const head = grid.findIndex((r) => r.includes('Client Name')), col = grid[head]!.length;
+    grid[head]![col] = 'Second Holder';
+    grid[head + 1]![col] = tag('Sample Cd', P2);
+    grid[head + 2]![col] = ONE;
+    const out = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(out, xlsx.utils.aoa_to_sheet(grid), book2.SheetNames[0]!);
+    const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'file-picked', fileName: 'book.xlsx', bytes: new Uint8Array(xlsx.write(out, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer) });
+    const base = store.get().upload.loaded!.base;
+    assert.deepEqual(base.clients.map((c) => c.label), [NAME, 'Sample Cd']);
+    assert.deepEqual(base.ownership.map((o) => (o.jointHolders.kind === 'value' ? o.jointHolders.v.map((j) => base.clients.find((c) => c.id === j.clientId)!.label) : [])), [['Sample Cd'], [NAME]]);
+  });
+
+  test('two instruments that differ only by the PAN in their name stay two holdings', () => {
+    const rows = [rowOf(A, tag(FUND, P1), 100, 1000000, 1400000), rowOf(A, tag(FUND, P2), 300, 3000000, 2700000)];
+    const store = pair(rows, pairFlows(A, null));
+    assert.deepEqual(store.get().upload.loaded!.base.holdings.map((h) => h.instrumentName), [`${FUND} (1)`, `${FUND} (2)`]);
+    noPan(store);
+  });
+
+  test('a plan saved on such a book loads on it again', () => {
+    const w = nodeWiring(), open = (x: NodeWiring): Store => pair(pairRows(ONE, TWO), pairFlows(ONE, TWO), x);
+    const store = open(w);
+    const held = entries(store).find((e) => e.holdingIds.length === 2)!;
+    for (const c of held.clients) store.dispatch({ type: 'plan-row-add', row: addRowInput(held, c.client as string, 'Exit', null)! });
+    assert.equal(store.get().scenario.plan.rows.length, 2);
+    assert.ok(store.savePlan());
+    assert.ok(!w.last.plan!.text.includes(P1) && !w.last.plan!.text.includes(P2));
+    const again = open(nodeWiring()), file = readPlanFile(w.last.plan!.text);
+    assert.ok(!('refused' in file));
+    const load = joinPlan(file, planReviewOf(again.get().review!), again.fundList());
+    again.loadPlan(load);
+    assert.deepEqual(again.get().scenario.plan.rows.map((r) => ({ ...r, id: '' })), store.get().scenario.plan.rows.map((r) => ({ ...r, id: '' })));
   });
 });
