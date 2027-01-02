@@ -241,5 +241,7 @@ export function shareOfView(x: { held: readonly Holding[]; fund: Transaction[]; 
     const inParts = new Set(parts.flatMap((p) => p.bench)), sides: Sides[] = [...parts, { fund: [], bench: x.bench.filter((t) => !inParts.has(t)) }];
     return mine.every((p) => benchmarkIsOwn(p, sides.filter((o) => o !== p))) ? mine : { untold: BENCH_UNTOLD };
   }
+  const keys = new Map(x.fund.flatMap((t) => { const { id } = ownerOf(t); return id === null ? [] : [[id, distributorKey(t.distributorLabel)] as const]; }));
+  if (!blank && new Set(keys.values()).size < keys.size) return { untold: 'its flows are under distributors of one name with different ARNs, which this page does not tell apart within one fund' };
   return { untold: blank ? BLANK_IN_BASE : 'its flows are under more than one distributor, or some under none, and the transactions do not show which are whose' };
 }

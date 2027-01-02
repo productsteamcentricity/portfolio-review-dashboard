@@ -215,6 +215,11 @@ describe('CR-0089: the view of one distributor', () => {
       assert.match(r.reconciliation.reasons[0]!, /its flows name a distributor that may be more than one of this portfolio's$/);
     }
     assert.deepEqual(not.total(GAMMA), [8, 7], 'no other view is touched');
+    /* both through one fund, each ARN stated on every row: whose each row is is known, the accounts are told apart by the name alone (review V-297 F3) */
+    const same = T.join([T.held(P, FUND.mid, 'alpha', 1e7, 18, 12), T.held(P, FUND.mid, 'beta', 1e7, 6, 9)]);
+    for (const h of same.base) h.dist = h.dist === ALPHA ? one : other;
+    for (const t of [...same.fund, ...same.bench]) t.dist = t.dist === DIST.alpha![1] ? one : other;
+    for (const d of [one, other]) assert.match(load(same).view(d).result.reconciliation.reasons.join(), /: its flows are under distributors of one name with different ARNs, which this page does not tell apart within one fund$/);
     /* one with no second ARN in the files: the name is enough */
     const b = book(['Sample Distributor', 'x']);
     for (const h of b.base) if (h.dist === other) h.dist = GAMMA;
