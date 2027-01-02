@@ -29,6 +29,7 @@ import type { Cell, ChartData, Column, EvidenceTable } from '../insights/pages-s
 import { bpsNumber, date as dateText, money, moneyUnitOf } from '../insights/language/format.ts';
 import { evidenceTextLint } from '../insights/evidence-labels.ts';
 import { CIO_TAG, cioEvidenceFor, profiled, type ArbitrageCash, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
+import { oneNameEvidence } from './one-name.ts';
 import { tablesWithoutProfile } from './no-profile-tables.ts';
 import { formatIndian } from './format.ts';
 import { noted } from './note-mark.ts';
@@ -339,7 +340,7 @@ export function cioStage2PageVM(b: CioStage2, id: Stage2PageId, st: CioState = N
           testIds: [...new Set(ids.map(testOf))], findingIds: ids,
           tag: kind === 'confirm' || kind === 'support' || !parent ? null : CIO_TAG[parent.evidenceClass],
           edit, inDeck: st.ticks[key] ?? S2_DECK_DEFAULT[kind],
-          get evidence(): CioEvidenceVM { return (ev ??= cioEvidenceFor(b.facts, it, fs, b.pool)); },
+          get evidence(): CioEvidenceVM { return (ev ??= oneNameEvidence(b.facts, cioEvidenceFor(b.facts, it, fs, b.pool))); },
         };
       }),
     };

@@ -104,6 +104,7 @@ import { c47Renderer } from './components/C-47-cost-efficiency.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
 import { cioPage1VM, cioPage2VM, companiesAfter, equityNet, type CioRun } from '../../views/cio-pages-vm.ts';
+import { oneNamePage2 } from '../../views/one-name.ts'; // CR-0088
 import { lintText } from './text-lint.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
@@ -569,7 +570,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     // basis of a pair, engine/overlap.ts comparedFunds, as the page's own sentences)
     'C-45': (pptx, slide, ctx) => {
       const r = cioRun('C-45');
-      const vm = c45TwoDecimals(cioPage2VM(r), r.run.page2);
+      const vm = c45TwoDecimals(oneNamePage2(r.facts, cioPage2VM(r)), r.run.page2);
       if (!vm) throw new Error('C-45: the engine has no page 2 for this portfolio');
       const x = deckLookthroughOf(inp, plan.scope.key);
       // the Overlap Matrix slide of this deck holds every fund compared (CR-0036): a line says what it shows of them (CR-0039)

@@ -18,7 +18,7 @@ import { deckFootnote } from '../deck-notes.ts';
 import { slideProse } from '../prose.ts';
 import type { TableRowKind } from '../table-style.ts';
 import { formatIndian } from '../../../views/format.ts';
-import { fundName } from '../../../insights/language/format.ts';
+import { schemeName } from '../../../engine/match/scheme-key.ts';
 import { PLAN_STAGES, type Cents, type PlanStagesVM, type StageRow, type StageTaxCell } from '../../../views/plan-stages-vm.ts';
 import { C39_NIL } from './C-39-plan-tax.ts';
 import { richLines } from './C-04-market-update.ts';
@@ -74,7 +74,7 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 function shortNames(rows: readonly StageRow[]): Map<string, string> {
   const out = new Map<string, string>();
   let own: StageRow[] = [];
-  const close = (): void => { for (const r of own) { const s = fundName(r.name); if (own.every((x) => x === r || fundName(x.name) !== s)) out.set(r.key, s); } own = []; };
+  const close = (): void => { for (const r of own) { const s = schemeName(r.name); if (own.every((x) => x === r || schemeName(x.name) !== s)) out.set(r.key, s); } own = []; };
   for (const r of rows) if (r.kind === 'sale') own.push(r); else close();
   close();
   return out;

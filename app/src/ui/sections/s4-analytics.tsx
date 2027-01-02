@@ -40,6 +40,7 @@ import { deckScopeOf } from '../../views/deck-picker-vm.ts';
 // CR-0020 (D239.1, .4): page 2 of the CIO pages under the fund overlap, where an analyst reads duplication
 import { cioRunOfState } from '../store.ts';
 import { cioPage2VM } from '../../views/cio-pages-vm.ts';
+import { oneNamePage2 } from '../../views/one-name.ts';
 import { CioPage2 } from '../components/cio-page2.tsx';
 import { CioReadingFor } from '../components/cio-reading.tsx'; // W-211
 import { CioStage3For } from '../components/cio-stage3.tsx'; // W-232
@@ -196,7 +197,7 @@ function allFundsOverlap(scope: ScopeLookthrough, review: Review): OverlapVM {
 function CioPage2Block({ state, scope, label }: { state: AppState; scope: ScopeLookthrough; label: string }) {
   const run = cioRunOfState(state);
   if (!run || 'why' in run || !state.review) return null;
-  const vm = cioPage2VM(run);
+  const vm = oneNamePage2(run.facts, cioPage2VM(run));
   if (!vm) return null;
   const matrix = vm.mode === 'page' && vm.heatFunds.length >= 2 && scope.overlap.unavailable === null ? allFundsOverlap(scope, state.review) : null;
   return <CioPage2 vm={vm} matrix={matrix} scopeLabel={label} />;

@@ -16,7 +16,7 @@ import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
 import { observationLead } from './C-13-observations-narrative.ts';
 import { c17Capacity, c17Shown } from './C-17-overlap-matrix.ts';
 import type { OverlapVM } from '../../../views/overlap-vm.ts';
-import { fundName } from '../../../insights/language/format.ts';
+import { schemeName } from '../../../engine/match/scheme-key.ts';
 import { CIO_PAGE2_TITLE, type CioPage2VM } from '../../../views/cio-pages-vm.ts';
 
 export const C45_ID = 'C-45';
@@ -39,7 +39,7 @@ export function c45MatrixLine(matrix: OverlapVM, page: CioPage2VM, measure: Meas
   if (on < 2) return null;
   const left = funds.filter((f) => f.hybrid && !keys.has(f.key));
   const out = left.length === 0 ? null
-    : left.length === 1 ? `airs with ${fundName((left[0] as C45MatrixFund).label)}, a hybrid fund, are not on it.` : `airs with the ${left.length} hybrid funds are not on it.`;
+    : left.length === 1 ? `airs with ${schemeName((left[0] as C45MatrixFund).label)}, a hybrid fund, are not on it.` : `airs with the ${left.length} hybrid funds are not on it.`;
   if (shown.length < pick.of) {
     const others = ['PMS', 'AIF', 'SIF'].filter((p) => shown.some((f) => f.product === p));
     const kinds = others.length > 0 ? `, ${others.join(', ').replace(/, (?=[^,]*$)/, () => ' and ')} included` : '';

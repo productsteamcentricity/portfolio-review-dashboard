@@ -28,6 +28,7 @@ import type { ChartData, EvidenceTable, PageEvidence, TableRow } from '../insigh
 import { date as dateText, money, sharePct } from '../insights/language/format.ts';
 import { evidenceTextLint } from '../insights/evidence-labels.ts';
 import { CIO_TAG, cioEvidenceFor, profiled, type ArbitrageCash, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
+import { oneNameEvidence } from './one-name.ts';
 import { tableVM, withoutProfilePages, type CioStage2, type S2ChartVM, type S2TableVM } from './cio-stage2-vm.ts';
 import { pageOnShares } from './shares-held.ts'; // CR-0076
 import type { OnShares } from '../commentary/net-equity.ts';
@@ -205,7 +206,7 @@ export function cioStage3PageVM(b: CioStage3, id: Stage3PageId, st: CioState = N
       tag: kind === 'confirm' || cls === null ? null : CIO_TAG[cls],
       edit, inDeck: st.ticks[key] ?? S3_DECK_DEFAULT[kind],
       hasEvidence: fs.length > 0 || it.evidence.length > 0, ...extra,
-      get evidence(): CioEvidenceVM { return (ev ??= cioEvidenceFor(b.facts, it, fs, b.pool)); },
+      get evidence(): CioEvidenceVM { return (ev ??= oneNameEvidence(b.facts, cioEvidenceFor(b.facts, it, fs, b.pool))); },
     };
   };
   const names = new Set([...p.text.sections.flatMap((s) => s.items.flatMap((i) => i.names)), ...(p.points ?? []).flatMap((x) => x.names)]);
