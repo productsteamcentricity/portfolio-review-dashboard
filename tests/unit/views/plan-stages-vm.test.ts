@@ -175,7 +175,7 @@ describe('the plan of the synthetic book: two investors, three dates, two years'
     assert.deepEqual(vm.compare.map((l) => [l.label, l.allNow, l.staged, l.difference]), [
       ['Value sold in 2026-27', 21050, 19000, -2050], ['Value sold in 2027-28', 0, 2050, 2050],
       // CR-0082 (V-274): the gains at the slab rate are short-term gains, so their line stands under those as a part of them
-      ['Long-term gains', 7550, 7860, 310], ['Short-term gains', 560, 250, -310], ['Of these, at the slab rate, in no tax figure', 145, 145, 0],
+      ['Long-term gains', 7550, 7860, 310], ['Short-term gains', 560, 250, -310], ['Of these, at the slab rate after losses, in no tax figure', 145, 145, 0],
       ['Tax 2026-27', 1098, 1057, -41], ['Tax 2027-28, at today\'s rates', 0, 14, 14],
       ['Tax with surcharge and cess', 1098, 1071, -27], ['Of the difference, surcharge alone', null, null, -1],
     ]);
