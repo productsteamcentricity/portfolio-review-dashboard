@@ -16,15 +16,20 @@
 1. **Whose a transaction is.** The two files are compared as CR-0080 compares them (`distributorKey`: without the ARN, letter case, spaces and full stops).
    The key leaves the ARN out, so **it cannot tell two distributors of one name apart**. Where the two files state more than one ARN under one name, a transaction belongs to
    the distributor whose ARN it states; one that states no ARN belongs to nobody, and the views it may concern give the reason. The two are never joined.
-2. **A fund all of whose transactions are the view's** is in the view whole, as before.
+2. **A fund all of whose transactions are the view's** is in the view whole, as before, without the benchmark rows the report has under another distributor whose fund rows it lacks.
+   **A holding of the fund without a distributor in the base file** (review V-297, M2): no figure for the view; the reason names the fund and the base file, where the distributor is to be added.
 3. **A fund with transactions of several distributors:** the view takes its own part, fund and benchmark alike, where CR-0080 tells the accounts apart (every row names a distributor,
    every distributor is a whole account in units, no units went from one to another, and the base file's XIRR does not speak against it).
-4. **Not told apart** (a blank distributor, units that do not fit, a move, one name with two ARNs, all rows under one distributor while the base file has the fund with
+   **The benchmark rows are checked against the fund's** (review V-297, M1): a part with benchmark rows is told apart only if they buy for the same money as its fund rows (within the 1.5% of the
+   units), and if it has no row too many or too few (purchase, sale, payout, closing value) where another distributor of the fund has one too few or too many. Else the reason, which
+   says that it is the benchmark rows. A part without any benchmark row keeps its XIRR; its benchmark is not covered (the 90% rule).
+4. **Not told apart** (a blank distributor, units that do not fit, a move, one fund through two ARNs of one name, all rows under one distributor while the base file has the fund with
    another too): no guess. The view's totals are missing and the note names the fund and the reason, as before.
+   For the two ARNs this holds also where every row states its ARN: CR-0080 tells the accounts of a fund apart by the name alone, and its lines are not changed here.
 5. **A holding whose fund's transactions are all under another distributor or under none** counts as a holding without transactions: the view's figure stands from 90% of the market value
    (CR-0085), and a note names the holding. Before, it was counted as covered although none of its transactions was in the figure.
 6. **Closed positions** stay in the view's total since inception, as in the whole portfolio's, with this distributor's transactions only: also of a fund sold out at both, and of a fund this
-   distributor has sold out and another still holds. Each is listed in the note on instruments without a holding, which speaks of the view.
+   distributor has sold out and another still holds. Where the client still holds the fund elsewhere, the marker and the note say "no current holding with this distributor", not "Redeemed".
 
 Every level reads the same flows: the view's total, client, asset class, product and instrument of the Fund IRR section, the CIO pages and the sheet Fund IRR. The sleeves of
 the SWOT and of the CIO pages pool the view's own holdings as well, and no longer the whole of a fund that is not told apart.
@@ -53,10 +58,19 @@ Purchases of 1 Dec 2023, valued on 30 Nov 2026 (three years), XIRR / BMXIRR:
   instalments, a part sale, funds sold out; the views together have every transaction once; the cases that are not told apart; two ARNs.
 - 1,600 generated books against main 4b901180: the whole portfolio and every client equal to the byte; each of the 643 views of a distributor that had a figure keeps it; a
   view that is told apart has all its own transactions and no other.
+- Review V-297's books: a benchmark purchase, or every benchmark row, of Beta's Kaveri under Alpha gave Alpha 0.59% and 10.88% against 11.55% by hand; a Kaveri holding with no distributor in the base
+  file gave Alpha 12.89% against 16.03% for its own two holdings. Each now has the reason.
+
+## A view can lose a figure it had
+
+In files that write the distributor in one way, a view whose holding and transactions disagree had a figure over another's money, or on part of its value. It now has the reason, or "under 90%". **The usual
+cause is a change of distributor:** the base file has the new one, the report still the old. Of the 48 views with a figure in the review's damaged files, 32 lost it, each rightly; none that stayed changed.
 
 ## Limits
 
 - **Each holding's own line** among the contributors shows the holding's XIRR as on every other screen (D220): where a fund is not told apart, that is the fund's figure over all its
   distributors (CR-0080).
 - **A name that differs by more than case, spaces, full stops and the ARN** ("Pvt Ltd" and "Private Limited") is another distributor: the view has no transactions, and the note names its holdings.
+- **A benchmark that is wrong in itself** (a wrong amount of a sale or of the closing value under the right name) is not found by this check.
+- **Each holding's own line has no such check of its benchmark rows** (CR-0080, both dashboards): KI-602. A fund left out for its benchmark still counts as covered: KI-603.
 - **One fund that is not told apart** leaves the whole view without totals, as before.

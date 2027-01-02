@@ -1240,6 +1240,7 @@ fix batch 5.
 - The two files' names of a distributor are compared without the ARN. Where one name stands with more than one ARN, only a transaction that states the ARN is given to a distributor; the two are never joined.
 - A fund whose transactions are not told apart leaves the view's totals missing, with the reason. A holding whose fund's transactions are all under another distributor, or under none, counts as one
   without transactions in the 90% rule. Closed positions stay in, with this distributor's transactions only.
+- After review V-297: a fund's benchmark rows must match its fund rows under each distributor, and a holding without a distributor in the base file is no distributor's; otherwise the reason, never a figure.
 - Built by W-341; for the financial review and the owner to overturn.
 
 ## D557 — Clients of one name told apart by a PAN stay apart (2 Jan 2027, the Moderator; CR-0078, reviews V-295 and V-295b)
