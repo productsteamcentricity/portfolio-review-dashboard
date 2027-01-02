@@ -615,3 +615,14 @@ test('the paragraph on the plan says that it adds to the debt only where the deb
   assert.match(trace, /debt 0\.00% of the portfolio\./);
   assert.ok(counted(trace), trace);
 });
+
+describe('W-340: beside a plan the mix inside its ranges is today\'s', () => {
+  test('the card says so, and says nothing new without a plan', () => {
+    const cardOf = (run: (typeof CASES)[number], plans: never[]) => snapshotDesign({ ...src({ run }), plans }).cards.find((c) => c.id === 'mix')?.text;
+    const run = CASES.find((c) => /Every class is inside the range/.test(cardOf(c, []) ?? ''))!;
+    assert.ok(run, 'a book of the cases has its mix inside the ranges');
+    const plan = { name: 'A plan', moves: new Map(), newHouses: new Map() } as never;
+    assert.match(cardOf(run, [plan])!, /Today, every class is inside the range of the /);
+    assert.doesNotMatch(cardOf(run, [])!, /Today/);
+  });
+});

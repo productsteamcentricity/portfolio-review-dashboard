@@ -380,7 +380,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     // CR-0058 (D424): a mix outside its range is not working, whether its row fits the slide or not: the next true card takes its place,
     // and its figures stand at the foot, where the portfolio is described and not praised
     if (x && x.out.length > 0) { outside = { id: 'mix', label: `${cap(joinList(parts.map((k) => k.toLowerCase())))}${parts.length === 1 ? ' share of the value' : ''}`, before: parts.map((k) => s.pct(of(k), 'allocation')).join(' / '), after: null }; return null; }
-    const means = chosen && x ? `Every class is inside the range of the ${s.name(x.profile)} profile.`
+    const means = chosen && x ? `${src.plans.length > 0 ? 'Today, every' : 'Every'} class is inside the range of the ${s.name(x.profile)} profile.`
       : eq >= LEADING ? 'Growth leads, which suits money that can stay invested for five years or more.'
         : eq < 0.005 ? 'Income and safety lead, which suits money needed at a known date.'
           : eq < LIGHT ? 'Safety leads, which suits money needed soon.' : 'Growth and safety are both given room.';
